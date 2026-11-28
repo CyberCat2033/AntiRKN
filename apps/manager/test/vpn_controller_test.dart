@@ -205,6 +205,7 @@ VpnController controller(
   String Function()? source,
   WorkspaceRecoveryStore? recovery,
   Future<bool?> Function(String serverId)? connectForDeletion,
+  Future<bool> Function(String serverId)? connectForAction,
   String? Function(String target)? remoteIssue,
   Iterable<String> Function()? serverIds,
 }) => VpnController(
@@ -212,6 +213,7 @@ VpnController controller(
   serverIds: serverIds,
   recovery: recovery,
   connectForDeletion: connectForDeletion,
+  connectForAction: connectForAction,
   remoteIssue: remoteIssue,
   template: source ?? () => template,
   serverName: (id) => switch (id) {
@@ -1005,6 +1007,40 @@ void main() {
       expect(remotes['two']!.actions, contains('vless_state'));
       expect(c.results[alice]?.hasBlockingErrors, isFalse);
       expect(c.results[bob]?.hasBlockingErrors, isFalse);
+    },
+  );
+  test(
+    'a server check opens the servers it reads that are not connected',
+    () async {
+      // 2026-11-28: publishing after a change on RU stopped on NL, which
+      // nobody changed, with "Connect to this server in the Servers section".
+      final store = MemoryVpn(), remotes = <String, Remote>{};
+      final nl = Remote(store);
+      remotes.addAll({'one': Remote(store), 'two': nl});
+      final connected = <String>[];
+      final c = controller(
+        store,
+        remotes,
+        connectForAction: (id) async {
+          connected.add(id);
+          remotes[id] = nl;
+          return true;
+        },
+      );
+      addTearDown(c.dispose);
+      await setup(c);
+      await c.prepare();
+      await c.apply();
+      remotes.remove('two');
+      nl.actions.clear();
+
+      final sync = await c.syncAllServersAndProfiles();
+
+      expect(connected, ['two']);
+      expect(nl.actions, contains('vless_state'));
+      expect(nl.actions, isNot(contains('submit')));
+      expect(sync.verified, isTrue);
+      expect(c.error, isNull);
     },
   );
   test(

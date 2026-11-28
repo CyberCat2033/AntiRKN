@@ -12,6 +12,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - If the connection to the server drops during a checked update (the server's Xray restarts, the phone's network or VPN changes), the app reconnects and confirms the update instead of giving up and letting it roll back.
 - After an update whose end was interrupted by a lost connection, the test client of its connection check is removed as soon as the server is reachable again, and the app no longer offers to resend (and refuse as a conflict) a connection that only carries that test client.
 - Updating only the Xray core now also waits on the server until traffic passes through the new core before the device checks it, and reports a rollback only once traffic is back; requests of a checked update reconnect when the connection drops. On Android a failed connection check again tells whether the server address itself was reachable.
+- Publishing client profiles connects by itself to the servers it has to check instead of stopping at "Connect to this server in the Servers section" for a server nobody changed.
 
 ### Changed
 

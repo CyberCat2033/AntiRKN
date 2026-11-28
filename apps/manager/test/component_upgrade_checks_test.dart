@@ -27,9 +27,8 @@ class ComponentRemote extends x.UpgradeRemote {
   final events = <String>[];
   String? commitRefusal;
 
-  /// The connection drops this many times on a commit; with [lostAnswer]
-  /// the first commit is applied but its answer is lost.
-  int commitDrops = 0;
+  /// With [lostAnswer] the first commit is applied but its answer is lost
+  /// ([commitDrops]: the connection drops before it lands).
   void Function()? onAwaiting;
   bool lostAnswer = false;
 

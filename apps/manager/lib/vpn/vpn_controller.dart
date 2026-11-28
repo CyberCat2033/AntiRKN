@@ -3007,7 +3007,16 @@ class VpnController extends ChangeNotifier {
     // server still restarts its core and drops live sessions.
     Set<String> refreshFailed = const {};
     await _run((token) async {
-      final refreshed = await _refreshTargets(_syncReadTargets(), token);
+      // A person asked for this check: open the servers it reads, as an
+      // apply does, instead of reporting each one as not connected (the
+      // profiles cover every server, also those nobody changed).
+      final readTargets = _syncReadTargets();
+      await _mapServersBounded(
+        readTargets.map(vpnServerId).toSet().toList(),
+        ensureConnected,
+        cancellation: token,
+      );
+      final refreshed = await _refreshTargets(readTargets, token);
       error = refreshed.issue;
       refreshFailed = refreshed.failed;
     });
