@@ -229,6 +229,10 @@ Future<(Map<String, dynamic>, List<String>)> _withLocalCache(
   if (remoteVpn != null && localVpnSource != null) {
     final localVpn = jsonDecode(localVpnSource) as Map<String, dynamic>;
     final desired = VpnWorkspace.decode(jsonEncode(remoteVpn));
+    VpnWorkspace? localDesired;
+    try {
+      localDesired = VpnWorkspace.decode(localVpnSource);
+    } catch (_) {}
     final localServers = localVpn['servers'] as Map? ?? {};
     for (final entry in (remoteVpn['servers'] as Map).entries) {
       final target = entry.key as String, record = entry.value as Map;
@@ -247,9 +251,23 @@ Future<(Map<String, dynamic>, List<String>)> _withLocalCache(
           record[key] = cache[key];
         }
       }
+      final panelId = record['panelId'] ?? cache['panelId'];
+      // The intent for this server changed on another device (settings,
+      // clients): the kept read describes the old one. Read it again rather
+      // than report the server as differing from settings it was never
+      // asked to have from here.
+      try {
+        if (panelId is! String ||
+            localDesired == null ||
+            canonicalJson(localDesired.desired(target, panelId)) !=
+                canonicalJson(desired.desired(target, panelId))) {
+          stale.add(vpnServerId(target));
+        }
+      } catch (_) {
+        stale.add(vpnServerId(target));
+      }
       // The last applied payload stays valid only for exactly this intent.
       final applied = cache['appliedPayload'];
-      final panelId = record['panelId'] ?? cache['panelId'];
       if (record['authorizedPayload'] == null &&
           applied is String &&
           cache['authorizedPayload'] == applied &&

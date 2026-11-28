@@ -241,6 +241,37 @@ void main() {
   );
 
   test(
+    'settings changed on another device mark the known server for a re-read',
+    () async {
+      final a = open('a', 41);
+      final fixture = await fillSyntheticWorkspace(a);
+      await _exchange(await session(a));
+      final c = await pull('c', 42);
+      final changed = fixture.serverIds[1];
+      await _editVpn(c, (vpn) {
+        for (final inbound in vpn['inbounds'] as List) {
+          if (inbound['serverId'] == changed) {
+            (inbound['spec'] as Map)['sni'] = 'changed.example.com';
+          }
+        }
+      });
+      await _exchange(await session(c));
+
+      final restored = await pull('a', 41, db: a);
+      // The kept read predates the new settings: read the server again
+      // instead of reporting that it differs from them.
+      expect(jsonDecode((await restored.readSetting('syncCacheRefresh'))!), [
+        changed,
+      ]);
+      final (vpn, _) = await _readVpn(restored);
+      for (final entry in (vpn['servers'] as Map).entries) {
+        // Nothing is dropped: the old read stays until the new one lands.
+        expect((entry.value as Map)['observed'], isNotEmpty);
+      }
+    },
+  );
+
+  test(
     'cache-only writes after a pull neither upload nor block the next pull',
     () async {
       final a = open('a', 41);
