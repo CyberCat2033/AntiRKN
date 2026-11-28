@@ -27,6 +27,12 @@ class ComponentRemote extends x.UpgradeRemote {
   final events = <String>[];
   String? commitRefusal;
 
+  /// The connection drops this many times on a commit; with [lostAnswer]
+  /// the first commit is applied but its answer is lost.
+  int commitDrops = 0;
+  void Function()? onAwaiting;
+  bool lostAnswer = false;
+
   /// probe_end answers probe_busy this many times: the server still holds
   /// the leases while the window's rollback runs.
   int endBusy = 0;
@@ -95,12 +101,26 @@ class ComponentRemote extends x.UpgradeRemote {
       status = 'succeeded';
       events.addAll(['upgrade_checked', 'upgrade_awaiting_checks']);
       phase = 'awaiting_checks'; // The core fixture fails UDP after this.
+      onAwaiting?.call();
       return reply();
     }
     if (a == 'status' && r['id'] == job) return reply();
     if (a == 'component_upgrade_commit') {
       calls.add(a);
+      if (events.contains('upgrade_confirmed')) {
+        // The window is closed: a repeated commit is refused.
+        return reply('upgrade_conflict', false);
+      }
+      if (commitDrops > 0) {
+        commitDrops--;
+        throw const SshFailure(SshIssue.network);
+      }
       committed = jsonDecode(r['payload'] as String) as Map;
+      if (lostAnswer) {
+        lostAnswer = false;
+        events.add('upgrade_confirmed');
+        throw const SshFailure(SshIssue.network);
+      }
       if (commitRefusal != null) return reply(commitRefusal!, false);
       events.add('upgrade_confirmed');
       return reply('ok', false);
@@ -148,15 +168,18 @@ class ComponentRemote extends x.UpgradeRemote {
 
 /// A runner with a journal: a job is persisted before it is submitted.
 class JournalRunner extends RunnerController {
-  JournalRunner(ComponentRemote remote)
-    : super(
-        serverId: 'one',
-        transport: () => remote,
-        identity: () => 'identity-one',
-        password: () => null,
-        accessFailure: (_) {},
-        store: MemoryRunnerJournal(),
-      );
+  JournalRunner(
+    ComponentRemote remote, {
+    bool Function()? online,
+    super.connectForAction,
+  }) : super(
+         serverId: 'one',
+         transport: () => (online?.call() ?? true) ? remote : null,
+         identity: () => 'identity-one',
+         password: () => null,
+         accessFailure: (_) {},
+         store: MemoryRunnerJournal(),
+       );
   @override
   Future<void> requestAction(Future<void> Function() action) async => action();
 }
@@ -168,7 +191,9 @@ void main() {
   late JournalRunner runner;
   late VpnController vpn;
 
+  var online = true;
   Future<void> setup() async {
+    online = true;
     // One attempt per check unless a test asks for the retries.
     DeviceUpgradeChecks.retryWindow = Duration.zero;
     DeviceUpgradeChecks.retryPause = Duration.zero;
@@ -179,7 +204,11 @@ void main() {
     final store = f.MemoryVpn();
     remote = ComponentRemote(store);
     core = x.UpgradeCore(remote);
-    runner = JournalRunner(remote);
+    runner = JournalRunner(
+      remote,
+      online: () => online,
+      connectForAction: () async => online = true,
+    );
     // The journal loads once (and resets what it holds); then the panel.
     await runner.componentVersionPlans(['panel']);
     remote.calls.clear();
@@ -299,6 +328,29 @@ void main() {
     final restored = runner.upgradeChecks.first;
     expect(restored.restored?.status, ConnectionCheckStatus.working);
     expect(restored.restoredAttempts, 2);
+  });
+
+  test('a connection lost after the checks reconnects and commits', () async {
+    await setup();
+    // RU 2026-11-28: the checks passed, the device's network changed during
+    // the switch and the commit found no connection.
+    remote.onAwaiting = () => online = false;
+    remote.commitDrops = 1;
+    await runner.installComponentVersion(candidate);
+    expect(runner.upgradeCheckPhase, 'committed');
+    expect(remote.aborted, isFalse);
+    expect(
+      remote.calls.where((a) => a == 'component_upgrade_commit').length,
+      2,
+    );
+  });
+
+  test('a commit whose answer was lost is read back from the job', () async {
+    await setup();
+    remote.lostAnswer = true;
+    await runner.installComponentVersion(candidate);
+    expect(runner.upgradeCheckPhase, 'committed');
+    expect(remote.aborted, isFalse);
   });
 
   test('a refused commit rolls back too', () async {

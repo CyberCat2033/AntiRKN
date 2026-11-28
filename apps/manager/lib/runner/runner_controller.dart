@@ -2376,9 +2376,8 @@ class RunnerController extends ChangeNotifier {
       upgradeCheckPhase = 'comparison';
       _notify();
       final after = await checks.after();
-      final remote = transport();
-      if (remote == null) throw const FormatException('server_unavailable');
-      final response = await remote.request(
+      await _commitChecked(
+        jobId,
         RunnerRequest.componentUpgradeCommit(
           jobId,
           key: key,
@@ -2386,9 +2385,7 @@ class RunnerController extends ChangeNotifier {
           checks: after,
         ),
         token,
-        sudoPassword: password(),
       );
-      if (response.code != 'ok') throw FormatException(response.code);
       upgradeCheckPhase = 'committed';
       upgradeCheckCode = 'committed';
       _softwareRefreshPending = true;
@@ -2472,20 +2469,88 @@ class RunnerController extends ChangeNotifier {
   /// After a failed or stopped comparison: the server rolls back (a running
   /// job is cancelled, an open window ends now) and the job is read until
   /// it shows the outcome.
+  /// The server connection within [token], reconnecting when it dropped:
+  /// the switch restarts the server's Xray, and the device's own VPN (often
+  /// through that server) or network can change meanwhile (RU 2026-11-28:
+  /// the checks passed, then the commit found no connection and gave up).
+  Future<RunnerTransport> _reconnected(CancellationToken token) async {
+    while (true) {
+      token.check();
+      final remote = transport();
+      if (remote != null) return remote;
+      if (connectForAction != null) {
+        try {
+          await token.bind(connectForAction!());
+        } on Object {
+          token.check();
+        }
+      }
+      if (transport() == null) {
+        await token.bind(Future<void>.delayed(const Duration(seconds: 2)));
+      }
+    }
+  }
+
+  /// [request] (a commit or an abort, both repeatable) until the server
+  /// answers, reconnecting in between, within [token].
+  Future<RunnerResponse> _reaching(
+    RunnerRequest request,
+    CancellationToken token,
+  ) async {
+    while (true) {
+      final remote = await _reconnected(token);
+      try {
+        return await remote.request(request, token, sudoPassword: password());
+      } on Object {
+        token.check();
+        await token.bind(Future<void>.delayed(const Duration(seconds: 2)));
+      }
+    }
+  }
+
+  /// Keeps the checked upgrade: the commit reaches the server within the
+  /// window, and a refusal is final only when the job does not show the
+  /// confirmation (a repeated commit after a lost answer finds the window
+  /// already closed).
+  Future<void> _commitChecked(
+    String jobId,
+    RunnerRequest commit,
+    CancellationToken token,
+  ) async {
+    final limit = CancellationToken();
+    final timer = Timer(const Duration(minutes: 3), limit.cancel);
+    // The upgrade's own token (its 14 min deadline, Stop) ends this too.
+    final linked = Completer<void>();
+    unawaited(
+      token.bind(linked.future).then((_) {}, onError: (_) => limit.cancel()),
+    );
+    try {
+      final response = await _reaching(commit, limit);
+      if (response.code == 'ok') return;
+      await selectJob(jobId);
+      final job = selected?.id == jobId ? selected : null;
+      if (job?.events.any((e) => e.code == 'upgrade_confirmed') == true) {
+        return;
+      }
+      throw FormatException(response.code);
+    } on SshFailure catch (error) {
+      if (error.issue != SshIssue.cancelled) rethrow;
+      token.check();
+      throw const FormatException('server_unavailable');
+    } finally {
+      timer.cancel();
+      if (!linked.isCompleted) linked.complete();
+    }
+  }
+
   Future<void> _rollBackChecked(String id, String key, bool awaiting) async {
     final recovery = CancellationToken();
     // The server ends a rollback only once the restored version carries
     // traffic (up to 90 s after the restart, ROLLBACK_TRAFFIC_WAIT).
     final limit = Timer(const Duration(seconds: 180), recovery.cancel);
     try {
-      final remote = transport();
-      if (remote == null) throw const FormatException('server_unavailable');
       if (awaiting || selected?.terminal == true) {
-        await remote.request(
-          RunnerRequest.componentUpgradeAbort(id, key),
-          recovery,
-          sudoPassword: password(),
-        );
+        await _reaching(RunnerRequest.componentUpgradeAbort(id, key), recovery);
       } else {
         await cancelJob();
       }
