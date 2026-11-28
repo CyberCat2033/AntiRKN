@@ -63,8 +63,27 @@ def _public_key(reality):
     return base64.urlsafe_b64encode(public).decode().rstrip('=')
 
 
+# A diagnostic client of a device's connection check (connectivity_probe):
+# while a lease holds one, the server probes with it, not with a real user.
+PROBE_EMAIL = 'ar_probe_'
+
+
+def probe_address(listen):
+    """Where a local client reaches an inbound listening on `listen`: the
+    address itself, loopback for a wildcard, None for a socket path."""
+    listen = str(listen or '').strip()
+    if listen in ('', '0.0.0.0', '::', '[::]'):
+        return '127.0.0.1'
+    if listen.startswith(('/', '@')):
+        return None
+    return listen.strip('[]')
+
+
 def vless_targets(config_path=XRAY_CONFIG):
-    """Enabled REALITY VLESS inbounds of the live Xray config, as client parameters."""
+    """Enabled REALITY VLESS inbounds of the live Xray config, as client parameters.
+
+    Keyed by port, or by address and port for an inbound bound to one address
+    (two inbounds may share a port on different addresses)."""
     try:
         config = json.loads(Path(config_path).read_text())
     except (OSError, ValueError):
@@ -76,8 +95,10 @@ def vless_targets(config_path=XRAY_CONFIG):
         stream = inbound.get('streamSettings') or {}
         reality = stream.get('realitySettings') or {}
         clients = [c for c in (inbound.get('settings') or {}).get('clients') or [] if c.get('enable', True) and c.get('id')]
-        if stream.get('security') != 'reality' or not clients or not reality.get('serverNames'):
+        address = probe_address(inbound.get('listen'))
+        if stream.get('security') != 'reality' or not clients or not reality.get('serverNames') or address is None:
             continue
+        user = next((c for c in clients if str(c.get('email') or '').startswith(PROBE_EMAIL)), clients[0])
         short_ids = [s for s in reality.get('shortIds') or [] if s] or ['']
         out = dict(network=stream.get('network', 'tcp'), security='reality', realitySettings=dict(
             serverName=reality['serverNames'][0], fingerprint=(reality.get('settings') or {}).get('fingerprint') or 'chrome',
@@ -85,7 +106,8 @@ def vless_targets(config_path=XRAY_CONFIG):
         if out['network'] == 'xhttp':
             xhttp = stream.get('xhttpSettings') or {}
             out['xhttpSettings'] = {k: xhttp[k] for k in ('path', 'host', 'mode') if k in xhttp}
-        targets[f"vless:{inbound.get('port')}"] = dict(port=inbound['port'], user=clients[0], stream=out)
+        key = f"vless:{inbound.get('port')}" if address == '127.0.0.1' else f"vless:{address}:{inbound.get('port')}"
+        targets[key] = dict(address=address, port=inbound['port'], user=user, stream=out)
     return targets
 
 
@@ -107,10 +129,10 @@ def _socks_https(port, timeout):
             return len(status) > 1 and status[1][:1] == b'2'
 
 
-def _wait_port(port, deadline):
+def _wait_port(port, deadline, host='127.0.0.1'):
     while time.monotonic() < deadline:
         try:
-            with socket.create_connection(('127.0.0.1', port), timeout=0.5):
+            with socket.create_connection((host, port), timeout=0.5):
                 return True
         except OSError:
             time.sleep(0.1)
@@ -135,7 +157,8 @@ def probe_vless(binary=None, config_path=XRAY_CONFIG, timeout=10, deadline=None)
         if _remaining(deadline, 1) <= 0:
             results[key] = False
             continue
-        _wait_port(target['port'], time.monotonic() + _remaining(deadline, 15))
+        address = target.get('address', '127.0.0.1')
+        _wait_port(target['port'], time.monotonic() + _remaining(deadline, 15), address)
         budget = _remaining(deadline, timeout)
         if budget <= 0:
             results[key] = False
@@ -144,7 +167,7 @@ def probe_vless(binary=None, config_path=XRAY_CONFIG, timeout=10, deadline=None)
         user = dict(id=target['user']['id'], encryption='none', flow=target['user'].get('flow') or '')
         client = dict(log=dict(loglevel='none'),
                       inbounds=[dict(listen='127.0.0.1', port=socks, protocol='socks', settings=dict(udp=False))],
-                      outbounds=[dict(protocol='vless', settings=dict(vnext=[dict(address='127.0.0.1', port=target['port'], users=[user])]),
+                      outbounds=[dict(protocol='vless', settings=dict(vnext=[dict(address=address, port=target['port'], users=[user])]),
                                       streamSettings=target['stream'])])
         with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as handle:
             json.dump(client, handle)

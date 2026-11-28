@@ -964,7 +964,33 @@ def xray_cold_start(ctx, vm, mutation=None):
                 attempts[label].append(dict(at=at, ok=ok, took=took, error=error, detail=detail))
                 time.sleep(1)
 
+        def server_probe():
+            # The runner's own readiness probe (upgrade_probe.probe_vless, the
+            # signal that opens the device window), its HTTPS fetch replaced by
+            # the host echo: the VM has no internet.
+            out = python(f'''import json, socket, struct, sys, time
+sys.path.insert(0, '/usr/local/lib/antirkn-runner/{meta["runner_version"]}')
+import upgrade_probe as u
+def fetch(port, timeout):
+    with socket.create_connection(('127.0.0.1', port), timeout=timeout) as raw:
+        raw.settimeout(timeout)
+        raw.sendall(b'\\x05\\x01\\x00'); raw.recv(2)
+        raw.sendall(b'\\x05\\x01\\x00\\x01' + socket.inet_aton('10.0.2.2') + struct.pack('>H', 29880)); raw.recv(10)
+        raw.sendall(b'GET / HTTP/1.0\\r\\nHost: 10.0.2.2\\r\\n\\r\\n')
+        return b'antirkn-vless-tcp-fixture' in raw.recv(4096)
+u._socks_https = fetch
+start = time.monotonic()
+while time.monotonic() - start < {seconds}:
+    r = u.probe_vless(deadline=time.monotonic() + 12)
+    if r and all(r.values()):
+        break
+    time.sleep(1)
+print(json.dumps(dict(ready=round(time.monotonic() - start, 1), probes=r)))
+''', timeout=seconds + 60).stdout.decode()
+            attempts['server_probe'] = json.loads(out.strip().splitlines()[-1])
+
         threads = [threading.Thread(target=run, args=(label,)) for label in configs]
+        threads.append(threading.Thread(target=server_probe))
         for t in threads:
             t.start()
         while any(t.is_alive() for t in threads):
@@ -975,6 +1001,9 @@ def xray_cold_start(ctx, vm, mutation=None):
         changes = [p for i, p in enumerate(pids) if i == 0 or p[1] != pids[i - 1][1]]
         summary = {}
         for label, rows in attempts.items():
+            if label == 'server_probe':
+                summary[label] = rows
+                continue
             first = next((r['at'] for r in rows if r['ok']), None)
             summary[label] = dict(first_ok=first, failed_before=sum(1 for r in rows if not r['ok'] and (first is None or r['at'] < first)),
                                   failed_after=sum(1 for r in rows if not r['ok'] and first is not None and r['at'] > first))

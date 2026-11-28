@@ -924,6 +924,52 @@ def compare_probes(before, after):
     return upgrade_probe.compare(before, after)
 
 
+def connectivity_budget(before):
+    """Seconds the comparison after a switch may take by default."""
+    return min(300, 30 + 12 * len(before))
+
+
+def egress_state():
+    """Whether the client egress (a second hop all client traffic of the panel
+    takes) carries traffic: 'none', 'ok' or 'failed'. Tells an egress
+    outage from a broken inbound when a probe through the inbound fails."""
+    try:
+        import client_egress
+        import egress_probe
+        info = client_egress.load()
+        if not info or not info.get('enabled'):
+            return 'none'
+        egress_probe.check(info['socksPort'])
+        return 'ok'
+    except Exception:
+        return 'failed'
+
+
+ROLLBACK_TRAFFIC_WAIT = 90
+
+
+def await_traffic(upgrader, budget=ROLLBACK_TRAFFIC_WAIT):
+    """After a rollback restored the previous version: wait until what worked
+    before the switch carries traffic again, so the device checks the restored
+    version only once it can (REALITY holds handshakes for its target probe
+    after every start). Seconds it took, or None when the wait ran out: the
+    rollback itself stands, only its traffic is not confirmed."""
+    before = (upgrader.backup_metadata or {}).get('probeBefore') or {}
+    if upgrader.component not in ('panel', 'xray') or not any(before.values()):
+        return 0.0
+    started = time.monotonic()
+    deadline = started + budget
+    while True:
+        if not compare_probes(before, probe_component(upgrader.component, deadline=deadline)):
+            sys.stderr.write('[runner] rollback traffic ready after %.1f s\n' % (time.monotonic() - started))
+            return time.monotonic() - started
+        if time.monotonic() + 3 >= deadline:
+            sys.stderr.write('[runner] rollback traffic not confirmed after %.1f s, egress %s\n'
+                             % (time.monotonic() - started, egress_state()))
+            return None
+        time.sleep(3)
+
+
 class ComponentUpgrader:
     """Universal transactional upgrader with syntax pre-flight, atomic switch, and self-healing rollback."""
 
@@ -1077,6 +1123,12 @@ class ComponentUpgrader:
             self.backup_metadata['probeBefore'] = probe_component(self.component)
         except Exception:
             self.backup_metadata['probeBefore'] = {}
+        before = self.backup_metadata['probeBefore']
+        if any(not ok for ok in before.values()):
+            # Said, not skipped silently: the server's own comparison then
+            # covers only what worked here (the device checks still run).
+            sys.stderr.write('[runner] upgrade probe baseline: %d of %d targets fail\n'
+                             % (sum(1 for ok in before.values() if not ok), len(before)))
 
         atomic_file(self.backup_dir / 'meta.json', json.dumps(self.backup_metadata).encode())
 
@@ -1152,20 +1204,28 @@ class ComponentUpgrader:
         self._ensure_detection_and_metadata()
         before = dict(self.backup_metadata.get('probeBefore') or {})
         if not any(before.values()):
+            if before:
+                sys.stderr.write('[runner] upgrade probe: no target worked before the switch, not compared\n')
             return []
         if self._previous_core() is not None:
             # Before the switch the previous core was the installed one.
             before.update({'previous:' + k: ok for k, ok in list(before.items())})
-        if budget is None:
-            budget = min(300, 30 + 12 * len(before))
-        deadline = time.monotonic() + budget
+        budget = connectivity_budget(before) if budget is None else min(budget, connectivity_budget(before))
+        started = time.monotonic()
+        deadline = started + budget
+        # Also the readiness signal: after a start REALITY holds every
+        # handshake until its probe of the target ended (measured ~10 s), so
+        # the confirmation window opens only once traffic passes here.
         while True:
             failed = compare_probes(before, self._probe_after(deadline))
             if not failed:
+                sys.stderr.write('[runner] upgrade traffic ready after %.1f s\n' % (time.monotonic() - started))
                 return []
             if time.monotonic() + 3 >= deadline:
                 break
             time.sleep(3)
+        sys.stderr.write('[runner] upgrade traffic not ready after %.1f s: %d targets, egress %s\n'
+                         % (time.monotonic() - started, len(failed), egress_state()))
         raise ComponentUpgradeError('upgrade_connectivity_failed', detail=','.join(failed))
 
     def validate_and_stage(self, downloaded_archive_path):
@@ -1772,7 +1832,11 @@ class ComponentUpgradeJob:
             # the server rolls back on its own unless the app confirms in time.
             self.upgrader._ensure_detection_and_metadata()
             self.upgrader.verify_health(timeout=15)
-            self.upgrader.verify_connectivity()
+            budget = None
+            if upgrade_checks().checked(self.payload):
+                # The traffic wait and the device's window share the leases.
+                budget = upgrade_checks().readiness_budget(self.store, self.payload)
+            self.upgrader.verify_connectivity(budget)
             self._sync_panel_access_versions()
             if upgrade_checks().checked(self.payload):
                 seconds = upgrade_checks().window(self.store, self.request, self.payload)
@@ -1829,7 +1893,7 @@ class ComponentUpgradeJob:
                     info['rolledBack'] = True
                     atomic_file(path, json.dumps(info).encode())
                 _stop_deadman_timer(self.request['id'])
-        settle_rollback(self.store, self.upgrader.component, self.payload)
+        settle_rollback(self.store, self.upgrader.component, self.payload, self.upgrader)
         return True
 
     def failure_status(self):
@@ -2049,14 +2113,20 @@ def _units_settled(units, settle=8):
     return all(active(unit) for unit in units)
 
 
-def settle_rollback(store, component, payload):
+def settle_rollback(store, component, payload, upgrader=None):
     """After a rollback restored the previous version: the recorded versions
     follow the restored binaries (the switch step recorded the new ones; the
-    app verifies the panel against them), and diagnostic clients that came
-    back with a restored 3x-ui database are removed. Best effort: the
+    app verifies the panel against them), diagnostic clients that came
+    back with a restored 3x-ui database are removed, and the job ends only
+    once the restored version carries traffic (bounded). Best effort: the
     rollback itself is done; a failure is reported by type only."""
     if component not in ('panel', 'xray'):
         return
+    if upgrader is not None:
+        try:
+            await_traffic(upgrader)
+        except Exception as error:
+            sys.stderr.write(f'[runner] rollback traffic check failed: {type(error).__name__}\n')
     try:
         sync_installed_versions()
     except Exception as error:
@@ -2176,7 +2246,7 @@ def fire_deadman(store, job_id, wait=True):
             atomic_file(path, json.dumps(info).encode())
             _settle_window_job(store, job_id, info)
             raise
-        settle_rollback(store, upgrader.component, payload)
+        settle_rollback(store, upgrader.component, payload, upgrader)
         # The window first: a crash before the job update below leaves
         # rolledBack with a succeeded job, which recover_deadmen settles
         # without rolling back a second time.

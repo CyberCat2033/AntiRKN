@@ -1001,7 +1001,7 @@ class UpgradeConnectivityAndConfirmationTests(unittest.TestCase):
 
     def test_inbound_that_stops_working_fails_the_check(self):
         upgrader = self._upgrader({'vless:443': True, 'vless:8443': False})
-        clock = iter([0, 0, 100])
+        clock = iter([0, 0, 100, 100])
         with patch('component_upgrade.probe_component', return_value={'vless:443': False, 'vless:8443': False}) as probe, \
              patch('component_upgrade.time.sleep'), \
              patch('component_upgrade.time.monotonic', side_effect=lambda: next(clock)), \
@@ -1026,7 +1026,7 @@ class UpgradeConnectivityAndConfirmationTests(unittest.TestCase):
             with patch('component_upgrade.probe_component', return_value={'vless:443': True}), \
                  patch('upgrade_probe.probe_vless', return_value={'vless:443': False}) as old_client, \
                  patch('component_upgrade.time.sleep'), \
-                 patch('component_upgrade.time.monotonic', side_effect=[0, 0, 100]), \
+                 patch('component_upgrade.time.monotonic', side_effect=[0, 0, 100, 100]), \
                  patch.object(ComponentUpgrader, 'rollback') as rollback:
                 with self.assertRaises(ComponentUpgradeError) as ctx:
                     upgrader.verify_connectivity()

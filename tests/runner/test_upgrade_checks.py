@@ -279,6 +279,20 @@ class JobTests(Base):
         self.assertLessEqual(info['deadline'], time.time() + 50 + checks.MIN_WINDOW + 1)
         self.assertEqual(self.events()[-1], 'upgrade_awaiting_checks')
 
+    def test_the_traffic_wait_shares_the_lease_time(self):
+        """Step 5 opens the window only after the server's own traffic through
+        the new version passes, within what the leases leave."""
+        self.resource()
+        key = self.lease('1' * 32, expires=checks.MIN_WINDOW + checks.MARGIN + 50)
+        job = self.job(leases=[key])
+        job.step(5)
+        budget = job.upgrader.verify_connectivity.call_args.args[0]
+        self.assertTrue(45 < budget <= 50)
+        self.job_id = 'c' * 32
+        unchecked = self.job(leases=[])
+        unchecked.step(5)
+        self.assertIsNone(unchecked.upgrader.verify_connectivity.call_args.args[0])
+
     def test_no_window_the_leases_cannot_outlive(self):
         self.resource()
         key = self.lease('1' * 32, expires=checks.MIN_WINDOW + checks.MARGIN - 5)
@@ -524,6 +538,43 @@ class RollbackSettlesTests(Base):
             self.assertTrue(cu.fire_deadman(self.store, self.job_id, wait=False))
         settled.assert_called_once()
         return late.call_args.kwargs
+
+    def test_the_window_rollback_waits_for_traffic_of_the_restored_version(self):
+        request = self.request('panel', self.device_check([self.lease('1' * 32)], 'panel'))
+        self.insert(request)
+        cu.arm_deadman(self.store, request, 200, checked=True)
+        with patch.object(cu, '_late_rollback'), patch.object(cu, 'settle_rollback') as settled:
+            cu.fire_deadman(self.store, self.job_id, wait=False)
+        self.assertIsInstance(settled.call_args.args[3], cu.ComponentUpgrader)
+
+    def upgrader(self, results):
+        upgrader = MagicMock(component='panel', backup_metadata=dict(probeBefore={'vless:443': True, 'vless:80': False}))
+        probe = patch.object(cu, 'probe_component', side_effect=results)
+        clock = iter(range(0, 1000, 10))
+        timing = patch.object(cu.time, 'monotonic', lambda: next(clock))
+        return upgrader, probe, timing
+
+    def test_rollback_traffic_waits_until_what_worked_before_passes(self):
+        upgrader, probe, timing = self.upgrader([{'vless:443': False}, {'vless:443': True, 'vless:80': False}])
+        with probe as probed, timing, patch.object(cu.time, 'sleep'):
+            self.assertIsNotNone(cu.await_traffic(upgrader, 60))
+        self.assertEqual(probed.call_count, 2)
+
+    def test_rollback_traffic_not_confirmed_leaves_the_rollback(self):
+        upgrader, probe, timing = self.upgrader(lambda *a, **k: {'vless:443': False})
+        with probe, timing, patch.object(cu.time, 'sleep'), patch.object(cu, 'egress_state', return_value='none'):
+            self.assertIsNone(cu.await_traffic(upgrader, 60))
+        # settle_rollback keeps going after a failed wait.
+        with patch.object(cu, 'await_traffic', side_effect=OSError()), \
+                patch.object(cu, 'sync_installed_versions') as synced, patch.object(checks, 'after_rollback'):
+            cu.settle_rollback(self.store, 'panel', {}, upgrader)
+        synced.assert_called_once_with()
+
+    def test_nothing_to_wait_for_without_a_baseline(self):
+        upgrader = MagicMock(component='panel', backup_metadata=dict(probeBefore={'vless:443': False}))
+        with patch.object(cu, 'probe_component') as probed:
+            self.assertEqual(cu.await_traffic(upgrader), 0.0)
+        probed.assert_not_called()
 
     def test_a_checked_3x_ui_window_restores_the_database_of_before(self):
         self.assertEqual(self.window('panel', True), dict(restore_data=True))

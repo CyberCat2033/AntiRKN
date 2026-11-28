@@ -363,6 +363,18 @@ def panel_api(store, request, payload, wait=0):
         raise panel_failed('inbound_changed')
 
 
+def readiness_budget(store, payload):
+    """Seconds step 5 may wait for traffic through the new version: what the
+    leases leave after the device's minimal window and the margin (None
+    without leases)."""
+    left = remaining(leases(store, payload['deviceCheck']['leases'], exact=False))
+    if left is None:
+        return None
+    if left - MARGIN - MIN_WINDOW <= 0:
+        raise ComponentUpgradeError('upgrade_checks_timeout')
+    return left - MARGIN - MIN_WINDOW
+
+
 def window(store, request, payload):
     """Step 5 of a checked job: how long the window waits for the device. The
     shapes of the leases may differ after the upgrade (a newer 3x-ui lists
