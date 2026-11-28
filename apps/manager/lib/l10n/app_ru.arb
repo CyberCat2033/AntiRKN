@@ -1383,6 +1383,8 @@
   "xrayUpgradeBefore": "До",
   "xrayUpgradeAfter": "После",
   "xrayUpgradeRecovery": "После отката",
+  "connectionCheckFailureKind": "Сбой: {failure}, {seconds} с",
+  "connectionCheckEndpoint": "адрес сервера: {endpoint}",
   "xrayUpgradeDisabled": "Отключён — не проверяется",
   "xrayUpgradeNotTested": "Не проверен",
   "xrayUpgradeDigest": "Скачанный архив Xray не совпадает с опубликованной контрольной суммой. Ядро не менялось.",

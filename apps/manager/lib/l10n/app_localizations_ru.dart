@@ -3820,6 +3820,16 @@ class AppLocalizationsRu extends AppLocalizations {
   String get xrayUpgradeRecovery => 'После отката';
 
   @override
+  String connectionCheckFailureKind(String failure, String seconds) {
+    return 'Сбой: $failure, $seconds с';
+  }
+
+  @override
+  String connectionCheckEndpoint(String endpoint) {
+    return 'адрес сервера: $endpoint';
+  }
+
+  @override
   String get xrayUpgradeDisabled => 'Отключён — не проверяется';
 
   @override

@@ -277,6 +277,10 @@ final class MihomoOutboundProbe implements CoreProbeTransport {
             value,
           _ => '',
         },
+        failure: switch (result['failure']) {
+          final String value when coreFailureKinds.contains(value) => value,
+          _ => '',
+        },
       );
     } catch (_) {
       return CoreTrafficCheck(

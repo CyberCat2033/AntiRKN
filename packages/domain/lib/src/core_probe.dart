@@ -15,6 +15,7 @@ final class CoreTrafficCheck {
     this.milliseconds = 0,
     this.endpoint = '',
     this.downloaded = 0,
+    this.failure = '',
   });
   final CoreTrafficStatus status;
   final String code;
@@ -27,7 +28,29 @@ final class CoreTrafficCheck {
 
   /// Bytes of the transfer check (FR-SNI); 0 when it did not run.
   final int downloaded;
+
+  /// What went wrong in the last failed step, as the core names it
+  /// ([coreFailureKinds]; '' = none or unknown). A failed connection keeps
+  /// it instead of collapsing into `connection_failed` alone.
+  final String failure;
 }
+
+/// The failure kinds the core worker reports (native/mihomo/probe).
+const coreFailureKinds = {
+  'reality_auth',
+  'xhttp',
+  'certificate',
+  'tls_record',
+  'tls_remote',
+  'eof',
+  'tls',
+  'timeout',
+  'dial',
+  'vless',
+  'transport',
+  'transfer',
+  'udp',
+};
 
 abstract interface class CoreProbeTransport {
   /// null runs the same fixed targets directly as controls, never a fallback.

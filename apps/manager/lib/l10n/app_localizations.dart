@@ -6704,6 +6704,18 @@ abstract class AppLocalizations {
   /// **'After rollback'**
   String get xrayUpgradeRecovery;
 
+  /// No description provided for @connectionCheckFailureKind.
+  ///
+  /// In en, this message translates to:
+  /// **'Failure: {failure}, {seconds} s'**
+  String connectionCheckFailureKind(String failure, String seconds);
+
+  /// No description provided for @connectionCheckEndpoint.
+  ///
+  /// In en, this message translates to:
+  /// **'server address: {endpoint}'**
+  String connectionCheckEndpoint(String endpoint);
+
   /// No description provided for @xrayUpgradeDisabled.
   ///
   /// In en, this message translates to:

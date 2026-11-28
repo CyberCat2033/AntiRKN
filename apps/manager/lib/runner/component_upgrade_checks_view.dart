@@ -80,9 +80,25 @@ class UpgradeOutcomeNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    String check(ConnectionCheck? result) => result == null
-        ? l.xrayUpgradeNotTested
-        : connectionCheckMessage(l, result);
+    String check(ConnectionCheck? result) {
+      if (result == null) return l.xrayUpgradeNotTested;
+      final message = connectionCheckMessage(l, result);
+      final traffic = result.traffic;
+      if (result.status == ConnectionCheckStatus.working ||
+          traffic == null ||
+          traffic.failure.isEmpty) {
+        return message;
+      }
+      // Technical detail of a failure, kept for the next diagnosis.
+      final kind = l.connectionCheckFailureKind(
+        traffic.failure,
+        (traffic.milliseconds / 1000).toStringAsFixed(1),
+      );
+      return traffic.endpoint.isEmpty
+          ? '$message\n$kind'
+          : '$message\n$kind, ${l.connectionCheckEndpoint(traffic.endpoint)}';
+    }
+
     final details = [
       if (code.isNotEmpty && code != 'committed')
         Padding(

@@ -333,7 +333,22 @@ void main() {
           ..activeComponent = 'panel'
           ..upgradeCheckPhase = 'rolled_back'
           ..upgradeCheckCode = 'upgrade_checks_failed';
-        c.upgradeChecks.add(UpgradeComparison(1, 'NL', true));
+        // A failed check keeps the core's failure kind for the details.
+        c.upgradeChecks.add(
+          UpgradeComparison(1, 'NL', true)
+            ..after = ConnectionCheck(
+              status: ConnectionCheckStatus.failed,
+              code: 'connection_failed',
+              at: DateTime.utc(2026),
+              traffic: const CoreTrafficCheck(
+                status: CoreTrafficStatus.failed,
+                code: 'connection_failed',
+                milliseconds: 4012,
+                endpoint: 'reachable',
+                failure: 'timeout',
+              ),
+            ),
+        );
         await tester.pumpWidget(
           MaterialApp(
             locale: Locale(locale),
@@ -362,6 +377,10 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(find.text('NL'), findsOneWidget);
+        final detail =
+            '${l.connectionCheckFailureKind('timeout', '4.0')}, '
+            '${l.connectionCheckEndpoint('reachable')}';
+        expect(find.textContaining(detail), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
         c.dispose();
       });

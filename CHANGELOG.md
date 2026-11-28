@@ -6,6 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Component update details show why a failed connection check failed (for example a timeout or a REALITY authentication error) and whether the server address was reachable, instead of only "Connection failed".
+
 ## [0.1.2] - 2026-11-28
 
 ### Added

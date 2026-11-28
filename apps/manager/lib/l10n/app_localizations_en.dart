@@ -3813,6 +3813,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get xrayUpgradeRecovery => 'After rollback';
 
   @override
+  String connectionCheckFailureKind(String failure, String seconds) {
+    return 'Failure: $failure, $seconds s';
+  }
+
+  @override
+  String connectionCheckEndpoint(String endpoint) {
+    return 'server address: $endpoint';
+  }
+
+  @override
   String get xrayUpgradeDisabled => 'Disabled — not tested';
 
   @override
