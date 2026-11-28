@@ -10,10 +10,35 @@ import 'package:url_launcher/url_launcher.dart';
 import 'google_session_store.dart';
 import 'shared_access_token.dart';
 
-/// Existing private configuration is reused. Otherwise import it once through
-/// the system picker; the session stores its contents encrypted, never its path.
+const _embeddedProjectId = String.fromEnvironment('ANTIRKN_GOOGLE_PROJECT_ID');
+const _embeddedClientId = String.fromEnvironment(
+  'ANTIRKN_GOOGLE_DESKTOP_CLIENT_ID',
+);
+const _embeddedClientSecret = String.fromEnvironment(
+  'ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET',
+);
+
+/// Desktop OAuth client compiled into release builds, as the Android client
+/// is bound to the package. Null in builds made without these defines.
+GoogleDesktopClient? embeddedDesktopGoogleClient({
+  String projectId = _embeddedProjectId,
+  String clientId = _embeddedClientId,
+  String clientSecret = _embeddedClientSecret,
+}) => clientId.isEmpty && clientSecret.isEmpty
+    ? null
+    : GoogleDesktopClient.of(
+        projectId: projectId,
+        clientId: clientId,
+        clientSecret: clientSecret,
+      );
+
+/// The client compiled into the build comes first. Builds without it reuse
+/// existing private configuration or import it once through the system
+/// picker; the session stores its contents encrypted, never its path.
 Future<GoogleDesktopClient?> loadDesktopGoogleClient() async {
   try {
+    final embedded = embeddedDesktopGoogleClient();
+    if (embedded != null) return embedded;
     final environment = Platform.environment;
     final root = Platform.isWindows
         ? environment['APPDATA']

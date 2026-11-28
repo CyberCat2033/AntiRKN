@@ -107,7 +107,7 @@ Builds are published in [**Releases**](https://github.com/CyberCat2033/AntiRKN/r
 |---|---|
 | **Android** | `.apk` per ABI (`arm64-v8a`, `armeabi-v7a`, `x86_64`) or universal |
 | **Windows** | `.exe` installer or portable `.zip` |
-| **Linux** | `.AppImage` or `.tar.gz` |
+| **Linux** | `.AppImage`, `.deb` (Ubuntu/Debian) or `.tar.gz` |
 
 The app offers updates by itself: the update manifest is signed, files are checked against SHA-256 and APKs against the signing certificate. Every release ships a `SHA256SUMS` file.
 

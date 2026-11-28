@@ -177,6 +177,44 @@ void main() {
     now = DateTime.utc(2026, 9, 15);
   });
 
+  test('compiled-in desktop client is validated; absent defines fall back', () {
+    expect(
+      embeddedDesktopGoogleClient(
+        projectId: '',
+        clientId: '',
+        clientSecret: '',
+      ),
+      isNull,
+    );
+    final embedded = embeddedDesktopGoogleClient(
+      projectId: client.projectId,
+      clientId: client.clientId,
+      clientSecret: client.clientSecret,
+    )!;
+    expect(embedded.encode(), client.encode());
+    for (final broken in [
+      ('', client.clientId, client.clientSecret),
+      (client.projectId, client.clientId, ''),
+      (client.projectId, '', client.clientSecret),
+      (client.projectId, 'evil.example.com', client.clientSecret),
+    ]) {
+      expect(
+        () => embeddedDesktopGoogleClient(
+          projectId: broken.$1,
+          clientId: broken.$2,
+          clientSecret: broken.$3,
+        ),
+        throwsA(
+          isA<GoogleAccountFailure>().having(
+            (e) => e.issue,
+            'issue',
+            GoogleAccountIssue.configuration,
+          ),
+        ),
+      );
+    }
+  });
+
   test(
     'publication consent is retained across restart and refresh; denial preserves session',
     () async {

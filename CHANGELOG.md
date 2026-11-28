@@ -6,13 +6,20 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The release page has a download table: one button per platform and package.
+- Linux: a `.deb` package for Ubuntu and Debian (`sudo apt install ./AntiRKN-…-linux-x64.deb`). It reports new versions with a link to the release page; the AppImage and the archive keep updating themselves.
+
 ### Changed
 
 - Publishing a changed client to Drive takes fewer requests: the publication registry is checked once per run, the privacy check runs alongside the file read, and Drive's own content hash replaces downloading the file to compare it.
+- Windows and Linux: Google sign-in no longer asks for a Desktop OAuth JSON file; the client is built into the app, as on Android.
 
 ### Fixed
 
 - Publishing to Drive no longer lets a device with an older copy of the workspace overwrite a client's profile published from a newer one: the profile file records the sync version it was compiled at, and an older version waits for sync (shown as a conflict with the explicit overwrite) instead of replacing it.
+- Windows: Settings → Updates no longer says updates are not available; the app reads its version from the executable.
 
 ## [0.1.2] - 2026-11-28
 

@@ -15,28 +15,41 @@ final class GoogleDesktopClient {
   GoogleDesktopClient._(this.projectId, this.clientId, this.clientSecret);
   final String projectId, clientId, clientSecret;
 
+  /// Validated identifiers, e.g. compiled into a desktop build.
+  factory GoogleDesktopClient.of({
+    required Object? projectId,
+    required Object? clientId,
+    required Object? clientSecret,
+  }) {
+    if (projectId is! String ||
+        !RegExp(r'^[a-z][a-z0-9-]{4,61}[a-z0-9]$').hasMatch(projectId) ||
+        clientId is! String ||
+        clientId.length > 256 ||
+        !RegExp(
+          r'^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$',
+        ).hasMatch(clientId) ||
+        clientSecret is! String ||
+        !RegExp(r'^[\x21-\x7e]{1,512}$').hasMatch(clientSecret)) {
+      throw const GoogleAccountFailure(GoogleAccountIssue.configuration);
+    }
+    return GoogleDesktopClient._(projectId, clientId, clientSecret);
+  }
+
   factory GoogleDesktopClient.parse(String text) {
     try {
       if (utf8.encode(text).length > 65536) throw const FormatException();
       final value =
           (jsonDecode(text) as Map<String, dynamic>)['installed']
               as Map<String, dynamic>;
-      final project = value['project_id'], id = value['client_id'];
-      final secret = value['client_secret'];
-      if (project is! String ||
-          !RegExp(r'^[a-z][a-z0-9-]{4,61}[a-z0-9]$').hasMatch(project) ||
-          id is! String ||
-          !RegExp(
-            r'^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$',
-          ).hasMatch(id) ||
-          id.length > 256 ||
-          secret is! String ||
-          !RegExp(r'^[\x21-\x7e]{1,512}$').hasMatch(secret) ||
-          value['auth_uri'] != 'https://accounts.google.com/o/oauth2/auth' ||
+      if (value['auth_uri'] != 'https://accounts.google.com/o/oauth2/auth' ||
           value['token_uri'] != 'https://oauth2.googleapis.com/token') {
         throw const FormatException();
       }
-      return GoogleDesktopClient._(project, id, secret);
+      return GoogleDesktopClient.of(
+        projectId: value['project_id'],
+        clientId: value['client_id'],
+        clientSecret: value['client_secret'],
+      );
     } catch (_) {
       throw const GoogleAccountFailure(GoogleAccountIssue.configuration);
     }

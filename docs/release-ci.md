@@ -126,7 +126,9 @@ Settings → Environments → New environment `release`:
   - `ANTIRKN_UPDATE_SIGNING_KEY`: `gh secret set ANTIRKN_UPDATE_SIGNING_KEY --env release < ~/antirkn-keys/update-k1.key`.
 - **Environment variables**: `ANTIRKN_ANDROID_CERT_SHA256` (SHA-256 сертификата, можно с двоеточиями), `ANTIRKN_UPDATE_KEY_ID` (`k1`).
 
-Settings → Secrets and variables → Actions → **Variables** (уровень репозитория, значения публичные): `ANTIRKN_GOOGLE_PROJECT_ID`, а также, если нужно, `ANTIRKN_GOOGLE_PICKER_API_KEY` и `ANTIRKN_GOOGLE_PICKER_APP_ID`.
+Settings → Secrets and variables → Actions → **Variables** (уровень репозитория, значения публичные): `ANTIRKN_GOOGLE_PROJECT_ID`, `ANTIRKN_GOOGLE_DESKTOP_CLIENT_ID` (Client ID Desktop OAuth-клиента того же проекта), а также, если нужно, `ANTIRKN_GOOGLE_PICKER_API_KEY` и `ANTIRKN_GOOGLE_PICKER_APP_ID`.
+
+**Repository secret** `ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET` — client secret того же Desktop-клиента, вшивается только в Linux/Windows-сборки (job `build` не использует Environment, поэтому секрет задаётся на уровне репозитория): `python3 -c "import json,os;print(json.load(open(os.path.expanduser('~/.config/antirkn/google/desktop-client.json')))['installed']['client_secret'],end='')" | gh secret set ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET`. Google не считает secret установленного приложения конфиденциальным (поток защищает PKCE), но в Git и журналы он не попадает. Без пары ID + secret релизная сборка Linux/Windows останавливается на шаге defines; check-сборки без неё (fork PR) собираются с выбором JSON при входе.
 
 ## 4. GitHub: защита репозитория
 

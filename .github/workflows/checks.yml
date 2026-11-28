@@ -68,3 +68,5 @@ jobs:
       mode: check
       cache: true
       retention-days: 7
+    secrets:
+      ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET }}

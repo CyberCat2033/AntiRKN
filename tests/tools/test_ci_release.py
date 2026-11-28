@@ -74,6 +74,26 @@ class DefinesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             google_defines.defines({'ANTIRKN_GOOGLE_PROJECT_ID': 'Bad_ID'}, False)
 
+    def test_desktop_client(self):
+        client = {'ANTIRKN_GOOGLE_PROJECT_ID': 'antirkn-prod',
+                  'ANTIRKN_GOOGLE_DESKTOP_CLIENT_ID': '123-abc.apps.googleusercontent.com',
+                  'ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET': 'GOCSPX-fixture'}
+        # Android and other non-desktop builds never receive the desktop client.
+        self.assertNotIn('ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET', google_defines.defines(client, False))
+        values = google_defines.defines(client, False, desktop=True)
+        self.assertEqual(values['ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET'], 'GOCSPX-fixture')
+        self.assertEqual(values['ANTIRKN_GOOGLE_DESKTOP_CLIENT_ID'], '123-abc.apps.googleusercontent.com')
+        # Release desktop builds require it; fork check builds may go without.
+        with self.assertRaises(ValueError):
+            google_defines.defines({'ANTIRKN_GOOGLE_PROJECT_ID': 'antirkn-prod'}, False, desktop=True)
+        self.assertNotIn('ANTIRKN_GOOGLE_DESKTOP_CLIENT_ID', google_defines.defines({}, True, desktop=True))
+        for broken in ({'ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET': ''},
+                       {'ANTIRKN_GOOGLE_DESKTOP_CLIENT_ID': 'evil.example.com'},
+                       {'ANTIRKN_GOOGLE_PROJECT_ID': ''}):
+            with self.assertRaises(ValueError) as caught:
+                google_defines.defines(dict(client, **broken), True, desktop=True)
+            self.assertNotIn('GOCSPX-fixture', str(caught.exception))
+
 
 class ChangelogTest(unittest.TestCase):
     TEXT = '# Changelog\n\n## [Unreleased]\n\n## [1.2.0] - 2026-11-27\n\n### Added\n- Updates.\n\n## [1.1.0] - 2026-10-01\n- Old.\n'
@@ -138,6 +158,51 @@ class PackageTest(unittest.TestCase):
                 self.assertIn(top + 'LICENSE', archive.namelist())
                 self.assertIn(top + 'DISCLAIMER.md', archive.namelist())
 
+    def test_deb_layout_control_and_reproducibility(self):
+        def members(path):
+            data, result, offset = path.read_bytes(), {}, 8
+            self.assertEqual(data[:8], b'!<arch>\n')
+            while offset < len(data):
+                header = data[offset:offset + 60]
+                self.assertEqual(header[58:60], b'`\n')
+                name, size = header[:16].decode().strip(), int(header[48:58])
+                result[name] = data[offset + 60:offset + 60 + size]
+                offset += 60 + size + size % 2
+            return result
+
+        with tempfile.TemporaryDirectory() as temporary:
+            bundle = fake_bundle(Path(temporary) / 'bundle', 'antirkn_manager')
+            first = package.deb(bundle, '1.2.0', Path(temporary) / 'a', 1700000000)
+            second = package.deb(bundle, '1.2.0', Path(temporary) / 'b', 1700000000)
+            self.assertEqual(first.name, 'AntiRKN-v1.2.0-linux-x64.deb')
+            self.assertEqual(first.read_bytes(), second.read_bytes())
+            parts = members(first)
+            self.assertEqual(list(parts), ['debian-binary', 'control.tar.gz', 'data.tar.gz'])
+            self.assertEqual(parts['debian-binary'], b'2.0\n')
+            with tarfile.open(fileobj=io.BytesIO(parts['control.tar.gz'])) as archive:
+                control = archive.extractfile('./control').read().decode()
+                md5sums = archive.extractfile('./md5sums').read().decode()
+            self.assertIn('Package: antirkn\n', control)
+            self.assertIn('Version: 1.2.0\n', control)
+            self.assertIn('Architecture: amd64\n', control)
+            self.assertIn('Depends: libgtk-3-0t64 | libgtk-3-0, libsecret-1-0\n', control)
+            with tarfile.open(fileobj=io.BytesIO(parts['data.tar.gz'])) as archive:
+                names = archive.getnames()
+                self.assertEqual(archive.getmember('./opt/antirkn/antirkn_manager').mode, 0o755)
+                self.assertEqual(archive.getmember('./opt/antirkn/lib/antirkn-mihomo').mode, 0o755)
+                link = archive.getmember('./usr/bin/antirkn_manager')
+                self.assertTrue(link.issym())
+                self.assertEqual(link.linkname, '/opt/antirkn/antirkn_manager')
+                self.assertTrue(all(m.uid == 0 and m.gid == 0 for m in archive.getmembers()))
+            # Root-owned install: no marker, so the app only reports new versions.
+            self.assertNotIn('./opt/antirkn/install-kind', names)
+            for name in ('LICENSE', 'DISCLAIMER.md', 'data/flutter_assets/AssetManifest.bin'):
+                self.assertIn('./opt/antirkn/' + name, names)
+            self.assertIn('./usr/share/applications/org.antirkn.antirkn_manager.desktop', names)
+            self.assertIn('./usr/share/icons/hicolor/256x256/apps/org.antirkn.antirkn_manager.png', names)
+            self.assertIn('opt/antirkn/antirkn_manager\n', md5sums)
+            self.assertTrue(names.index('./opt/antirkn') < names.index('./opt/antirkn/antirkn_manager'))
+
     def test_appdir(self):
         with tempfile.TemporaryDirectory() as temporary:
             bundle = fake_bundle(Path(temporary) / 'bundle', 'antirkn_manager')
@@ -180,6 +245,19 @@ class AssetsTest(unittest.TestCase):
     TAG, COMMIT, BUILD = 'v1.2.0', 'a' * 40, 10200
     CERT = 'b' * 64
 
+    def test_download_table_links_every_asset(self):
+        version = self.TAG[1:]
+        table = release_assets.downloads(version, 'owner/repo')
+        base = 'https://github.com/owner/repo/releases/download/%s/' % self.TAG
+        for name in release_assets.expected(version):
+            self.assertEqual(table.count('](%s%s)' % (base, name)), 1, name)
+        self.assertIn('%sSHA256SUMS' % base, table)
+        self.assertIn('img.shields.io/badge/APK-ARMv8-', table)
+        self.assertIn('img.shields.io/badge/tar.gz-x64-', table)
+        code, output = quiet(release_assets.main, ['downloads', '--version', version])
+        self.assertEqual(code, 0)
+        self.assertIn('CyberCat2033/AntiRKN/releases/download/%s/' % self.TAG, output)
+
     def fixture(self, directory):
         version = self.TAG[1:]
         names = release_assets.expected(version)
@@ -194,7 +272,8 @@ class AssetsTest(unittest.TestCase):
                 code = android_release.expected_code(arch, self.BUILD)
                 meta['apks'][name] = {'arch': arch, 'versionCode': code}
                 item.update(versionCode=code, certSha256=self.CERT)
-            artifacts.append(item)
+            if kind not in release_assets.RELEASE_ONLY:
+                artifacts.append(item)
         payload = {'schemaVersion': 1, 'appId': 'org.antirkn.manager', 'channel': 'stable', 'version': version,
                    'build': self.BUILD, 'tag': self.TAG, 'commit': self.COMMIT, 'minSupportedBuild': 1,
                    'releasedAt': '2026-11-27T00:00:00Z', 'notesUrl': 'https://github.com/x', 'artifacts': artifacts}
@@ -218,7 +297,8 @@ class AssetsTest(unittest.TestCase):
                                             'payload': base64.urlsafe_b64encode(raw).decode().rstrip('=')}))
             self.run_check(directory, payload, meta, envelope)
             lines = release_assets.sums(directory, '1.2.0', [])
-            self.assertEqual(len(lines), 8)
+            self.assertEqual(len(lines), 9)
+            self.assertTrue(any(line.endswith('linux-x64.deb') for line in lines))
 
     def test_check_rejects_mismatches(self):
         mutations = [
@@ -229,6 +309,9 @@ class AssetsTest(unittest.TestCase):
             lambda p, m: p.update(commit='c' * 40),
             lambda p, m: [a.update(versionCode=1) for a in p['artifacts'] if a['kind'] == 'android-apk'],
             lambda p, m: [a.update(certSha256='c' * 64) for a in p['artifacts'] if a['kind'] == 'android-apk'],
+            # The .deb is a release asset only; old clients reject unknown kinds.
+            lambda p, m: p['artifacts'].append(dict(p['artifacts'][-1], kind='linux-deb',
+                                                    fileName='AntiRKN-v1.2.0-linux-x64.deb')),
         ]
         for index, mutate in enumerate(mutations):
             with self.subTest(index=index), tempfile.TemporaryDirectory() as temporary:

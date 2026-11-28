@@ -3,11 +3,12 @@
 
 Archives hold one top-level directory named like the artifact and an
 `install-kind` marker next to the executable, so the in-app updater knows how
-it was installed. Entries are sorted and timestamped from SOURCE_DATE_EPOCH
+it was installed. The .deb installs under /opt without a marker (see deb()). Entries are sorted and timestamped from SOURCE_DATE_EPOCH
 (or --epoch) to keep archives reproducible for the same bundle.
 """
 import argparse
 import gzip
+import hashlib
 import io
 import os
 from pathlib import Path
@@ -32,6 +33,7 @@ LEGAL = ('LICENSE', 'DISCLAIMER.md')
 NAMES = {
     'linux-tarball': 'AntiRKN-v%s-linux-x64.tar.gz',
     'linux-appimage': 'AntiRKN-v%s-linux-x64.AppImage',
+    'linux-deb': 'AntiRKN-v%s-linux-x64.deb',
     'windows-portable': 'AntiRKN-v%s-windows-x64-portable.zip',
     'windows-installer': 'AntiRKN-v%s-windows-x64-setup.exe',
 }
@@ -147,6 +149,96 @@ def appdir(bundle, out):
     return out
 
 
+DEB_PREFIX = 'opt/antirkn'
+DEB_DEPENDS = 'libgtk-3-0t64 | libgtk-3-0, libsecret-1-0'
+
+
+def _ar_member(name, data, epoch):
+    header = '%-16s%-12d%-6d%-6d%-8s%-10d`\n' % (name, epoch, 0, 0, '100644', len(data))
+    return header.encode('ascii') + data + (b'\n' if len(data) % 2 else b'')
+
+
+def deb(bundle, version, out, epoch):
+    """Debian package for Ubuntu/Debian: the bundle under /opt/antirkn, a
+    launcher in /usr/bin, the desktop entry and icon. It carries no
+    install-kind marker: the files belong to root, so the app cannot replace
+    itself and only reports new versions with a link to the release page. The
+    .deb is a release asset, not an entry of the signed update manifest."""
+    target = out / artifact_name(version, 'linux-deb')
+    out.mkdir(parents=True, exist_ok=True)
+    data, md5sums, installed = io.BytesIO(), [], 0
+
+    def tar_add(archive, name, mode, payload=None, directory=False, link=None):
+        info = tarfile.TarInfo('./' + name if name else '.')
+        info.mtime, info.mode, info.uid, info.gid, info.uname, info.gname = epoch, mode, 0, 0, 'root', 'root'
+        if directory:
+            info.type = tarfile.DIRTYPE
+            archive.addfile(info)
+        elif link is not None:
+            info.type, info.linkname = tarfile.SYMTYPE, link
+            archive.addfile(info)
+        else:
+            info.size = len(payload)
+            archive.addfile(info, io.BytesIO(payload))
+
+    files = [(DEB_PREFIX + '/' + relative, path) for relative, path in bundle_files(bundle, LINUX_EXECUTABLE)]
+    extra = [(DEB_PREFIX + '/' + name, ROOT / name) for name in LEGAL]
+    extra.append(('usr/share/applications/%s.desktop' % APP_ID, PACKAGING / 'linux' / (APP_ID + '.desktop')))
+    extra.append(('usr/share/icons/hicolor/256x256/apps/%s.png' % APP_ID,
+                  ROOT / 'apps/manager/assets/branding/app_icon.png'))
+    executables = {DEB_PREFIX + '/' + LINUX_EXECUTABLE, DEB_PREFIX + '/lib/antirkn-mihomo'}
+    entries = sorted(files + extra)
+    directories = set()
+    for name, path in entries + [('usr/bin/' + LINUX_EXECUTABLE, None)]:
+        parts = name.split('/')
+        for depth in range(1, len(parts)):
+            directories.add('/'.join(parts[:depth]))
+    for name, path in entries:
+        if path.is_dir():
+            directories.add(name)
+    with gzip.GzipFile(filename='', mode='wb', fileobj=data, mtime=epoch) as packed:
+        with tarfile.open(fileobj=packed, mode='w', format=tarfile.GNU_FORMAT) as archive:
+            tar_add(archive, '', 0o755, directory=True)
+            for name in sorted(directories):
+                tar_add(archive, name, 0o755, directory=True)
+            for name, path in entries:
+                if path.is_dir():
+                    continue
+                payload = path.read_bytes()
+                mode = 0o755 if name in executables else mode_of(path)
+                tar_add(archive, name, mode, payload)
+                md5sums.append('%s  %s' % (hashlib.md5(payload).hexdigest(), name))
+                installed += len(payload)
+            tar_add(archive, 'usr/bin/' + LINUX_EXECUTABLE, 0o777,
+                    link='/%s/%s' % (DEB_PREFIX, LINUX_EXECUTABLE))
+    control_text = '\n'.join([
+        'Package: antirkn',
+        'Version: %s' % version,
+        'Architecture: amd64',
+        'Maintainer: CyberCat2033 <CyberCat2033@users.noreply.github.com>',
+        'Installed-Size: %d' % ((installed + 1023) // 1024),
+        'Depends: %s' % DEB_DEPENDS,
+        'Section: net',
+        'Priority: optional',
+        'Homepage: https://github.com/CyberCat2033/AntiRKN',
+        'Description: Manage your own servers and client profiles',
+        ' AntiRKN sets up and maintains your own Ubuntu servers over SSH and',
+        ' builds Mihomo client profiles for their users.',
+        '']).encode('utf-8')
+    control = io.BytesIO()
+    with gzip.GzipFile(filename='', mode='wb', fileobj=control, mtime=epoch) as packed:
+        with tarfile.open(fileobj=packed, mode='w', format=tarfile.GNU_FORMAT) as archive:
+            tar_add(archive, '', 0o755, directory=True)
+            tar_add(archive, 'control', 0o644, control_text)
+            tar_add(archive, 'md5sums', 0o644, ('\n'.join(md5sums) + '\n').encode('utf-8'))
+    with open(str(target), 'wb') as package:
+        package.write(b'!<arch>\n')
+        package.write(_ar_member('debian-binary', b'2.0\n', epoch))
+        package.write(_ar_member('control.tar.gz', control.getvalue(), epoch))
+        package.write(_ar_member('data.tar.gz', data.getvalue(), epoch))
+    return target
+
+
 def vcruntime(bundle, source):
     """Copy the MSVC runtime next to the executable (app-local deployment)."""
     if not (bundle / WINDOWS_EXECUTABLE).is_file():
@@ -161,7 +253,7 @@ def vcruntime(bundle, source):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
-    for name in ('tarball', 'portable'):
+    for name in ('tarball', 'portable', 'deb'):
         command = commands.add_parser(name)
         command.add_argument('--bundle', type=Path, required=True)
         command.add_argument('--version', required=True)
@@ -181,6 +273,8 @@ def main(argv=None):
     try:
         if options.command == 'tarball':
             result = tarball(options.bundle, options.version, options.out, epoch_of(options.epoch))
+        elif options.command == 'deb':
+            result = deb(options.bundle, options.version, options.out, epoch_of(options.epoch))
         elif options.command == 'portable':
             result = portable(options.bundle, options.version, options.out, epoch_of(options.epoch))
         elif options.command == 'appdir':
