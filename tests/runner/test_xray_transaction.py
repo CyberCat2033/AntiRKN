@@ -36,6 +36,15 @@ class XrayTransactionTests(unittest.TestCase):
         self.patch(x,'restart',self.restart)
         self.patch(x.os,'chown',lambda *a:None)
         self.patch(x,'panel_api',self.panel_api)
+        # The server's own traffic through the inbounds (upgrade_probe).
+        self.probe_before={};self.probes=[]
+        self.patch(x,'traffic_baseline',lambda:dict(self.probe_before))
+        import upgrade_probe
+        self.patch(upgrade_probe,'probe_vless',self.probe_vless)
+        self.patch(x.time,'sleep',lambda s:None)
+    def probe_vless(self,**kw):
+        self.events.append('probe')
+        return self.probes.pop(0) if self.probes else {k:True for k in self.probe_before}
     def arm(self,info):
         # Like the real arm(): the unit file exists before anything else runs.
         (self.root/'units').mkdir(exist_ok=True);(self.root/'units'/x.unit(info['id'],'rollback')).write_text('unit')
@@ -83,6 +92,35 @@ class XrayTransactionTests(unittest.TestCase):
         self.assertEqual(self.binary.stat().st_mode&0o777,0o751)
         self.assertEqual(self.finish(begin)['phase'],'committed');self.assertEqual(self.finish(begin)['phase'],'committed')
         self.assertEqual(self.configuration['settings'],{'route':'preserve'})
+    def test_the_window_opens_only_once_traffic_passes_through_the_new_core(self):
+        # RU 2026-11-28: the window opened 1.9 s after Xray 26.11.9 started,
+        # while REALITY still held handshakes for its target probe.
+        self.probe_before={'vless:443':True,'vless:8443':False}
+        self.probes=[{'vless:443':False},{'vless:443':False},{'vless:443':True}]
+        self.begin();x.apply(self.store,self.key)
+        info=x.load(self.store,self.key)
+        self.assertEqual(info['phase'],'awaiting_checks')
+        self.assertEqual(info['probeBefore'],self.probe_before)
+        self.assertEqual(self.events,['armed','restart','panel_api','probe','probe','probe'])
+    def test_no_traffic_through_the_new_core_rolls_back(self):
+        self.probe_before={'vless:443':True}
+        with patch.object(x,'TRAFFIC_WAIT',0):
+            self.probes=[{'vless:443':False}]*3
+            self.begin();x.apply(self.store,self.key)
+        info=x.load(self.store,self.key)
+        self.assertEqual((info['phase'],info['code']),('rolled_back','xray_check_failed'))
+        self.assertEqual(self.binary.read_bytes(),b'old')
+    def test_a_rollback_is_reported_once_traffic_is_back(self):
+        self.probe_before={'vless:443':True}
+        begin=self.begin();x.apply(self.store,self.key)
+        self.events.clear();self.probes=[{'vless:443':False},{'vless:443':True}]
+        self.assertEqual(self.finish(begin,commit=False)['phase'],'rolled_back')
+        self.assertEqual(self.events,['restart','probe','probe','retired'])
+    def test_nothing_to_wait_for_without_a_working_baseline(self):
+        self.probe_before={'vless:443':False}
+        self.begin();x.apply(self.store,self.key)
+        self.assertEqual(x.load(self.store,self.key)['phase'],'awaiting_checks')
+        self.assertNotIn('probe',self.events)
     def test_timeout_and_late_commit_restore_previous_binary(self):
         begin=self.begin();x.apply(self.store,self.key)
         info=x.load(self.store,self.key);info['deadline']=time.time()-1;x.save(self.store,info)

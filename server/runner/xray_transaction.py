@@ -42,6 +42,51 @@ BEGIN_FIELDS = {'panelId', 'fingerprint', 'leases', 'network', 'baseline', 'core
 # How often the watchdog logs in to 3x-ui while the device compares.
 PANEL_CHECK_SECONDS = 30
 
+# After a start REALITY holds every handshake until its probe of the target
+# ended (VM: 5-13 s for the server's own probe), so the device's window opens
+# and a rollback is reported only once the server's own traffic through each
+# inbound that worked before passes again (RU 2026-11-28: the window opened
+# 1.9 s after the start of Xray 26.11.9).
+TRAFFIC_WAIT = 90
+# What the device's window keeps after the wait: its retries and the commit.
+WINDOW_RESERVE = 150
+
+def traffic_baseline():
+    """{target: ok} through the installed core before the switch."""
+    import upgrade_probe
+    try:
+        before = upgrade_probe.probe_vless(deadline=time.monotonic() + 60)
+    except Exception as error:
+        sys.stderr.write('[runner] xray probe baseline failed: %s\n' % type(error).__name__)
+        return {}
+    if any(not ok for ok in before.values()):
+        sys.stderr.write('[runner] xray probe baseline: %d of %d targets fail\n'
+                         % (sum(1 for ok in before.values() if not ok), len(before)))
+    return before
+
+def await_traffic(before, budget, label):
+    """Seconds until every target that worked before carries traffic through
+    the running core again; None when `budget` ran out first. Nothing worked
+    before: nothing to wait for (0)."""
+    import upgrade_probe
+    if not any((before or {}).values()):
+        return 0.0
+    started = time.monotonic()
+    deadline = started + max(0, budget)
+    while True:
+        try:
+            failed = upgrade_probe.compare(before, upgrade_probe.probe_vless(deadline=deadline))
+        except Exception:
+            failed = ['error']
+        if not failed:
+            sys.stderr.write('[runner] xray %s traffic ready after %.1f s\n' % (label, time.monotonic() - started))
+            return time.monotonic() - started
+        if time.monotonic() + 3 >= deadline:
+            sys.stderr.write('[runner] xray %s traffic not ready after %.1f s: %d targets\n'
+                             % (label, time.monotonic() - started, len(failed)))
+            return None
+        time.sleep(3)
+
 def boot(): return Path('/proc/sys/kernel/random/boot_id').read_text().strip()
 def uptime(): return float(Path('/proc/uptime').read_text().split()[0])
 def expired(info):
@@ -369,11 +414,15 @@ def apply(store,key):
             leases(store,info['payload']['leases'])
             if snapshot(store,info['payload']['panelId'])!=info['before']:raise UpdateError('xray_check_changed')
             config_test(candidate)
+            if 'probeBefore' not in info:
+                info['probeBefore']=traffic_baseline();save(store,info)
             info.update(phase='replacing',newHash=hashlib.sha256(candidate.read_bytes()).hexdigest(),code='replacing');save(store,info)
             replace_binary(info,candidate.read_bytes())
             restart(store,info,info['candidate'])
             panel_api(store,info)
             if not unchanged(store,info,new=True):raise UpdateError('xray_check_changed')
+            budget=min(TRAFFIC_WAIT,info['deadline']-time.time()-WINDOW_RESERVE)
+            if await_traffic(info['probeBefore'],budget,'switch') is None:raise UpdateError('xray_check_failed')
             info.update(phase='awaiting_checks',code='awaiting_checks');save(store,info)
     except Exception as error:
         with probes.operation_lock(store):
@@ -423,6 +472,9 @@ def rollback(store,info):
     replace_binary(info,previous.read_bytes())
     restart(store,info,info['current'])
     if hashlib.sha256(BINARY.read_bytes()).hexdigest()!=info['oldHash']:raise UpdateError('xray_check_rollback')
+    # Reported once the restored core carries traffic again (bounded); a
+    # rollback whose traffic stays unconfirmed still stands (journal).
+    await_traffic(info.get('probeBefore'),TRAFFIC_WAIT,'rollback')
     # External configuration edits are preserved, so report them separately.
     if not unchanged(store,info,new=False):info['code']='xray_check_changed'
     info['phase']='rolled_back';save(store,info);retire(info);prune(store);return public(info)
