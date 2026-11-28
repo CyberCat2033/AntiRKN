@@ -91,6 +91,31 @@ void main() {
     expect(c.missingOnServer('one'), 0);
   });
 
+  test(
+    'a resource holding a connection check\'s test client is not resent',
+    () async {
+      // RU 2026-11-28: a lease left open after an upgrade kept its test
+      // client in the inbound; the app offered and auto-sent the resource
+      // and the server refused it as changed.
+      final remote = remotes['one']!;
+      final held = [
+        for (final o in remote.state)
+          {...o, 'confirmed': false, 'reason': 'probe_client'},
+      ];
+      remote.customState = held;
+      await c.refreshServer('one');
+      remote.actions.clear();
+      expect(c.missingOnServer('one'), 0);
+      await c.reconcile();
+      expect(remote.actions.where((a) => a == 'vless_plan'), isEmpty);
+      remote.customState = [
+        for (final o in held) {...o, 'reason': 'changed'},
+      ];
+      await c.refreshServer('one');
+      expect(c.missingOnServer('one'), 1);
+    },
+  );
+
   test('a deletion that never reached the server is sent by itself', () async {
     final saved = c.workspace.inbounds.single;
     await c.deleteInbounds([saved]);

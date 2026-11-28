@@ -326,24 +326,29 @@ class DeviceUpgradeChecks {
   static Duration closeRetry = const Duration(seconds: 3);
 
   /// Ends the leases (the server refuses while an upgrade still needs them;
-  /// their own expiry stays armed) and the connection traffic.
+  /// their own expiry stays armed) and the connection traffic. A lost
+  /// connection is reconnected and the end asked again: a lease left open
+  /// keeps its test client for up to 15 min, and meanwhile the resource
+  /// looks changed and further checks and upgrades are refused (RU
+  /// 2026-11-28: the network dropped right after a confirmed upgrade).
   Future<void> close() async {
     final until = DateTime.now().add(closeWait);
     for (final lease in leases) {
       while (true) {
         final cleanup = CancellationToken();
-        final limit = Timer(const Duration(seconds: 10), cleanup.cancel);
+        final limit = Timer(const Duration(seconds: 20), cleanup.cancel);
         String? code;
         try {
+          await runner.reconnected(cleanup);
           code = (await request('probe_end', lease, null, cleanup)).code;
         } catch (_) {
         } finally {
           limit.cancel();
         }
-        if (!const {'probe_busy', 'xray_check_busy'}.contains(code) ||
-            !DateTime.now().isBefore(until)) {
-          break;
-        }
+        final again =
+            code == null ||
+            const {'probe_busy', 'xray_check_busy'}.contains(code);
+        if (!again || !DateTime.now().isBefore(until)) break;
         await Future<void>.delayed(closeRetry);
       }
     }

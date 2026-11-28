@@ -2301,6 +2301,11 @@ class VpnController extends ChangeNotifier {
   /// How many of the app's resources for [target] the server does not have,
   /// once its state was read and nothing is being applied: never sent, lost
   /// with a reinstalled server or removed outside the app.
+  ///
+  /// A resource that only carries the test client of an open connection
+  /// check (`reason: probe_client`) is there: the check's lease removes the
+  /// client, and sending the resource meanwhile is refused as a conflict
+  /// (RU 2026-11-28, after an upgrade whose lease end was lost).
   int missingOnServer(String target) {
     // A server in service mode is not offered resources until it returns.
     if (workspace.inServiceMode(target)) return 0;
@@ -2308,7 +2313,11 @@ class VpnController extends ChangeNotifier {
     if (observed == null) return 0;
     return _resourceIds(target, deleted: false)
         .where(
-          (id) => !observed.any((o) => o['id'] == id && o['confirmed'] == true),
+          (id) => !observed.any(
+            (o) =>
+                o['id'] == id &&
+                (o['confirmed'] == true || o['reason'] == 'probe_client'),
+          ),
         )
         .length;
   }

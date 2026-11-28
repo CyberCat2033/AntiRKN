@@ -2473,7 +2473,7 @@ class RunnerController extends ChangeNotifier {
   /// the switch restarts the server's Xray, and the device's own VPN (often
   /// through that server) or network can change meanwhile (RU 2026-11-28:
   /// the checks passed, then the commit found no connection and gave up).
-  Future<RunnerTransport> _reconnected(CancellationToken token) async {
+  Future<RunnerTransport> reconnected(CancellationToken token) async {
     while (true) {
       token.check();
       final remote = transport();
@@ -2498,7 +2498,7 @@ class RunnerController extends ChangeNotifier {
     CancellationToken token,
   ) async {
     while (true) {
-      final remote = await _reconnected(token);
+      final remote = await reconnected(token);
       try {
         return await remote.request(request, token, sudoPassword: password());
       } on Object {

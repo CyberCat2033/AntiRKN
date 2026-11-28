@@ -37,6 +37,9 @@ class ComponentRemote extends x.UpgradeRemote {
   /// the leases while the window's rollback runs.
   int endBusy = 0;
 
+  /// probe_end finds the connection gone this many times.
+  int endDrops = 0;
+
   Map<String, dynamic> jobJson() => runnerJob(
     job!,
     kind: 'component_upgrade_apply',
@@ -124,6 +127,11 @@ class ComponentRemote extends x.UpgradeRemote {
       if (commitRefusal != null) return reply(commitRefusal!, false);
       events.add('upgrade_confirmed');
       return reply('ok', false);
+    }
+    if (a == 'probe_end' && endDrops > 0) {
+      endDrops--;
+      calls.add(a);
+      throw const SshFailure(SshIssue.network);
     }
     if (a == 'probe_end' && endBusy > 0) {
       endBusy--;
@@ -376,6 +384,23 @@ void main() {
     // 2 leases, the first one refused 3 times before it ends.
     expect(remote.calls.where((a) => a == 'probe_end').length, 5);
     expect(remote.endBusy, 0);
+    expect(vpn.upgradeBusy, isFalse);
+  });
+
+  test('a lease end lost with the connection is asked again', () async {
+    await setup();
+    DeviceUpgradeChecks.closeRetry = Duration.zero;
+    addTearDown(
+      () => DeviceUpgradeChecks.closeRetry = const Duration(seconds: 3),
+    );
+    // RU 2026-11-28: the network dropped right after a confirmed upgrade
+    // and the lease kept its test client in the inbound for 15 minutes.
+    remote.endDrops = 2;
+    await runner.installComponentVersion(candidate);
+    expect(runner.upgradeCheckPhase, 'committed');
+    // 2 leases, the first one lost twice before it ends.
+    expect(remote.calls.where((a) => a == 'probe_end').length, 4);
+    expect(remote.endDrops, 0);
     expect(vpn.upgradeBusy, isFalse);
   });
 
