@@ -6,6 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Publishing a changed client to Drive takes fewer requests: the publication registry is checked once per run, the privacy check runs alongside the file read, and Drive's own content hash replaces downloading the file to compare it.
+
 ## [0.1.2] - 2026-11-28
 
 ### Added

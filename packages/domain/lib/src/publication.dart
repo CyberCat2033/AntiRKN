@@ -37,6 +37,7 @@ final class PublicationFile {
     required this.properties,
     this.downloadUrl,
     this.resourceKey,
+    this.checksum,
     this.trashed = false,
     this.shared = false,
   });
@@ -44,6 +45,10 @@ final class PublicationFile {
   final bool editable, trashed, shared;
   final Map<String, String> properties;
   final String? downloadUrl, resourceKey;
+
+  /// SHA-256 of the stored content as Drive computed it (lowercase hex), when
+  /// Drive reports one. It confirms the bytes without downloading them.
+  final String? checksum;
   bool get folder => mimeType == 'application/vnd.google-apps.folder';
   bool get binary => !mimeType.startsWith('application/vnd.google-apps.');
   @override

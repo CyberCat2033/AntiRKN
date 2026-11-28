@@ -115,6 +115,9 @@ class Remote implements PublicationRemoteStore {
       profileDownloadCalls = 0,
       profilePropertyWrites = 0;
   bool loseCreate = false, loseUpdate = false, linkBroken = false;
+
+  /// Whether metadata carries Drive's SHA-256 of the content.
+  bool checksums = false;
   String? pauseContent;
   final paused = Completer<void>(), release = Completer<void>();
   final shared = <String>{};
@@ -173,6 +176,14 @@ class Remote implements PublicationRemoteStore {
       editable: true,
       properties: Map.from(b.properties),
       downloadUrl: 'https://drive.google.com/uc?id=$id',
+      checksum: checksums && !b.folder
+          ? Sha256()
+                .toSync()
+                .hashSync(b.content)
+                .bytes
+                .map((v) => v.toRadixString(16).padLeft(2, '0'))
+                .join()
+          : null,
     );
   }
 
@@ -834,26 +845,83 @@ void main() {
       return (repo, remote, coord);
     }
 
-    test(
-      'unchanged profile with force reads registry and profile only',
-      () async {
-        final (_, remote, coord) = await warm();
-        expect(
-          (await coord.publish(user, force: true))?['status'],
-          'published',
-        );
-        expect(remote.calls, ['getFile:registry', 'getFile:profile']);
-      },
-    );
+    test('unchanged profile with force reads the profile only: the registry '
+        'entry is already known to this coordinator', () async {
+      final (_, remote, coord) = await warm();
+      expect((await coord.publish(user, force: true))?['status'], 'published');
+      expect(remote.calls, ['getFile:profile']);
+    });
+    test('a new coordinator checks the registry once', () async {
+      final (repo, remote, _) = await warm();
+      final coord = coordinator(repo, remote);
+      expect((await coord.publish(user, force: true))?['status'], 'published');
+      expect(remote.calls, [
+        'getFile:folder',
+        'getFile:registry',
+        'download:registry',
+        'getFile:registry',
+        'getFile:profile',
+      ]);
+      remote.calls.clear();
+      expect((await coord.publish(user, force: true))?['status'], 'published');
+      expect(remote.calls, ['getFile:profile']);
+    });
     test('changed existing profile adds only the conditional write', () async {
       final (repo, remote, coord) = await warm();
       repo.current = await draft('head-2', ancestors: {'head-1'});
       expect((await coord.publish(user, force: true))?['status'], 'published');
+      expect(remote.calls, ['getFile:profile', 'updateFile:profile']);
+    });
+    test('a changed profile whose etag this device did not record is written '
+        'without a download when Drive reports the content hash', () async {
+      final (repo, remote, coord) = await warm(
+        access: PublicationAccess.private,
+      );
+      remote
+        ..checksums = true
+        ..latency = const Duration(milliseconds: 2);
+      // Another device wrote the current version.
+      final result = jsonDecode(repo.documents['result/$user']!) as Map;
+      repo.documents['result/$user'] = canonicalJson({
+        ...result,
+        'etag': '"stale"',
+      });
+      repo.current = await draft('head-2', ancestors: {'head-1'});
+      expect((await coord.publish(user, force: true))?['status'], 'published');
       expect(remote.calls, [
-        'getFile:registry',
+        'checkPrivate',
         'getFile:profile',
         'updateFile:profile',
       ]);
+      // The permission check and the metadata read are one round trip.
+      expect(remote.maxInFlight, 2);
+      expect(remote.blobs[remote.profileId]!.content, repo.current!.bytes);
+    });
+    test(
+      'Drive\'s content hash finds an external edit without a download',
+      () async {
+        final (repo, remote, coord) = await warm();
+        remote.checksums = true;
+        final file = remote.blobs[remote.profileId]!;
+        file.content = bytes('external edit');
+        file.version++;
+        repo.current = await draft('head-2', ancestors: {'head-1'});
+        expect((await coord.publish(user, force: true))?['issue'], 'readback');
+        expect(remote.calls, ['getFile:profile']);
+        expect(remote.updatedProfiles, 0);
+      },
+    );
+    test('an unchanged profile confirmed by Drive\'s content hash is not '
+        'downloaded or written', () async {
+      final (repo, remote, coord) = await warm();
+      remote.checksums = true;
+      final result = jsonDecode(repo.documents['result/$user']!) as Map;
+      repo.documents['result/$user'] = canonicalJson({
+        ...result,
+        'etag': '"stale"',
+      });
+      expect((await coord.publish(user, force: true))?['status'], 'published');
+      expect(remote.calls, ['getFile:profile']);
     });
     test('first publication with a link reads the created file back once and '
         'verifies the public bytes', () async {
@@ -919,9 +987,17 @@ void main() {
         for (final id in users) coord.publish(id, force: true),
       ]);
       expect(results.map((r) => r?['status']), everyElement('published'));
-      expect(remote.calls.where((c) => c == 'getFile:registry'), hasLength(1));
+      expect(remote.calls.where((c) => c == 'getFile:registry'), isEmpty);
       expect(remote.calls.where((c) => c == 'getFile:profile'), hasLength(4));
-      expect(remote.calls, hasLength(5));
+      expect(remote.calls, hasLength(4));
+      // A new batch reads the registry once for all of its workers.
+      remote.calls.clear();
+      final next = coordinator(repo, remote);
+      await Future.wait([
+        for (final id in users) next.publish(id, force: true),
+      ]);
+      expect(remote.calls.where((c) => c == 'download:registry'), hasLength(1));
+      expect(remote.calls.where((c) => c == 'getFile:profile'), hasLength(4));
     });
     test('parallel first publications keep every reservation', () async {
       final users = [for (var i = 1; i <= 4; i++) '$i' * 32];

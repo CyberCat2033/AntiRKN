@@ -199,9 +199,43 @@ void main() {
     );
     expect(written.etag, '"next-etag"');
     expect(written.properties['antirknHash'], 'stored');
+    expect(written.checksum, isNull);
+    expect(
+      http.requests.single.uri.queryParameters['fields'],
+      contains('sha256Checksum'),
+    );
     expect(
       http.requests.single.uri.queryParameters['fields'],
       contains('properties'),
+    );
+    http.reply = (_) async => response(200, {
+      'id': 'fixture',
+      'title': 'a.yml',
+      'mimeType': 'application/yaml',
+      'etag': '"next-etag"',
+      'sha256Checksum': 'AB' * 32,
+    });
+    expect(
+      (await drive.updateFile(
+        file,
+        Uint8List(1),
+        properties: const {},
+      )).checksum,
+      'ab' * 32,
+    );
+    http.reply = (_) async => response(200, {
+      'id': 'fixture',
+      'title': 'a.yml',
+      'mimeType': 'application/yaml',
+      'sha256Checksum': 'not-a-hash',
+    });
+    expect(
+      (await drive.updateFile(
+        file,
+        Uint8List(1),
+        properties: const {},
+      )).checksum,
+      isNull,
     );
     http.reply = (_) async => response(200, {});
     await expectLater(

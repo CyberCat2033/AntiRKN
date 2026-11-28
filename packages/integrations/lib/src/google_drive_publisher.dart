@@ -28,9 +28,9 @@ final class GoogleDrivePublisher
   @override
   String get accountKey => _accountKey;
   static const _v2Fields =
-      'id,title,mimeType,version,etag,shared,labels(trashed),webContentLink,resourceKey,properties,capabilities(canEdit)';
+      'id,title,mimeType,version,etag,shared,labels(trashed),webContentLink,resourceKey,sha256Checksum,properties,capabilities(canEdit)';
   static const _fields =
-      'id,name,mimeType,version,shared,trashed,webContentLink,resourceKey,appProperties,capabilities(canEdit)';
+      'id,name,mimeType,version,shared,trashed,webContentLink,resourceKey,sha256Checksum,appProperties,capabilities(canEdit)';
 
   void _account() {
     if (tokens.accountKey != _accountKey) {
@@ -174,6 +174,11 @@ final class GoogleDrivePublisher
             (value['labels'] as Map?)?['trashed'] == true,
         downloadUrl: value['webContentLink'] as String?,
         resourceKey: value['resourceKey'] as String?,
+        checksum: switch (value['sha256Checksum']) {
+          final String hex when RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(hex) =>
+            hex.toLowerCase(),
+          _ => null,
+        },
       );
     } catch (_) {
       throw const PublicationFailure(PublicationIssue.invalid);

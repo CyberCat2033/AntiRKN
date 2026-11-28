@@ -88,8 +88,9 @@ void main() {
     expect((await coord.publish(f.user, force: true))?['status'], 'published');
     remote.calls.clear();
     expect((await coord.publish(f.user, force: true))?['status'], 'published');
+    // The entry is taken from this coordinator's registry; the fence
+    // checks the registry before the profile and before the result.
     expect(remote.calls, [
-      'getFile:registry',
       'getFile:registry',
       'getFile:profile',
       'getFile:registry',
@@ -98,7 +99,6 @@ void main() {
     repo.current = await f.draft('two', ancestors: {'one'});
     expect((await coord.publish(f.user, force: true))?['status'], 'published');
     expect(remote.calls, [
-      'getFile:registry',
       'getFile:registry',
       'getFile:profile',
       'getFile:registry',

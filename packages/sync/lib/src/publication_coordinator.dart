@@ -237,12 +237,23 @@ final class PublicationCoordinator {
       for (var attempt = 0; attempt < 4; attempt++) {
         try {
           var createdNow = false;
+          // The permission check of an existing file runs alongside its
+          // metadata read and is awaited before any write; its failure is
+          // reported first, as when it ran alone.
+          var privacy =
+              settings.access == PublicationAccess.private &&
+                  entry['created'] == true
+              ? remote.checkPrivate(fileId)
+              : null;
+          privacy?.then<void>((_) {}, onError: (Object _) {});
           try {
             file = await remote.getFile(fileId);
           } on PublicationFailure catch (e) {
             if (e.issue != PublicationIssue.missing) {
               rethrow;
             }
+            // Checked again for the file created below.
+            privacy = null;
             if (entry['created'] == true) {
               // Drive file was deleted externally after a successful publication.
               // Reset the registry entry to allow recreation with a fresh fileId.
@@ -289,10 +300,7 @@ final class PublicationCoordinator {
               f.trashed) {
             throw const PublicationFailure(PublicationIssue.invalid);
           }
-          // The permission check runs alongside the content read and is
-          // awaited before any write; its failure is reported first, as
-          // when it ran alone.
-          final privacy = settings.access == PublicationAccess.private
+          privacy ??= settings.access == PublicationAccess.private
               ? remote.checkPrivate(fileId)
               : null;
           privacy?.then<void>((_) {}, onError: (Object _) {});
@@ -305,6 +313,7 @@ final class PublicationCoordinator {
                 !draft.ancestors.contains(head)) {
               throw const PublicationFailure(PublicationIssue.conflict);
             }
+            final checksum = f.checksum;
             final skipCreatedLink =
                 createdNow &&
                 settings.access == PublicationAccess.link &&
@@ -317,7 +326,15 @@ final class PublicationCoordinator {
                 (previousEtag != null &&
                     previousEtag == f.etag &&
                     remoteHash != null);
-            if (canSkipDownload) {
+            if (checksum != null && !forceUpload) {
+              // Drive's own hash of the stored bytes: content edited outside
+              // the publisher no longer matches the hash it wrote, as a
+              // downloaded copy would not.
+              if (checksum != remoteHash) {
+                throw const PublicationFailure(PublicationIssue.readback);
+              }
+              hash = checksum;
+            } else if (canSkipDownload) {
               hash = remoteHash ?? '';
               unverifiedCreate = skipCreatedLink;
             } else {
@@ -598,13 +615,26 @@ final class PublicationCoordinator {
   }
 
   /// An existing final entry is only read, without the registry lock, so
-  /// parallel publications share one registry read. Changes run under the
+  /// parallel publications share one registry read, and once per
+  /// coordinator (one publication batch). Changes run under the
   /// lock and are written with If-Match.
   Future<Map<String, dynamic>> _reserve(
     String registryId,
     PublicationDraft draft,
     Future<void> Function() guard,
   ) async {
+    // A final entry already read by this coordinator is not read again: its
+    // file is checked by its own properties, and a registry change for this
+    // client (a reset or a binding) is found by the next batch.
+    if (_cachedRegistry case (
+      final file,
+      final value,
+    ) when file.id == registryId) {
+      if ((value['users'] as Map)[draft.userId] case final Map existing
+          when existing['pending'] != true) {
+        return Map<String, dynamic>.from(existing);
+      }
+    }
     final generation = _registryGeneration;
     final read = await _fetchRegistry(registryId, draft.workspaceId);
     if ((read.$2['users'] as Map)[draft.userId] case final Map existing
