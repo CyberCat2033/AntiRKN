@@ -6,13 +6,6 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Fixed
-
-- The licenses page shows the Go standard library license text again (it was empty in 0.1.2).
-- The 3x-ui / Xray update shows the same progress, Stop and result as other components, without a duplicate job card.
-- The TrustTunnel card is usable right after connecting: its own refresh no longer disables Add, Enabled and Edit.
-- A 3x-ui update no longer fails while the new panel is still starting; a rollback restores the previous database, versions and connections, so client profiles do not stay unconfirmed.
-
 ## [0.1.2] - 2026-11-28
 
 ### Added
@@ -43,6 +36,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 - Updates: Ubuntu packages are checked automatically on connection (read-only, at most every 6 hours) and the result is kept across leaving the page and restarts; preparing other components no longer resets it to "Not checked". Update with an older result reads the package list again first.
 - Settings → Synchronization shows the Google account picture for an account connected before pictures were kept; it is picked up at the next access renewal, without signing in again.
+- The 3x-ui / Xray update shows the same progress, Stop and result as other components, without a duplicate job card.
+- The TrustTunnel card is usable right after connecting: its own refresh no longer disables Add, Enabled and Edit.
+- A 3x-ui update no longer fails while the new panel is still starting; a rollback restores the previous database, versions and connections, so client profiles do not stay unconfirmed.
 
 ## [0.1.1] - 2026-11-28
 
