@@ -22,7 +22,12 @@ DESKTOP = {
     'windows-portable': 'AntiRKN-v%s-windows-x64-portable.zip',
     'linux-tarball': 'AntiRKN-v%s-linux-x64.tar.gz',
     'linux-appimage': 'AntiRKN-v%s-linux-x64.AppImage',
+    'linux-deb': 'AntiRKN-v%s-linux-x64.deb',
 }
+# Release assets that are not entries of the signed update manifest: clients
+# parse artifact kinds strictly, so a new kind there would break every
+# installed version's update check.
+RELEASE_ONLY = {'linux-deb'}
 SUMS = 'SHA256SUMS'
 
 
@@ -43,6 +48,7 @@ DOWNLOAD_ROWS = (
     ('Windows', None, '0078D4', [('Setup', 'x64', DESKTOP['windows-installer']),
                                  ('Portable', 'x64', DESKTOP['windows-portable'])]),
     ('Linux', 'linux', 'E95420', [('AppImage', 'x64', DESKTOP['linux-appimage']),
+                                  ('DEB', 'x64', DESKTOP['linux-deb']),
                                   ('tar.gz', 'x64', DESKTOP['linux-tarball'])]),
 )
 
@@ -125,7 +131,7 @@ def check(payload_path, directory, meta_path, tag, commit, build, manifest_path=
     seen = set()
     for item in payload.get('artifacts', []):
         name = item.get('fileName', '')
-        if name not in names or name in seen:
+        if name not in names or name in seen or names[name][0] in RELEASE_ONLY:
             raise AssetError('unexpected or duplicate artifact %r' % name)
         seen.add(name)
         kind, arch = names[name]
@@ -142,8 +148,9 @@ def check(payload_path, directory, meta_path, tag, commit, build, manifest_path=
                 raise AssetError('%s versionCode %r, APK has %d' % (name, item.get('versionCode'), entry['versionCode']))
             if item.get('certSha256') != meta.get('certSha256'):
                 raise AssetError('%s certSha256 does not match the signed APK' % name)
-    if seen != set(names):
-        raise AssetError('payload lacks artifacts: %s' % ', '.join(sorted(set(names) - seen)))
+    manifest = {name for name, (kind, _) in names.items() if kind not in RELEASE_ONLY}
+    if seen != manifest:
+        raise AssetError('payload lacks artifacts: %s' % ', '.join(sorted(manifest - seen)))
     if manifest_path is not None:
         if json.loads(decode_envelope(manifest_path).decode('utf-8')) != payload:
             raise AssetError('signed manifest payload differs from payload.json')

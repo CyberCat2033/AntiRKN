@@ -220,4 +220,20 @@ void main() {
       expect(parse(control), AppUpdateCode.manifestInvalid);
     });
   });
+  test('release files map to artifact kinds; the .deb stays out', () {
+    expect(appUpdateArtifactOf('AntiRKN-v1.2.3-linux-x64.tar.gz', 'v1.2.3'), (
+      AppUpdateKind.linuxTarball,
+      'x64',
+    ));
+    // Release-only: installed clients reject unknown kinds in the manifest.
+    expect(
+      appUpdateArtifactOf('AntiRKN-v1.2.3-linux-x64.deb', 'v1.2.3'),
+      isNull,
+    );
+    expect(appUpdateArtifactOf('SHA256SUMS', 'v1.2.3'), isNull);
+    expect(
+      () => appUpdateArtifactOf('AntiRKN-v1.2.3-linux-x64.rpm', 'v1.2.3'),
+      throwsA(isA<ReleaseToolFailure>()),
+    );
+  });
 }

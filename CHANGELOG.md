@@ -6,10 +6,14 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The release page has a download table: one button per platform and package.
+- Linux: a `.deb` package for Ubuntu and Debian (`sudo apt install ./AntiRKN-…-linux-x64.deb`). It reports new versions with a link to the release page; the AppImage and the archive keep updating themselves.
+
 ### Changed
 
 - Windows and Linux: Google sign-in no longer asks for a Desktop OAuth JSON file; the client is built into the app, as on Android.
-- The release page has a download table: one button per platform and package.
 
 ### Fixed
 

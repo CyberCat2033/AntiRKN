@@ -37,6 +37,9 @@ final class ReleaseToolFailure implements Exception {
   };
   final known = desktop[rest];
   if (known != null) return known;
+  // Release-only asset: root-owned installs cannot replace themselves, and an
+  // unknown kind in the manifest would fail every installed client's check.
+  if (rest == 'linux-x64.deb') return null;
   final android = RegExp(r'^android-([a-z0-9_-]+)\.apk$').firstMatch(rest);
   final arch = android?.group(1);
   if (arch != null &&

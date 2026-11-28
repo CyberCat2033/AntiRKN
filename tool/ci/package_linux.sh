@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Package a Flutter Linux bundle into the release tarball and AppImage.
+# Package a Flutter Linux bundle into the release tarball, .deb and AppImage.
 #   tool/ci/package_linux.sh <bundle> <version> <out-dir> <work-dir>
-# Set SKIP_APPIMAGE=1 to build only the tarball and AppDir (local dry run).
+# Set SKIP_APPIMAGE=1 to build only the tarball, .deb and AppDir (local dry run).
 set -euo pipefail
 if [ "$#" -ne 4 ]; then
   echo "usage: $0 <bundle> <version> <out-dir> <work-dir>" >&2
@@ -28,6 +28,17 @@ listing="$(tar -tzf "$tarball")"
 grep -qx "$top/install-kind" <<<"$listing" || { echo "::error::tarball has no install-kind"; exit 1; }
 grep -qx "$top/lib/antirkn-mihomo" <<<"$listing" || { echo "::error::tarball has no Mihomo core"; exit 1; }
 
+python3 "$root/tool/ci/package.py" deb --bundle "$bundle" --version "$version" --out "$out"
+deb="$out/$(python3 "$root/tool/ci/package.py" name --version "$version" --kind linux-deb)"
+if command -v dpkg-deb > /dev/null; then
+  # The runner's own dpkg reads the hand-built archive: control and layout.
+  dpkg-deb --info "$deb" > /dev/null
+  contents="$(dpkg-deb --contents "$deb")"
+  grep -q ' \./opt/antirkn/lib/antirkn-mihomo$' <<<"$contents" || { echo "::error::.deb has no Mihomo core"; exit 1; }
+  grep -q ' \./usr/bin/antirkn_manager -> /opt/antirkn/antirkn_manager$' <<<"$contents" || { echo "::error::.deb has no launcher"; exit 1; }
+  if grep -q '/install-kind$' <<<"$contents"; then echo "::error::.deb must not carry install-kind"; exit 1; fi
+fi
+
 if [ "${SKIP_APPIMAGE:-0}" = 1 ]; then
   echo "package_linux: AppImage skipped"
   exit 0
@@ -50,4 +61,4 @@ image="$(cd "$(dirname "$image")" && pwd)/$(basename "$image")"  # the smoke che
   test -x squashfs-root/lib/antirkn-mihomo
   test -x squashfs-root/AppRun
 ) || { echo "::error::AppImage smoke check failed"; exit 1; }
-echo "package_linux: $tarball $image"
+echo "package_linux: $tarball $deb $image"
