@@ -21,6 +21,14 @@ final class ProfileAccessException implements FormatException {
   String toString() => 'ProfileAccessException($code, $subject)';
 }
 
+/// Why a resource the server has not confirmed is pending: a test client of
+/// a connection check is still in it on the server (runner `reason`
+/// `probe_client`), or no confirmed readback yet.
+String pendingReadbackCode(Map? observed) =>
+    observed?['reason'] == 'probe_client'
+    ? 'vpn_pending_probe'
+    : 'vpn_pending_readback';
+
 void reportPendingAccess(
   ProfileAccessException issue,
   void Function(ProfileAccessException)? receiver,

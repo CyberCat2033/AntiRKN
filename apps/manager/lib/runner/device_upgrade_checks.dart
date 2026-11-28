@@ -259,17 +259,35 @@ class DeviceUpgradeChecks {
     };
   }
 
+  /// How long [close] asks again while the server still holds a lease for
+  /// an upgrade whose rollback runs (`probe_busy`, `xray_check_busy`). A
+  /// lease left open keeps its test client in the connection until its own
+  /// expiry, and the resource meanwhile looks changed on the server.
+  @visibleForTesting
+  static Duration closeWait = const Duration(minutes: 3);
+  @visibleForTesting
+  static Duration closeRetry = const Duration(seconds: 3);
+
   /// Ends the leases (the server refuses while an upgrade still needs them;
   /// their own expiry stays armed) and the connection traffic.
   Future<void> close() async {
+    final until = DateTime.now().add(closeWait);
     for (final lease in leases) {
-      final cleanup = CancellationToken();
-      final limit = Timer(const Duration(seconds: 10), cleanup.cancel);
-      try {
-        await request('probe_end', lease, null, cleanup);
-      } catch (_) {
-      } finally {
-        limit.cancel();
+      while (true) {
+        final cleanup = CancellationToken();
+        final limit = Timer(const Duration(seconds: 10), cleanup.cancel);
+        String? code;
+        try {
+          code = (await request('probe_end', lease, null, cleanup)).code;
+        } catch (_) {
+        } finally {
+          limit.cancel();
+        }
+        if (!const {'probe_busy', 'xray_check_busy'}.contains(code) ||
+            !DateTime.now().isBefore(until)) {
+          break;
+        }
+        await Future<void>.delayed(closeRetry);
       }
     }
     vpn.upgradeBusy = false;

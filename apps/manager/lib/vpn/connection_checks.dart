@@ -198,7 +198,7 @@ class ConnectionChecks extends ChangeNotifier {
         InboundReadinessState.unconfirmedReadback,
         observed == null && record?['verifiedAt'] != null
             ? 'vpn_missing'
-            : 'vpn_pending_readback',
+            : pendingReadbackCode(observed),
       );
     }
     if (observed['workspaceId'] !=

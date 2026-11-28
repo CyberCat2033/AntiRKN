@@ -1633,6 +1633,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'The server has not confirmed this resource yet.';
 
   @override
+  String get vpnPendingProbe =>
+      'A connection check left its test client in this resource on the server. It is removed when the check ends; refresh afterwards.';
+
+  @override
   String get vpnPendingSettings =>
       'The server reported different settings for this resource.';
 

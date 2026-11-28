@@ -1829,6 +1829,7 @@ class ComponentUpgradeJob:
                     info['rolledBack'] = True
                     atomic_file(path, json.dumps(info).encode())
                 _stop_deadman_timer(self.request['id'])
+        settle_rollback(self.store, self.upgrader.component, self.payload)
         return True
 
     def failure_status(self):
@@ -2048,8 +2049,35 @@ def _units_settled(units, settle=8):
     return all(active(unit) for unit in units)
 
 
-def _late_rollback(upgrader):
-    """Old binaries over the live data first; the pre-switch data only if that does not come up."""
+def settle_rollback(store, component, payload):
+    """After a rollback restored the previous version: the recorded versions
+    follow the restored binaries (the switch step recorded the new ones; the
+    app verifies the panel against them), and diagnostic clients that came
+    back with a restored 3x-ui database are removed. Best effort: the
+    rollback itself is done; a failure is reported by type only."""
+    if component not in ('panel', 'xray'):
+        return
+    try:
+        sync_installed_versions()
+    except Exception as error:
+        sys.stderr.write(f'[runner] version sync after rollback failed: {type(error).__name__}\n')
+    try:
+        upgrade_checks().after_rollback(store, payload)
+    except Exception as error:
+        sys.stderr.write(f'[runner] diagnostic clients after rollback: {type(error).__name__}\n')
+
+
+def _late_rollback(upgrader, restore_data=False):
+    """Old binaries over the live data first; the pre-switch data only if that does not come up.
+
+    With restore_data the pre-switch data comes back at once: a checked 3x-ui
+    window. Its leases refuse every other job (probe_busy), so the only
+    writer of the database since the switch was the new panel itself, whose
+    first start migrates it in ways the old one does not read back (the
+    app's resources then no longer match what it confirmed)."""
+    if restore_data:
+        upgrader.rollback(restore_data=True)
+        return
     upgrader.rollback(restore_data=False)
     meta = upgrader.backup_metadata or {}
     units = meta.get('units', [])
@@ -2140,7 +2168,7 @@ def fire_deadman(store, job_id, wait=True):
         atomic_file(path, json.dumps(info).encode())
         upgrader = ComponentUpgrader(store, request, payload)
         try:
-            _late_rollback(upgrader)
+            _late_rollback(upgrader, restore_data=bool(info.get('checked')) and upgrader.component == 'panel')
         except Exception as error:
             # Keep the backup and stop retrying: this needs a person.
             sys.stderr.write(f'[runner] late rollback failed: {type(error).__name__}\n')
@@ -2148,11 +2176,7 @@ def fire_deadman(store, job_id, wait=True):
             atomic_file(path, json.dumps(info).encode())
             _settle_window_job(store, job_id, info)
             raise
-        if upgrader.component in ('panel', 'xray'):
-            try:
-                sync_installed_versions()
-            except Exception as error:
-                sys.stderr.write(f'[runner] version sync after rollback failed: {type(error).__name__}\n')
+        settle_rollback(store, upgrader.component, payload)
         # The window first: a crash before the job update below leaves
         # rolledBack with a succeeded job, which recover_deadmen settles
         # without rolling back a second time.

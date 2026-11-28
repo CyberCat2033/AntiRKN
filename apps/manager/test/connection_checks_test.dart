@@ -429,6 +429,35 @@ void main() {
     });
   }
 
+  test('a test client left in the resource is named as the reason', () async {
+    final c = create(f.MemoryVpn(), f.Remote(f.MemoryVpn()), Probe(), 'one');
+    addTearDown(c.dispose);
+    await c.load();
+    final inboundId = '1' * 32;
+    final inbound = f.inbound('one', inboundId);
+    c.workspace = c.workspace.copy(inbounds: [inbound]);
+    c.workspace = c.workspace.copy(
+      servers: {
+        'one': {
+          'identity': 'identity-one',
+          'observed': [
+            {
+              'id': inboundId,
+              'workspaceId': c.workspace.resourceWorkspaceId('one'),
+              'spec': inbound.spec,
+              'confirmed': false,
+              'reason': 'probe_client',
+            },
+          ],
+          'pending': null,
+          'error': null,
+        },
+      },
+    );
+    final key = (target: 'one', resource: inboundId);
+    expect(c.connections.unavailableReasonCode(key), 'vpn_pending_probe');
+  });
+
   testWidgets(
     'ConnectionCheckView shows unavailable reason when resource unconfirmed',
     (tester) async {

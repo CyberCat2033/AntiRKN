@@ -249,6 +249,7 @@ class _XrayUpgradeViewState extends State<XrayUpgradeView>
         'vpn_pending_readback' => l.xrayUpgradeProblemAfter(
           l.vpnPendingReadback,
         ),
+        'vpn_pending_probe' => l.xrayUpgradeProblemAfter(l.vpnPendingProbe),
         'vpn_pending' => l.xrayUpgradeProblemAfter(l.vpnPending),
         'vpn_conflict' => l.xrayUpgradeProblemAfter(l.vpnConflict),
         '' ||

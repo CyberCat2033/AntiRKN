@@ -15,9 +15,12 @@ upgrade keeps the plain confirmation window.
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import re
+import sys
 import time
+from urllib.error import HTTPError
 
 from component_upgrade import (DEADMAN_SECONDS, ComponentUpgradeError, _deadman_path, _read_window,
                                _start_deadman_timer, confirm_upgrade, upgrade_lock, window_open)
@@ -34,6 +37,14 @@ SWITCH_RESERVE = 360
 MIN_WINDOW = 90
 MARGIN = 60
 HEX = re.compile('[0-9a-f]{64}')
+# Right after the switch 3x-ui opens its listener only once its database
+# migrations ran (3.11 has dozens on the first start) and may restart once:
+# the API check waits for it instead of judging the first refused connection.
+PANEL_WAIT = 90
+COMMIT_WAIT = 15
+PANEL_RETRY = 2
+# 3x-ui blocks a login for 15 minutes after 5 failures in 5 minutes.
+LOGIN_ATTEMPTS = 2
 
 
 def device_check(payload):
@@ -78,13 +89,59 @@ def results(checks, leases):
     return found
 
 
-def panel_rows(store, panel_id):
+def panel_failed(reason):
+    """Only a stable reason goes to stderr (never upstream text)."""
+    sys.stderr.write('[runner] upgrade_checks panel_api: %s\n' % reason)
+    return ComponentUpgradeError('upgrade_checks_panel_api')
+
+
+def retryable(error, logins):
+    """(reason, whether another attempt may succeed) for one failed call."""
+    if isinstance(error, HTTPError):
+        return 'http_%d' % error.code, error.code >= 500
+    if isinstance(error, ValueError) and str(error) == 'panel_login_limited':
+        return 'login_limited', False
+    if isinstance(error, ValueError) and str(error) == 'panel_auth_failed':
+        return 'auth', logins < LOGIN_ATTEMPTS
+    if isinstance(error, (OSError, http.client.HTTPException)):
+        return 'unreachable', True
+    if isinstance(error, ValueError):
+        return 'response', True  # Not JSON or success:false while starting.
+    return type(error).__name__, False
+
+
+def panel_rows(store, panel_id, wait=0):
+    """The inbounds a fresh login lists, without AntiRKN's temporary target
+    probes (discovery hides them from the app too). Connection failures are
+    retried for `wait` seconds; wrong access, a refused login or a list of
+    another shape fail at once."""
     import panel_update
     import vless
     try:
-        return panel_update.client(vless.access_for_panel(store, panel_id)).call('/panel/api/inbounds/list')
+        access = vless.access_for_panel(store, panel_id)
     except Exception:
-        raise ComponentUpgradeError('upgrade_checks_panel_api') from None
+        raise panel_failed('access') from None
+    deadline = time.monotonic() + wait
+    logins = 0
+    while True:
+        try:
+            logins += 1
+            rows = panel_update.client(access).call('/panel/api/inbounds/list')
+            break
+        except Exception as error:
+            reason, again = retryable(error, logins)
+        if not again or time.monotonic() + PANEL_RETRY > deadline:
+            raise panel_failed(reason)
+        time.sleep(PANEL_RETRY)
+    if not isinstance(rows, list) or not all(isinstance(r, dict) and type(r.get('id')) is int for r in rows):
+        raise panel_failed('shape')
+    return [r for r in rows if not str(r.get('remark') or '').startswith(probes.TARGET_MARK)]
+
+
+def inbound_summary(rows):
+    """What the API check compares before and after: each inbound by id."""
+    return [dict(id=r['id'], protocol=r.get('protocol'), port=r.get('port'), enable=bool(r.get('enable')))
+            for r in sorted(rows, key=lambda r: r['id'])]
 
 
 def panel_known(store):
@@ -261,14 +318,14 @@ def panel_inbounds(directory, job_id):
 
 def before_upgrade(store, request, payload):
     """Step 0 of a checked job: the leases and coverage are as submitted; the
-    panel's inbound ids are recorded once for the API check afterwards."""
+    panel's inbounds are recorded once for the API check afterwards."""
     verify(store, payload, SWITCH_RESERVE)
     if payload['component'] == 'panel':
         path = panel_inbounds(store.directory, request['id'])
         if not path.exists():
             from panel import atomic_file
-            ids = sorted(r['id'] for r in panel_rows(store, payload['deviceCheck']['panelId']))
-            atomic_file(path, json.dumps(ids).encode())
+            rows = inbound_summary(panel_rows(store, payload['deviceCheck']['panelId']))
+            atomic_file(path, json.dumps(rows).encode())
 
 
 def before_switch(store, payload):
@@ -278,24 +335,41 @@ def before_switch(store, payload):
         raise ComponentUpgradeError('upgrade_checks_timeout')
 
 
-def panel_api(store, request, payload):
-    """A fresh login to 3x-ui lists the same inbound ids as before."""
+def recorded_inbounds(path):
+    """The step-0 record: inbound summaries, or bare ids (runner v76-v79)."""
+    try:
+        value = json.loads(path.read_text())
+    except (OSError, ValueError):
+        raise panel_failed('record') from None
+    if isinstance(value, list) and all(type(v) is int for v in value):
+        return {v: None for v in value}
+    if (isinstance(value, list) and all(isinstance(v, dict) and set(v) == {'id', 'protocol', 'port', 'enable'}
+                                        and type(v['id']) is int for v in value)):
+        return {v['id']: v for v in value}
+    raise panel_failed('record')
+
+
+def panel_api(store, request, payload, wait=0):
+    """A fresh login to the new 3x-ui still lists every inbound it had before,
+    with the same protocol, port and state. Others may appear (the device's
+    checks cover what it serves); none may be lost or changed."""
     if payload['component'] != 'panel':
         return
-    path = panel_inbounds(store.directory, request['id'])
-    try:
-        expected = json.loads(path.read_text())
-    except (OSError, ValueError):
-        raise ComponentUpgradeError('upgrade_checks_panel_api') from None
-    if sorted(r['id'] for r in panel_rows(store, payload['deviceCheck']['panelId'])) != expected:
-        raise ComponentUpgradeError('upgrade_checks_panel_api')
+    expected = recorded_inbounds(panel_inbounds(store.directory, request['id']))
+    current = {r['id']: r for r in inbound_summary(panel_rows(store, payload['deviceCheck']['panelId'], wait))}
+    if any(key not in current for key in expected):
+        raise panel_failed('inbound_missing')
+    if any(row is not None and current[key] != row for key, row in expected.items()):
+        raise panel_failed('inbound_changed')
 
 
 def window(store, request, payload):
     """Step 5 of a checked job: how long the window waits for the device. The
     shapes of the leases may differ after the upgrade (a newer 3x-ui lists
-    more fields); the device's checks prove them."""
-    panel_api(store, request, payload)
+    more fields); the device's checks prove them. The API check may wait for
+    the restarted panel only as long as the leases still leave a window."""
+    rows = leases(store, payload['deviceCheck']['leases'], exact=False)
+    panel_api(store, request, payload, max(0, min(PANEL_WAIT, remaining(rows) - MARGIN - MIN_WINDOW)))
     rows = leases(store, payload['deviceCheck']['leases'], exact=False)
     seconds = min(DEADMAN_SECONDS, remaining(rows) - MARGIN)
     if seconds < MIN_WINDOW:
@@ -339,7 +413,7 @@ def commit(store, req):
             if any(after[k][0] < before[k][0] or after[k][1] < before[k][1] for k in before):
                 raise ComponentUpgradeError('upgrade_checks_failed')
             leases(store, value['leases'], exact=False)
-            panel_api(store, request, payload)
+            panel_api(store, request, payload, COMMIT_WAIT)
         except ComponentUpgradeError:
             expire(store, info, req['id'])
             raise
@@ -354,6 +428,47 @@ def expire(store, info, job_id):
     info['deadline'] = min(info.get('deadline', 0), time.time())
     atomic_file(_deadman_path(store.directory, job_id), json.dumps(info).encode())
     _start_deadman_timer(job_id, 1)
+
+
+def after_rollback(store, payload, wait=PANEL_WAIT):
+    """After a rollback restored the 3x-ui database of step 2: the diagnostic
+    clients of leases that ended meanwhile came back with it, and no lease
+    removes them any more. A live lease removes its own (probe_end or its
+    expiry). Returns the number removed; raises when one stays."""
+    import vless
+    from urllib.parse import quote
+    value = device_check(payload) if payload.get('component') == 'panel' else None
+    if not value or not value['leases']:
+        return 0
+    ended = set()
+    for key in value['leases']:
+        try:
+            info = probes.load(store, key)
+        except probes.ProbeError:
+            continue  # Unreadable: its watchdog still owns it.
+        if info is None or info.get('status') == 'closed':
+            ended.add(vless.PROBE_EMAIL + key)
+    if not ended:
+        return 0
+    rows = panel_rows(store, value['panelId'], wait)
+    api = vless.panel_for(store, value['panelId'])
+    removed = 0
+    for row in rows:
+        for client in row_clients(row, ended):
+            probes.client_api(api, '/panel/api/clients/del/' + quote(client['email'], safe=''), {},
+                              '/panel/api/inbounds/%d/delClient/%s' % (row['id'], client.get('id', '')), {})
+            removed += 1
+    if removed and any(row_clients(row, ended) for row in panel_rows(store, value['panelId'], wait)):
+        raise panel_failed('probe_client')
+    return removed
+
+
+def row_clients(row, emails):
+    """The clients of a panel row with one of these emails."""
+    import vless
+    settings = vless.normal(row).get('settings')
+    clients = settings.get('clients') if isinstance(settings, dict) else None
+    return [c for c in clients or [] if isinstance(c, dict) and c.get('email') in emails]
 
 
 def abort(store, req):

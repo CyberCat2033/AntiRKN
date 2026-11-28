@@ -33,6 +33,7 @@ String vpnMessage(AppLocalizations l, String code) => switch (code) {
   'cancel_requested' => l.runnerCancelRequested,
   'vpn_pending' => l.vpnPending,
   'vpn_pending_readback' => l.vpnPendingReadback,
+  'vpn_pending_probe' => l.vpnPendingProbe,
   'vpn_pending_settings' => l.vpnPendingSettings,
   'vpn_pending_client' => l.vpnPendingClient,
   'vpn_pending_identity' => l.vpnPendingIdentity,

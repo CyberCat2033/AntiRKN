@@ -13,7 +13,7 @@ import re
 
 from sysutil import create_key, key_valid
 from panel import PanelError, atomic_file, safe_file
-from vless import VlessError, canonical, digest
+from vless import VlessError, canonical, digest, unconfirmed_reason
 
 TABLES = {'vless': 'vless_resources', 'awg': 'awg_resources', 'tt': 'tt_resources'}
 
@@ -268,11 +268,14 @@ def state(store, saved, protocol, pending_job=None, inbounds=None, found=None):
                 job['status'] == 'succeeded' or saved['jobId'] == pending_job)
         except (VlessError, OSError, ValueError, KeyError):
             confirmed = False
-    return dict(id=saved['spec']['id'], workspaceId=saved['workspaceId'],
-                spec=saved['spec'], confirmed=confirmed,
-                deleted=bool(saved.get('deleted')), exists=(row is not None or not gone and not saved.get('deleted')),
-                clients=saved.get('clients', []),
-                proxy=saved.get('proxy', {}), revision=saved.get('revision', ''))
+    observation = dict(id=saved['spec']['id'], workspaceId=saved['workspaceId'],
+                       spec=saved['spec'], confirmed=confirmed,
+                       deleted=bool(saved.get('deleted')), exists=(row is not None or not gone and not saved.get('deleted')),
+                       clients=saved.get('clients', []),
+                       proxy=saved.get('proxy', {}), revision=saved.get('revision', ''))
+    if protocol == 'vless' and not confirmed and isinstance(row, dict) and not saved.get('deleted'):
+        observation['reason'] = unconfirmed_reason(row)
+    return observation
 
 
 def recover_vless_readback(store, saved, observed):

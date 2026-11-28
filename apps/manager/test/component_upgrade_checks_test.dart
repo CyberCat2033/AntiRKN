@@ -27,6 +27,10 @@ class ComponentRemote extends x.UpgradeRemote {
   final events = <String>[];
   String? commitRefusal;
 
+  /// probe_end answers probe_busy this many times: the server still holds
+  /// the leases while the window's rollback runs.
+  int endBusy = 0;
+
   Map<String, dynamic> jobJson() => runnerJob(
     job!,
     kind: 'component_upgrade_apply',
@@ -100,6 +104,11 @@ class ComponentRemote extends x.UpgradeRemote {
       if (commitRefusal != null) return reply(commitRefusal!, false);
       events.add('upgrade_confirmed');
       return reply('ok', false);
+    }
+    if (a == 'probe_end' && endBusy > 0) {
+      endBusy--;
+      calls.add(a);
+      return reply('probe_busy', false);
     }
     if (a == 'component_upgrade_abort') {
       calls.add(a);
@@ -262,6 +271,36 @@ void main() {
     expect(remote.aborted, isTrue);
     expect(runner.upgradeCheckPhase, 'rolled_back');
     expect(runner.upgradeCheckCode, 'upgrade_checks_changed');
+  });
+
+  test('leases the rollback still holds are ended once it is done', () async {
+    await setup();
+    DeviceUpgradeChecks.closeRetry = Duration.zero;
+    addTearDown(
+      () => DeviceUpgradeChecks.closeRetry = const Duration(seconds: 3),
+    );
+    remote.commitRefusal = 'upgrade_checks_panel_api';
+    remote.endBusy = 3;
+    await runner.installComponentVersion(candidate);
+    expect(runner.upgradeCheckCode, 'upgrade_checks_panel_api');
+    expect(runner.upgradeCheckPhase, 'rolled_back');
+    // 2 leases, the first one refused 3 times before it ends.
+    expect(remote.calls.where((a) => a == 'probe_end').length, 5);
+    expect(remote.endBusy, 0);
+    expect(vpn.upgradeBusy, isFalse);
+  });
+
+  test('closing gives up on a lease held for longer than it waits', () async {
+    await setup();
+    DeviceUpgradeChecks.closeWait = Duration.zero;
+    addTearDown(
+      () => DeviceUpgradeChecks.closeWait = const Duration(minutes: 3),
+    );
+    remote.commitRefusal = 'upgrade_checks_panel_api';
+    remote.endBusy = 100;
+    await runner.installComponentVersion(candidate);
+    expect(remote.calls.where((a) => a == 'probe_end').length, 2);
+    expect(vpn.upgradeBusy, isFalse);
   });
 
   test('a failed baseline submits nothing', () async {

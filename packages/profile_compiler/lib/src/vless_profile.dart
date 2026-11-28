@@ -67,7 +67,10 @@ List<PreparedProxy> vlessUserAccesses(
         .firstOrNull;
     if (observation == null) {
       reportPendingAccess(
-        ProfileAccessException('vpn_pending_readback', subject),
+        ProfileAccessException(
+          pendingReadbackCode(candidates.firstOrNull),
+          subject,
+        ),
         onPending,
       );
       continue;

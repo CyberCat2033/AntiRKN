@@ -253,7 +253,7 @@ def prepare_target(store, request):
     wanted = vless.wanted_inbound(dict(workspaceId='probe', users=[dict(id=key, enabled=True)]), spec)
     settings = json.loads(wanted['settings'])
     client = settings['clients'][0]
-    client.update(email='ar_probe_' + key, expiryTime=int(expires * 1000))
+    client.update(email=vless.PROBE_EMAIL + key, expiryTime=int(expires * 1000))
     wanted.update(remark=TARGET_MARK + key, settings=vless.canonical(settings))
     keys = vless.material('probe', key)
     observed = dict(spec, endpoint='', externalPort=spec['port'])
@@ -335,7 +335,7 @@ def prepare(store, request):
             for client in settings['clients']:
                 if client['id'] == diagnostic['uuid']:
                     client['expiryTime'] = int(info['expires'] * 1000)
-                    client['email'] = 'ar_probe_' + key
+                    client['email'] = vless.PROBE_EMAIL + key
                     info['email'] = client['email']
             plan['after']['settings'] = vless.canonical(settings)
             info['rowId'] = plan['before']['row']['id']
@@ -348,7 +348,7 @@ def prepare(store, request):
         if not vless.matches_observation(api, row, saved['workspaceId'], spec['id'], saved['observedHash']):
             raise ProbeError('probe_changed')
         flow = 'xtls-rprx-vision' if spec['transport'] == 'raw' else ''
-        client = dict(id=str(uuid.uuid4()), email='ar_probe_' + key, enable=True, flow=flow,
+        client = dict(id=str(uuid.uuid4()), email=vless.PROBE_EMAIL + key, enable=True, flow=flow,
                       totalGB=0, expiryTime=int(info['expires'] * 1000), limitIp=0, tgId=0, subId='', reset=0)
         info.update(backend='vless', rowId=row['id'], email=client['email'], beforeHash=vless.digest(vless.normal(row)), client=client)
         observation.update(publicKey=saved['publicKey'], shortId=saved['shortId'],

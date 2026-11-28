@@ -11,6 +11,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - The licenses page shows the Go standard library license text again (it was empty in 0.1.2).
 - The 3x-ui / Xray update shows the same progress, Stop and result as other components, without a duplicate job card.
 - The TrustTunnel card is usable right after connecting: its own refresh no longer disables Add, Enabled and Edit.
+- A 3x-ui update no longer fails while the new panel is still starting; a rollback restores the previous database, versions and connections, so client profiles do not stay unconfirmed.
 
 ## [0.1.2] - 2026-11-28
 

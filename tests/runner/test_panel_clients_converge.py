@@ -361,6 +361,23 @@ class OwnVlessTests(unittest.TestCase):
                 self.assertEqual(sorted(self.emails(0).values()), [False, True, True])
                 self.assertTrue(self.confirmed())
 
+    def test_an_unconfirmed_resource_names_why(self):
+        api = Panel311()
+        self.use(api)
+        self.assertEqual(self.finish(self.submit(payload(), 1))['status'], 'succeeded')
+        self.assertNotIn('reason', vless.state(self.store, 'b'*32)[0])
+        # A connection check's test client left in the row (e.g. restored by
+        # an upgrade rollback), as opposed to a change of the row itself.
+        clients = api.rows[0]['settings']['clients']
+        clients.append(dict(id='99999999-9999-4999-8999-999999999999', email=vless.PROBE_EMAIL + '1'*32, enable=True))
+        observed = vless.state(self.store, 'b'*32)[0]
+        self.assertEqual((observed['confirmed'], observed['reason']), (False, 'probe_client'))
+        clients.pop()
+        self.assertTrue(vless.state(self.store, 'b'*32)[0]['confirmed'])
+        api.rows[0]['port'] += 1
+        observed = vless.state(self.store, 'b'*32)[0]
+        self.assertEqual((observed['confirmed'], observed['reason']), (False, 'changed'))
+
     def test_foreign_client_added_mid_job_is_still_a_conflict(self):
         api = Panel311()
         self.use(api)

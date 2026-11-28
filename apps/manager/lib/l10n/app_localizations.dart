@@ -2948,6 +2948,12 @@ abstract class AppLocalizations {
   /// **'The server has not confirmed this resource yet.'**
   String get vpnPendingReadback;
 
+  /// No description provided for @vpnPendingProbe.
+  ///
+  /// In en, this message translates to:
+  /// **'A connection check left its test client in this resource on the server. It is removed when the check ends; refresh afterwards.'**
+  String get vpnPendingProbe;
+
   /// No description provided for @vpnPendingSettings.
   ///
   /// In en, this message translates to:

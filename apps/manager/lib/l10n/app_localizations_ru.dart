@@ -1637,6 +1637,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get vpnPendingReadback => 'Сервер ещё не подтвердил этот ресурс.';
 
   @override
+  String get vpnPendingProbe =>
+      'Проверка подключения оставила в этом ресурсе на сервере тестового клиента. Он удаляется по завершении проверки; затем обновите данные.';
+
+  @override
   String get vpnPendingSettings =>
       'Сервер вернул другие настройки этого ресурса.';
 

@@ -634,6 +634,7 @@
   "vpnApply": "Apply plan to all listed servers",
   "vpnPending": "Access changes are pending on one or more servers. A complete current profile is not ready yet.",
   "vpnPendingReadback": "The server has not confirmed this resource yet.",
+  "vpnPendingProbe": "A connection check left its test client in this resource on the server. It is removed when the check ends; refresh afterwards.",
   "vpnPendingSettings": "The server reported different settings for this resource.",
   "vpnPendingClient": "This client is missing from the confirmed server state.",
   "vpnPendingIdentity": "The saved server identity must be reviewed before this access can be issued.",

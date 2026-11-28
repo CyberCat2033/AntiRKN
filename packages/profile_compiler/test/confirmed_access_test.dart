@@ -225,4 +225,49 @@ void main() {
       'VLESS · NL · Second',
     ]);
   });
+
+  test('a test client left on the server is named as the reason', () {
+    final resource = VlessInbound(
+      serverId: serverId,
+      spec: {
+        ...VlessInbound.defaults(),
+        'id': '38888888888888888888888888888888',
+        'name': 'Third',
+        'endpoint': '203.0.113.3',
+        'sni': 'example.com',
+        'target': 'example.com:443',
+      },
+    );
+    Map<String, Object?> observed(String? reason) => {
+      'id': resource.id,
+      'workspaceId': workspaceId,
+      'spec': resource.spec,
+      'confirmed': false,
+      'reason': ?reason,
+      'clients': <Object?>[],
+    };
+    for (final (reason, code) in [
+      ('probe_client', 'vpn_pending_probe'),
+      ('changed', 'vpn_pending_readback'),
+      (null, 'vpn_pending_readback'),
+    ]) {
+      final issues = <ProfileAccessException>[];
+      vlessUserAccesses(
+        VpnWorkspace(
+          id: workspaceId,
+          users: [user],
+          inbounds: [resource],
+          servers: {
+            serverId: {
+              'observed': [observed(reason)],
+            },
+          },
+        ),
+        userId,
+        onPending: issues.add,
+      );
+      expect(issues.single.code, code, reason: '$reason');
+    }
+    expect(pendingReadbackCode(null), 'vpn_pending_readback');
+  });
 }

@@ -751,11 +751,28 @@ def state(store, panel_id, pending_job=None, api=None):
                         confirmed = True
                 except Exception:
                     pass
-        result.append(dict(id=rid, spec=saved['spec'], workspaceId=saved['workspaceId'],
+        observation = dict(id=rid, spec=saved['spec'], workspaceId=saved['workspaceId'],
             confirmed=confirmed, deleted=is_deleted, exists=exists,
             publicKey=saved['publicKey'], shortId=saved['shortId'],
-            clients=saved['clients'], revision=saved['revision']))
+            clients=saved['clients'], revision=saved['revision'])
+        if not confirmed and current is not None:
+            observation['reason'] = unconfirmed_reason(current)
+        result.append(observation)
     return result
+
+
+PROBE_EMAIL = 'ar_probe_'
+
+
+def unconfirmed_reason(row):
+    """Why a readable row differs from what was confirmed: a diagnostic
+    client of a connection check is still in it (it goes with the check), or
+    the row itself changed."""
+    settings = normal(row).get('settings')
+    clients = settings.get('clients') if isinstance(settings, dict) else None
+    if any(isinstance(c, dict) and str(c.get('email') or '').startswith(PROBE_EMAIL) for c in clients or []):
+        return 'probe_client'
+    return 'changed'
 
 
 class VlessApply:

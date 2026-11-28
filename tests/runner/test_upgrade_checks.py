@@ -7,13 +7,20 @@ import tempfile
 import time
 import unittest
 from unittest.mock import MagicMock, patch
+import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'server/runner'))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import component_upgrade as cu
 from component_upgrade import ComponentUpgradeError, ComponentUpgradeJob
 import connectivity_probe as probes
+import panel_update
 import upgrade_checks as checks
 from runner import Store
+from urllib.error import HTTPError, URLError
+import vless
+
+REAL_PANEL_ROWS = checks.panel_rows
 
 KEY = 'k' * 40
 NETWORK = 'e' * 64
@@ -37,7 +44,7 @@ class Base(unittest.TestCase):
                 (cu, '_start_deadman_timer', lambda job_id, seconds: self.timers.append((job_id, seconds))),
                 (cu, '_stop_deadman_timer', lambda job_id: self.timers.append((job_id, 'stop'))),
                 (probes, 'fingerprint', lambda store, info: 'changed' if info['id'] in self.changed else info['afterHash']),
-                (checks, 'panel_rows', lambda store, panel_id: list(self.rows)),
+                (checks, 'panel_rows', lambda store, panel_id, wait=0: list(self.rows)),
                 (checks, 'panel_known', lambda store: bool(self.rows))]:
             p = patch.object(target, name, value)
             p.start()
@@ -325,6 +332,214 @@ class RpcTests(Base):
                          'upgrade_conflict')  # Its window is not open yet.
         self.assertEqual(self.store.request(dict(version=1, action='component_upgrade_abort', id=self.job_id,
                                                  payload=json.dumps(dict(key=KEY))))['code'], 'upgrade_conflict')
+
+
+class StartingPanel:
+    """A fresh login to 3x-ui after the switch: `down` refused connections
+    while its first start migrates the database, then the list."""
+    def __init__(self, rows, down=0, failure=None):
+        self.rows, self.down, self.failure, self.logins = rows, down, failure, 0
+
+    def client(self, access):
+        self.logins += 1
+        if self.logins <= self.down:
+            raise self.failure or URLError(ConnectionRefusedError(111, 'refused'))
+        return self
+
+    def call(self, path, data=None):
+        assert path == '/panel/api/inbounds/list'
+        return json.loads(json.dumps(self.rows))
+
+
+class PanelApiTests(Base):
+    """The API check of a 3x-ui upgrade (upgrade_checks.panel_api)."""
+    ROWS = [dict(id=1, enable=True, protocol='vless', port=443, remark='AntiRKN:a:b'),
+            dict(id=2, enable=False, protocol='trojan', port=8443, remark='foreign')]
+
+    def setUp(self):
+        super().setUp()
+        for target, name, value in [(checks, 'panel_rows', REAL_PANEL_ROWS),
+                                    (vless, 'access_for_panel', lambda store, panel_id: {}),
+                                    (checks.time, 'sleep', lambda seconds: None)]:
+            p = patch.object(target, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        self.payload = dict(component='panel', deviceCheck=dict(panelId=self.panel))
+        self.req = dict(id=self.job_id)
+
+    def serve(self, rows=ROWS, **kwargs):
+        panel = StartingPanel(rows, **kwargs)
+        p = patch.object(panel_update, 'client', panel.client)
+        p.start()
+        self.addCleanup(p.stop)
+        return panel
+
+    def record(self, rows=ROWS):
+        self.serve(rows)
+        path = checks.panel_inbounds(self.root, self.job_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(checks.inbound_summary(checks.panel_rows(self.store, self.panel))))
+
+    def test_a_panel_still_starting_is_waited_for(self):
+        # 3.7.0 -> 3.11.0: the first logins after the switch are refused.
+        self.record()
+        panel = self.serve(down=5)
+        checks.panel_api(self.store, self.req, self.payload, wait=checks.PANEL_WAIT)
+        self.assertEqual(panel.logins, 6)
+
+    def test_no_wait_no_retry_and_a_dead_panel_still_fails(self):
+        self.record()
+        self.serve(down=1)
+        self.assertEqual(self.code(checks.panel_api, self.store, self.req, self.payload), 'upgrade_checks_panel_api')
+        self.serve(down=10 ** 6)
+        with patch.object(checks.time, 'monotonic', side_effect=[0] + [i * 10 for i in range(1, 100)]):
+            self.assertEqual(self.code(checks.panel_api, self.store, self.req, self.payload, 30), 'upgrade_checks_panel_api')
+
+    def test_server_errors_while_starting_are_retried_refusals_are_not(self):
+        self.record()
+        self.serve(down=2, failure=HTTPError('http://x', 502, 'bad gateway', {}, None))
+        checks.panel_api(self.store, self.req, self.payload, wait=30)
+        panel = self.serve(down=10, failure=ValueError('panel_login_limited'))
+        self.assertEqual(self.code(checks.panel_api, self.store, self.req, self.payload, 30), 'upgrade_checks_panel_api')
+        self.assertEqual(panel.logins, 1)
+        # A wrong password is tried once more only: 3x-ui locks after 5 failures.
+        panel = self.serve(down=10, failure=ValueError('panel_auth_failed'))
+        self.assertEqual(self.code(checks.panel_api, self.store, self.req, self.payload, 30), 'upgrade_checks_panel_api')
+        self.assertEqual(panel.logins, checks.LOGIN_ATTEMPTS)
+        panel = self.serve(down=10, failure=HTTPError('http://x', 404, 'not found', {}, None))
+        self.assertEqual(self.code(checks.panel_api, self.store, self.req, self.payload, 30), 'upgrade_checks_panel_api')
+        self.assertEqual(panel.logins, 1)
+
+    def test_new_fields_and_new_rows_are_compatible_lost_or_changed_ones_are_not(self):
+        self.record()
+        newer = [dict(r, shareAddrStrategy='node', excludeFromSub=False) for r in self.ROWS]
+        self.serve(newer + [dict(id=3, enable=True, protocol='vless', port=2083)])
+        checks.panel_api(self.store, self.req, self.payload)
+        self.serve(self.ROWS[:1])
+        self.assertEqual(self.code(checks.panel_api, self.store, self.req, self.payload), 'upgrade_checks_panel_api')
+        self.serve([dict(self.ROWS[0], port=444), self.ROWS[1]])
+        self.assertEqual(self.code(checks.panel_api, self.store, self.req, self.payload), 'upgrade_checks_panel_api')
+        self.serve([dict(self.ROWS[0], enable=False), self.ROWS[1]])
+        self.assertEqual(self.code(checks.panel_api, self.store, self.req, self.payload), 'upgrade_checks_panel_api')
+
+    def test_a_list_of_another_shape_is_incompatible(self):
+        self.record()
+        for obj in (dict(inbounds=self.ROWS), [dict(r, id=str(r['id'])) for r in self.ROWS], None):
+            self.serve(obj)
+            self.assertEqual(self.code(checks.panel_api, self.store, self.req, self.payload), 'upgrade_checks_panel_api')
+
+    def test_temporary_target_probes_are_not_the_panel_s_inbounds(self):
+        probe = dict(id=9, enable=True, protocol='vless', port=20001, remark=probes.TARGET_MARK + '1' * 32)
+        self.record(self.ROWS + [probe])  # Recorded while a target check ran,
+        self.serve(self.ROWS)  # gone with its lease after the switch.
+        checks.panel_api(self.store, self.req, self.payload)
+        self.serve(self.ROWS + [probe])
+        self.assertEqual([r['id'] for r in checks.panel_rows(self.store, self.panel)], [1, 2])
+
+    def test_a_record_of_runner_v79_is_still_read(self):
+        path = checks.panel_inbounds(self.root, self.job_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('[1, 2]')
+        self.serve()
+        checks.panel_api(self.store, self.req, self.payload)
+        self.serve(self.ROWS[:1])
+        self.assertEqual(self.code(checks.panel_api, self.store, self.req, self.payload), 'upgrade_checks_panel_api')
+        path.write_text('{"1": true}')
+        self.assertEqual(self.code(checks.panel_api, self.store, self.req, self.payload), 'upgrade_checks_panel_api')
+
+    def test_the_window_waits_for_a_restarting_panel_within_the_lease(self):
+        key = self.lease('1' * 32, protocol='vless', expires=checks.PANEL_WAIT + checks.MIN_WINDOW + checks.MARGIN + 60)
+        self.record()
+        self.serve(down=3)
+        request = self.request('panel', self.device_check([key], 'panel'))
+        seconds = checks.window(self.store, request, json.loads(request['payload']))
+        self.assertGreaterEqual(seconds, checks.MIN_WINDOW)
+        # Too little lease left to wait: the window is not opened on a guess.
+        short = self.lease('2' * 32, protocol='vless', expires=checks.MIN_WINDOW + checks.MARGIN - 5)
+        self.serve(down=3)
+        request = self.request('panel', self.device_check([short], 'panel'))
+        self.assertEqual(self.code(checks.window, self.store, request, json.loads(request['payload'])),
+                         'upgrade_checks_panel_api')
+
+
+class AfterRollbackTests(Base):
+    """A rollback that restored the step-2 database brings back the test
+    clients of leases that ended meanwhile; nothing else would remove them."""
+    def setUp(self):
+        super().setUp()
+        from test_panel_clients_converge import Panel311
+        self.api = Panel311()
+        probe = lambda key: dict(id=str(uuid.uuid4()), email=vless.PROBE_EMAIL + key, enable=True)
+        self.ended, self.live = '1' * 32, '2' * 32
+        self.api.rows = [dict(id=7, protocol='vless', remark='AntiRKN:a:b', enable=True, port=443,
+                              settings=dict(clients=[dict(id='u', email='ar_a_b', enable=True),
+                                                     probe(self.ended), probe(self.live)]))]
+        self.lease(self.live, protocol='vless', row=7)
+        probes.save(self.store, dict(id=self.ended, status='closed', closedAt=time.time()))
+        for target, name, value in [(checks, 'panel_rows', lambda store, panel_id, wait=0: self.api.call('/panel/api/inbounds/list')),
+                                    (vless, 'panel_for', lambda store, panel_id: self.api)]:
+            p = patch.object(target, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def emails(self):
+        return [c['email'] for c in self.api.rows[0]['settings']['clients']]
+
+    def payload(self, leases):
+        return dict(component='panel', deviceCheck=self.device_check(leases, 'panel'))
+
+    def test_only_clients_of_ended_leases_are_removed(self):
+        self.assertEqual(checks.after_rollback(self.store, self.payload([self.ended, self.live])), 1)
+        self.assertEqual(self.emails(), ['ar_a_b', vless.PROBE_EMAIL + self.live])
+        self.assertEqual(checks.after_rollback(self.store, self.payload([self.ended, self.live])), 0)
+
+    def test_live_leases_or_other_components_touch_nothing(self):
+        self.api.routes.clear()
+        self.assertEqual(checks.after_rollback(self.store, self.payload([self.live])), 0)
+        self.assertEqual(checks.after_rollback(self.store, dict(component='trusttunnel')), 0)
+        self.assertEqual(self.api.routes, [])
+
+
+class RollbackSettlesTests(Base):
+    """What a rollback of a 3x-ui upgrade leaves behind (component_upgrade)."""
+    def test_a_job_rollback_records_the_restored_versions(self):
+        request = self.request('panel', self.device_check([], 'panel'))
+        self.insert(request, status='running', checkpoint=5)
+        job = ComponentUpgradeJob(self.store, request)
+        job.upgrader.rollback = MagicMock()
+        with patch.object(cu, 'sync_installed_versions') as synced, \
+                patch.object(checks, 'after_rollback') as cleaned:
+            self.assertTrue(job.rollback(5))
+        synced.assert_called_once_with()
+        cleaned.assert_called_once()
+        with patch.object(cu, 'sync_installed_versions') as synced:
+            self.assertFalse(job.rollback(3))  # Nothing was switched.
+        synced.assert_not_called()
+
+    def window(self, component, checked):
+        request = self.request(component, self.device_check([self.lease('1' * 32)], component) if checked else None)
+        self.insert(request)
+        cu.arm_deadman(self.store, request, 200, checked=checked)
+        with patch.object(cu, '_late_rollback') as late, patch.object(cu, 'settle_rollback') as settled:
+            self.assertTrue(cu.fire_deadman(self.store, self.job_id, wait=False))
+        settled.assert_called_once()
+        return late.call_args.kwargs
+
+    def test_a_checked_3x_ui_window_restores_the_database_of_before(self):
+        self.assertEqual(self.window('panel', True), dict(restore_data=True))
+
+    def test_other_windows_keep_the_live_data(self):
+        self.assertEqual(self.window('panel', False), dict(restore_data=False))
+        self.store.db.execute('DELETE FROM jobs'); self.store.db.execute('DELETE FROM events'); self.store.db.commit()
+        self.assertEqual(self.window('trusttunnel', True), dict(restore_data=False))
+
+    def test_restoring_the_data_of_before_needs_no_health_guess(self):
+        upgrader = MagicMock()
+        with patch.object(cu, '_units_settled') as settled, patch.object(cu, 'probe_component') as probed:
+            cu._late_rollback(upgrader, restore_data=True)
+        upgrader.rollback.assert_called_once_with(restore_data=True)
+        settled.assert_not_called()
+        probed.assert_not_called()
 
 
 if __name__ == '__main__':
