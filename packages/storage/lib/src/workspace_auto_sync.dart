@@ -470,10 +470,14 @@ final class _SnapshotAutoSync implements AutoSyncSession {
     }
   }
 
+  /// [ownWrite]: [written] is the response of this device's write (its etag
+  /// is current); otherwise it was listed before a download that may have
+  /// changed the etag.
   Future<AutoSyncResult> _recordUpload(
     _Outgoing out,
-    SyncRemoteFile written,
-  ) async {
+    SyncRemoteFile written, {
+    bool ownWrite = false,
+  }) async {
     // One transaction: the confirmed upload is recorded whole or not at all.
     await store.writeSettings({
       'syncSnapshotIntent': out.intent,
@@ -485,7 +489,7 @@ final class _SnapshotAutoSync implements AutoSyncSession {
       'syncSnapshotRemoteEtag': written.etag,
       // The etag of this device's own write: current until something reads
       // or writes the file again (see _upload).
-      'syncSnapshotEtagWritten': written.etag,
+      'syncSnapshotEtagWritten': ownWrite ? written.etag : '',
       'syncSnapshotLocalSequence': '${out.capturedSequence}',
       'syncSnapshotUploaded': out.digest,
     });
@@ -506,6 +510,7 @@ final class _SnapshotAutoSync implements AutoSyncSession {
       return _recordUpload(
         out,
         await remote.writeSnapshot(expected, encrypted),
+        ownWrite: true,
       );
     } finally {
       key.destroy();

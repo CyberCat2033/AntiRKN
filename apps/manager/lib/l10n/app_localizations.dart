@@ -5582,12 +5582,6 @@ abstract class AppLocalizations {
   /// **'Last published: {when}'**
   String uiProfilePublishedAt(String when);
 
-  /// No description provided for @uiProfileNotPublished.
-  ///
-  /// In en, this message translates to:
-  /// **'Not published yet'**
-  String get uiProfileNotPublished;
-
   /// No description provided for @uiConnectionCount.
   ///
   /// In en, this message translates to:

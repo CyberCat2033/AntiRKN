@@ -1097,7 +1097,6 @@
   "uiCopyAddress": "Скопировать адрес",
   "uiClashRefreshHint": "Клиенты обновляют профиль сами, обычно раз в сутки, когда есть сеть.",
   "uiProfilePublishedAt": "Последняя публикация: {when}",
-  "uiProfileNotPublished": "Ещё не опубликован",
   "uiConnectionCount": "Подключений: {count}",
   "@uiConnectionCount": {
     "placeholders": {

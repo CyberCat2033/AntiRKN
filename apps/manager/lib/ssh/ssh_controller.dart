@@ -6,6 +6,7 @@ import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:flutter/material.dart';
 
 import '../network/network_controller.dart';
+import '../sync/sync_diag.dart';
 import '../runner/runner_controller.dart';
 
 enum SshStage {
@@ -796,18 +797,36 @@ class SshController extends ChangeNotifier {
   /// key: a server without a pinned key stays disconnected until the person
   /// connects it (background paths reach here too, e.g. a cache refresh).
   Future<bool> ensureConnected() async {
-    if (_disposed || vaultBusy || picking) return false;
+    // Why an action's connection did not open, for the log only (2026-11-28:
+    // a check before publishing never reached a server's SSH and the reason
+    // was not recorded).
+    bool refuse(String why) {
+      syncDiag('ssh_ensure server=$serverId fail=$why stage=${stage.name}');
+      return false;
+    }
+
+    if (_disposed) return false;
+    if (vaultBusy || picking) return refuse(vaultBusy ? 'vault' : 'picking');
     // A connection already in progress (launch, return to the app) is
     // waited out instead of failing the action that came during it.
     await _connectionSettled();
     if (_disposed) return false;
     if (stage != SshStage.connected) {
       if (!hasSavedProfile || !saved || busy || trustedKey == null) {
-        return false;
+        return refuse(
+          !hasSavedProfile || !saved
+              ? 'unsaved'
+              : busy
+              ? 'busy'
+              : 'no_key',
+        );
       }
       await _connect();
     }
-    if (_disposed || stage != SshStage.connected) return false;
+    if (_disposed) return false;
+    if (stage != SshStage.connected) {
+      return refuse('connect error=${error?.name}');
+    }
     closeSettings();
     await runner.waitUntilIdle();
     return runner.connected;

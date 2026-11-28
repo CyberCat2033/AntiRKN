@@ -3167,9 +3167,6 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get uiProfileNotPublished => 'Ещё не опубликован';
-
-  @override
   String uiConnectionCount(int count) {
     return 'Подключений: $count';
   }

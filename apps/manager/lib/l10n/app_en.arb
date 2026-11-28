@@ -1143,7 +1143,6 @@
   "uiCopyAddress": "Copy address",
   "uiClashRefreshHint": "Clients update the profile themselves, usually once a day while online.",
   "uiProfilePublishedAt": "Last published: {when}",
-  "uiProfileNotPublished": "Not published yet",
   "@uiProfilePublishedAt": {"placeholders": {"when": {"type": "String"}}},
   "uiConnectionCount": "Connections: {count}",
   "@uiConnectionCount": {

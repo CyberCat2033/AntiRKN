@@ -485,11 +485,9 @@ class _ProfileShareSheetState extends State<ProfileShareSheet> {
   );
 }
 
-/// When this device last published the profile; "not published" without a
-/// result, nothing when another device published it (its time is not known
-/// here).
+/// When this device last published the profile; nothing when it has no
+/// time for it (another device may have published it).
 Widget? _publishedLine(AppLocalizations l, Map<String, dynamic>? result) {
-  if (result == null) return Text(l.uiProfileNotPublished);
-  final at = DateTime.tryParse('${result['publishedAt'] ?? ''}');
+  final at = DateTime.tryParse('${result?['publishedAt'] ?? ''}');
   return at == null ? null : Text(l.uiProfilePublishedAt(l.formatDateTime(at)));
 }
