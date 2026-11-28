@@ -78,10 +78,14 @@ final class AndroidAppUpdateInstaller implements AppUpdateInstaller {
   }
 }
 
-/// `version` and `build_number` of the running desktop build from Flutter's
-/// `version.json` asset. Android APKs do not bundle it; there the package
-/// manager reports both.
+/// `version` and `build_number` of the running desktop build. Flutter bundles
+/// the `version.json` asset only on Linux; Windows reads the executable's
+/// VERSIONINFO resource, and on Android the package manager reports both.
 Future<(String, int)> _bundleVersion() async {
+  if (Platform.isWindows) {
+    return readWindowsFileVersion(Platform.resolvedExecutable) ??
+        (throw StateError('windows_version'));
+  }
   final json =
       jsonDecode(await rootBundle.loadString('version.json'))
           as Map<String, Object?>;
