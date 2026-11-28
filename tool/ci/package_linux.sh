@@ -27,6 +27,8 @@ top="AntiRKN-v$version-linux-x64"
 listing="$(tar -tzf "$tarball")"
 grep -qx "$top/install-kind" <<<"$listing" || { echo "::error::tarball has no install-kind"; exit 1; }
 grep -qx "$top/lib/antirkn-mihomo" <<<"$listing" || { echo "::error::tarball has no Mihomo core"; exit 1; }
+grep -qx "$top/install.sh" <<<"$listing" || { echo "::error::tarball has no install.sh"; exit 1; }
+sh -n "$root/packaging/linux/install.sh"
 
 python3 "$root/tool/ci/package.py" deb --bundle "$bundle" --version "$version" --out "$out"
 deb="$out/$(python3 "$root/tool/ci/package.py" name --version "$version" --kind linux-deb)"

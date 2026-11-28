@@ -164,6 +164,10 @@ class PackageTest(unittest.TestCase):
                 for name in ('LICENSE', 'DISCLAIMER.md'):
                     self.assertEqual(archive.extractfile(top + '/' + name).read(), (package.ROOT / name).read_bytes())
                 self.assertTrue(all(name == top or name.startswith(top + '/') for name in archive.getnames()))
+                # Per-user install for any distribution: script, menu entry, icon.
+                self.assertEqual(archive.getmember(top + '/install.sh').mode, 0o755)
+                self.assertIn(b'Exec=antirkn_manager', archive.extractfile(top + '/org.antirkn.antirkn_manager.desktop').read())
+                self.assertTrue(archive.getmember(top + '/org.antirkn.antirkn_manager.png').size > 0)
 
     def test_portable_zip(self):
         with tempfile.TemporaryDirectory() as temporary:

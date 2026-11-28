@@ -9,6 +9,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 
 - The release page has a download table: one button per platform and package.
+- Linux, any distribution including Arch: the `.tar.gz` has `install.sh`, which installs the app for the current user in `~/.local/opt/antirkn` with a menu entry and the `antirkn_manager` command; it keeps updating itself (`./install.sh --uninstall` removes it, workspace data stays).
 - Linux: a `.deb` package for Ubuntu and Debian (`sudo apt install ./AntiRKN-…-linux-x64.deb`). It reports new versions with a link to the release page; the AppImage and the archive keep updating themselves.
 
 ### Changed

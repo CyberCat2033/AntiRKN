@@ -28,6 +28,7 @@ VC_RUNTIME = ('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')
 APP_ID = 'org.antirkn.antirkn_manager'
 # License and disclaimer ship next to the executable in every package.
 LEGAL = ('LICENSE', 'DISCLAIMER.md')
+TARBALL_EXTRA = ('install.sh', APP_ID + '.desktop', APP_ID + '.png')
 
 
 NAMES = {
@@ -53,7 +54,7 @@ def bundle_files(bundle, executable):
             raise ValueError('bundle contains a symlink: %s' % relative)
         if relative == MARKER:
             raise ValueError('bundle already contains an install-kind marker')
-        if relative in LEGAL:
+        if relative in LEGAL or relative in TARBALL_EXTRA:
             raise ValueError('bundle already contains %s' % relative)
         files.append((relative, path))
     return files
@@ -96,6 +97,12 @@ def tarball(bundle, version, out, epoch):
                     add(archive, name, mode, path.read_bytes())
             for name in LEGAL:
                 add(archive, top + '/' + name, 0o644, (ROOT / name).read_bytes())
+            # Per-user install with menu entry and command, any distribution.
+            add(archive, top + '/install.sh', 0o755, (PACKAGING / 'linux/install.sh').read_bytes())
+            add(archive, top + '/' + APP_ID + '.desktop', 0o644,
+                (PACKAGING / 'linux' / (APP_ID + '.desktop')).read_bytes())
+            add(archive, top + '/' + APP_ID + '.png', 0o644,
+                (ROOT / 'apps/manager/assets/branding/app_icon.png').read_bytes())
             add(archive, top + '/' + MARKER, 0o644, b'linux-tarball\n')
     return target
 
