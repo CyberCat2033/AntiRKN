@@ -90,7 +90,12 @@ def build():
         entries.append({'module': name, 'version': version, 'text': texts.index(text)})
 
     goroot = go(['env', 'GOROOT'], dict(os.environ, GOTOOLCHAIN='local')).strip()
-    add('Go standard library', '', license_text(goroot))
+    stdlib = license_text(goroot)
+    if not stdlib:
+        # Distro Go packages move LICENSE out of GOROOT; use the pinned upstream toolchain.
+        raise SystemExit('no license file in GOROOT %s: run with the pinned upstream Go '
+                         '(GOTOOLCHAIN=go<version> go env GOROOT)' % goroot)
+    add('Go standard library', '', stdlib)
     for path, (source, version, directory) in sorted(linked_modules().items()):
         override = OVERRIDES.get(path)
         text = override.read_text(encoding='utf-8').strip() if override else license_text(directory)

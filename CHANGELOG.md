@@ -6,6 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The licenses page shows the Go standard library license text again (it was empty in 0.1.2).
+
 ## [0.1.2] - 2026-11-28
 
 ### Added

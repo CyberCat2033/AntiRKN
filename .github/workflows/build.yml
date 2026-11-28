@@ -102,9 +102,21 @@ jobs:
           out="$RUNNER_TEMP/flutter-apk"
           mkdir -p "$out"
           common=(--release --no-pub --build-name "$VERSION" --build-number "$BUILD" "--dart-define-from-file=$RUNNER_TEMP/google-defines.json")
-          flutter build apk --split-per-abi "${common[@]}"
+          # Release builds start with an empty Gradle cache, and Maven Central
+          # rate-limits shared runners (HTTP 429). Retry only download failures.
+          build_apk() {
+            local log="$RUNNER_TEMP/gradle.log" attempt
+            for attempt in 1 2 3; do
+              if flutter build apk "$@" 2>&1 | tee "$log"; then return 0; fi
+              grep -qE 'status code (429|5[0-9][0-9])|Could not GET|Read timed out|Connection reset' "$log" || return 1
+              [ "$attempt" -lt 3 ] || return 1
+              echo "::warning::Gradle download failed; retrying in $((attempt * 120))s"
+              sleep $((attempt * 120))
+            done
+          }
+          build_apk --split-per-abi "${common[@]}"
           cp build/app/outputs/flutter-apk/app-*-release.apk "$out/"
-          flutter build apk "${common[@]}"
+          build_apk "${common[@]}"
           cp build/app/outputs/flutter-apk/app-release.apk "$out/"
 
       - name: Collect APKs and check versionCodes
