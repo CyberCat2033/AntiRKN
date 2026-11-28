@@ -261,6 +261,9 @@ Future<Object?> _dispatchDatabase(
   'writeSetting' => await _unit(
     db.writeSetting(args[0] as String, args[1] as String),
   ),
+  'writeSettings' => await _unit(
+    db.writeSettings(Map<String, String>.from(args[0] as Map)),
+  ),
   'readLanguage' => await db.readLanguage(),
   'writeLanguage' => await _unit(db.writeLanguage(args[0] as AppLanguage)),
   'readPublicationDocument' => await db.readPublicationDocument(

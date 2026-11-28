@@ -269,6 +269,7 @@ class AutoSyncController extends ChangeNotifier {
     _runningEnter = enter;
     // Edits made so far go with this exchange.
     _cancelEdits();
+    final started = _clock();
     _cancel = SyncCancellation();
     // A received snapshot waiting for an editor keeps saying so.
     if (phase != AutoSyncPhase.editing) phase = AutoSyncPhase.syncing;
@@ -325,7 +326,8 @@ class AutoSyncController extends ChangeNotifier {
         'autosync exchange enter=$enter choice=${choice?.name} '
         'received=${next.received} waiting=${next.waitingForEditor} '
         'remoteNewer=${next.remoteNewer} diverged=${divergence != null} '
-        'phase=${phase.name}',
+        'phase=${phase.name} '
+        'ms=${_clock().difference(started).inMilliseconds}',
       );
       _consecutiveFailures = 0;
       _failureBackoff = Duration.zero;

@@ -13,6 +13,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - After an update whose end was interrupted by a lost connection, the test client of its connection check is removed as soon as the server is reachable again, and the app no longer offers to resend (and refuse as a conflict) a connection that only carries that test client.
 - Updating only the Xray core now also waits on the server until traffic passes through the new core before the device checks it, and reports a rollback only once traffic is back; requests of a checked update reconnect when the connection drops. On Android a failed connection check again tells whether the server address itself was reachable.
 - Publishing client profiles connects by itself to the servers it has to check instead of stopping at "Connect to this server in the Servers section" for a server nobody changed.
+- Google Drive sync on Android no longer renews access on almost every return to the app (the access token is reused for 45 minutes instead of 5, and the account is confirmed once per launch), and an upload no longer sends the snapshot twice after the file was downloaded somewhere; publishing and sync are much faster on a slow network.
 
 ### Changed
 

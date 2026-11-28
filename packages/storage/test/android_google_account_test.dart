@@ -103,6 +103,7 @@ void main() {
   AndroidGoogleAccountService service({
     String project = 'fixture-project',
     Duration authorizationTimeout = const Duration(seconds: 25),
+    DateTime Function()? now,
   }) => AndroidGoogleAccountService(
     projectId: project,
     keys: keys,
@@ -110,6 +111,7 @@ void main() {
     http: http,
     supported: true,
     authorizationTimeout: authorizationTimeout,
+    now: now,
   );
   setUp(() {
     keys = Keys();
@@ -330,9 +332,24 @@ void main() {
       expect(bridge.cleared, 1);
       expect(await auth.accessToken(), 'PRIVATE-ANDROID-TOKEN-FIXTURE');
       expect(bridge.calls, [false, false]);
-      expect(http.requests, requests + 2);
+      // The account was confirmed by the first renewal: no second identity
+      // request.
+      expect(http.requests, requests + 1);
     },
   );
+  test('a token is reused for 45 minutes, not five', () async {
+    var now = DateTime.utc(2026, 11, 28, 20);
+    final auth = service(now: () => now);
+    await auth.signIn();
+    bridge.calls.clear();
+    await auth.accessToken();
+    now = now.add(const Duration(minutes: 40));
+    await auth.accessToken();
+    expect(bridge.calls, [false]);
+    now = now.add(const Duration(minutes: 5));
+    await auth.accessToken();
+    expect(bridge.calls, [false, false]);
+  });
   test(
     'an unanswered silent authorization fails as temporary, then recovers',
     () async {

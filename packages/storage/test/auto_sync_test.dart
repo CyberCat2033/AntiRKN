@@ -852,8 +852,13 @@ void main() {
       await first.close();
       final refreshed = open('first', 11);
       expect(await refreshed.readDraft(), 'after reset');
-      // The refreshed key is cached again: an edit costs one request.
+      // The refreshed key is cached again: an edit after a download costs a
+      // metadata read and one write; the next edit only the write.
       await refreshed.writeDraft('edited after reset');
+      remote.calls.clear();
+      await _upload(await session(refreshed));
+      expect(remote.calls, ['findSnapshot', 'writeSnapshot']);
+      await refreshed.writeDraft('edited again');
       remote.calls.clear();
       await _upload(await session(refreshed));
       expect(remote.calls, ['writeSnapshot']);

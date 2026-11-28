@@ -85,7 +85,7 @@ final class AndroidGoogleAccountService
     DriveHttp? http,
     bool? supported,
     this.authorizationTimeout = const Duration(seconds: 25),
-    this.tokenLifetime = const Duration(minutes: 5),
+    this.tokenLifetime = const Duration(minutes: 45),
     DateTime Function()? now,
   }) : _keys = keys,
        _bridge = bridge,
@@ -103,9 +103,17 @@ final class AndroidGoogleAccountService
   final Duration authorizationTimeout;
 
   /// Play services renews tokens but does not report their expiry. A token
-  /// is reused this long (minus the cache margin), far below Google's hour,
-  /// so bursts of requests share one renewal.
+  /// is reused this long (minus the cache margin), below Google's hour. A
+  /// token Drive rejects earlier (401) is invalidated and renewed by the
+  /// caller. With 5 min nearly every return to the app began with a silent
+  /// authorization (up to 25 s) and an identity request (2026-11-28: sync
+  /// exchanges of 40-85 s).
   final Duration tokenLifetime;
+
+  /// The stored account was confirmed by its Drive identity in this process:
+  /// later silent renewals are bound to its e-mail and skip the extra
+  /// request. Cleared with the account.
+  bool _identityConfirmed = false;
   late final _token = SharedAccessToken(now: _now);
   @override
   final bool supported;
@@ -171,6 +179,7 @@ final class AndroidGoogleAccountService
 
   Future<void> _remember(GoogleDriveAccount? account) async {
     _token.clear();
+    _identityConfirmed = false;
     _account = account;
     _accountKey = account == null
         ? null
@@ -269,6 +278,7 @@ final class AndroidGoogleAccountService
       if (token == null) {
         throw const GoogleAccountFailure(GoogleAccountIssue.reauthorize);
       }
+      if (_identityConfirmed) return (token, started.add(tokenLifetime));
       final identity = await _identity(token);
       if (identity.permissionId != account.permissionId) {
         throw const GoogleAccountFailure(GoogleAccountIssue.reauthorize);
@@ -282,6 +292,7 @@ final class AndroidGoogleAccountService
           await _write(identity, publications: publicationAuthorized);
         } catch (_) {}
       }
+      _identityConfirmed = true;
       return (token, started.add(tokenLifetime));
     }),
   );

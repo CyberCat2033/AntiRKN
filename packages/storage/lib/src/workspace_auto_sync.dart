@@ -140,11 +140,13 @@ extension WorkspaceAutomaticSync on WorkspaceDatabase {
       // As a restore of this version would: it is readable and answers any
       // waiting divergence. The version last, so an interrupted write is
       // simply repeated.
-      await writeSetting('syncSnapshotUnsupported', '');
-      await writeSetting('syncSnapshotDivergence', '');
-      await writeSetting('syncSnapshotRemoteFileId', file.id);
-      await writeSetting('syncSnapshotRemoteVersion', file.version);
-      await writeSetting('syncSnapshotRemoteEtag', file.etag);
+      await writeSettings({
+        'syncSnapshotUnsupported': '',
+        'syncSnapshotDivergence': '',
+        'syncSnapshotRemoteFileId': file.id,
+        'syncSnapshotRemoteVersion': file.version,
+        'syncSnapshotRemoteEtag': file.etag,
+      });
       return null;
     }
     return (file: file, snapshot: snapshot);
@@ -472,18 +474,21 @@ final class _SnapshotAutoSync implements AutoSyncSession {
     _Outgoing out,
     SyncRemoteFile written,
   ) async {
-    await store.writeSetting('syncSnapshotIntent', out.intent);
-    await store.writeSetting('syncSnapshotUnsupported', '');
-    await store.writeSetting('syncSnapshotDivergence', '');
-    await store.writeSetting('syncSnapshotBound', out.workspaceId);
-    await store.writeSetting('syncSnapshotRemoteFileId', written.id);
-    await store.writeSetting('syncSnapshotRemoteVersion', written.version);
-    await store.writeSetting('syncSnapshotRemoteEtag', written.etag);
-    await store.writeSetting(
-      'syncSnapshotLocalSequence',
-      '${out.capturedSequence}',
-    );
-    await store.writeSetting('syncSnapshotUploaded', out.digest);
+    // One transaction: the confirmed upload is recorded whole or not at all.
+    await store.writeSettings({
+      'syncSnapshotIntent': out.intent,
+      'syncSnapshotUnsupported': '',
+      'syncSnapshotDivergence': '',
+      'syncSnapshotBound': out.workspaceId,
+      'syncSnapshotRemoteFileId': written.id,
+      'syncSnapshotRemoteVersion': written.version,
+      'syncSnapshotRemoteEtag': written.etag,
+      // The etag of this device's own write: current until something reads
+      // or writes the file again (see _upload).
+      'syncSnapshotEtagWritten': written.etag,
+      'syncSnapshotLocalSequence': '${out.capturedSequence}',
+      'syncSnapshotUploaded': out.digest,
+    });
     return const AutoSyncResult();
   }
 
@@ -513,9 +518,16 @@ final class _SnapshotAutoSync implements AutoSyncSession {
       throw const SyncTransportFailure(SyncTransportIssue.changed);
     }
     final expected = await store._snapshotBoundFile(out.workspaceId);
-    if (expected != null && expected.etag.isNotEmpty) {
+    // Only an etag this device's own write returned is current: one read
+    // with a download changes the etag without changing the content. Over
+    // such an older etag the whole body was sent, refused (412) and sent
+    // again (2026-11-28: exchanges of 40-85 s); the precondition is read
+    // first instead (one metadata list).
+    if (expected != null &&
+        expected.etag.isNotEmpty &&
+        await store.readSetting('syncSnapshotEtagWritten') == expected.etag) {
       // Ordinary path: one conditional write over the version this device
-      // last saw. Anything newer in the cloud rejects it unchanged.
+      // last wrote. Anything newer in the cloud rejects it unchanged.
       final key = await store._snapshotKey(remote);
       if (key != null) {
         try {

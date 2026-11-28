@@ -354,7 +354,10 @@ void main() {
     remote.calls.clear();
     final result = await leave(phoneSync);
     expect(result.divergence, isNotNull);
-    expect(remote.calls.first, 'writeSnapshot');
+    // The phone's etag came from a download, not its own write: the
+    // precondition is read first and no body is sent for a refused write.
+    expect(remote.calls.first, 'findSnapshot');
+    expect(remote.calls, isNot(contains('writeSnapshot')));
     expect(remote.writes, 2);
     expect(await cloudDraft(), 'PC version');
     expect(await phone.readDraft(), 'phone version');

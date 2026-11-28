@@ -528,6 +528,21 @@ final class WorkspaceDatabase
             );
           }),
         );
+
+  /// Several settings in one transaction: one commit (and fsync) instead of
+  /// one per setting, and none of them without the others.
+  Future<void> writeSettings(Map<String, String> values) => _dbWorker != null
+      ? _remoteCall('writeSettings', [values])
+      : _serial(
+          () => _transaction(() {
+            for (final entry in values.entries) {
+              _db.execute(
+                'INSERT INTO settings VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+                [entry.key, entry.value],
+              );
+            }
+          }),
+        );
   @override
   Future<AppLanguage> readLanguage() async {
     final value = await readSetting('language');
