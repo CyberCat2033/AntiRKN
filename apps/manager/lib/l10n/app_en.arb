@@ -1431,6 +1431,8 @@
   "xrayUpgradeRecovery": "After rollback",
   "connectionCheckFailureKind": "Failure: {failure}, {seconds} s",
   "connectionCheckEndpoint": "server address: {endpoint}",
+  "connectionCheckAttempts": "{count, plural, one{{count} attempt} other{{count} attempts}}",
+  "@connectionCheckAttempts": {"placeholders": {"count": {"type": "int"}}},
   "@connectionCheckFailureKind": {"placeholders": {"failure": {"type": "String"}, "seconds": {"type": "String"}}},
   "@connectionCheckEndpoint": {"placeholders": {"endpoint": {"type": "String"}}},
   "xrayUpgradeDisabled": "Disabled — not tested",

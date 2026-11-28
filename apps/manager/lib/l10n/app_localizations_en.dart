@@ -3823,6 +3823,17 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String connectionCheckAttempts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count attempts',
+      one: '$count attempt',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get xrayUpgradeDisabled => 'Disabled — not tested';
 
   @override

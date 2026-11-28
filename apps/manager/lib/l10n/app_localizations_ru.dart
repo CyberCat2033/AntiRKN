@@ -3830,6 +3830,19 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String connectionCheckAttempts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count попытки',
+      many: '$count попыток',
+      few: '$count попытки',
+      one: '$count попытка',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get xrayUpgradeDisabled => 'Отключён — не проверяется';
 
   @override

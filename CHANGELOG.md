@@ -6,6 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Updating 3x-ui or Xray no longer rolls back a working upgrade because the connection was checked too early: after a restart a REALITY inbound answers only after 10–20 s. The server now waits until its own traffic through the inbound passes before the device checks, probes an inbound bound to a specific address at that address, and after a rollback reports it only once traffic is back. The device retries a failing check for up to a minute instead of judging one attempt.
+
 ### Changed
 
 - Component update details show why a failed connection check failed (for example a timeout or a REALITY authentication error) and whether the server address was reachable, instead of only "Connection failed".

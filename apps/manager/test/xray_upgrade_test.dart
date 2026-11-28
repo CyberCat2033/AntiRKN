@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:antirkn_design_system/antirkn_design_system.dart';
 import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:antirkn_manager/runner/device_upgrade_checks.dart';
 import 'package:antirkn_manager/l10n/app_localizations.dart';
 import 'package:antirkn_manager/runner/component_updates_controller.dart';
 import 'package:antirkn_manager/runner/component_versions_view.dart';
@@ -222,6 +223,10 @@ class UpgradeCore implements CoreProbeTransport {
   UpgradeCore(this.remote);
   final UpgradeRemote remote;
   bool failUdp = false, failBaseline = false;
+
+  /// Failures before the checks pass after the switch / after a rollback
+  /// (a REALITY inbound still starting, a moment of a bad mobile network).
+  int flaky = 0, flakyRestored = 0;
   CancellationToken? cancelAfter;
   @override
   Future<CoreTrafficCheck> probe(
@@ -232,6 +237,21 @@ class UpgradeCore implements CoreProbeTransport {
     bool download = false,
   }) async {
     cancelAfter?.cancel();
+    if (proxy != null &&
+        (remote.phase == 'awaiting_checks' && flaky > 0 ||
+            remote.phase == 'rolled_back' && flakyRestored > 0)) {
+      if (remote.phase == 'awaiting_checks') {
+        flaky--;
+      } else {
+        flakyRestored--;
+      }
+      return const CoreTrafficCheck(
+        status: CoreTrafficStatus.failed,
+        code: 'connection_failed',
+        failure: 'timeout',
+        endpoint: 'reachable',
+      );
+    }
     final bad =
         proxy != null &&
         (failBaseline ||
@@ -257,6 +277,11 @@ void main() {
   late VpnController vpn;
   late XrayUpgradeController upgrade;
   Future<void> setup({IpProbeTransport? network}) async {
+    // One attempt per check unless a test asks for the retries.
+    DeviceUpgradeChecks.retryWindow = Duration.zero;
+    addTearDown(
+      () => DeviceUpgradeChecks.retryWindow = const Duration(seconds: 60),
+    );
     store = f.MemoryVpn();
     remote = UpgradeRemote(store);
     core = UpgradeCore(remote);

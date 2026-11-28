@@ -2474,7 +2474,9 @@ class RunnerController extends ChangeNotifier {
   /// it shows the outcome.
   Future<void> _rollBackChecked(String id, String key, bool awaiting) async {
     final recovery = CancellationToken();
-    final limit = Timer(const Duration(seconds: 120), recovery.cancel);
+    // The server ends a rollback only once the restored version carries
+    // traffic (up to 90 s after the restart, ROLLBACK_TRAFFIC_WAIT).
+    final limit = Timer(const Duration(seconds: 180), recovery.cancel);
     try {
       final remote = transport();
       if (remote == null) throw const FormatException('server_unavailable');

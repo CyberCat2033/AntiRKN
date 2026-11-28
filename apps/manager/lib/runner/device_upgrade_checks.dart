@@ -25,6 +25,9 @@ class UpgradeComparison {
   final String name;
   final bool enabled;
   ConnectionCheck? before, after, restored;
+
+  /// Checks made after the change and after a rollback; the last is kept.
+  int afterAttempts = 0, restoredAttempts = 0;
 }
 
 /// The device side of a checked upgrade, shared by the Xray transaction and
@@ -211,36 +214,90 @@ class DeviceUpgradeChecks {
     }
   }
 
+  /// How long the checks after the change, and again after a rollback, keep
+  /// trying a connection that fails. The server opens the window (and ends a
+  /// rollback) only once its own traffic through the restarted version
+  /// passes; what still fails here is this device's path, so it is retried
+  /// instead of judged on one attempt (a false failure rolls back and
+  /// restarts the server once more). Shared by all connections of one pass.
+  @visibleForTesting
+  static Duration retryWindow = const Duration(seconds: 60);
+  @visibleForTesting
+  static Duration retryPause = const Duration(seconds: 3);
+
+  /// Checks connection [i] until [passes] or [retryWindow] from [until] is
+  /// over; every attempt is recorded by [record].
+  Future<ConnectionCheck> _retried(
+    int i,
+    CancellationToken using,
+    DateTime until,
+    bool Function(ConnectionCheck) passes,
+    void Function(ConnectionCheck) record, {
+    bool sameNetworkFirst = true,
+  }) async {
+    while (true) {
+      if (sameNetworkFirst) await sameNetwork();
+      final check = await vpn.connections.engine!.check(_fields[i], using);
+      record(check);
+      changed?.call();
+      if (passes(check) ||
+          using.isCancelled ||
+          check.status == ConnectionCheckStatus.cancelled ||
+          !DateTime.now().isBefore(until)) {
+        return check;
+      }
+      await using.bind(Future<void>.delayed(retryPause));
+    }
+  }
+
   /// The same checks after the change; none may carry less than before.
   Future<List<Map<String, Object?>>> after() async {
+    final until = DateTime.now().add(retryWindow);
     for (var i = 0; i < _fields.length; i++) {
-      await sameNetwork();
-      final check = await vpn.connections.engine!.check(_fields[i], token);
       final row = rows[i];
-      row.after = check;
-      changed?.call();
       bool carried(bool? before, bool? now) => before != true || now == true;
-      if (check.networkIdentity != network ||
-          check.status != ConnectionCheckStatus.working ||
-          !carried(row.before?.traffic?.tcp, check.traffic?.tcp) ||
-          !carried(row.before?.traffic?.udp, check.traffic?.udp)) {
-        throw FormatException(check.code);
+      bool passes(ConnectionCheck check) =>
+          check.status == ConnectionCheckStatus.working &&
+          carried(row.before?.traffic?.tcp, check.traffic?.tcp) &&
+          carried(row.before?.traffic?.udp, check.traffic?.udp);
+      final check = await _retried(
+        i,
+        token,
+        until,
+        (check) => check.networkIdentity == network && passes(check),
+        (check) => row
+          ..after = check
+          ..afterAttempts += 1,
+      );
+      if (check.networkIdentity != network) {
+        throw const FormatException('network_changed');
       }
+      if (!passes(check)) throw FormatException(check.code);
     }
     await sameNetwork();
     return results('after');
   }
 
-  /// After a rollback, once more: a restored version alone is not a claim
-  /// that traffic has recovered too.
+  /// After a rollback, once more (retried like [after]): a restored version
+  /// alone is not a claim that traffic has recovered too.
   /// [cancel] replaces [token] when that one was cancelled (a stopped
   /// upgrade is still compared after its rollback).
   Future<void> restore([CancellationToken? cancel]) async {
     final using = cancel ?? token;
+    final until = DateTime.now().add(retryWindow);
     for (var i = 0; i < _fields.length; i++) {
       if (using.isCancelled) return;
-      rows[i].restored = await vpn.connections.engine!.check(_fields[i], using);
-      changed?.call();
+      final row = rows[i];
+      await _retried(
+        i,
+        using,
+        until,
+        (check) => check.status == ConnectionCheckStatus.working,
+        (check) => row
+          ..restored = check
+          ..restoredAttempts += 1,
+        sameNetworkFirst: false,
+      );
     }
   }
 

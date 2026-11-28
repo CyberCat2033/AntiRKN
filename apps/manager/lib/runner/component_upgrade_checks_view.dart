@@ -80,9 +80,12 @@ class UpgradeOutcomeNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    String check(ConnectionCheck? result) {
+    String check(ConnectionCheck? result, [int attempts = 1]) {
       if (result == null) return l.xrayUpgradeNotTested;
-      final message = connectionCheckMessage(l, result);
+      final message = attempts > 1
+          ? '${connectionCheckMessage(l, result)} '
+                '(${l.connectionCheckAttempts(attempts)})'
+          : connectionCheckMessage(l, result);
       final traffic = result.traffic;
       if (result.status == ConnectionCheckStatus.working ||
           traffic == null ||
@@ -118,9 +121,15 @@ class UpgradeOutcomeNotice extends StatelessWidget {
               if (!row.enabled) Text(l.xrayUpgradeDisabled),
               if (row.enabled) ...[
                 Text('${l.xrayUpgradeBefore}: ${check(row.before)}'),
-                Text('${l.xrayUpgradeAfter}: ${check(row.after)}'),
+                Text(
+                  '${l.xrayUpgradeAfter}: '
+                  '${check(row.after, row.afterAttempts)}',
+                ),
                 if (rolledBack || row.restored != null)
-                  Text('${l.xrayUpgradeRecovery}: ${check(row.restored)}'),
+                  Text(
+                    '${l.xrayUpgradeRecovery}: '
+                    '${check(row.restored, row.restoredAttempts)}',
+                  ),
               ],
             ],
           ),

@@ -169,6 +169,13 @@ void main() {
   late VpnController vpn;
 
   Future<void> setup() async {
+    // One attempt per check unless a test asks for the retries.
+    DeviceUpgradeChecks.retryWindow = Duration.zero;
+    DeviceUpgradeChecks.retryPause = Duration.zero;
+    addTearDown(() {
+      DeviceUpgradeChecks.retryWindow = const Duration(seconds: 60);
+      DeviceUpgradeChecks.retryPause = const Duration(seconds: 3);
+    });
     final store = f.MemoryVpn();
     remote = ComponentRemote(store);
     core = x.UpgradeCore(remote);
@@ -264,6 +271,36 @@ void main() {
     expect(remote.calls.where((a) => a == 'probe_end').length, 2);
   });
 
+  test('a connection still starting after the switch is retried, '
+      'not rolled back', () async {
+    await setup();
+    DeviceUpgradeChecks.retryWindow = const Duration(minutes: 1);
+    // Two failed checks (the engine itself probes a failure twice).
+    core.flaky = 4;
+    await runner.installComponentVersion(candidate);
+    expect(runner.upgradeCheckPhase, 'committed');
+    expect(remote.aborted, isFalse);
+    expect(runner.upgradeChecks.first.afterAttempts, 3);
+    expect(runner.upgradeChecks.last.afterAttempts, 1);
+  });
+
+  test('a lasting failure still rolls back once the retries end, and the '
+      'restored version is retried too', () async {
+    await setup();
+    DeviceUpgradeChecks.retryWindow = const Duration(milliseconds: 50);
+    core.failUdp = true;
+    core.flakyRestored = 2;
+    await runner.installComponentVersion(candidate);
+    expect(remote.aborted, isTrue);
+    expect(runner.upgradeCheckPhase, 'rolled_back');
+    expect(runner.upgradeCheckCode, 'connection_failed');
+    final failing = runner.upgradeChecks.last;
+    expect(failing.afterAttempts, greaterThan(1));
+    final restored = runner.upgradeChecks.first;
+    expect(restored.restored?.status, ConnectionCheckStatus.working);
+    expect(restored.restoredAttempts, 2);
+  });
+
   test('a refused commit rolls back too', () async {
     await setup();
     remote.commitRefusal = 'upgrade_checks_changed';
@@ -347,7 +384,8 @@ void main() {
                 endpoint: 'reachable',
                 failure: 'timeout',
               ),
-            ),
+            )
+            ..afterAttempts = 3,
         );
         await tester.pumpWidget(
           MaterialApp(
@@ -381,6 +419,10 @@ void main() {
             '${l.connectionCheckFailureKind('timeout', '4.0')}, '
             '${l.connectionCheckEndpoint('reachable')}';
         expect(find.textContaining(detail), findsOneWidget);
+        expect(
+          find.textContaining(l.connectionCheckAttempts(3)),
+          findsOneWidget,
+        );
         await tester.pumpWidget(const SizedBox());
         c.dispose();
       });

@@ -6716,6 +6716,12 @@ abstract class AppLocalizations {
   /// **'server address: {endpoint}'**
   String connectionCheckEndpoint(String endpoint);
 
+  /// No description provided for @connectionCheckAttempts.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} attempt} other{{count} attempts}}'**
+  String connectionCheckAttempts(int count);
+
   /// No description provided for @xrayUpgradeDisabled.
   ///
   /// In en, this message translates to:
