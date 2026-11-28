@@ -871,6 +871,134 @@ def reality_target(ctx, vm, mutation=None):
                   'end_is_idempotent')
 
 
+# ---------------------------------------------------------------- xray_cold_start
+
+def _cold_attempt(mihomo, ca_crt, config_path, port, work_dir, timeout):
+    """One check as the device makes it: a fresh Mihomo, one TCP request."""
+    env = {**os.environ, 'SSL_CERT_FILE': str(ca_crt)}
+    log_path = Path(work_dir) / 'mihomo.log'
+    started = time.monotonic()
+    with log_path.open('wb') as log_file:
+        proc = subprocess.Popen([str(mihomo), '-d', str(work_dir), '-f', str(config_path)],
+                                stdout=log_file, stderr=log_file, env=env)
+        ok, error = False, ''
+        try:
+            for _ in range(50):
+                try:
+                    with socket.create_connection(('127.0.0.1', port), timeout=0.2):
+                        break
+                except OSError:
+                    time.sleep(0.1)
+            begun = time.monotonic()
+            try:
+                sock, _ = lib._socks5(port, 1, '10.0.2.2', 29880, timeout=timeout)
+                with sock:
+                    sock.settimeout(max(0.5, timeout - (time.monotonic() - begun)))
+                    sock.sendall(b'GET / HTTP/1.0\r\nHost: 10.0.2.2\r\n\r\n')
+                    data = b''
+                    while b'antirkn-vless-tcp-fixture' not in data:
+                        chunk = sock.recv(4096)
+                        if not chunk:
+                            break
+                        data += chunk
+                    ok = b'antirkn-vless-tcp-fixture' in data
+                    error = '' if ok else 'no_body'
+            except (OSError, RuntimeError) as failure:
+                error = type(failure).__name__
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+    lines = [l for l in log_path.read_text(errors='replace').splitlines() if 'level=' in l and 'info' not in l]
+    return ok, round(time.monotonic() - started, 2), error, (lines[-1][-160:] if lines and not ok else '')
+
+
+def xray_cold_start(ctx, vm, mutation=None):
+    """Measurement, not a gate: how long after a restart of x-ui each VLESS
+    inbound carries traffic again for a device-like check (fresh Mihomo, one
+    4 s TCP request), with a fast REALITY target and with a target that is
+    unreachable for the first seconds. XHTTP/TLS is the control (no REALITY)."""
+    import threading
+    disk = _ensure_protocols_disk(ctx, vm)
+    meta = _load_meta()
+    vm.start(lib.new_overlay('xray-cold-start', disk))
+    ws, _, _, _ = _fetch_live_workspace(ctx, meta)
+    ca_crt = lib.BASE / 'protocols-tls/ca.crt'
+    mihomo = lib.fixture('mihomo')
+    inbounds = [('raw_reality', VLESS_RAW_ID), ('xhttp_reality', VLESS_XHTTP_REALITY_ID), ('xhttp_tls', VLESS_XHTTP_TLS_ID)]
+    configs = {}
+    for label, rid in inbounds:
+        work_dir = ctx.run_dir / 'cold' / label
+        port, path = lib.compile_mihomo_config(ws, USERS[0]['id'], rid, ca_crt, work_dir)
+        path.write_text(path.read_text().replace('log-level: silent', 'log-level: debug'))
+        configs[label] = (port, path, work_dir)
+    timeout = float(os.environ.get('ANTIRKN_COLD_TIMEOUT', '4'))
+    results = {}
+
+    def xray_pids():
+        # [b] keeps pgrep from matching its own command line.
+        out = remote('pgrep -f "[b]in/xray-linux" || true', check=False).stdout.decode().split()
+        return sorted(out)
+
+    def measure(condition, seconds, before_restart=None, after_restart=None):
+        for label in configs:
+            port, path, work_dir = configs[label]
+            ok = _cold_attempt(mihomo, ca_crt, path, port, work_dir, 10)[0]
+            ctx.check(ok, '%s_%s_warm' % (condition, label))
+        if before_restart:
+            before_restart()
+        remote('systemctl restart x-ui')
+        zero = time.monotonic()
+        if after_restart:
+            threading.Thread(target=after_restart, daemon=True).start()
+        attempts = {label: [] for label in configs}
+        pids = []
+
+        def run(label):
+            port, path, work_dir = configs[label]
+            while time.monotonic() - zero < seconds:
+                at = round(time.monotonic() - zero, 2)
+                ok, took, error, detail = _cold_attempt(mihomo, ca_crt, path, port, work_dir, timeout)
+                attempts[label].append(dict(at=at, ok=ok, took=took, error=error, detail=detail))
+                time.sleep(1)
+
+        threads = [threading.Thread(target=run, args=(label,)) for label in configs]
+        for t in threads:
+            t.start()
+        while any(t.is_alive() for t in threads):
+            pids.append((round(time.monotonic() - zero, 1), xray_pids()))
+            time.sleep(1)
+        for t in threads:
+            t.join()
+        changes = [p for i, p in enumerate(pids) if i == 0 or p[1] != pids[i - 1][1]]
+        summary = {}
+        for label, rows in attempts.items():
+            first = next((r['at'] for r in rows if r['ok']), None)
+            summary[label] = dict(first_ok=first, failed_before=sum(1 for r in rows if not r['ok'] and (first is None or r['at'] < first)),
+                                  failed_after=sum(1 for r in rows if not r['ok'] and first is not None and r['at'] > first))
+        results[condition] = dict(summary=summary, xray_pids=changes, attempts=attempts)
+        print('  %s: %s; xray pid changes %s' % (condition, json.dumps(summary), [(t, len(p)) for t, p in changes]), flush=True)
+
+    drop = 'iptables %s OUTPUT -d 10.0.2.2 -p tcp --dport 29443 -j DROP'
+    late = int(os.environ.get('ANTIRKN_COLD_LATE', '6'))
+
+    def lift():
+        time.sleep(late)
+        remote(drop % '-D', check=False)
+
+    with lib.EchoFixtures(lib.BASE / 'protocols-tls'):
+        try:
+            for run_index in range(int(os.environ.get('ANTIRKN_COLD_RUNS', '2'))):
+                measure('restart-%d' % run_index, 40)
+                measure('target_late_%ds-%d' % (late, run_index), 60,
+                        before_restart=lambda: remote(drop % '-I'), after_restart=lift)
+        finally:
+            remote(drop % '-D', check=False)
+    (ctx.run_dir / 'xray-cold-start.json').write_text(json.dumps(results, indent=2) + '\n')
+
+
 SCENARIOS = {
     'runner_upgrade': dict(run=runner_upgrade, timeout=900,
                            mutations={'installer_drops_jobs_db': 'upgrade_preserves_old_job'}),
@@ -887,5 +1015,7 @@ SCENARIOS = {
                    mutations={'disable_tt_unit_before_reboot': 'post_reboot_tt_confirmed'}),
     'tt_metrics_upgrade': dict(run=tt_metrics_upgrade, timeout=600, mutations={}),
     'reality_target': dict(run=reality_target, timeout=600, mutations={}),
+    # Measurement only (--only xray_cold_start), not part of the default order.
+    'xray_cold_start': dict(run=xray_cold_start, timeout=1500, mutations={}),
 }
 ORDER = ['runner_upgrade', 'protocols', 'inbound_isolation', 'tt_metrics_upgrade', 'reality_target', 'upgrade_rollback', 'reboot']
