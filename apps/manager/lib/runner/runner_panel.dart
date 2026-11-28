@@ -42,6 +42,7 @@ class RunnerPanel extends StatelessWidget {
       final showJob =
           job != null &&
           !installationOwned &&
+          !(active && jobOnSoftwareCard(c, job)) &&
           // Ubuntu updates and the restart live on their card.
           !aptCardJobs.contains(job.kind) &&
           (active ||

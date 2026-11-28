@@ -1336,10 +1336,15 @@ class RunnerController extends ChangeNotifier {
   }
 
   Map<String, dynamic>? ttDiscovery, ttCertificates;
+
+  /// With [background] the read does not mark the runner [busy]: the
+  /// card's own refresh must not disable its actions; an action waits for
+  /// it in [ensureReady].
   Future<Map<String, dynamic>?> ttRequest(
     String action, {
     String? id,
     Map<String, Object?>? payload,
+    bool background = false,
   }) async {
     Map<String, dynamic>? result;
     await _run((remote, token) async {
@@ -1359,7 +1364,7 @@ class RunnerController extends ChangeNotifier {
       result = response.tt;
       if (action == 'tt_discover') ttDiscovery = result;
       if (action == 'tt_certificates') ttCertificates = result;
-    });
+    }, background: background);
     return result;
   }
 

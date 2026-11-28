@@ -239,6 +239,59 @@ void main() {
     }
   });
 
+  group('a software update has one progress view', () {
+    for (final component in ['panel', 'xray', 'trusttunnel']) {
+      testWidgets('component_upgrade_apply of $component: no job card', (
+        tester,
+      ) async {
+        final c = _runner();
+        c.selected = runnerJob(
+          'a' * 32,
+          kind: 'component_upgrade_apply',
+          progress: 2,
+          count: 6,
+          interval: 1,
+        );
+        c.activeComponent = component;
+        await tester.pumpWidget(
+          _app(RunnerPanel(controller: c, motion: MotionPreference.system)),
+        );
+        // The software card draws the run; no second card above it.
+        expect(find.byKey(const ValueKey('runner-job-progress')), findsNothing);
+        await _release(tester, [c]);
+      });
+    }
+
+    testWidgets('a job without a card keeps the page card', (tester) async {
+      final c = _runner();
+      c.selected = runnerJob(
+        'a' * 32,
+        kind: 'component_upgrade_apply',
+        progress: 2,
+        count: 6,
+        interval: 1,
+      );
+      await tester.pumpWidget(
+        _app(RunnerPanel(controller: c, motion: MotionPreference.system)),
+      );
+      expect(find.byKey(const ValueKey('runner-job-progress')), findsOneWidget);
+      await _release(tester, [c]);
+    });
+  });
+
+  test('TrustTunnel own read does not mark the runner busy', () async {
+    final c = _runner();
+    addTearDown(c.dispose);
+    final read = c.ttRequest('tt_discover', background: true);
+    expect(c.busy, isFalse);
+    expect(c.backgroundBusy, isTrue);
+    await read;
+    expect(c.backgroundBusy, isFalse);
+    final foreground = c.ttRequest('tt_discover');
+    expect(c.busy, isTrue);
+    await foreground;
+  });
+
   testWidgets('UI-49 the AmneziaWG section has one check-all and refresh', (
     tester,
   ) async {

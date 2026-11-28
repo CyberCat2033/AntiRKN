@@ -1,16 +1,15 @@
 import 'dart:async';
 import 'package:flutter/scheduler.dart';
-import 'package:antirkn_design_system/antirkn_design_system.dart';
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../vpn/vpn_controller.dart';
-import '../vpn/connection_check_view.dart';
 import 'panel_login_view.dart';
 import 'device_upgrade_checks.dart';
 import 'runner_controller.dart';
 import 'component_updates_controller.dart';
 import 'component_installation_view.dart' show SoftwareProgress;
+import 'component_upgrade_checks_view.dart';
 import 'xray_upgrade_controller.dart';
 
 class XrayUpgradeView extends StatefulWidget {
@@ -259,41 +258,9 @@ class _XrayUpgradeViewState extends State<XrayUpgradeView>
         'awaiting_checks' => '',
         _ => l.xrayUpgradeProblem,
       };
-      String check(ConnectionCheck? result) => result == null
-          ? l.xrayUpgradeNotTested
-          : connectionCheckMessage(l, result);
       final title = offer.candidate != null && offer.current != null
           ? 'Xray ${offer.current} → ${offer.candidate}'
           : l.xrayUpgradeTitle;
-      // Before/after of each inbound: technical, so in the details sheet.
-      final details = [
-        // The exact reason for support: hidden from the main view.
-        if (c.code.isNotEmpty && c.code != 'committed')
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: SelectableText(l.technicalCode(c.code)),
-          ),
-        for (final row in c.rows)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  row.name.isEmpty ? 'VLESS · ${row.id}' : row.name,
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-                if (!row.enabled) Text(l.xrayUpgradeDisabled),
-                if (row.enabled) ...[
-                  Text('${l.xrayUpgradeBefore}: ${check(row.before)}'),
-                  Text('${l.xrayUpgradeAfter}: ${check(row.after)}'),
-                  if (c.phase == 'rolled_back' || row.restored != null)
-                    Text('${l.xrayUpgradeRecovery}: ${check(row.restored)}'),
-                ],
-              ],
-            ),
-          ),
-      ];
       // The 3x-ui / Xray card draws the run ([xrayProgress]).
       if (_inProgress) return const SizedBox.shrink();
       final text = [
@@ -301,34 +268,20 @@ class _XrayUpgradeViewState extends State<XrayUpgradeView>
         if (problem.isNotEmpty) problem,
         if (c.plan != null && offer.candidate == null) l.xrayUpgradeNoStable,
       ];
-      return AppNotice(
+      return UpgradeOutcomeNotice(
         key: const ValueKey('xray-upgrade'),
+        keyPrefix: 'xray-upgrade',
         title: title,
         message: text.isEmpty ? l.xrayUpgradeTitle : text.join('\n'),
         error: problem.isNotEmpty || c.phase == 'recovery_required',
-        icon: c.phase == 'committed'
-            ? Icons.check_circle_outline
-            : Icons.info_outline,
-        liveRegion: true,
-        action: Wrap(
-          spacing: 8,
-          children: [
-            if (details.isNotEmpty)
-              TextButton(
-                key: const ValueKey('xray-upgrade-details'),
-                onPressed: () =>
-                    showAppDetails(context, title: title, children: details),
-                child: Text(l.componentsDetails),
-              ),
-            // A transaction the server still has to recover stays shown.
-            if (c.phase != 'recovery_required')
-              TextButton(
-                key: const ValueKey('xray-upgrade-close'),
-                onPressed: () => setState(() => _shown = false),
-                child: Text(l.networkClose),
-              ),
-          ],
-        ),
+        success: c.phase == 'committed',
+        code: c.code,
+        rolledBack: c.phase == 'rolled_back',
+        rows: c.rows,
+        // A transaction the server still has to recover stays shown.
+        onClose: c.phase == 'recovery_required'
+            ? null
+            : () => setState(() => _shown = false),
       );
     },
   );
@@ -359,20 +312,13 @@ SoftwareProgress? xrayProgress(BuildContext context, XrayVersionChoice? x) {
     note: null,
     value: null,
     stop: x.stoppable()
-        ? FilledButton.tonal(
-            key: const ValueKey('xray-stop'),
-            onPressed: () async {
-              final stop = await confirmAppDanger(
-                context,
-                title: l.xrayUpgradeStopTitle,
-                message: l.xrayUpgradeStopHelp,
-                confirmLabel: l.connectionStop,
-                cancelLabel: l.runnerNotNow,
-                confirmKey: const ValueKey('xray-stop-confirm'),
-              );
-              if (stop && x.stoppable()) x.cancel();
-            },
-            child: Text(l.connectionStop),
+        ? upgradeStopButton(
+            context,
+            keyPrefix: 'xray',
+            title: l.xrayUpgradeStopTitle,
+            message: l.xrayUpgradeStopHelp,
+            onStop: x.cancel,
+            stillRunning: x.stoppable,
           )
         : null,
   );

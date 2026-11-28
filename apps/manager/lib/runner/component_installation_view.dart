@@ -202,12 +202,24 @@ Map<String, String> availableUpdates(
 /// Software cards that can host [ComponentInstallationView].
 const softwareComponentKeys = ['panel', 'trusttunnel', 'amneziawg'];
 
+/// The software card of a component: Xray lives on the 3x-ui card.
+String? _cardOf(String? component) => component == 'xray' ? 'panel' : component;
+
+/// Whether an active [job] is drawn by a software card (ring, step, Stop),
+/// so the page shows no second progress card for it.
+bool jobOnSoftwareCard(RunnerController c, RunnerJob job) =>
+    job.kind == 'panel_install' ||
+    job.kind == 'panel_update' ||
+    ((job.kind == 'component_install' ||
+            job.kind == 'component_upgrade_apply') &&
+        softwareComponentKeys.any((k) => hostsComponentInstallation(c, k)));
+
 /// Whether the card [key] hosts [ComponentInstallationView]: the one place
 /// for the step, progress and cancel of a component install (UI-39).
 bool hostsComponentInstallation(RunnerController c, String key) =>
     c.componentPlan?.component == key ||
-    (c.activeComponent == key && c.upgradeCheckPhase != null) ||
-    (c.activeComponent == key &&
+    (_cardOf(c.activeComponent) == key && c.upgradeCheckPhase != null) ||
+    (_cardOf(c.activeComponent) == key &&
         const {
           'component_install',
           'component_upgrade',

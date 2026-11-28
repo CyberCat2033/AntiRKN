@@ -72,8 +72,15 @@ class _TtPanelState extends State<TtPanel> {
   Future<void> refresh() async {
     querying = true;
     try {
-      await widget.runner.ttRequest('tt_discover');
-      if (mounted) await widget.runner.ttRequest('tt_certificates');
+      // A read the card does on its own: it must not grey out its actions
+      // (they wait for it in ensureReady), as the AmneziaWG card's does not.
+      await widget.runner.waitUntilIdle();
+      if (!mounted) return;
+      await widget.runner.ttRequest('tt_discover', background: true);
+      if (mounted) {
+        await widget.runner.waitUntilIdle();
+        await widget.runner.ttRequest('tt_certificates', background: true);
+      }
     } finally {
       querying = false;
     }

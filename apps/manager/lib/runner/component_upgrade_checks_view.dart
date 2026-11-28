@@ -6,6 +6,7 @@ import '../vpn/connection_check_view.dart';
 import 'component_installation_view.dart';
 import 'runner_controller.dart';
 import 'runner_panel.dart';
+import 'device_upgrade_checks.dart' show UpgradeComparison;
 
 /// A 3x-ui, TrustTunnel or AmneziaWG upgrade checked from this device
 /// ([RunnerController.upgradeChecks]): its stage while it runs, then the
@@ -30,33 +31,6 @@ class ComponentUpgradeChecksView extends StatelessWidget {
     final status = upgradeChecksStatus(l, phase);
     final code = c.upgradeCheckCode;
     final problem = upgradeChecksProblem(l, code);
-    String check(ConnectionCheck? result) => result == null
-        ? l.xrayUpgradeNotTested
-        : connectionCheckMessage(l, result);
-    final details = [
-      if (code.isNotEmpty && code != 'committed')
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: SelectableText(l.technicalCode(code)),
-        ),
-      for (final row in c.upgradeChecks)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                row.name.isEmpty ? '${row.id}' : row.name,
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-              Text('${l.xrayUpgradeBefore}: ${check(row.before)}'),
-              Text('${l.xrayUpgradeAfter}: ${check(row.after)}'),
-              if (phase == 'rolled_back' || row.restored != null)
-                Text('${l.xrayUpgradeRecovery}: ${check(row.restored)}'),
-            ],
-          ),
-        ),
-    ];
     if (c.upgradeChecking) {
       if (progressInCard) return const SizedBox.shrink();
       return SoftwareProgressCard(
@@ -66,39 +40,135 @@ class ComponentUpgradeChecksView extends StatelessWidget {
         progress: upgradeChecksProgress(context, c)!,
       );
     }
-    return AppNotice(
+    return UpgradeOutcomeNotice(
       key: const ValueKey('upgrade-checks'),
+      keyPrefix: 'upgrade-checks',
       title: title,
       message: [status, if (problem.isNotEmpty) problem].join('\n'),
       error: phase != 'committed',
-      icon: phase == 'committed'
-          ? Icons.check_circle_outline
-          : Icons.info_outline,
+      success: phase == 'committed',
+      code: code,
+      rolledBack: phase == 'rolled_back',
+      rows: c.upgradeChecks,
+      onClose: c.dismissUpgradeChecks,
+    );
+  }
+}
+
+/// The outcome of a checked upgrade, one for the Xray transaction and for
+/// every component: the message, the exact code and the before/after of each
+/// connection in the details sheet, Close. [onClose] null keeps it shown
+/// (the server still has to recover).
+class UpgradeOutcomeNotice extends StatelessWidget {
+  const UpgradeOutcomeNotice({
+    required this.keyPrefix,
+    required this.title,
+    required this.message,
+    required this.error,
+    required this.success,
+    required this.code,
+    required this.rolledBack,
+    required this.rows,
+    required this.onClose,
+    super.key,
+  });
+  final String keyPrefix, title, message, code;
+  final bool error, success, rolledBack;
+  final List<UpgradeComparison> rows;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    String check(ConnectionCheck? result) => result == null
+        ? l.xrayUpgradeNotTested
+        : connectionCheckMessage(l, result);
+    final details = [
+      if (code.isNotEmpty && code != 'committed')
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: SelectableText(l.technicalCode(code)),
+        ),
+      for (final row in rows)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                row.name.isEmpty ? '${row.id}' : row.name,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              if (!row.enabled) Text(l.xrayUpgradeDisabled),
+              if (row.enabled) ...[
+                Text('${l.xrayUpgradeBefore}: ${check(row.before)}'),
+                Text('${l.xrayUpgradeAfter}: ${check(row.after)}'),
+                if (rolledBack || row.restored != null)
+                  Text('${l.xrayUpgradeRecovery}: ${check(row.restored)}'),
+              ],
+            ],
+          ),
+        ),
+    ];
+    return AppNotice(
+      title: title,
+      message: message,
+      error: error,
+      icon: success ? Icons.check_circle_outline : Icons.info_outline,
       liveRegion: true,
       action: Wrap(
         spacing: 8,
         children: [
           if (details.isNotEmpty)
             TextButton(
-              key: const ValueKey('upgrade-checks-details'),
+              key: ValueKey('$keyPrefix-details'),
               onPressed: () =>
                   showAppDetails(context, title: title, children: details),
               child: Text(l.componentsDetails),
             ),
-          TextButton(
-            key: const ValueKey('upgrade-checks-close'),
-            onPressed: c.dismissUpgradeChecks,
-            child: Text(l.networkClose),
-          ),
+          if (onClose != null)
+            TextButton(
+              key: ValueKey('$keyPrefix-close'),
+              onPressed: onClose,
+              child: Text(l.networkClose),
+            ),
         ],
       ),
     );
   }
 }
 
+/// Stop of a running checked upgrade, the same for the Xray transaction and
+/// every component. It rolls the server back after the switch, so it asks
+/// first in error colours (UI-55); [stillRunning] is read after the answer.
+Widget upgradeStopButton(
+  BuildContext context, {
+  required String keyPrefix,
+  required String title,
+  required String message,
+  required VoidCallback onStop,
+  bool Function()? stillRunning,
+}) {
+  final l = AppLocalizations.of(context);
+  return FilledButton.tonal(
+    key: ValueKey('$keyPrefix-stop'),
+    onPressed: () async {
+      final stop = await confirmAppDanger(
+        context,
+        title: title,
+        message: message,
+        confirmLabel: l.softwareStop,
+        cancelLabel: l.runnerNotNow,
+        confirmKey: ValueKey('$keyPrefix-stop-confirm'),
+      );
+      if (stop && (stillRunning?.call() ?? true)) onStop();
+    },
+    child: Text(l.softwareStop),
+  );
+}
+
 /// A running checked upgrade of [RunnerController.upgradeChecks]: its stage,
-/// a problem seen so far and Stop, which rolls the server back after the
-/// switch, so it asks first in error colours, as for Xray (UI-55).
+/// a problem seen so far and Stop ([upgradeStopButton]).
 SoftwareProgress? upgradeChecksProgress(
   BuildContext context,
   RunnerController c,
@@ -112,20 +182,12 @@ SoftwareProgress? upgradeChecksProgress(
     value: null,
     stop: phase == 'rolling_back'
         ? null
-        : FilledButton.tonal(
-            key: const ValueKey('upgrade-checks-stop'),
-            onPressed: () async {
-              final stop = await confirmAppDanger(
-                context,
-                title: l.upgradeChecksStopTitle,
-                message: l.upgradeChecksStopHelp,
-                confirmLabel: l.connectionStop,
-                cancelLabel: l.runnerNotNow,
-                confirmKey: const ValueKey('upgrade-checks-stop-confirm'),
-              );
-              if (stop) c.cancelUpgradeChecks();
-            },
-            child: Text(l.connectionStop),
+        : upgradeStopButton(
+            context,
+            keyPrefix: 'upgrade-checks',
+            title: l.upgradeChecksStopTitle,
+            message: l.upgradeChecksStopHelp,
+            onStop: c.cancelUpgradeChecks,
           ),
   );
 }
