@@ -102,7 +102,9 @@ class MihomoValidationBridge(private val context: Context, messenger: BinaryMess
                 try {
                     val json = JSONObject(text)
                     val values = mutableMapOf<String, Any?>()
-                    for (key in listOf("status", "code", "version", "revision", "hash", "resourcesHash", "path", "failure")) {
+                    // endpoint: the server address check after a failed connection;
+                    // dropped here, Android never told a blocked address from bad settings.
+                    for (key in listOf("status", "code", "version", "revision", "hash", "resourcesHash", "path", "failure", "endpoint")) {
                         if (json.has(key)) values[key] = json.getString(key)
                     }
                     for (key in listOf("tcp", "udp", "udpTested")) {
@@ -111,6 +113,7 @@ class MihomoValidationBridge(private val context: Context, messenger: BinaryMess
                     // TLS scan observations stay JSON text; Dart validates them strictly.
                     if (json.has("probes")) values["probes"] = json.getJSONArray("probes").toString()
                     if (json.has("milliseconds")) values["milliseconds"] = json.getLong("milliseconds").coerceIn(0L, 60000L)
+                    if (json.has("downloaded")) values["downloaded"] = json.getLong("downloaded").coerceIn(0L, 1L shl 20)
                     result.success(values)
                 } catch (_: Exception) { result.error("validator_failed", null, null) }
             } else { result.error(if (cancelled) "validator_cancelled" else "validator_failed", null, null) }

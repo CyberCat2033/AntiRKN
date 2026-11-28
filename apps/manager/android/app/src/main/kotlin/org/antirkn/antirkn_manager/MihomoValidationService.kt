@@ -42,7 +42,10 @@ class MihomoValidationService : Service() {
                         val failure = value.optString("failure").takeIf {
                             Regex("^[a-z_]{1,40}$").matches(it)
                         } ?: "none"
-                        Log.i("AntiRKN-Mihomo", "worker result: $code tcp=${value.optBoolean("tcp")} udp=${value.optBoolean("udp")} failure=$failure")
+                        val endpoint = value.optString("endpoint").takeIf {
+                            Regex("^[a-z_]{1,40}$").matches(it)
+                        } ?: "none"
+                        Log.i("AntiRKN-Mihomo", "worker result: $code tcp=${value.optBoolean("tcp")} udp=${value.optBoolean("udp")} failure=$failure endpoint=$endpoint")
                     }
                 } catch (_: Exception) { }
                 try {

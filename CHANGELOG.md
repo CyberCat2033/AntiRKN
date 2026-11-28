@@ -11,6 +11,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Updating 3x-ui or Xray no longer rolls back a working upgrade because the connection was checked too early: after a restart a REALITY inbound answers only after 10–20 s. The server now waits until its own traffic through the inbound passes before the device checks, probes an inbound bound to a specific address at that address, and after a rollback reports it only once traffic is back. The device retries a failing check for up to a minute instead of judging one attempt.
 - If the connection to the server drops during a checked update (the server's Xray restarts, the phone's network or VPN changes), the app reconnects and confirms the update instead of giving up and letting it roll back.
 - After an update whose end was interrupted by a lost connection, the test client of its connection check is removed as soon as the server is reachable again, and the app no longer offers to resend (and refuse as a conflict) a connection that only carries that test client.
+- Updating only the Xray core now also waits on the server until traffic passes through the new core before the device checks it, and reports a rollback only once traffic is back; requests of a checked update reconnect when the connection drops. On Android a failed connection check again tells whether the server address itself was reachable.
 
 ### Changed
 

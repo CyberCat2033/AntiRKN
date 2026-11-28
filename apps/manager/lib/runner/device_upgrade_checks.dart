@@ -158,24 +158,67 @@ class DeviceUpgradeChecks {
     return vpn.connections.registerExternal(key.target, spec, identity);
   }
 
+  /// How long one request keeps reconnecting and asking again when the
+  /// connection is lost: the switch restarts the server's Xray and the
+  /// device's VPN or network can change meanwhile (RU 2026-11-28). Every
+  /// request sent here repeats safely (same id: begin, status, commit,
+  /// abort, lease begin and end).
+  @visibleForTesting
+  static Duration reachWindow = const Duration(seconds: 60);
+  @visibleForTesting
+  static Duration reachPause = const Duration(seconds: 2);
+
   Future<RunnerResponse> request(
     String action,
     String id, [
     Map<String, Object?>? payload,
     CancellationToken? cancel,
   ]) async {
-    final transport = runner.transport();
-    if (transport == null) throw const FormatException('server_unavailable');
-    return transport.request(
-      RunnerRequest.fromJson({
-        'version': 1,
-        'action': action,
-        'id': id,
-        if (payload != null) 'payload': jsonEncode(payload),
-      }),
-      cancel ?? token,
-      sudoPassword: runner.password(),
+    final using = cancel ?? token;
+    final until = DateTime.now().add(reachWindow);
+    final built = RunnerRequest.fromJson({
+      'version': 1,
+      'action': action,
+      'id': id,
+      if (payload != null) 'payload': jsonEncode(payload),
+    });
+    while (true) {
+      try {
+        final transport = runner.transport() ?? await _reconnect(using, until);
+        return await transport.request(
+          built,
+          using,
+          sudoPassword: runner.password(),
+        );
+      } on Object {
+        using.check();
+        if (!DateTime.now().isBefore(until)) rethrow;
+        await using.bind(Future<void>.delayed(reachPause));
+      }
+    }
+  }
+
+  /// The server connection again, no later than [until].
+  Future<RunnerTransport> _reconnect(
+    CancellationToken using,
+    DateTime until,
+  ) async {
+    final bounded = CancellationToken();
+    final timer = Timer(until.difference(DateTime.now()), bounded.cancel);
+    final linked = Completer<void>();
+    unawaited(
+      using.bind(linked.future).then((_) {}, onError: (_) => bounded.cancel()),
     );
+    try {
+      return await runner.reconnected(bounded);
+    } on SshFailure catch (error) {
+      if (error.issue != SshIssue.cancelled) rethrow;
+      using.check();
+      throw const FormatException('server_unavailable');
+    } finally {
+      timer.cancel();
+      if (!linked.isCompleted) linked.complete();
+    }
   }
 
   /// Leases [key] and checks it before the change: it must work (with

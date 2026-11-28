@@ -205,9 +205,13 @@ void main() {
     // One attempt per check unless a test asks for the retries.
     DeviceUpgradeChecks.retryWindow = Duration.zero;
     DeviceUpgradeChecks.retryPause = Duration.zero;
+    DeviceUpgradeChecks.reachWindow = Duration.zero;
+    DeviceUpgradeChecks.reachPause = Duration.zero;
     addTearDown(() {
       DeviceUpgradeChecks.retryWindow = const Duration(seconds: 60);
       DeviceUpgradeChecks.retryPause = const Duration(seconds: 3);
+      DeviceUpgradeChecks.reachWindow = const Duration(seconds: 60);
+      DeviceUpgradeChecks.reachPause = const Duration(seconds: 2);
     });
     final store = f.MemoryVpn();
     remote = ComponentRemote(store);

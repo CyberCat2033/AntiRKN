@@ -20,6 +20,9 @@ class UpgradeRemote extends f.Remote {
   String phase = 'idle';
   int? missing;
   bool loseCommit = false;
+
+  /// The connection drops this many times on a commit before it lands.
+  int commitDrops = 0;
   bool supported = true;
   bool available = true;
   bool choosable = true;
@@ -132,6 +135,10 @@ class UpgradeRemote extends f.Remote {
       phase = 'rolled_back';
       value = {'id': id, 'phase': phase, 'code': 'restored'};
     } else if (a == 'xray_check_commit') {
+      if (commitDrops > 0) {
+        commitDrops--;
+        throw const SshFailure(SshIssue.disconnected);
+      }
       phase = 'committed';
       if (loseCommit) throw const SshFailure(SshIssue.disconnected);
       value = {'id': id, 'phase': phase, 'code': phase};
@@ -277,11 +284,15 @@ void main() {
   late VpnController vpn;
   late XrayUpgradeController upgrade;
   Future<void> setup({IpProbeTransport? network}) async {
-    // One attempt per check unless a test asks for the retries.
+    // One attempt per check and request unless a test asks for retries.
     DeviceUpgradeChecks.retryWindow = Duration.zero;
-    addTearDown(
-      () => DeviceUpgradeChecks.retryWindow = const Duration(seconds: 60),
-    );
+    DeviceUpgradeChecks.reachWindow = Duration.zero;
+    DeviceUpgradeChecks.reachPause = Duration.zero;
+    addTearDown(() {
+      DeviceUpgradeChecks.retryWindow = const Duration(seconds: 60);
+      DeviceUpgradeChecks.reachWindow = const Duration(seconds: 60);
+      DeviceUpgradeChecks.reachPause = const Duration(seconds: 2);
+    });
     store = f.MemoryVpn();
     remote = UpgradeRemote(store);
     core = UpgradeCore(remote);
@@ -426,6 +437,14 @@ void main() {
       expect(remote.calls, isNot(contains('xray_check_abort')));
     },
   );
+  test('a commit that loses the connection reconnects and lands', () async {
+    await setup();
+    DeviceUpgradeChecks.reachWindow = const Duration(minutes: 1);
+    remote.commitDrops = 2;
+    await upgrade.run();
+    expect(upgrade.phase, 'committed');
+    expect(remote.calls, isNot(contains('xray_check_abort')));
+  });
   test('already on candidate version does not throw layout error', () async {
     await setup();
     remote.currentVersion = '26.9.9';

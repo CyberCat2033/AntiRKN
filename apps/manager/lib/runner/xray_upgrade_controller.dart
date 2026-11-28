@@ -303,7 +303,9 @@ class XrayUpgradeController extends ChangeNotifier {
       changed();
       if (began && id != null) {
         final recovery = CancellationToken();
-        final limit = Timer(const Duration(seconds: 45), recovery.cancel);
+        // The server reports a rollback only once the restored core carries
+        // traffic again (up to 90 s, xray_transaction.TRAFFIC_WAIT).
+        final limit = Timer(const Duration(seconds: 150), recovery.cancel);
         try {
           operation = await rpc('xray_check_status', id!, recovery);
           if (!terminal.contains(operation!['phase']) && nonce != null) {
