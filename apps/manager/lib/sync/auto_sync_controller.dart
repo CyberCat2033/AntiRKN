@@ -31,6 +31,40 @@ enum AutoSyncPhase {
   error,
 }
 
+/// What keeps a received snapshot from replacing the workspace, as the
+/// person can act on it; shown while [AutoSyncPhase.editing] lasts.
+enum SyncApplyBlocker {
+  /// A server page is open on screen.
+  serverOpen,
+
+  /// A server form holds changes that are not saved.
+  serverUnsaved,
+
+  /// A server is being connected, read or set up.
+  serverWork,
+
+  /// Changes are being applied on servers.
+  vpnWork,
+
+  /// Client connections are being checked.
+  connectionChecks,
+
+  /// Client profiles are being published or their settings edited.
+  publication,
+
+  /// Servers or clients are being selected.
+  selection,
+
+  /// The base config is being saved or imported.
+  baseConfig,
+
+  /// Network diagnostics is running.
+  diagnostics,
+
+  /// A dialog, sheet or another page covers the app.
+  dialog,
+}
+
 /// One worker per workspace; devices work in turn. Entering the app (launch,
 /// return from the background) sends what is unsent, then checks the cloud
 /// version and receives a newer one. Edits upload [uploadDebounce] after the
@@ -93,6 +127,18 @@ class AutoSyncController extends ChangeNotifier {
 
   /// The last choice could not be applied: an editor or operation was open.
   bool choiceBlocked = false;
+
+  /// Why the received snapshot was not applied at the last attempt; empty
+  /// once it was applied or nothing waits.
+  Set<SyncApplyBlocker> applyBlockers = const {};
+
+  /// The owner's apply gate reports what held it at each attempt.
+  void reportApplyBlockers(Set<SyncApplyBlocker> value) {
+    if (setEquals(value, applyBlockers)) return;
+    applyBlockers = Set.unmodifiable(value);
+    _notify();
+  }
+
   GoogleAccountIssue? accountError;
   SyncTransportIssue? transportError;
   AutoSyncSession? _session;
@@ -322,6 +368,9 @@ class AutoSyncController extends ChangeNotifier {
           ? AutoSyncPhase.remoteNewer
           : AutoSyncPhase.synced;
       if (phase == AutoSyncPhase.synced) syncedAt = _clock();
+      if (phase != AutoSyncPhase.editing && !choiceBlocked) {
+        applyBlockers = const {};
+      }
       syncDiag(
         'autosync exchange enter=$enter choice=${choice?.name} '
         'received=${next.received} waiting=${next.waitingForEditor} '
@@ -503,6 +552,7 @@ class AutoSyncController extends ChangeNotifier {
     result = null;
     divergence = null;
     choiceBlocked = false;
+    applyBlockers = const {};
     phase = value == null
         ? AutoSyncPhase.disconnected
         : enabled

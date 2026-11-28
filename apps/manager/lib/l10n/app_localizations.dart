@@ -4592,6 +4592,78 @@ abstract class AppLocalizations {
   /// **'A newer version from Google Drive is downloaded. It is applied as soon as editors and dialogs are closed and current operations finish.'**
   String get autoSyncEditing;
 
+  /// No description provided for @autoSyncEditingBecause.
+  ///
+  /// In en, this message translates to:
+  /// **'A newer version from Google Drive is downloaded. It is applied as soon as nothing holds it. Now: {reasons}.'**
+  String autoSyncEditingBecause(String reasons);
+
+  /// No description provided for @autoSyncBlockerSeparator.
+  ///
+  /// In en, this message translates to:
+  /// **'; '**
+  String get autoSyncBlockerSeparator;
+
+  /// No description provided for @autoSyncBlockerServerOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'a server page is open'**
+  String get autoSyncBlockerServerOpen;
+
+  /// No description provided for @autoSyncBlockerServerUnsaved.
+  ///
+  /// In en, this message translates to:
+  /// **'a server has unsaved changes'**
+  String get autoSyncBlockerServerUnsaved;
+
+  /// No description provided for @autoSyncBlockerServerWork.
+  ///
+  /// In en, this message translates to:
+  /// **'a server is being connected or read'**
+  String get autoSyncBlockerServerWork;
+
+  /// No description provided for @autoSyncBlockerVpnWork.
+  ///
+  /// In en, this message translates to:
+  /// **'changes are being applied on servers'**
+  String get autoSyncBlockerVpnWork;
+
+  /// No description provided for @autoSyncBlockerConnectionChecks.
+  ///
+  /// In en, this message translates to:
+  /// **'client connections are being checked'**
+  String get autoSyncBlockerConnectionChecks;
+
+  /// No description provided for @autoSyncBlockerPublication.
+  ///
+  /// In en, this message translates to:
+  /// **'client profiles are being published'**
+  String get autoSyncBlockerPublication;
+
+  /// No description provided for @autoSyncBlockerSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'selection mode is on'**
+  String get autoSyncBlockerSelection;
+
+  /// No description provided for @autoSyncBlockerBaseConfig.
+  ///
+  /// In en, this message translates to:
+  /// **'the base config is being saved or imported'**
+  String get autoSyncBlockerBaseConfig;
+
+  /// No description provided for @autoSyncBlockerDiagnostics.
+  ///
+  /// In en, this message translates to:
+  /// **'diagnostics is running'**
+  String get autoSyncBlockerDiagnostics;
+
+  /// No description provided for @autoSyncBlockerDialog.
+  ///
+  /// In en, this message translates to:
+  /// **'a dialog or another page is open'**
+  String get autoSyncBlockerDialog;
+
   /// No description provided for @autoSyncConflict.
   ///
   /// In en, this message translates to:
@@ -5293,6 +5365,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Rebinding is pending. The previous link remains available until the new link is verified.'**
   String get publicationBindPending;
+
+  /// No description provided for @publicationCheckPending.
+  ///
+  /// In en, this message translates to:
+  /// **'This device has not checked the published file yet. The link stays the same; the file is checked and updated only if it differs.'**
+  String get publicationCheckPending;
 
   /// No description provided for @publicationChangeFile.
   ///

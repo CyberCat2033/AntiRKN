@@ -916,6 +916,23 @@
   "autoSyncWorking": "Обмен с Google Drive…",
   "autoSyncDone": "Синхронизировано",
   "autoSyncEditing": "Новая версия из Google Drive загружена. Она применится, как только вы закроете редакторы и диалоги и завершатся текущие операции.",
+  "autoSyncEditingBecause": "Новая версия из Google Drive загружена. Она применится, как только ничто не будет мешать. Сейчас: {reasons}.",
+  "@autoSyncEditingBecause": {
+    "placeholders": {
+      "reasons": {"type": "String"}
+    }
+  },
+  "autoSyncBlockerSeparator": "; ",
+  "autoSyncBlockerServerOpen": "открыта страница сервера",
+  "autoSyncBlockerServerUnsaved": "у сервера есть несохранённые изменения",
+  "autoSyncBlockerServerWork": "идёт подключение к серверу или его чтение",
+  "autoSyncBlockerVpnWork": "идёт применение изменений на серверах",
+  "autoSyncBlockerConnectionChecks": "идёт проверка подключений клиентов",
+  "autoSyncBlockerPublication": "идёт публикация профилей клиентов",
+  "autoSyncBlockerSelection": "включён режим выбора",
+  "autoSyncBlockerBaseConfig": "идёт сохранение или импорт базового конфига",
+  "autoSyncBlockerDiagnostics": "идёт диагностика",
+  "autoSyncBlockerDialog": "открыт диалог или другая страница",
   "autoSyncConflict": "На этом устройстве есть неотправленные изменения, а в Google Drive — другая версия. Ничего не перезаписано: изменения остаются на устройстве и автоматически не отправляются.",
   "autoSyncError": "Не удалось завершить обмен. Данные сохранены на этом устройстве. Следующая попытка — после следующей правки, при уходе приложения в фон или возвращении в него.",
   "autoSyncRetrying": "Нет связи с Google Drive. Данные сохранены на этом устройстве; приложение повторит попытку автоматически.",
@@ -1049,6 +1066,7 @@
   "publicationPickerApiKey": "Публичный API key",
   "publicationPickerProject": "Project number (числовой)",
   "publicationBindPending": "Перепривязка ожидает завершения. До проверки новой ссылки доступна прежняя.",
+  "publicationCheckPending": "Это устройство ещё не проверяло опубликованный файл. Ссылка не меняется; файл проверяется и обновляется, только если он отличается.",
   "publicationChangeFile": "Изменить файл / ссылку",
   "publicationSaveClientFirst": "Для смены ссылки сначала сохраните изменения клиента.",
   "publicationBindSetupHelp": "Сначала настройте и включите публикацию в Настройки → Drive.",

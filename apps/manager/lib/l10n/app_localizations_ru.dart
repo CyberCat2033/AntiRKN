@@ -2595,6 +2595,48 @@ class AppLocalizationsRu extends AppLocalizations {
       'Новая версия из Google Drive загружена. Она применится, как только вы закроете редакторы и диалоги и завершатся текущие операции.';
 
   @override
+  String autoSyncEditingBecause(String reasons) {
+    return 'Новая версия из Google Drive загружена. Она применится, как только ничто не будет мешать. Сейчас: $reasons.';
+  }
+
+  @override
+  String get autoSyncBlockerSeparator => '; ';
+
+  @override
+  String get autoSyncBlockerServerOpen => 'открыта страница сервера';
+
+  @override
+  String get autoSyncBlockerServerUnsaved =>
+      'у сервера есть несохранённые изменения';
+
+  @override
+  String get autoSyncBlockerServerWork =>
+      'идёт подключение к серверу или его чтение';
+
+  @override
+  String get autoSyncBlockerVpnWork => 'идёт применение изменений на серверах';
+
+  @override
+  String get autoSyncBlockerConnectionChecks =>
+      'идёт проверка подключений клиентов';
+
+  @override
+  String get autoSyncBlockerPublication => 'идёт публикация профилей клиентов';
+
+  @override
+  String get autoSyncBlockerSelection => 'включён режим выбора';
+
+  @override
+  String get autoSyncBlockerBaseConfig =>
+      'идёт сохранение или импорт базового конфига';
+
+  @override
+  String get autoSyncBlockerDiagnostics => 'идёт диагностика';
+
+  @override
+  String get autoSyncBlockerDialog => 'открыт диалог или другая страница';
+
+  @override
   String get autoSyncConflict =>
       'На этом устройстве есть неотправленные изменения, а в Google Drive — другая версия. Ничего не перезаписано: изменения остаются на устройстве и автоматически не отправляются.';
 
@@ -3013,6 +3055,10 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get publicationBindPending =>
       'Перепривязка ожидает завершения. До проверки новой ссылки доступна прежняя.';
+
+  @override
+  String get publicationCheckPending =>
+      'Это устройство ещё не проверяло опубликованный файл. Ссылка не меняется; файл проверяется и обновляется, только если он отличается.';
 
   @override
   String get publicationChangeFile => 'Изменить файл / ссылку';

@@ -1166,31 +1166,50 @@ class _ManagerShellState extends State<ManagerShell>
   Future<bool> _applyReceived(Future<void> Function() receive) async {
     if (!mounted) return false;
     final vpn = _vpn;
-    final blockers = [
-      if (_applyingSync) 'applyingSync',
-      if (_diagnosing) 'diagnosing',
-      if (_clientSelection.active) 'clientSelection',
-      if (_serverSelection.active) 'serverSelection',
-      if (_catalog?.selectedId != null) 'serverOpen',
-      if (_catalog?.loading ?? false) 'catalogLoading',
-      if (_catalog?.hasActiveWork ?? false) 'catalogActiveWork',
-      if (_catalog?.hasUnsavedEdits ?? false) 'catalogUnsaved',
-      if (vpn?.workspaceBusy ?? false) 'vpnWorkspaceBusy',
-      if (vpn?.upgradeBusy ?? false) 'vpnUpgradeBusy',
-      if (vpn?.connections.busy ?? false) 'vpnConnectionChecks',
-      if (_publications?.editing ?? false) 'publicationEditing',
-      if (_publications?.busy ?? false) 'publicationBusy',
-      if (vpn?.hasRunning ?? false) 'vpnRunning',
-      if (_controller.savingDraft) 'savingDraft',
-      if (_controller.draftSaveFailed) 'draftSaveFailed',
-      if (_controller.importing) 'importing',
-      if (ModalRoute.of(context)?.isCurrent != true) 'routeNotCurrent',
-    ];
-    final summary = blockers.join(',');
+    final catalog = _catalog;
+    // Codes for the field log, each with what the person is told.
+    final blockers = <String, SyncApplyBlocker?>{
+      if (_applyingSync) 'applyingSync': null,
+      if (_diagnosing) 'diagnosing': SyncApplyBlocker.diagnostics,
+      if (_clientSelection.active)
+        'clientSelection': SyncApplyBlocker.selection,
+      if (_serverSelection.active)
+        'serverSelection': SyncApplyBlocker.selection,
+      // A server page left open on another tab holds nothing: its edits and
+      // work are checked below. Only the page in front of the person waits.
+      if (_index == 0 && catalog?.selectedId != null)
+        'serverOpen': SyncApplyBlocker.serverOpen,
+      if (catalog?.loading ?? false)
+        'catalogLoading': SyncApplyBlocker.serverWork,
+      if (catalog?.hasActiveWork ?? false)
+        'catalogActiveWork': SyncApplyBlocker.serverWork,
+      if (catalog?.hasUnsavedEdits ?? false)
+        'catalogUnsaved': SyncApplyBlocker.serverUnsaved,
+      if (vpn?.workspaceBusy ?? false)
+        'vpnWorkspaceBusy': SyncApplyBlocker.vpnWork,
+      if (vpn?.upgradeBusy ?? false) 'vpnUpgradeBusy': SyncApplyBlocker.vpnWork,
+      if (vpn?.connections.busy ?? false)
+        'vpnConnectionChecks': SyncApplyBlocker.connectionChecks,
+      if (_publications?.editing ?? false)
+        'publicationEditing': SyncApplyBlocker.publication,
+      if (_publications?.busy ?? false)
+        'publicationBusy': SyncApplyBlocker.publication,
+      if (vpn?.hasRunning ?? false) 'vpnRunning': SyncApplyBlocker.vpnWork,
+      if (_controller.savingDraft) 'savingDraft': SyncApplyBlocker.baseConfig,
+      if (_controller.draftSaveFailed)
+        'draftSaveFailed': SyncApplyBlocker.baseConfig,
+      if (_controller.importing) 'importing': SyncApplyBlocker.baseConfig,
+      if (ModalRoute.of(context)?.isCurrent != true)
+        'routeNotCurrent': SyncApplyBlocker.dialog,
+    };
+    final summary = blockers.keys.join(',');
     if (summary != _lastApplyBlockers) {
       _lastApplyBlockers = summary;
       syncDiag('apply_gate blockers=[$summary]');
     }
+    widget.autoSync?.reportApplyBlockers(
+      blockers.values.whereType<SyncApplyBlocker>().toSet(),
+    );
     if (blockers.isNotEmpty) return false;
     setState(() => _applyingSync = true);
     var replacing = false;

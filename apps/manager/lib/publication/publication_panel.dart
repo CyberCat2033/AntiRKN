@@ -305,7 +305,15 @@ class UserPublicationView extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (controller.bindingPending(userId)) Text(l.publicationBindPending),
+          // Results are this device's own: after a pull it may have none
+          // yet for a file another device published. That is a check, not a
+          // rebinding.
+          if (controller.bindingPending(userId))
+            Text(
+              result == null
+                  ? l.publicationCheckPending
+                  : l.publicationBindPending,
+            ),
           if (!(serverUnverified && result != null) &&
               !published &&
               queue?['status'] == 'error')

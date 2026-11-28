@@ -470,7 +470,15 @@ String syncStatusLabel(AppLocalizations l, AutoSyncController sync) {
     AutoSyncPhase.waiting => l.autoSyncWaiting,
     AutoSyncPhase.syncing => l.autoSyncWorking,
     AutoSyncPhase.synced => l.autoSyncDone,
-    AutoSyncPhase.editing => l.autoSyncEditing,
+    AutoSyncPhase.editing =>
+      sync.applyBlockers.isEmpty
+          ? l.autoSyncEditing
+          : l.autoSyncEditingBecause(
+              [
+                for (final b in SyncApplyBlocker.values)
+                  if (sync.applyBlockers.contains(b)) syncBlockerLabel(l, b),
+              ].join(l.autoSyncBlockerSeparator),
+            ),
     AutoSyncPhase.conflict => l.autoSyncConflict,
     AutoSyncPhase.remoteNewer => l.autoSyncRemoteNewer,
     AutoSyncPhase.retrying => l.autoSyncRetrying,
@@ -478,3 +486,18 @@ String syncStatusLabel(AppLocalizations l, AutoSyncController sync) {
     AutoSyncPhase.error => l.autoSyncError,
   };
 }
+
+/// What the person can wait for or close so the received version applies.
+String syncBlockerLabel(AppLocalizations l, SyncApplyBlocker blocker) =>
+    switch (blocker) {
+      SyncApplyBlocker.serverOpen => l.autoSyncBlockerServerOpen,
+      SyncApplyBlocker.serverUnsaved => l.autoSyncBlockerServerUnsaved,
+      SyncApplyBlocker.serverWork => l.autoSyncBlockerServerWork,
+      SyncApplyBlocker.vpnWork => l.autoSyncBlockerVpnWork,
+      SyncApplyBlocker.connectionChecks => l.autoSyncBlockerConnectionChecks,
+      SyncApplyBlocker.publication => l.autoSyncBlockerPublication,
+      SyncApplyBlocker.selection => l.autoSyncBlockerSelection,
+      SyncApplyBlocker.baseConfig => l.autoSyncBlockerBaseConfig,
+      SyncApplyBlocker.diagnostics => l.autoSyncBlockerDiagnostics,
+      SyncApplyBlocker.dialog => l.autoSyncBlockerDialog,
+    };

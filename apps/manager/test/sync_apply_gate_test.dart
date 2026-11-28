@@ -2,6 +2,7 @@ import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:antirkn_manager/language_controller.dart';
 import 'package:antirkn_manager/main.dart';
 import 'package:antirkn_manager/sync/auto_sync_controller.dart';
+import 'package:antirkn_manager/sync/google_account_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:antirkn_manager/l10n/app_localizations.dart';
@@ -86,6 +87,13 @@ void main() {
     expect(session.received, 0);
     expect(sync.phase, AutoSyncPhase.editing);
     expect(reopened, 0);
+    // The status names what holds the version, not a generic wait.
+    expect(sync.applyBlockers, {SyncApplyBlocker.dialog});
+    final l = AppLocalizations.of(context);
+    expect(
+      syncStatusLabel(l, sync),
+      l.autoSyncEditingBecause(l.autoSyncBlockerDialog),
+    );
     Navigator.of(context).pop();
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 2));
@@ -94,6 +102,7 @@ void main() {
     expect(session.received, 1);
     expect(reopened, 1);
     expect(sync.phase, AutoSyncPhase.synced);
+    expect(sync.applyBlockers, isEmpty);
     await tester.runAsync(sync.stop);
     sync.dispose();
   });

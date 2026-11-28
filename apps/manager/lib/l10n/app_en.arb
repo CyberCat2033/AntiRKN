@@ -955,6 +955,25 @@
   "autoSyncWorking": "Exchanging data with Google Drive…",
   "autoSyncDone": "Synced",
   "autoSyncEditing": "A newer version from Google Drive is downloaded. It is applied as soon as editors and dialogs are closed and current operations finish.",
+  "autoSyncEditingBecause": "A newer version from Google Drive is downloaded. It is applied as soon as nothing holds it. Now: {reasons}.",
+  "autoSyncBlockerSeparator": "; ",
+  "autoSyncBlockerServerOpen": "a server page is open",
+  "autoSyncBlockerServerUnsaved": "a server has unsaved changes",
+  "autoSyncBlockerServerWork": "a server is being connected or read",
+  "autoSyncBlockerVpnWork": "changes are being applied on servers",
+  "autoSyncBlockerConnectionChecks": "client connections are being checked",
+  "autoSyncBlockerPublication": "client profiles are being published",
+  "autoSyncBlockerSelection": "selection mode is on",
+  "autoSyncBlockerBaseConfig": "the base config is being saved or imported",
+  "autoSyncBlockerDiagnostics": "diagnostics is running",
+  "autoSyncBlockerDialog": "a dialog or another page is open",
+  "@autoSyncEditingBecause": {
+    "placeholders": {
+      "reasons": {
+        "type": "String"
+      }
+    }
+  },
   "autoSyncConflict": "This device has unsent changes, and Google Drive holds a different version. Nothing was overwritten: the changes stay on this device and are not uploaded automatically.",
   "autoSyncError": "The exchange did not finish. Your data is saved on this device. The next attempt happens after the next edit, or when the app enters the background or you return to it.",
   "autoSyncRetrying": "No connection to Google Drive. Your data is saved on this device; the app will retry automatically.",
@@ -1095,6 +1114,7 @@
   "publicationPickerApiKey": "Public API key",
   "publicationPickerProject": "Project number (numeric)",
   "publicationBindPending": "Rebinding is pending. The previous link remains available until the new link is verified.",
+  "publicationCheckPending": "This device has not checked the published file yet. The link stays the same; the file is checked and updated only if it differs.",
   "publicationChangeFile": "Change file / link",
   "publicationSaveClientFirst": "Save client changes before changing the link.",
   "publicationBindSetupHelp": "First configure and enable publication in Settings → Drive.",

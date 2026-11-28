@@ -2589,6 +2589,47 @@ class AppLocalizationsEn extends AppLocalizations {
       'A newer version from Google Drive is downloaded. It is applied as soon as editors and dialogs are closed and current operations finish.';
 
   @override
+  String autoSyncEditingBecause(String reasons) {
+    return 'A newer version from Google Drive is downloaded. It is applied as soon as nothing holds it. Now: $reasons.';
+  }
+
+  @override
+  String get autoSyncBlockerSeparator => '; ';
+
+  @override
+  String get autoSyncBlockerServerOpen => 'a server page is open';
+
+  @override
+  String get autoSyncBlockerServerUnsaved => 'a server has unsaved changes';
+
+  @override
+  String get autoSyncBlockerServerWork => 'a server is being connected or read';
+
+  @override
+  String get autoSyncBlockerVpnWork => 'changes are being applied on servers';
+
+  @override
+  String get autoSyncBlockerConnectionChecks =>
+      'client connections are being checked';
+
+  @override
+  String get autoSyncBlockerPublication =>
+      'client profiles are being published';
+
+  @override
+  String get autoSyncBlockerSelection => 'selection mode is on';
+
+  @override
+  String get autoSyncBlockerBaseConfig =>
+      'the base config is being saved or imported';
+
+  @override
+  String get autoSyncBlockerDiagnostics => 'diagnostics is running';
+
+  @override
+  String get autoSyncBlockerDialog => 'a dialog or another page is open';
+
+  @override
   String get autoSyncConflict =>
       'This device has unsent changes, and Google Drive holds a different version. Nothing was overwritten: the changes stay on this device and are not uploaded automatically.';
 
@@ -3007,6 +3048,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get publicationBindPending =>
       'Rebinding is pending. The previous link remains available until the new link is verified.';
+
+  @override
+  String get publicationCheckPending =>
+      'This device has not checked the published file yet. The link stays the same; the file is checked and updated only if it differs.';
 
   @override
   String get publicationChangeFile => 'Change file / link';

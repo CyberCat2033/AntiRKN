@@ -579,6 +579,61 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a binding without a result here is a check, a changed one a rebind',
+    (tester) async {
+      final vpn = fixtures.controller(fixtures.MemoryVpn(), {});
+      final c = PublicationController(
+        repository: Repository(),
+        account: Account()..publicationAuthorized = true,
+        remote: Remote.new,
+        vpn: vpn,
+        canPublish: () => false,
+      )..foreground(false);
+      await c.ready;
+      await tester.runAsync(() async {
+        await vpn.load();
+        await vpn.saveUser(
+          VpnUser(id: fixtures.alice, login: 'alice', name: 'Alice'),
+        );
+      });
+      c.settings = const PublicationSettings(
+        accountKey: 'account',
+        folderId: 'folder',
+        folderName: 'Profiles',
+        access: PublicationAccess.link,
+        enabled: true,
+        folderReady: true,
+      );
+      // After a pull: the binding came from another device, the result
+      // (this device's own) did not.
+      c.bindings[fixtures.alice] = {'id': 'binding-1'};
+      Widget view() => MaterialApp(
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(
+          body: UserPublicationView(controller: c, userId: fixtures.alice),
+        ),
+      );
+      await tester.pumpWidget(view());
+      final l = AppLocalizations.of(
+        tester.element(find.byType(UserPublicationView)),
+      );
+      expect(find.text(l.publicationCheckPending), findsOneWidget);
+      expect(find.text(l.publicationBindPending), findsNothing);
+      // A result for another file: the person chose a new one.
+      c.results[fixtures.alice] = {'binding': 'binding-0', 'fileId': 'old'};
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(view());
+      expect(find.text(l.publicationBindPending), findsOneWidget);
+      expect(find.text(l.publicationCheckPending), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await c.suspend();
+      c.dispose();
+      vpn.dispose();
+    },
+  );
+
   testWidgets('waiting publication exposes an immediate retry action', (
     tester,
   ) async {
