@@ -942,6 +942,31 @@ def xray_cold_start(ctx, vm, mutation=None):
         out = remote('pgrep -f "[b]in/xray-linux" || true', check=False).stdout.decode().split()
         return sorted(out)
 
+    def server_ready(seconds):
+        """The runner's own readiness probe (upgrade_probe.probe_vless, the
+        signal that opens the device window) until all targets pass, its
+        HTTPS fetch replaced by the host echo: the VM has no internet."""
+        out = python(f'''import json, socket, struct, sys, time
+sys.path.insert(0, '/usr/local/lib/antirkn-runner/{meta["runner_version"]}')
+import upgrade_probe as u
+def fetch(port, timeout):
+    with socket.create_connection(('127.0.0.1', port), timeout=timeout) as raw:
+        raw.settimeout(timeout)
+        raw.sendall(b'\\x05\\x01\\x00'); raw.recv(2)
+        raw.sendall(b'\\x05\\x01\\x00\\x01' + socket.inet_aton('10.0.2.2') + struct.pack('>H', 29880)); raw.recv(10)
+        raw.sendall(b'GET / HTTP/1.0\\r\\nHost: 10.0.2.2\\r\\n\\r\\n')
+        return b'antirkn-vless-tcp-fixture' in raw.recv(4096)
+u._socks_https = fetch
+start = time.monotonic()
+while time.monotonic() - start < {seconds}:
+    r = u.probe_vless(deadline=time.monotonic() + 12)
+    if r and all(r.values()):
+        break
+    time.sleep(1)
+print(json.dumps(dict(ready=round(time.monotonic() - start, 1), probes=r)))
+''', timeout=seconds + 60).stdout.decode()
+        return json.loads(out.strip().splitlines()[-1])
+
     def measure(condition, seconds, before_restart=None, after_restart=None):
         for label in configs:
             port, path, work_dir = configs[label]
@@ -965,29 +990,7 @@ def xray_cold_start(ctx, vm, mutation=None):
                 time.sleep(1)
 
         def server_probe():
-            # The runner's own readiness probe (upgrade_probe.probe_vless, the
-            # signal that opens the device window), its HTTPS fetch replaced by
-            # the host echo: the VM has no internet.
-            out = python(f'''import json, socket, struct, sys, time
-sys.path.insert(0, '/usr/local/lib/antirkn-runner/{meta["runner_version"]}')
-import upgrade_probe as u
-def fetch(port, timeout):
-    with socket.create_connection(('127.0.0.1', port), timeout=timeout) as raw:
-        raw.settimeout(timeout)
-        raw.sendall(b'\\x05\\x01\\x00'); raw.recv(2)
-        raw.sendall(b'\\x05\\x01\\x00\\x01' + socket.inet_aton('10.0.2.2') + struct.pack('>H', 29880)); raw.recv(10)
-        raw.sendall(b'GET / HTTP/1.0\\r\\nHost: 10.0.2.2\\r\\n\\r\\n')
-        return b'antirkn-vless-tcp-fixture' in raw.recv(4096)
-u._socks_https = fetch
-start = time.monotonic()
-while time.monotonic() - start < {seconds}:
-    r = u.probe_vless(deadline=time.monotonic() + 12)
-    if r and all(r.values()):
-        break
-    time.sleep(1)
-print(json.dumps(dict(ready=round(time.monotonic() - start, 1), probes=r)))
-''', timeout=seconds + 60).stdout.decode()
-            attempts['server_probe'] = json.loads(out.strip().splitlines()[-1])
+            attempts['server_probe'] = server_ready(seconds)
 
         threads = [threading.Thread(target=run, args=(label,)) for label in configs]
         threads.append(threading.Thread(target=server_probe))
@@ -1018,6 +1021,22 @@ print(json.dumps(dict(ready=round(time.monotonic() - start, 1), probes=r)))
         remote(drop % '-D', check=False)
 
     with lib.EchoFixtures(lib.BASE / 'protocols-tls'):
+        # runner v81 probed a diagnostic client that config.json still named
+        # after 3x-ui had removed it (it changes the running Xray only):
+        # restart with a lease open, end it, probe without a restart.
+        spec = meta['vless_specs'][0]
+        lease = secrets.token_hex(16)
+        begun = ctx.rpc(dict(version=1, action='probe_begin', id=lease, payload=json.dumps(
+            dict(protocol='vless', resource=spec['id'], workspace=WORKSPACE, spec=spec))))
+        ctx.check(begun.get('code') == 'ok', 'stale_probe_lease_begun')
+        remote('systemctl restart x-ui')
+        time.sleep(3)
+        ctx.rpc(dict(version=1, action='probe_end', id=lease))
+        ctx.check(remote('grep -q ar_probe_%s /usr/local/x-ui/bin/config.json' % lease, check=False).returncode == 0,
+                  'stale_probe_client_left_in_config')
+        stale = server_ready(30)
+        print('  stale config: %s' % json.dumps(stale), flush=True)
+        ctx.check(stale['probes'] and all(stale['probes'].values()), 'server_probe_skips_a_removed_client')
         try:
             for run_index in range(int(os.environ.get('ANTIRKN_COLD_RUNS', '2'))):
                 measure('restart-%d' % run_index, 40)

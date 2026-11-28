@@ -63,9 +63,35 @@ def _public_key(reality):
     return base64.urlsafe_b64encode(public).decode().rstrip('=')
 
 
-# A diagnostic client of a device's connection check (connectivity_probe):
-# while a lease holds one, the server probes with it, not with a real user.
+# Diagnostic clients of a device's connection check (connectivity_probe).
+# 3x-ui adds and removes them through the running Xray without rewriting
+# config.json, so the file can name one that is gone (RU 2026-11-28: the
+# baseline probed a removed one, failed and the comparison was skipped).
 PROBE_EMAIL = 'ar_probe_'
+PANEL_DB = Path('/etc/x-ui/x-ui.db')
+
+
+def live_clients(db_path=PANEL_DB):
+    """{port: ids of enabled clients} as 3x-ui keeps them now (read-only),
+    or None when the database cannot be read."""
+    import sqlite3
+    try:
+        db = sqlite3.connect(Path(db_path).resolve().as_uri() + '?mode=ro', uri=True, timeout=3)
+        try:
+            rows = db.execute("SELECT port, settings FROM inbounds WHERE protocol='vless' AND enable=1").fetchall()
+        finally:
+            db.close()
+    except (OSError, sqlite3.Error):
+        return None
+    live = {}
+    for port, settings in rows:
+        try:
+            clients = json.loads(settings or '{}').get('clients') or []
+        except ValueError:
+            continue
+        live.setdefault(port, set()).update(
+            c['id'] for c in clients if isinstance(c, dict) and c.get('id') and c.get('enable', True))
+    return live
 
 
 def probe_address(listen):
@@ -79,7 +105,7 @@ def probe_address(listen):
     return listen.strip('[]')
 
 
-def vless_targets(config_path=XRAY_CONFIG):
+def vless_targets(config_path=XRAY_CONFIG, db_path=PANEL_DB):
     """Enabled REALITY VLESS inbounds of the live Xray config, as client parameters.
 
     Keyed by port, or by address and port for an inbound bound to one address
@@ -89,6 +115,7 @@ def vless_targets(config_path=XRAY_CONFIG):
     except (OSError, ValueError):
         return {}
     targets = {}
+    live = live_clients(db_path)
     for inbound in config.get('inbounds') or []:
         if inbound.get('protocol') != 'vless':
             continue
@@ -98,7 +125,16 @@ def vless_targets(config_path=XRAY_CONFIG):
         address = probe_address(inbound.get('listen'))
         if stream.get('security') != 'reality' or not clients or not reality.get('serverNames') or address is None:
             continue
-        user = next((c for c in clients if str(c.get('email') or '').startswith(PROBE_EMAIL)), clients[0])
+        # A real client the running Xray certainly has: in the file it
+        # started from and still in the panel (never a diagnostic one).
+        # No clients listed for the port (unreadable database, or clients
+        # kept elsewhere by a newer 3x-ui) leaves the file's own.
+        allowed = (live or {}).get(inbound.get('port'))
+        clients = [c for c in clients if not str(c.get('email') or '').startswith(PROBE_EMAIL)
+                   and (not allowed or c['id'] in allowed)]
+        if not clients:
+            continue
+        user = clients[0]
         short_ids = [s for s in reality.get('shortIds') or [] if s] or ['']
         out = dict(network=stream.get('network', 'tcp'), security='reality', realitySettings=dict(
             serverName=reality['serverNames'][0], fingerprint=(reality.get('settings') or {}).get('fingerprint') or 'chrome',
