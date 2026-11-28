@@ -254,9 +254,12 @@ jobs:
             --tag "$TAG" --commit "$GITHUB_SHA" --build "$BUILD"
 
       - name: Release notes
-        run: >
-          dart run tool/app_update_manifest.dart release-notes
-          --tag "$TAG" --changelog-dir . --out "$RUNNER_TEMP/release-notes.md"
+        run: |
+          dart run tool/app_update_manifest.dart release-notes \
+            --tag "$TAG" --changelog-dir . --out "$RUNNER_TEMP/release-notes.md"
+          printf '\n' >> "$RUNNER_TEMP/release-notes.md"
+          python3 tool/ci/release_assets.py downloads --version "$VERSION" \
+            --repository "$GITHUB_REPOSITORY" >> "$RUNNER_TEMP/release-notes.md"
 
       - name: Checksums
         run: python3 tool/ci/release_assets.py sums --dir dist --version "$VERSION" --extra app-update-stable.json

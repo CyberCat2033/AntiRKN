@@ -200,6 +200,19 @@ class AssetsTest(unittest.TestCase):
     TAG, COMMIT, BUILD = 'v1.2.0', 'a' * 40, 10200
     CERT = 'b' * 64
 
+    def test_download_table_links_every_asset(self):
+        version = self.TAG[1:]
+        table = release_assets.downloads(version, 'owner/repo')
+        base = 'https://github.com/owner/repo/releases/download/%s/' % self.TAG
+        for name in release_assets.expected(version):
+            self.assertEqual(table.count('](%s%s)' % (base, name)), 1, name)
+        self.assertIn('%sSHA256SUMS' % base, table)
+        self.assertIn('img.shields.io/badge/APK-ARMv8-', table)
+        self.assertIn('img.shields.io/badge/tar.gz-x64-', table)
+        code, output = quiet(release_assets.main, ['downloads', '--version', version])
+        self.assertEqual(code, 0)
+        self.assertIn('CyberCat2033/AntiRKN/releases/download/%s/' % self.TAG, output)
+
     def fixture(self, directory):
         version = self.TAG[1:]
         names = release_assets.expected(version)
