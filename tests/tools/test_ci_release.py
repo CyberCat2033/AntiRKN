@@ -74,6 +74,26 @@ class DefinesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             google_defines.defines({'ANTIRKN_GOOGLE_PROJECT_ID': 'Bad_ID'}, False)
 
+    def test_desktop_client(self):
+        client = {'ANTIRKN_GOOGLE_PROJECT_ID': 'antirkn-prod',
+                  'ANTIRKN_GOOGLE_DESKTOP_CLIENT_ID': '123-abc.apps.googleusercontent.com',
+                  'ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET': 'GOCSPX-fixture'}
+        # Android and other non-desktop builds never receive the desktop client.
+        self.assertNotIn('ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET', google_defines.defines(client, False))
+        values = google_defines.defines(client, False, desktop=True)
+        self.assertEqual(values['ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET'], 'GOCSPX-fixture')
+        self.assertEqual(values['ANTIRKN_GOOGLE_DESKTOP_CLIENT_ID'], '123-abc.apps.googleusercontent.com')
+        # Release desktop builds require it; fork check builds may go without.
+        with self.assertRaises(ValueError):
+            google_defines.defines({'ANTIRKN_GOOGLE_PROJECT_ID': 'antirkn-prod'}, False, desktop=True)
+        self.assertNotIn('ANTIRKN_GOOGLE_DESKTOP_CLIENT_ID', google_defines.defines({}, True, desktop=True))
+        for broken in ({'ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET': ''},
+                       {'ANTIRKN_GOOGLE_DESKTOP_CLIENT_ID': 'evil.example.com'},
+                       {'ANTIRKN_GOOGLE_PROJECT_ID': ''}):
+            with self.assertRaises(ValueError) as caught:
+                google_defines.defines(dict(client, **broken), True, desktop=True)
+            self.assertNotIn('GOCSPX-fixture', str(caught.exception))
+
 
 class ChangelogTest(unittest.TestCase):
     TEXT = '# Changelog\n\n## [Unreleased]\n\n## [1.2.0] - 2026-11-27\n\n### Added\n- Updates.\n\n## [1.1.0] - 2026-10-01\n- Old.\n'

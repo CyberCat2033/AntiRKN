@@ -6,6 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Windows and Linux: Google sign-in no longer asks for a Desktop OAuth JSON file; the client is built into the app, as on Android.
+
 ## [0.1.2] - 2026-11-28
 
 ### Added

@@ -8,8 +8,11 @@ name: Release
 #   ANTIRKN_ANDROID_KEYSTORE_BASE64, ANTIRKN_ANDROID_KEYSTORE_PASSWORD,
 #   ANTIRKN_ANDROID_KEY_ALIAS, ANTIRKN_ANDROID_KEY_PASSWORD,
 #   ANTIRKN_UPDATE_SIGNING_KEY
+# Repository secret (build job, compiled into Linux/Windows builds):
+#   ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET
 # Variables (public): ANTIRKN_GOOGLE_PROJECT_ID, ANTIRKN_GOOGLE_PICKER_API_KEY,
-#   ANTIRKN_GOOGLE_PICKER_APP_ID, ANTIRKN_ANDROID_CERT_SHA256, ANTIRKN_UPDATE_KEY_ID
+#   ANTIRKN_GOOGLE_PICKER_APP_ID, ANTIRKN_GOOGLE_DESKTOP_CLIENT_ID,
+#   ANTIRKN_ANDROID_CERT_SHA256, ANTIRKN_UPDATE_KEY_ID
 
 on:
   push:
@@ -85,6 +88,8 @@ jobs:
       build: ${{ needs.prepare.outputs.build }}
       cache: false # release builds never restore caches another ref wrote
       retention-days: 3
+    secrets:
+      ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET }}
 
   sign-android:
     name: Sign Android APKs
