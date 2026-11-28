@@ -92,6 +92,30 @@ class Repository implements PublicationRepository {
   }
 }
 
+/// A repository bound to cloud sync: [snapshot] is the version it last
+/// uploaded or received, [clean] whether its intent still equals it.
+class SyncedRepository extends Repository implements PublicationBaselineReader {
+  SyncedRepository(
+    super.current, {
+    this.snapshot = 'snap:5',
+    this.clean = true,
+  });
+  String snapshot;
+  bool clean;
+  int baselineReads = 0;
+  @override
+  Future<PublicationBaseline?> readPublicationBaseline() async {
+    baselineReads++;
+    return PublicationBaseline(
+      snapshot: snapshot,
+      clean: clean,
+      profiles: {
+        for (final d in [?current, ...drafts.values]) d.userId: d.hash,
+      },
+    );
+  }
+}
+
 class Blob {
   Blob(this.content, this.properties, {this.folder = false});
   Uint8List content;
@@ -211,6 +235,7 @@ class Remote implements PublicationRemoteStore {
     required String headId,
     required String executorId,
     required Uint8List bytes,
+    String? base,
   }) async {
     calls.add('createYaml');
     await _rtt();
@@ -224,6 +249,7 @@ class Remote implements PublicationRemoteStore {
       'antirknHead': headId,
       'antirknExecutor': executorId,
       'antirknHash': digest,
+      'antirknBase': ?base,
     });
     if (userId != 'registry') {
       createdProfiles++;
@@ -824,6 +850,193 @@ void main() {
       expect(usersMap.containsKey(user3), isTrue);
     },
   );
+
+  group('sync baseline', () {
+    const deviceA = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        deviceB = 'dddddddddddddddddddddddddddddddd';
+    Future<SyncedRepository> device(
+      String head,
+      String device, {
+      String snapshot = 'snap:5',
+      bool clean = true,
+    }) async => SyncedRepository(
+      await draft(head, device: device),
+      snapshot: snapshot,
+      clean: clean,
+    );
+    String? tag(Remote remote) =>
+        remote.blobs[remote.profileId]!.properties['antirknBase'];
+
+    test('a device behind the sync does not replace a profile compiled from '
+        'a later version; an explicit overwrite does', () async {
+      final remote = Remote();
+      final newer = await device('new', deviceB, snapshot: 'snap:6');
+      expect((await publish(newer, remote))['status'], 'published');
+      expect(tag(remote), 'snap:6');
+      final stale = await device('old', deviceA);
+      remote
+        ..checksums = true
+        ..calls.clear();
+      final queue = await publish(stale, remote);
+      expect(queue['status'], 'error');
+      expect(queue['issue'], 'conflict');
+      // Retrying cannot help: one read of the profile, no write.
+      expect(remote.calls.where((c) => c.endsWith(':profile')), [
+        'getFile:profile',
+      ]);
+      expect(remote.blobs[remote.profileId]!.content, newer.current!.bytes);
+      expect(stale.documents['result/$user'], isNull);
+      final forced = await coordinator(
+        stale,
+        remote,
+      ).publish(user, force: true, forceUpload: true);
+      expect(forced?['status'], 'published');
+      expect(remote.blobs[remote.profileId]!.content, stale.current!.bytes);
+      expect(tag(remote), 'snap:5');
+    });
+    test('the same content is not a conflict at any version', () async {
+      final remote = Remote();
+      const content = 'proxies: []\n# same\n';
+      final newer = SyncedRepository(
+        await draft('new', device: deviceB, content: content),
+        snapshot: 'snap:6',
+      );
+      expect((await publish(newer, remote))['status'], 'published');
+      final stale = SyncedRepository(
+        await draft('old', device: deviceA, content: content),
+      );
+      expect((await publish(stale, remote))['status'], 'published');
+      expect(remote.updatedProfiles, 0);
+    });
+    test('a later version replaces an earlier one, and the same version is '
+        'last writer wins', () async {
+      final remote = Remote();
+      expect(
+        (await publish(await device('one', deviceA), remote))['status'],
+        'published',
+      );
+      final same = await device('two', deviceB);
+      expect((await publish(same, remote))['status'], 'published');
+      expect(remote.blobs[remote.profileId]!.content, same.current!.bytes);
+      final later = await device('three', deviceA, snapshot: 'snap:7');
+      expect((await publish(later, remote))['status'], 'published');
+      expect(remote.blobs[remote.profileId]!.content, later.current!.bytes);
+      expect(tag(remote), 'snap:7');
+    });
+    test('edits not uploaded yet are newer than an unchanged copy of the same '
+        'version, until that device uploads them', () async {
+      final remote = Remote();
+      final edited = await device('edit', deviceB, clean: false);
+      expect((await publish(edited, remote))['status'], 'published');
+      expect(tag(remote), 'snap:5+');
+      // A device with the same version and no edits keeps its hands off.
+      final unchanged = await device('base', deviceA);
+      expect((await publish(unchanged, remote))['issue'], 'conflict');
+      // Another device with its own unsent edits: concurrent, the sync
+      // divergence decides; the publication does not block it.
+      final concurrent = await device('other', deviceA, clean: false);
+      expect((await publish(concurrent, remote))['status'], 'published');
+      // After the edits are uploaded the next version replaces the tag.
+      final uploaded = await device('edit-2', deviceB, snapshot: 'snap:6');
+      expect((await publish(uploaded, remote))['status'], 'published');
+      expect(tag(remote), 'snap:6');
+    });
+    test('a device that dropped its own unsent edits replaces them', () async {
+      final remote = Remote();
+      final edited = await device('edit', deviceB, clean: false);
+      expect((await publish(edited, remote))['status'], 'published');
+      // The user kept the cloud version: same version, nothing unsent.
+      final dropped = await device('cloud', deviceB);
+      expect((await publish(dropped, remote))['status'], 'published');
+      expect(tag(remote), 'snap:5');
+    });
+    test('files without a readable tag, from another snapshot file or from a '
+        'device without sync are replaced as before', () async {
+      final remote = Remote();
+      final plain = Repository(await draft('one', device: deviceB));
+      expect((await publish(plain, remote))['status'], 'published');
+      expect(tag(remote), isNull);
+      final synced = await device('two', deviceA);
+      expect((await publish(synced, remote))['status'], 'published');
+      for (final foreign in ['other:9', 'garbage', 'none', 'snap:x']) {
+        remote.blobs[remote.profileId]!.properties['antirknBase'] = foreign;
+        final next = await device('$foreign-next', deviceA);
+        expect((await publish(next, remote))['status'], 'published');
+      }
+      // An unbound device overwrites and clears the tag it cannot vouch for.
+      final unbound = Repository(await draft('unbound', device: deviceB));
+      remote.blobs[remote.profileId]!.properties['antirknBase'] = 'snap:9';
+      expect(
+        (await coordinator(
+          unbound,
+          remote,
+        ).publish(user, force: true))?['status'],
+        'published',
+      );
+      expect(tag(remote), 'none');
+    });
+    test('a stalled writer from an earlier version cannot overwrite a newer '
+        'profile even with force', () async {
+      final remote = Remote();
+      final old = await device('one', deviceA);
+      expect((await publish(old, remote))['status'], 'published');
+      old.current = await draft('two', device: deviceA);
+      final newer = await device('three', deviceB, snapshot: 'snap:6');
+      remote.pauseContent = utf8.decode(old.current!.bytes);
+      final stale = publish(old, remote);
+      await remote.paused.future;
+      expect((await publish(newer, remote))['status'], 'published');
+      remote.release.complete();
+      expect((await stale)['issue'], 'conflict');
+      expect(remote.blobs[remote.profileId]!.content, newer.current!.bytes);
+    });
+    test('a profile changed after the baseline was read is read again with '
+        'it', () async {
+      final remote = Remote();
+      final repo = await device('one', deviceA);
+      final coord = coordinator(repo, remote);
+      expect((await coord.publish(user, force: true))?['status'], 'published');
+      expect(repo.baselineReads, 1);
+      repo
+        ..current = await draft('two', device: deviceA)
+        ..snapshot = 'snap:6';
+      expect((await coord.publish(user, force: true))?['status'], 'published');
+      expect(repo.baselineReads, 2);
+      expect(tag(remote), 'snap:6');
+      // An unchanged profile reuses it.
+      expect((await coord.publish(user, force: true))?['status'], 'published');
+      expect(repo.baselineReads, 2);
+    });
+    test('a new profile is created with its tag', () async {
+      final remote = Remote();
+      final repo = await device('one', deviceA, clean: false);
+      expect((await publish(repo, remote))['status'], 'published');
+      expect(tag(remote), 'snap:5+');
+      expect(remote.updatedProfiles, 0);
+    });
+    test('baseline order', () {
+      PublicationBaseline at(String snapshot, {bool clean = true}) =>
+          PublicationBaseline(snapshot: snapshot, clean: clean, profiles: {});
+      bool behind(PublicationBaseline b, String? remote, {bool own = false}) =>
+          b.behind(remote, ownWrite: own);
+      expect(behind(at('s:5'), 's:6'), isTrue);
+      expect(behind(at('s:5', clean: false), 's:6'), isTrue);
+      expect(behind(at('s:5'), 's:6+'), isTrue);
+      expect(behind(at('s:10'), 's:9'), isFalse);
+      expect(behind(at('s:5'), 's:5'), isFalse);
+      expect(behind(at('s:5'), 's:5+'), isTrue);
+      expect(behind(at('s:5'), 's:5+', own: true), isFalse);
+      expect(behind(at('s:5', clean: false), 's:5+'), isFalse);
+      expect(behind(at('s:5', clean: false), 's:5'), isFalse);
+      expect(
+        behind(at('s:99999999999999999999'), 's:100000000000000000000'),
+        isTrue,
+      );
+      for (final other in [null, '', 'none', 't:6', 's:', 's:6a', 's:-1']) {
+        expect(behind(at('s:5'), other), isFalse, reason: other);
+      }
+    });
+  });
 
   group('round trips', () {
     const user2 = '22222222222222222222222222222222';

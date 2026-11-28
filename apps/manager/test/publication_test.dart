@@ -178,6 +178,7 @@ class Remote implements PublicationRemoteStore {
     required String headId,
     required String executorId,
     required Uint8List bytes,
+    String? base,
   }) async {
     final digest = sha256.convert(bytes).toString();
     final created = PublicationFile(
@@ -283,6 +284,7 @@ class BlockingRemote extends Remote {
     required String headId,
     required String executorId,
     required Uint8List bytes,
+    String? base,
   }) async {
     if (blockFirstYaml) {
       blockFirstYaml = false;
@@ -298,6 +300,7 @@ class BlockingRemote extends Remote {
       headId: headId,
       executorId: executorId,
       bytes: bytes,
+      base: base,
     );
   }
 }

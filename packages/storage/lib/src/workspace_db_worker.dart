@@ -288,6 +288,7 @@ Future<Object?> _dispatchDatabase(
     ),
   ),
   'readPublicationDraft' => await db.readPublicationDraft(args[0] as String),
+  'readPublicationBaseline' => await db.readPublicationBaseline(),
   'checkPublicationDraft' => await _unit(
     db.checkPublicationDraft(args[0] as PublicationDraft),
   ),

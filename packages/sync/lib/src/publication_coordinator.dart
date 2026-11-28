@@ -81,6 +81,31 @@ final class PublicationCoordinator {
     return future;
   }
 
+  Future<PublicationBaseline?>? _baseline;
+
+  /// The baseline [draft] was compiled at, read once per coordinator. A
+  /// profile changed since is read again together with a new baseline.
+  Future<PublicationBaseline?> _baselineFor(PublicationDraft draft) async {
+    if (repository case final PublicationBaselineReader reader) {
+      return _readBaseline(reader, draft);
+    }
+    return null;
+  }
+
+  Future<PublicationBaseline?> _readBaseline(
+    PublicationBaselineReader reader,
+    PublicationDraft draft,
+  ) async {
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final pending = _baseline ??= reader.readPublicationBaseline();
+      final baseline = await pending;
+      if (baseline == null) return null;
+      if (baseline.profiles[draft.userId] == draft.hash) return baseline;
+      if (identical(_baseline, pending)) _baseline = null;
+    }
+    throw const SyncMergeFailure(SyncMergeIssue.changed);
+  }
+
   void _invalidateRegistryCache() {
     _registryGeneration++;
     _cachedRegistry = null;
@@ -228,6 +253,10 @@ final class PublicationCoordinator {
           ? previous['etag'] as String?
           : null;
 
+      final baseline = await _baselineFor(draft);
+      // A newer profile written from a later sync version: retrying cannot
+      // change that, only a sync (or an explicit overwrite) can.
+      var superseded = false;
       PublicationFile? file;
       // A file created in this run whose bytes are not downloaded again: the
       // public link check below compares the exact published bytes instead.
@@ -283,6 +312,7 @@ final class PublicationCoordinator {
                 headId: draft.headId,
                 executorId: draft.deviceId,
                 bytes: draft.bytes,
+                base: baseline?.tag,
               );
               createdNow = true;
               written = true;
@@ -352,21 +382,41 @@ final class PublicationCoordinator {
           // even under another journal head (a device that pulled the
           // snapshot has new heads and no local result).
           if (forceUpload || hash != draft.hash) {
+            final current = file;
+            // Journal heads cannot be compared across devices; the sync
+            // version can. A profile compiled from a later version (or from
+            // edits on top of this one not uploaded yet) is not replaced
+            // with an older one; an explicit overwrite still replaces it.
+            if (!forceUpload &&
+                baseline != null &&
+                baseline.behind(
+                  current.properties['antirknBase'],
+                  ownWrite:
+                      current.properties['antirknExecutor'] == draft.deviceId,
+                )) {
+              superseded = true;
+              throw const PublicationFailure(PublicationIssue.conflict);
+            }
             await guard();
             file = await remote.updateFile(
-              file,
+              current,
               draft.bytes,
               properties: {
                 'antirknHead': draft.headId,
                 'antirknExecutor': draft.deviceId,
                 'antirknHash': draft.hash,
+                'antirknBase': baseline?.tag ?? 'none',
               },
             );
             written = true;
           }
           break;
         } on PublicationFailure catch (e) {
-          if (e.issue != PublicationIssue.conflict || attempt == 3) rethrow;
+          if (e.issue != PublicationIssue.conflict ||
+              attempt == 3 ||
+              superseded) {
+            rethrow;
+          }
           await guard();
         }
       }

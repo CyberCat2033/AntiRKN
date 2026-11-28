@@ -91,7 +91,13 @@ String _backupStamp(WorkspaceDatabase store) => jsonEncode(
 Future<_CapturedSnapshot> _currentSnapshot(
   WorkspaceDatabase store, {
   bool cloud = false,
-}) => store._serial(() async {
+}) => store._serial(() => _captureNow(store, cloud: cloud));
+
+/// [_currentSnapshot] for a caller already inside `_serial`.
+Future<_CapturedSnapshot> _captureNow(
+  WorkspaceDatabase store, {
+  required bool cloud,
+}) async {
   await store._vpnOverlay.materialize();
   final captured = <String, List<Row>>{};
   late final int sequence;
@@ -179,7 +185,7 @@ Future<_CapturedSnapshot> _currentSnapshot(
     validated.intent,
     validated.summary.createdAt,
   );
-});
+}
 
 Future<Uint8List> _createBackup(
   WorkspaceDatabase store,

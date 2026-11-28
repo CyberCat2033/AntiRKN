@@ -293,6 +293,7 @@ final class GoogleDrivePublisher
     required String headId,
     required String executorId,
     required Uint8List bytes,
+    String? base,
   }) async {
     await _create(
       fileId: fileId,
@@ -303,6 +304,7 @@ final class GoogleDrivePublisher
       headId: headId,
       executorId: executorId,
       bytes: bytes,
+      base: base,
     );
     return getFile(fileId);
   }
@@ -316,6 +318,7 @@ final class GoogleDrivePublisher
     required String headId,
     required String executorId,
     required Uint8List bytes,
+    String? base,
   }) async {
     if (bytes.length > publicationProfileLimit) {
       throw const PublicationFailure(PublicationIssue.size);
@@ -336,6 +339,7 @@ final class GoogleDrivePublisher
         'antirknHead': headId,
         'antirknExecutor': executorId,
         'antirknHash': hashDigest,
+        'antirknBase': ?base,
       },
     });
     final body = BytesBuilder(copy: false)

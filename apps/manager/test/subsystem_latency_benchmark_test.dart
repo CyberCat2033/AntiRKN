@@ -201,6 +201,7 @@ class BenchmarkPublicationRemote extends pub.Remote {
     required String headId,
     required String executorId,
     required Uint8List bytes,
+    String? base,
   }) async {
     createCalls++;
     if (rtt > Duration.zero) await Future<void>.delayed(rtt);
@@ -217,6 +218,7 @@ class BenchmarkPublicationRemote extends pub.Remote {
       headId: headId,
       executorId: executorId,
       bytes: bytes,
+      base: base,
     );
   }
 }

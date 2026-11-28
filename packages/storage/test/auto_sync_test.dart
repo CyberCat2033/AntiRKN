@@ -79,6 +79,82 @@ void main() {
     await directory.delete(recursive: true);
   });
 
+  group('publication baseline', () {
+    Future<String> profile(WorkspaceDatabase store, String yaml) async {
+      final before = await store.readVpn();
+      final workspace = before.source == null
+          ? VpnWorkspace(
+              id: (await store.readWorkspaceIdentity()).workspaceId,
+              users: [
+                VpnUser(id: fixtureUserId, login: 'fixture', name: 'Fixture'),
+              ],
+            )
+          : VpnWorkspace.decode(before.source!);
+      final hash = (await Sha256().hash(
+        utf8.encode(yaml),
+      )).bytes.map((v) => v.toRadixString(16).padLeft(2, '0')).join();
+      await store.writeVpn(
+        workspace
+            .copy(
+              profiles: {
+                fixtureUserId: {'yaml': yaml, 'hash': hash},
+              },
+            )
+            .encode(),
+        expectedRevision: before.revision,
+      );
+      return hash;
+    }
+
+    for (final isolated in [false, true]) {
+      test('follows the sync version and unsent intent, not cache '
+          '(isolated: $isolated)', () async {
+        final store = isolated
+            ? await WorkspaceDatabase.openIsolated(
+                '${directory.path}/baseline.sqlite',
+                key: SecretKeyData(List.filled(32, 41)),
+              )
+            : open('baseline', 41);
+        if (isolated) stores.add(store);
+        final first = await profile(store, 'mode: rule\n# one');
+        // Not bound to a cloud snapshot yet.
+        expect(await store.readPublicationBaseline(), isNull);
+        final sync = await session(store);
+        await _upload(sync);
+        var baseline = (await store.readPublicationBaseline())!;
+        expect(baseline.snapshot, 'snapshot-id:${remote.version}');
+        expect(baseline.clean, isTrue);
+        expect(baseline.profiles, {fixtureUserId: first});
+
+        // A compiled profile and a publication result are cache: the intent
+        // still equals the cloud.
+        final second = await profile(store, 'mode: rule\n# two');
+        await store.writePublicationDocument(
+          'result/$fixtureUserId',
+          '{"version":1,"access":"private","fileId":"f","registryId":"r",'
+              '"head":"h","hash":"x","executor":"e"}',
+          expectedSource: null,
+        );
+        baseline = (await store.readPublicationBaseline())!;
+        expect(baseline.clean, isTrue);
+        expect(baseline.tag, 'snapshot-id:${remote.version}');
+        expect(baseline.profiles, {fixtureUserId: second});
+
+        // An edit of intent is unsent until it is uploaded.
+        await store.writeDraft('edited template');
+        baseline = (await store.readPublicationBaseline())!;
+        expect(baseline.clean, isFalse);
+        expect(baseline.tag, 'snapshot-id:${remote.version}+');
+        final before = remote.version;
+        await _upload(sync);
+        expect(remote.version, greaterThan(before));
+        baseline = (await store.readPublicationBaseline())!;
+        expect(baseline.clean, isTrue);
+        expect(baseline.snapshot, 'snapshot-id:${remote.version}');
+      });
+    }
+  });
+
   test(
     'one encrypted cloud snapshot replaces the previous current state',
     () async {

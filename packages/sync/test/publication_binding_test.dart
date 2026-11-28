@@ -58,6 +58,7 @@ class FaultRemote extends f.Remote {
     required String headId,
     required String executorId,
     required Uint8List bytes,
+    String? base,
   }) async {
     if (pauseCreation && userId == f.user) {
       pauseCreation = false;
@@ -73,6 +74,7 @@ class FaultRemote extends f.Remote {
       headId: headId,
       executorId: executorId,
       bytes: bytes,
+      base: base,
     );
   }
 }

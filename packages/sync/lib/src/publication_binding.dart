@@ -381,6 +381,7 @@ extension PublicationBinding on PublicationCoordinator {
           file.properties['antirknUser'] != intent['priorOwner']) {
         throw const PublicationFailure(PublicationIssue.conflict);
       }
+      final baseline = await _baselineFor(draft);
       await check();
       await remote.updateFile(
         file,
@@ -391,6 +392,7 @@ extension PublicationBinding on PublicationCoordinator {
           'antirknHead': draft.headId,
           'antirknExecutor': draft.deviceId,
           'antirknHash': draft.hash,
+          'antirknBase': baseline?.tag ?? 'none',
         },
       );
     }

@@ -75,6 +75,9 @@ abstract interface class PublicationRemoteStore {
     required String headId,
     required String executorId,
     required Uint8List bytes,
+
+    /// [PublicationBaseline.tag] of the content, stored as `antirknBase`.
+    String? base,
   });
   Future<PublicationFile> updateFile(
     PublicationFile expected,
@@ -137,6 +140,58 @@ abstract interface class PublicationRepository {
   });
   Future<PublicationDraft?> readPublicationDraft(String userId);
   Future<void> checkPublicationDraft(PublicationDraft draft);
+}
+
+/// The cloud sync version a profile was compiled at. Journal heads are per
+/// device (a pull or restore starts them anew), so only the version of the
+/// shared sync snapshot orders profiles written by different devices.
+final class PublicationBaseline {
+  const PublicationBaseline({
+    required this.snapshot,
+    required this.clean,
+    required this.profiles,
+  });
+
+  /// `<snapshot file id>:<Drive version>` this device last uploaded or
+  /// received.
+  final String snapshot;
+
+  /// Whether the local intent equals that version; false while edits made
+  /// here are not uploaded yet.
+  final bool clean;
+
+  /// Profile hash per user id, read together with [snapshot] and [clean].
+  final Map<String, String> profiles;
+
+  /// Stored on the Drive file: a trailing `+` marks unsent edits.
+  String get tag => clean ? snapshot : '$snapshot+';
+
+  /// Whether a file tagged [remote] holds a newer state than this baseline,
+  /// so a write from here would lose it. [ownWrite]: this device wrote it.
+  /// An unknown, unreadable or foreign tag never blocks (older files).
+  bool behind(String? remote, {required bool ownWrite}) {
+    final theirs = _parse(remote), ours = _parse(tag);
+    if (theirs == null || ours == null || theirs.$1 != ours.$1) return false;
+    final order = theirs.$2.compareTo(ours.$2);
+    if (order != 0) return order > 0;
+    // The same version: edits on top of it not uploaded by that device are
+    // newer than this device's unchanged copy of it.
+    return theirs.$3 && !ours.$3 && !ownWrite;
+  }
+
+  static (String, BigInt, bool)? _parse(String? tag) {
+    final match = RegExp(
+      r'^([A-Za-z0-9_-]{1,100}):([0-9]{1,30})(\+?)$',
+    ).firstMatch(tag ?? '');
+    if (match == null) return null;
+    return (match[1]!, BigInt.parse(match[2]!), match[3] == '+');
+  }
+}
+
+/// Optional: the baseline of this device's sync, or null when it is not
+/// bound to a cloud snapshot.
+abstract interface class PublicationBaselineReader {
+  Future<PublicationBaseline?> readPublicationBaseline();
 }
 
 /// Optional one-shot read for the publication list. Keys are user IDs and

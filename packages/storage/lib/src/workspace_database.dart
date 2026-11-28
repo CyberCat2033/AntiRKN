@@ -123,6 +123,7 @@ final class WorkspaceDatabase
         ServerRepository,
         PublicationRepository,
         PublicationStateBatchReader,
+        PublicationBaselineReader,
         RunnerJournalStore,
         ConditionalRunnerJournalStore,
         VpnRepository,
@@ -752,6 +753,10 @@ final class WorkspaceDatabase
             stamp: _publicationInputStamp(),
           );
         });
+  @override
+  Future<PublicationBaseline?> readPublicationBaseline() => _dbWorker != null
+      ? _remoteCall('readPublicationBaseline')
+      : _serial(() => _publicationBaseline(this));
   @override
   Future<void> checkPublicationDraft(PublicationDraft draft) =>
       _dbWorker != null

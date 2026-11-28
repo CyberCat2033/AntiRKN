@@ -39,6 +39,69 @@ void _validatePublicationDocument(String id, String source) {
   }
 }
 
+/// The cloud version this device last uploaded or received, whether its
+/// intent still equals it, and the profile hashes, all read in one `_serial`
+/// step. Null when the workspace is not bound to a cloud snapshot.
+///
+/// Clean is decided as the sync decides it: the change counter of the last
+/// confirmed exchange, else the intent of a fresh capture (observations,
+/// compiled profiles and publication results are cache). A local snapshot
+/// not confirmed by the cloud counts as unsent.
+Future<PublicationBaseline?> _publicationBaseline(
+  WorkspaceDatabase store,
+) async {
+  final db = store._db;
+  String? setting(String key) =>
+      db.select('SELECT value FROM settings WHERE key = ?', [
+            key,
+          ]).firstOrNull?['value']
+          as String?;
+  store._journal.checkIdentity();
+  final workspaceId = store._journal.identity.workspaceId;
+  final fileId = setting('syncSnapshotRemoteFileId');
+  final version = setting('syncSnapshotRemoteVersion');
+  if (setting('syncSnapshotBound') != workspaceId ||
+      fileId == null ||
+      version == null ||
+      !RegExp(r'^[A-Za-z0-9_-]{1,100}$').hasMatch(fileId) ||
+      !RegExp(r'^[0-9]{1,30}$').hasMatch(version)) {
+    return null;
+  }
+  final sequence =
+      db
+              .select('SELECT sequence FROM sync_identity WHERE singleton=1')
+              .single['sequence']
+          as int;
+  var clean = setting('syncSnapshotLocalSequence') == '$sequence';
+  if (!clean) {
+    final intent = setting('syncSnapshotIntent');
+    final local = File('${store._path}.current-snapshot');
+    final unsent =
+        await local.exists() &&
+        setting('syncSnapshotUploaded') !=
+            await _snapshotDigest(await local.readAsBytes());
+    if (intent != null && intent.isNotEmpty && !unsent) {
+      final captured = await _captureNow(store, cloud: true);
+      clean = captured.intent == intent && captured.workspaceId == workspaceId;
+    }
+  }
+  final profiles = <String, String>{};
+  if (db.select('SELECT 1 FROM documents WHERE id=?', [
+    'vpn-workspace-v1',
+  ]).isNotEmpty) {
+    for (final entry in (await store._getVpnWorkspace()).profiles.entries) {
+      if (entry.value['hash'] case final String hash) {
+        profiles[entry.key] = hash;
+      }
+    }
+  }
+  return PublicationBaseline(
+    snapshot: '$fileId:$version',
+    clean: clean,
+    profiles: profiles,
+  );
+}
+
 extension WorkspacePublications on WorkspaceDatabase {
   String _publicationInputStamp() => jsonEncode(
     _db

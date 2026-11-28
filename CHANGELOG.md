@@ -10,6 +10,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 - Publishing a changed client to Drive takes fewer requests: the publication registry is checked once per run, the privacy check runs alongside the file read, and Drive's own content hash replaces downloading the file to compare it.
 
+### Fixed
+
+- Publishing to Drive no longer lets a device with an older copy of the workspace overwrite a client's profile published from a newer one: the profile file records the sync version it was compiled at, and an older version waits for sync (shown as a conflict with the explicit overwrite) instead of replacing it.
+
 ## [0.1.2] - 2026-11-28
 
 ### Added
