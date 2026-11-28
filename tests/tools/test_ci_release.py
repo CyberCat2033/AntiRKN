@@ -94,6 +94,25 @@ class DefinesTest(unittest.TestCase):
                 google_defines.defines(dict(client, **broken), True, desktop=True)
             self.assertNotIn('GOCSPX-fixture', str(caught.exception))
 
+    def test_desktop_client_file(self):
+        installed = {'project_id': 'antirkn-prod', 'client_id': '123-abc.apps.googleusercontent.com',
+                     'client_secret': 'GOCSPX-fixture'}
+        with tempfile.TemporaryDirectory() as temporary:
+            client, out = Path(temporary) / 'client.json', Path(temporary) / 'defines.json'
+            client.write_text(json.dumps({'installed': installed}))
+            code, _ = quiet(google_defines.main, ['--desktop-client', str(client), '--out', str(out)])
+            self.assertEqual(code, 0)
+            values = json.loads(out.read_text())
+            self.assertEqual(values['ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET'], 'GOCSPX-fixture')
+            self.assertEqual(values['ANTIRKN_GOOGLE_PROJECT_ID'], 'antirkn-prod')
+            self.assertEqual(out.stat().st_mode & 0o777, 0o600)
+            with self.assertRaises(ValueError):
+                google_defines.desktop_client_environ(client, {'ANTIRKN_GOOGLE_PROJECT_ID': 'other-project'})
+            client.write_text('{}')
+            code, output = quiet(google_defines.main, ['--desktop-client', str(client), '--out', str(out)])
+            self.assertEqual(code, 1)
+            self.assertNotIn('GOCSPX', output)
+
 
 class ChangelogTest(unittest.TestCase):
     TEXT = '# Changelog\n\n## [Unreleased]\n\n## [1.2.0] - 2026-11-27\n\n### Added\n- Updates.\n\n## [1.1.0] - 2026-10-01\n- Old.\n'

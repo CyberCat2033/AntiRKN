@@ -7,7 +7,8 @@ client, as Android binds its client to the package: client ID from a
 repository variable, client secret from a repository secret. Google treats an
 installed-app client secret as non-confidential (PKCE protects the flow), but
 it still never enters Git or logs. Release desktop builds require the client;
-check builds without it fall back to the runtime JSON import.
+check builds without it fall back to the runtime JSON import. Local builds pass
+--desktop-client with the downloaded Google Desktop JSON instead of variables.
 """
 import argparse
 import json
@@ -53,14 +54,37 @@ def defines(environ, allow_placeholder, desktop=False):
     return result
 
 
+def desktop_client_environ(path, environ):
+    """The variables --desktop read, taken from a Google Desktop OAuth JSON."""
+    try:
+        if path.stat().st_size > 65536:
+            raise ValueError()
+        client = json.loads(path.read_text(encoding='utf-8'))['installed']
+        values = {'ANTIRKN_GOOGLE_PROJECT_ID': client['project_id'],
+                  'ANTIRKN_GOOGLE_DESKTOP_CLIENT_ID': client['client_id'],
+                  'ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET': client['client_secret']}
+    except (OSError, ValueError, KeyError, TypeError):
+        raise ValueError('--desktop-client is not a Google Desktop OAuth JSON') from None
+    if not all(isinstance(value, str) for value in values.values()):
+        raise ValueError('--desktop-client is not a Google Desktop OAuth JSON')
+    project = environ.get('ANTIRKN_GOOGLE_PROJECT_ID', '').strip()
+    if project and project != values['ANTIRKN_GOOGLE_PROJECT_ID']:
+        raise ValueError('--desktop-client belongs to another Google project')
+    return dict(environ, **values)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--allow-placeholder', action='store_true')
     parser.add_argument('--desktop', action='store_true', help='compile in the Desktop OAuth client')
+    parser.add_argument('--desktop-client', type=Path, help='Google Desktop OAuth JSON (implies --desktop)')
     options = parser.parse_args(argv)
     try:
-        values = defines(os.environ, options.allow_placeholder, options.desktop)
+        environ = os.environ
+        if options.desktop_client is not None:
+            environ = desktop_client_environ(options.desktop_client.expanduser(), environ)
+        values = defines(environ, options.allow_placeholder, options.desktop or options.desktop_client is not None)
     except ValueError as error:
         print('::error::google_defines: %s' % error)
         return 1

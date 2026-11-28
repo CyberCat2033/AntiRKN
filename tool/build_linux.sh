@@ -202,6 +202,20 @@ else
   echo "  (Сборка без внешних Google defines: Google Drive авторизация настраивается в GUI)"
 fi
 
+# Desktop OAuth-клиент вшивается в сборку, как в CI. Значения идут через
+# временный файл 0600 (не через argv) и удаляются после сборки.
+DESKTOP_CLIENT="${ANTIRKN_DESKTOP_CLIENT:-$HOME/.config/antirkn/google/desktop-client.json}"
+DESKTOP_DEFINES=""
+if [ -f "$DESKTOP_CLIENT" ]; then
+  DESKTOP_DEFINES="$(mktemp "${TMPDIR:-/tmp}/antirkn-desktop-defines.XXXXXX.json")"
+  trap 'rm -f "$DESKTOP_DEFINES"' EXIT
+  python3 "$ROOT_DIR/tool/ci/google_defines.py" --desktop-client "$DESKTOP_CLIENT" --out "$DESKTOP_DEFINES" > /dev/null
+  EXTRA_BUILD_ARGS+=("--dart-define-from-file=$DESKTOP_DEFINES")
+  print_success "Desktop OAuth-клиент будет вшит в сборку: $DESKTOP_CLIENT"
+else
+  print_warning "Desktop OAuth-клиент не найден ($DESKTOP_CLIENT): при входе в Google приложение попросит JSON"
+fi
+
 # ------------------------------------------------------------------------------
 # 3. Контроль целостности репозитория
 # ------------------------------------------------------------------------------
