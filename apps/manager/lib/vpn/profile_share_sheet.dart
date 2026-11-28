@@ -1,6 +1,7 @@
 import 'package:antirkn_design_system/antirkn_design_system.dart';
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:flutter/material.dart';
+import '../app_strings.dart';
 import '../l10n/app_localizations.dart';
 import '../publication/publication_controller.dart';
 import '../publication/publication_panel.dart';
@@ -392,9 +393,12 @@ class _ProfileShareSheetState extends State<ProfileShareSheet> {
                             context,
                             title: l.uiProfileDetails,
                             children: [
-                              Text(l.uiClashRefreshHint),
+                              ?_publishedLine(
+                                l,
+                                widget.publications?.results[widget.user.id],
+                              ),
                               const SizedBox(height: AppLayout.gap),
-                              Text(l.vpnProfileValidation),
+                              Text(l.uiClashRefreshHint),
                               for (final group in result!.groups)
                                 ListTile(
                                   title: Text(group.name),
@@ -479,4 +483,13 @@ class _ProfileShareSheetState extends State<ProfileShareSheet> {
       );
     },
   );
+}
+
+/// When this device last published the profile; "not published" without a
+/// result, nothing when another device published it (its time is not known
+/// here).
+Widget? _publishedLine(AppLocalizations l, Map<String, dynamic>? result) {
+  if (result == null) return Text(l.uiProfileNotPublished);
+  final at = DateTime.tryParse('${result['publishedAt'] ?? ''}');
+  return at == null ? null : Text(l.uiProfilePublishedAt(l.formatDateTime(at)));
 }

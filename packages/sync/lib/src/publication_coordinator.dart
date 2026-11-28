@@ -232,6 +232,8 @@ final class PublicationCoordinator {
       // A file created in this run whose bytes are not downloaded again: the
       // public link check below compares the exact published bytes instead.
       var unverifiedCreate = false;
+      // Whether this run wrote the profile (create or update).
+      var written = false;
       for (var attempt = 0; attempt < 4; attempt++) {
         try {
           var createdNow = false;
@@ -272,6 +274,7 @@ final class PublicationCoordinator {
                 bytes: draft.bytes,
               );
               createdNow = true;
+              written = true;
             } on PublicationFailure catch (e) {
               if (e.issue != PublicationIssue.conflict) rethrow;
             }
@@ -342,6 +345,7 @@ final class PublicationCoordinator {
                 'antirknHash': draft.hash,
               },
             );
+            written = true;
           }
           break;
         } on PublicationFailure catch (e) {
@@ -397,6 +401,13 @@ final class PublicationCoordinator {
         'url': url,
         'permissionId': permissionId,
         'etag': file.etag,
+        // When this device last wrote the profile; a check without a write
+        // keeps the earlier time, a profile written elsewhere has none here.
+        'publishedAt': ?(written
+            ? DateTime.now().toUtc().toIso8601String()
+            : previous['fileId'] == fileId && previous['hash'] == draft.hash
+            ? previous['publishedAt']
+            : null),
       };
       await repository.writePublicationDocument(
         'result/$userId',

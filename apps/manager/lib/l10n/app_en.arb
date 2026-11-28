@@ -645,7 +645,6 @@
   "vpnSaveProfile": "Save YAML",
   "vpnCopyProfile": "Copy YAML",
   "vpnProfileSaved": "Profile saved",
-  "vpnProfileValidation": "Structural validation only in this screen. Core and network tests for the presets are documented separately.",
   "vpnLastProfile": "The current profile is not ready. The last valid version was retained.",
   "vpnPreviousProfileLink": "This QR still points to the last verified profile and does not include the pending changes.",
   "vpnRegenerateProfile": "Recheck servers and regenerate profile",
@@ -1142,7 +1141,10 @@
   "uiDiskSpace": "System disk space",
   "uiDiskFree": "Available",
   "uiCopyAddress": "Copy address",
-  "uiClashRefreshHint": "The client refreshes the profile on its own schedule (often every 24 hours) and only while it is running and online.",
+  "uiClashRefreshHint": "Clients update the profile themselves, usually once a day while online.",
+  "uiProfilePublishedAt": "Last published: {when}",
+  "uiProfileNotPublished": "Not published yet",
+  "@uiProfilePublishedAt": {"placeholders": {"when": {"type": "String"}}},
   "uiConnectionCount": "Connections: {count}",
   "@uiConnectionCount": {
     "placeholders": {
@@ -1599,6 +1601,7 @@
   "opsRemoving": "Removing {names}",
   "@opsRemoving": {"placeholders": {"names": {"type": "String"}}},
   "opsApplying": "Applying changes on servers",
+  "opsWaitingConnection": "Waiting for a connection to the server",
   "opsMoreServers": "{servers} and {count} more",
   "@opsMoreServers": {"placeholders": {"servers": {"type": "String"}, "count": {"type": "int"}}},
   "opsOpenServer": "Open server",

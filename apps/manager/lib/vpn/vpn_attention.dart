@@ -64,6 +64,11 @@ bool isVpnRemoteIssue(Object? code) =>
     vpnRemoteIssues.contains(code) ||
     code is String && code.startsWith('ssh:');
 
+/// A target that only waits for its server to be reachable again (a read
+/// or apply found no connection): nothing is being applied meanwhile.
+bool vpnWaitsForConnection(String code) =>
+    code == 'vpn_connection' || _transientSshIssues.contains(code);
+
 bool _transientIssue(Object? code) =>
     code == null ||
     code == 'vpn_connection' ||

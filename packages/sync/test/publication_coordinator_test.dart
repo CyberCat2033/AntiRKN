@@ -441,7 +441,14 @@ void main() {
         jsonDecode(first.documents['result/$user']!)['fileId'],
         jsonDecode(second.documents['result/$user']!)['fileId'],
       );
-      expect(first.documents['result/$user'], second.documents['result/$user']);
+      // The same result, except the time of the write: only the device
+      // that wrote the profile knows it; the receiver only verified.
+      Map<String, dynamic> without(PublicationRepository repo) =>
+          jsonDecode((repo as dynamic).documents['result/$user'] as String)
+              as Map<String, dynamic>;
+      final a = without(first), b = without(second);
+      expect([a, b].where((r) => r['publishedAt'] is String), hasLength(1));
+      expect({...a}..remove('publishedAt'), {...b}..remove('publishedAt'));
     },
   );
   test(

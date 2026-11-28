@@ -1009,6 +1009,16 @@ void main() {
       expect(c.results[bob]?.hasBlockingErrors, isFalse);
     },
   );
+  test('only a missing connection reads as waiting, not as applying', () {
+    // 2026-11-28: NL showed "Applying changes on servers" while only its
+    // read waited for SSH.
+    expect(vpnWaitsForConnection('vpn_connection'), isTrue);
+    expect(vpnWaitsForConnection('ssh:network'), isTrue);
+    expect(vpnWaitsForConnection('ssh:timeout'), isTrue);
+    expect(vpnWaitsForConnection('vpn_applying'), isFalse);
+    expect(vpnWaitsForConnection('running'), isFalse);
+    expect(vpnWaitsForConnection('ssh:authentication'), isFalse);
+  });
   test(
     'a server check opens the servers it reads that are not connected',
     () async {

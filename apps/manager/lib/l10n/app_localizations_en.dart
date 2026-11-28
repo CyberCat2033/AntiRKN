@@ -1672,10 +1672,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get vpnProfileSaved => 'Profile saved';
 
   @override
-  String get vpnProfileValidation =>
-      'Structural validation only in this screen. Core and network tests for the presets are documented separately.';
-
-  @override
   String get vpnLastProfile =>
       'The current profile is not ready. The last valid version was retained.';
 
@@ -3157,7 +3153,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get uiClashRefreshHint =>
-      'The client refreshes the profile on its own schedule (often every 24 hours) and only while it is running and online.';
+      'Clients update the profile themselves, usually once a day while online.';
+
+  @override
+  String uiProfilePublishedAt(String when) {
+    return 'Last published: $when';
+  }
+
+  @override
+  String get uiProfileNotPublished => 'Not published yet';
 
   @override
   String uiConnectionCount(int count) {
@@ -4413,6 +4417,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get opsApplying => 'Applying changes on servers';
+
+  @override
+  String get opsWaitingConnection => 'Waiting for a connection to the server';
 
   @override
   String opsMoreServers(String servers, int count) {

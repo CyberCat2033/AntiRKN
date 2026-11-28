@@ -1676,10 +1676,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get vpnProfileSaved => 'Профиль сохранён';
 
   @override
-  String get vpnProfileValidation =>
-      'На этом экране выполнена структурная проверка. Проверки пресетов ядром и сетевые испытания описаны отдельно.';
-
-  @override
   String get vpnLastProfile =>
       'Текущий профиль пока не готов. Последняя корректная версия сохранена.';
 
@@ -3163,7 +3159,15 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get uiClashRefreshHint =>
-      'Клиент обновляет профиль по своему расписанию (часто раз в 24 часа) и только когда запущен и есть сеть.';
+      'Клиенты обновляют профиль сами, обычно раз в сутки, когда есть сеть.';
+
+  @override
+  String uiProfilePublishedAt(String when) {
+    return 'Последняя публикация: $when';
+  }
+
+  @override
+  String get uiProfileNotPublished => 'Ещё не опубликован';
 
   @override
   String uiConnectionCount(int count) {
@@ -4425,6 +4429,9 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get opsApplying => 'Применение изменений на серверах';
+
+  @override
+  String get opsWaitingConnection => 'Ожидание подключения к серверу';
 
   @override
   String opsMoreServers(String servers, int count) {

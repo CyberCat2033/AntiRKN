@@ -606,7 +606,6 @@
   "vpnSaveProfile": "Сохранить YAML",
   "vpnCopyProfile": "Копировать YAML",
   "vpnProfileSaved": "Профиль сохранён",
-  "vpnProfileValidation": "На этом экране выполнена структурная проверка. Проверки пресетов ядром и сетевые испытания описаны отдельно.",
   "vpnLastProfile": "Текущий профиль пока не готов. Последняя корректная версия сохранена.",
   "vpnPreviousProfileLink": "Этот QR по-прежнему ведёт на последний проверенный профиль и не содержит ожидающие изменения.",
   "vpnRegenerateProfile": "Перепроверить серверы и перегенерировать профиль",
@@ -1096,7 +1095,9 @@
   "uiDiskSpace": "Место на системном диске",
   "uiDiskFree": "Свободно",
   "uiCopyAddress": "Скопировать адрес",
-  "uiClashRefreshHint": "Клиент обновляет профиль по своему расписанию (часто раз в 24 часа) и только когда запущен и есть сеть.",
+  "uiClashRefreshHint": "Клиенты обновляют профиль сами, обычно раз в сутки, когда есть сеть.",
+  "uiProfilePublishedAt": "Последняя публикация: {when}",
+  "uiProfileNotPublished": "Ещё не опубликован",
   "uiConnectionCount": "Подключений: {count}",
   "@uiConnectionCount": {
     "placeholders": {
@@ -1542,6 +1543,7 @@
   "opsRemoving": "Удаление: {names}",
   "@opsRemoving": {"placeholders": {"names": {"type": "String"}}},
   "opsApplying": "Применение изменений на серверах",
+  "opsWaitingConnection": "Ожидание подключения к серверу",
   "opsMoreServers": "{servers} и ещё {count}",
   "@opsMoreServers": {"placeholders": {"servers": {"type": "String"}, "count": {"type": "int"}}},
   "opsOpenServer": "Открыть сервер",

@@ -152,9 +152,23 @@ class ServerOperationsBanner extends StatelessWidget {
           final held = items.every(
             (item) => controller.workspace.inServiceMode(item.serverId),
           );
+          // A server whose read found no connection is not being changed
+          // (2026-11-28: NL showed "Applying changes" while only its read
+          // waited for SSH).
+          final waiting = items.every(
+            (item) =>
+                item.targets.isNotEmpty &&
+                item.targets.every((t) => vpnWaitsForConnection(t.code)),
+          );
           banner = AppStatusBanner(
             key: const ValueKey('server-operations-banner'),
-            title: what ?? (held ? l.serviceModeHeld : l.opsApplying),
+            title:
+                what ??
+                (held
+                    ? l.serviceModeHeld
+                    : waiting
+                    ? l.opsWaitingConnection
+                    : l.opsApplying),
             message: servers.length <= 2
                 ? servers.join(', ')
                 : l.opsMoreServers(

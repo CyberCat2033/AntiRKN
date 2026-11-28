@@ -31,7 +31,10 @@ void _validatePublicationDocument(String id, String source) {
         'executor',
       ].every((k) => value[k] is String) ||
       value['url'] != null && value['url'] is! String ||
-      value['permissionId'] != null && value['permissionId'] is! String) {
+      value['permissionId'] != null && value['permissionId'] is! String ||
+      value['publishedAt'] != null &&
+          (value['publishedAt'] is! String ||
+              DateTime.tryParse(value['publishedAt'] as String) == null)) {
     throw const PublicationFailure(PublicationIssue.invalid);
   }
 }

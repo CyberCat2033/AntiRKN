@@ -3014,12 +3014,6 @@ abstract class AppLocalizations {
   /// **'Profile saved'**
   String get vpnProfileSaved;
 
-  /// No description provided for @vpnProfileValidation.
-  ///
-  /// In en, this message translates to:
-  /// **'Structural validation only in this screen. Core and network tests for the presets are documented separately.'**
-  String get vpnProfileValidation;
-
   /// No description provided for @vpnLastProfile.
   ///
   /// In en, this message translates to:
@@ -5579,8 +5573,20 @@ abstract class AppLocalizations {
   /// No description provided for @uiClashRefreshHint.
   ///
   /// In en, this message translates to:
-  /// **'The client refreshes the profile on its own schedule (often every 24 hours) and only while it is running and online.'**
+  /// **'Clients update the profile themselves, usually once a day while online.'**
   String get uiClashRefreshHint;
+
+  /// No description provided for @uiProfilePublishedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Last published: {when}'**
+  String uiProfilePublishedAt(String when);
+
+  /// No description provided for @uiProfileNotPublished.
+  ///
+  /// In en, this message translates to:
+  /// **'Not published yet'**
+  String get uiProfileNotPublished;
 
   /// No description provided for @uiConnectionCount.
   ///
@@ -7651,6 +7657,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Applying changes on servers'**
   String get opsApplying;
+
+  /// No description provided for @opsWaitingConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for a connection to the server'**
+  String get opsWaitingConnection;
 
   /// No description provided for @opsMoreServers.
   ///
