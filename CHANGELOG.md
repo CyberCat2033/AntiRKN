@@ -6,6 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- After syncing, settings changed on another device no longer show "The server reported different settings" for every client: the app re-reads that server in the background instead of waiting for a manual connection.
+
 ## [0.1.3] - 2026-11-29
 
 ### Added
