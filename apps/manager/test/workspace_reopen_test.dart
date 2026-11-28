@@ -64,6 +64,19 @@ class _Fixture {
     await tester.pumpAndSettle();
   }
 
+  /// Waits until [count] databases were opened: an isolated open takes real
+  /// time, longer than [settle] on a loaded CI runner.
+  Future<void> untilOpened(int count) async {
+    final deadline = DateTime.now().add(const Duration(seconds: 15));
+    while (opened.length < count && DateTime.now().isBefore(deadline)) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+    }
+    await settle();
+  }
+
   /// A few frames with real time between them, as a reopen needs.
   Future<void> frames() async {
     for (var i = 0; i < 4; i++) {
@@ -143,7 +156,7 @@ void main() {
     expect(find.byKey(const ValueKey('workspace-reopening')), findsOneWidget);
     expect(find.byType(RawImage), findsOneWidget);
     f.held!.complete();
-    await f.settle();
+    await f.untilOpened(3);
     expect(f.opened.length, 3);
     expect(await f.closed(f.opened[1]), isTrue);
     expect(await f.closed(f.opened[2]), isFalse);
@@ -167,7 +180,7 @@ void main() {
     await f.settle();
     // The reopen was waiting for the database; it arrives too late.
     f.held!.complete();
-    await f.settle();
+    await f.untilOpened(3);
     expect(f.opened.length, 3);
     expect(await f.closed(f.opened[1]), isTrue);
     expect(await f.closed(f.opened[2]), isTrue);
