@@ -6,6 +6,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-11-29
+
 ### Added
 
 - The release page has a download table: one button per platform and package.
