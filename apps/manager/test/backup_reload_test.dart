@@ -7,6 +7,8 @@ import 'package:cryptography/cryptography.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'workspace_support.dart';
+
 class SelectedBackup implements BackupFileStore {
   SelectedBackup(this.bytes);
   final Uint8List bytes;
@@ -63,15 +65,7 @@ void main() {
           await directory.delete(recursive: true);
         }),
       );
-      Future<void> settle() async {
-        for (var i = 0; i < 8; i++) {
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 60)),
-          );
-          await tester.pump(const Duration(milliseconds: 20));
-        }
-        await tester.pumpAndSettle();
-      }
+      Future<void> settle() => settleWorkspace(tester);
 
       await tester.pumpWidget(
         WorkspaceLauncher(
@@ -95,10 +89,12 @@ void main() {
         'fixture-backup-password',
       );
       await tester.tap(find.byKey(const ValueKey('backup-proceed')));
-      await settle();
-      expect(find.text('Replace and restore'), findsOneWidget);
+      // Opening the backup is real crypto: wait for it, not for fixed time.
+      final confirm = find.text('Replace and restore');
+      await settleWorkspaceUntil(tester, () => confirm.evaluate().isNotEmpty);
+      expect(confirm, findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('backup-proceed')));
-      await settle();
+      await settleWorkspaceUntil(tester, () => opened.length >= 3);
       expect(opened.length, 3);
       // The new shell opens on the page the restore was made from.
       expect(find.byKey(const ValueKey('backup-import')), findsOneWidget);

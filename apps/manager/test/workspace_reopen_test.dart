@@ -7,6 +7,8 @@ import 'package:cryptography/cryptography.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'workspace_support.dart';
+
 /// A launcher over a real workspace whose opens can be held.
 class _Fixture {
   _Fixture(this.tester);
@@ -54,28 +56,12 @@ class _Fixture {
     expect(find.byKey(const ValueKey('settings-back')), findsOneWidget);
   }
 
-  Future<void> settle() async {
-    for (var i = 0; i < 8; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 60)),
-      );
-      await tester.pump(const Duration(milliseconds: 20));
-    }
-    await tester.pumpAndSettle();
-  }
+  Future<void> settle() => settleWorkspace(tester);
 
   /// Waits until [count] databases were opened: an isolated open takes real
   /// time, longer than [settle] on a loaded CI runner.
-  Future<void> untilOpened(int count) async {
-    final deadline = DateTime.now().add(const Duration(seconds: 15));
-    while (opened.length < count && DateTime.now().isBefore(deadline)) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 50)),
-      );
-      await tester.pump();
-    }
-    await settle();
-  }
+  Future<void> untilOpened(int count) =>
+      settleWorkspaceUntil(tester, () => opened.length >= count);
 
   /// A few frames with real time between them, as a reopen needs.
   Future<void> frames() async {
@@ -124,7 +110,7 @@ void main() {
       );
 
       f.held!.complete();
-      await f.settle();
+      await f.untilOpened(3);
       final after = tester.widget<AntiRknApp>(find.byType(AntiRknApp));
       expect(identical(after, before), isFalse);
       expect(f.opened.length, 3);
