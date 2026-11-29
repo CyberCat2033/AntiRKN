@@ -64,14 +64,15 @@ class FoldTests(unittest.TestCase):
 class ParseTests(unittest.TestCase):
     def test_metrics_per_user_directions_and_escapes(self):
         text = '\n'.join([
-            '# HELP inbound_traffic_bytes_per_user bytes uploaded',
+            # Upstream HELP says "uploaded"; the endpoint counts peer -> client as inbound.
+            '# HELP inbound_traffic_bytes_per_user Total number of bytes uploaded per user',
             'inbound_traffic_bytes_per_user{username="alice"} 100',
             'outbound_traffic_bytes_per_user{username="alice"} 900',
             'outbound_traffic_bytes_per_user{protocol_type="h2",username="b\\"o\\\\b"} 7 1700000000000',
             'inbound_traffic_bytes_per_user{username="b\\"o\\\\b"} 0',
             'outbound_traffic_bytes{protocol_type="h2"} 99999',
             'client_sessions_per_user{username="alice",protocol_type="h2"} 3'])
-        self.assertEqual(traffic.parse_metrics(text), {'alice': [900, 100], 'b"o\\b': [7, 0]})
+        self.assertEqual(traffic.parse_metrics(text), {'alice': [100, 900], 'b"o\\b': [0, 7]})
 
     def test_transfer_output(self):
         self.assertEqual(traffic.parse_transfer('K1=\t10\t20\nbad line\nK2=\t0\t5\n'),
@@ -88,7 +89,7 @@ class ParseTests(unittest.TestCase):
 class ReviewTests(unittest.TestCase):
     def test_one_direction_only_is_left_out(self):
         text = 'inbound_traffic_bytes_per_user{username="a"} 5\noutbound_traffic_bytes_per_user{username="b"} 1\ninbound_traffic_bytes_per_user{username="b"} 2\n'
-        self.assertEqual(traffic.parse_metrics(text), {'b': [1, 2]})
+        self.assertEqual(traffic.parse_metrics(text), {'b': [2, 1]})
 
     def test_damaged_entry_is_dropped_alone(self):
         with tempfile.TemporaryDirectory() as d:
@@ -99,6 +100,22 @@ class ReviewTests(unittest.TestCase):
             path.chmod(0o600)
             entries, resources = traffic.load(path)
         self.assertEqual((list(entries), resources), (['vless/r/u'], {'vless/r': 5}))
+
+    def test_version_one_ledger_gets_trusttunnel_directions_swapped(self):
+        def entry():
+            return dict(w=W, t=[1, 20], s=5, m={'2026-11': [1, 20], '2026-10': [0, 3]}, l=[1, 20])
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'traffic.json'
+            for version, expected in [(1, [20, 1]), (2, [1, 20])]:
+                path.write_text(json.dumps(dict(version=version, entries={'tt/r/u': entry(), 'awg/r/u': entry()}, resources={})))
+                path.chmod(0o600)
+                entries, _ = traffic.load(path)
+                tt, awg = entries['tt/r/u'], entries['awg/r/u']
+                self.assertEqual((tt['t'], tt['l'], tt['m']['2026-11'], tt['m']['2026-10']),
+                                 (expected, expected, expected, [0, 3] if version == 2 else [3, 0]))
+                self.assertEqual((awg['t'], awg['l']), ([1, 20], [1, 20]))
+            path.write_text(json.dumps(dict(version=3, entries={'tt/r/u': entry()}, resources={})))
+            self.assertEqual(traffic.load(path), ({}, {}))
 
     def test_live_resource_is_never_forgotten(self):
         old = DEC - 500 * 86400
@@ -175,7 +192,7 @@ class LedgerTests(unittest.TestCase):
         self.panel_rows((5, email + 'u1', 1, 50), (4, email + 'u2', 1, 2))
         u1 = self.user(traffic.read(self.store, W, now=NOV + 2700), 'vless', self.vless, 'u1')[1]
         self.assertEqual(u1['months'], [dict(month='2026-11', down=250, up=6)])
-        self.assertEqual(json.loads((self.root / 'traffic.json').read_text())['version'], 1)
+        self.assertEqual(json.loads((self.root / 'traffic.json').read_text())['version'], 2)
 
     def test_workspace_filter_and_forgotten_resources(self):
         save(self.store, 'vless_resources', 'e' * 32, dict(workspaceId=OTHER, spec=dict(id='e' * 32, enabled=True, deleted=False),

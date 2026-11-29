@@ -31,6 +31,7 @@ import urllib.request
 from pathlib import Path
 
 LEDGER = 'traffic.json'
+VERSION = 2  # 2: TrustTunnel entries no longer swapped (runner v87).
 LOCK = 'traffic.lock'
 INTERVAL = 900
 MONTHS = 12
@@ -197,8 +198,10 @@ def parse_metrics(text):
         except ValueError:
             continue
         entry = result.setdefault(name, [0, 0])
-        # outbound: destination -> endpoint -> client, the client's download.
-        direction = 0 if m.group(1) == 'outbound' else 1
+        # inbound: destination -> endpoint -> client, the client's download.
+        # The endpoint counts SimplexDirection::Incoming (peer to client) as
+        # inbound; its METRICS.md describes the two the other way round.
+        direction = 0 if m.group(1) == 'inbound' else 1
         entry[direction] += max(value, 0)
         seen.setdefault(name, set()).add(direction)
     # A user with one direction unreadable is left out: a zero in its place
@@ -390,10 +393,19 @@ def load(path):
         data = json.loads(path.read_bytes())
     except (OSError, ValueError):
         return {}, {}  # Missing or damaged: the accounting restarts, not the runner.
-    if not isinstance(data, dict) or data.get('version') != 1:
+    if not isinstance(data, dict) or data.get('version') not in (1, VERSION):
         return {}, {}
     entries, resources = data.get('entries'), data.get('resources')
     entries = {k: v for k, v in (entries.items() if isinstance(entries, dict) else ()) if valid_entry(k, v)}
+    if data['version'] == 1:
+        # Runners before v87 counted TrustTunnel with down and up swapped.
+        # The fix is idempotent: a version 1 file is swapped on every load
+        # until the first write, which stores version 2.
+        for key, entry in entries.items():
+            if key.startswith('tt/'):
+                for pair in [entry['t'], entry.get('l')] + list(entry['m'].values()):
+                    if pair is not None:
+                        pair.reverse()
     resources = {k: v for k, v in (resources.items() if isinstance(resources, dict) else ())
                  if isinstance(k, str) and isinstance(v, int)}
     return entries, resources
@@ -453,7 +465,7 @@ def sample(store, now=None):
                 changed = True
         if changed:
             from panel import atomic_file
-            atomic_file(path, json.dumps(dict(version=1, entries=ledger, resources=seen), sort_keys=True,
+            atomic_file(path, json.dumps(dict(version=VERSION, entries=ledger, resources=seen), sort_keys=True,
                                          separators=(',', ':')).encode())
         if marker is not None and marker['restored'] and any(
                 protocol == marker['protocol'] and value[0] == 'ok' for (protocol, _), value in readings.items()):
