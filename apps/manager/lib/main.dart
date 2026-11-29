@@ -819,6 +819,8 @@ class _ManagerShellState extends State<ManagerShell>
         );
         _catalog!.onServerReplaced = (id, identity) =>
             unawaited(_vpn?.rebindServer(id, identity));
+        _catalog!.onSessionClosed = (id, {required deleted}) =>
+            _vpn?.unbindRunner(id, deleted: deleted);
         _catalog!
           ..addListener(_catalogChanged)
           ..addListener(_shellChanged);

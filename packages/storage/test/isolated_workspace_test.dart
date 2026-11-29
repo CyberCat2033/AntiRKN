@@ -9,6 +9,28 @@ import 'package:sqlite3/sqlite3.dart';
 import 'fixtures/journal_data.dart';
 
 void main() {
+  test('replies of the database isolate are not kept after a call', () async {
+    final temp = await Directory.systemTemp.createTemp('isolated-replies-');
+    addTearDown(() => temp.delete(recursive: true));
+    final db = await WorkspaceDatabase.openIsolated(
+      '${temp.path}/workspace.sqlite',
+      key: SecretKeyData(List.filled(32, 72)),
+    );
+    addTearDown(db.close);
+    await (await db.openServer(db.newServerId())).saveProfile(fixtureServer());
+    // Each reply used to stay reachable from the isolate's exit future
+    // (a Future.any listener per call) until the database closed.
+    final replies = <WeakReference<Object>>[];
+    for (var i = 0; i < 20; i++) {
+      replies.add(WeakReference(await db.listServers()));
+    }
+    for (var i = 0; i < 200; i++) {
+      List.generate(1000, (_) => List<int>.filled(512, i)).length;
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(replies.where((r) => r.target != null).length, lessThan(3));
+  });
+
   test('isolated database serves repositories and survives reopen', () async {
     final temp = await Directory.systemTemp.createTemp('isolated-workspace-');
     addTearDown(() => temp.delete(recursive: true));

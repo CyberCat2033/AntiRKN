@@ -237,7 +237,36 @@ Future<void> idle(VpnController c) async {
   throw StateError('did not finish');
 }
 
+class _CountingListenable implements Listenable {
+  final listeners = <VoidCallback>[];
+  @override
+  void addListener(VoidCallback listener) => listeners.add(listener);
+  @override
+  void removeListener(VoidCallback listener) => listeners.remove(listener);
+}
+
 void main() {
+  test('a closed session lets its runner go', () async {
+    final c = create(
+      f.MemoryVpn(),
+      f.Remote(f.MemoryVpn()),
+      Probe(),
+      'reality',
+    );
+    addTearDown(c.dispose);
+    final runner = _CountingListenable();
+    c.bindRunner('s1', runner, () => false);
+    expect(runner.listeners, hasLength(1));
+    // Before, only dispose of the whole controller removed it: a deleted
+    // server kept its disposed runner (and SSH session) until exit.
+    c.unbindRunner('s1', deleted: true);
+    expect(runner.listeners, isEmpty);
+    c.unbindRunner('s1');
+    final next = _CountingListenable();
+    c.bindRunner('s1', next, () => false);
+    expect(next.listeners, hasLength(1));
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   group('REALITY target check', () {
     Future<(ConnectionCheck, TargetRemote, Probe)> run(

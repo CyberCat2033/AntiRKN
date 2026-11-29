@@ -616,7 +616,8 @@ final class AppUpdateCoordinator {
 
   void _emit(AppUpdateState state) {
     _state = state;
-    _states.add(state);
+    // A cancelled operation may finish after dispose closed the stream.
+    if (!_states.isClosed) _states.add(state);
   }
 
   Future<void> _run(Future<void> Function() work) async {

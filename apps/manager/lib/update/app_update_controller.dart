@@ -209,6 +209,11 @@ class AppUpdateController extends ChangeNotifier {
     _disposed = true;
     _timer?.cancel();
     unawaited(_subscription?.cancel());
+    // A reopened workspace makes a new controller: the old coordinator's
+    // check or download must not run on beside it, and its state stream is
+    // closed.
+    coordinator?.cancel();
+    unawaited(coordinator?.dispose());
     super.dispose();
   }
 }

@@ -218,12 +218,21 @@ void main() {
       );
       addTearDown(c.dispose);
       await c.load();
+      // Open sessions are let go: the VPN layer drops their runners, and
+      // what it cached about the deleted server only.
+      final closed = <(String, bool)>[];
+      c.onSessionClosed = (id, {required deleted}) => closed.add((id, deleted));
+      c
+        ..select('a')
+        ..select('b');
       var abandoned = false;
 
       await c.forgetServersLocally({
         'a',
       }, abandonVpnState: () async => abandoned = true);
 
+      expect(closed, unorderedEquals([('a', true), ('b', false)]));
+      expect(c.sessionFor('a'), isNull);
       expect(c.error, isNull);
       expect(abandoned, isTrue);
       expect(repo.servers.keys, ['b']);

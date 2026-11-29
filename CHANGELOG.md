@@ -12,6 +12,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The app's memory no longer grows the longer it runs: every database read (server profiles with their secrets, the client list, whole sync snapshots) stayed in memory until the app closed. A deleted server no longer keeps its closed connection and job history in memory; reopening the workspace stops the old update check; the GitHub release cache is limited.
 - The app no longer keeps the downloaded update (an APK, setup or archive of 40–90 MB) once the new version has started; one that did not start keeps it for a retry. Windows: updating no longer grows the uninstaller's file list and removes files the new version no longer ships. Android: a failed install no longer leaves a staged copy of the APK in system storage. Linux AppImage: half-written copies after a crash are removed at the next start. Linux and Windows: interrupted configuration checks no longer leave temporary folders. Settings of a deleted server are deleted with it.
 - The TLS certificate editor opens as a dialog on a phone instead of filling the screen; its hints are shorter.
 - Server runner v89. Removing TrustTunnel also removes its TLS certificates and stops their renewal (certbot kept renewing them every 12 hours). The server keeps only the active certificate pair and the one before it, and 10 certbot logs instead of 1000. Old runner versions, closed update confirmation records and the APT package cache no longer pile up. A server with 1000 jobs in its history no longer refuses new operations.

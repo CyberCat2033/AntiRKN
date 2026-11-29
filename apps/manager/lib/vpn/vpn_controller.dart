@@ -1421,6 +1421,23 @@ class VpnController extends ChangeNotifier {
     runnerEvents.addListener(listener);
   }
 
+  /// The session of [serverId] was closed: its runner is disposed and must
+  /// not be kept (with its SSH session and job history) until the app exits.
+  /// A deleted server also loses what this controller cached about it.
+  void unbindRunner(String serverId, {bool deleted = false}) {
+    if (_boundRunners.remove(serverId) case final bound?) {
+      bound.$1.removeListener(bound.$2);
+    }
+    if (!deleted) return;
+    _ttDefaultsCache.remove(serverId);
+    _awgDefaultsCache.remove(serverId);
+    for (final id in [serverId, awgTarget(serverId), ttTarget(serverId)]) {
+      _observedConnections.remove(id);
+      _autoSent.remove(id);
+      _sendIssues.remove(id);
+    }
+  }
+
   void onRunnerQueueReset(String serverId) {
     final targets = [serverId, awgTarget(serverId), ttTarget(serverId)];
     final updatedServers = Map<String, Map<String, dynamic>>.from(

@@ -22,6 +22,20 @@ class ServerCatalogController extends ChangeNotifier {
   /// Wired to the VPN layer: a session confirmed that its server is a
   /// different (reinstalled) machine now.
   void Function(String serverId, String identity)? onServerReplaced;
+
+  /// Wired to the VPN layer: the session of a server was closed (and the
+  /// server deleted, when [deleted]); its disposed runner must be let go.
+  void Function(String serverId, {required bool deleted})? onSessionClosed;
+
+  void _close(String id, {bool deleted = false}) {
+    final session = _sessions.remove(id);
+    if (session == null) return;
+    session.removeListener(_sessionChanged);
+    session.dispose();
+    session.network.dispose();
+    onSessionClosed?.call(id, deleted: deleted);
+  }
+
   List<SavedServer> servers = [];
   String? selectedId;
   bool loading = false;
@@ -188,10 +202,7 @@ class ServerCatalogController extends ChangeNotifier {
       }
       await repository.deleteServers(expected);
       for (final server in expected) {
-        final s = _sessions.remove(server.id);
-        s?.removeListener(_sessionChanged);
-        s?.dispose();
-        s?.network.dispose();
+        _close(server.id, deleted: true);
       }
       servers = await repository.listServers();
     } on VaultFailure catch (e) {
@@ -231,10 +242,7 @@ class ServerCatalogController extends ChangeNotifier {
         await repository.deleteServers(selected, detachJumpReferences: true);
       }
       for (final id in affected) {
-        final session = _sessions.remove(id);
-        session?.removeListener(_sessionChanged);
-        session?.dispose();
-        session?.network.dispose();
+        _close(id, deleted: ids.contains(id));
       }
       if (affected.contains(selectedId)) selectedId = null;
       servers = await repository.listServers();
@@ -259,10 +267,7 @@ class ServerCatalogController extends ChangeNotifier {
         previous.stage == SshStage.idle &&
         !previous.vaultBusy &&
         !previous.picking) {
-      _sessions.remove(id);
-      previous.removeListener(_sessionChanged);
-      previous.dispose();
-      previous.network.dispose();
+      _close(id);
     }
     if (!_sessions.containsKey(id)) {
       final c = SshController(
@@ -298,10 +303,7 @@ class ServerCatalogController extends ChangeNotifier {
       if (!servers.any((s) => s.id == id) &&
           !session.busy &&
           !session.hasSavedProfile) {
-        _sessions.remove(id);
-        session.removeListener(_sessionChanged);
-        session.dispose();
-        session.network.dispose();
+        _close(id);
       }
     }
   }

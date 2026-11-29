@@ -217,6 +217,28 @@ void main() {
       h.controller.dispose();
     });
 
+    test('dispose stops a running download and closes the states', () async {
+      final h = Harness();
+      await h.controller.load();
+      await h.controller.check();
+      h.downloader.gate = Completer();
+      final running = h.controller.download();
+      await Future<void>.delayed(Duration.zero);
+      expect(h.controller.coordinator!.state, isA<AppUpdateDownloading>());
+      // A reopened workspace disposes this controller: its download must not
+      // run on beside the new one, and a late state is not an error.
+      h.controller.dispose();
+      await running;
+      expect(
+        h.controller.coordinator!.state,
+        isNot(isA<AppUpdateDownloading>()),
+      );
+      await expectLater(
+        h.controller.coordinator!.states.isEmpty,
+        completion(isTrue),
+      );
+    });
+
     test('skip hides the home offer until a download starts', () async {
       final h = Harness();
       await h.controller.load();

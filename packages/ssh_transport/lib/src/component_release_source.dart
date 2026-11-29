@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:antirkn_domain/antirkn_domain.dart';
 
 class ReleaseAssetSelector {
@@ -90,7 +91,10 @@ final class GithubComponentReleaseSource implements ComponentReleaseSource {
   /// Fetches a source archive (tests replace it).
   final Future<List<int>?> Function(String url)? download;
 
+  /// Decoded responses by path, for If-None-Match; least recently used go
+  /// first above [_cacheLimit] (each version looked up added one for good).
   static final Map<String, ({String? etag, dynamic body})> _cache = {};
+  static const _cacheLimit = 24;
 
   static void clearCache() => _cache.clear();
 
@@ -111,21 +115,22 @@ final class GithubComponentReleaseSource implements ComponentReleaseSource {
     }
     final response = await request.close();
     if (response.statusCode == 304 && _cache.containsKey(path)) {
-      return _cache[path]!.body;
+      final hit = _cache.remove(path)!;
+      _cache[path] = hit;
+      return hit.body;
     }
     if (response.statusCode != 200) {
       throw const FormatException('release_source');
     }
-    final bytes = <int>[];
-    await for (final part in response) {
-      bytes.addAll(part);
-      if (bytes.length > limit) {
-        throw const FormatException('release_size');
-      }
-    }
+    final bytes = await _collect(response, limit);
+    if (bytes == null) throw const FormatException('release_size');
     final decoded = jsonDecode(utf8.decode(bytes));
     final etag = response.headers.value('etag');
+    _cache.remove(path);
     _cache[path] = (etag: etag, body: decoded);
+    while (_cache.length > _cacheLimit) {
+      _cache.remove(_cache.keys.first);
+    }
     return decoded;
   }
 
@@ -350,6 +355,17 @@ final class GithubComponentReleaseSource implements ComponentReleaseSource {
     }
   }
 
+  /// The body as bytes, null above [limit]. A growable `List<int>` took
+  /// about 8 bytes of memory per byte (up to 160 MB for a 20 MB archive).
+  static Future<Uint8List?> _collect(Stream<List<int>> body, int limit) async {
+    final bytes = BytesBuilder(copy: false);
+    await for (final part in body) {
+      if (bytes.length + part.length > limit) return null;
+      bytes.add(part);
+    }
+    return bytes.takeBytes();
+  }
+
   static Future<List<int>?> _download(String url) async {
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 15);
@@ -361,12 +377,10 @@ final class GithubComponentReleaseSource implements ComponentReleaseSource {
         const Duration(seconds: 60),
       );
       if (response.statusCode != 200) return null;
-      final bytes = <int>[];
-      await for (final part in response.timeout(const Duration(seconds: 60))) {
-        bytes.addAll(part);
-        if (bytes.length > 20 * 1024 * 1024) return null;
-      }
-      return bytes;
+      return await _collect(
+        response.timeout(const Duration(seconds: 60)),
+        20 * 1024 * 1024,
+      );
     } catch (_) {
       return null;
     } finally {

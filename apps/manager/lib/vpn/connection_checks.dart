@@ -131,8 +131,11 @@ class ConnectionChecks extends ChangeNotifier {
   ) {
     final key = (target: target, resource: spec['id'] as String);
     if (_external.length >= 256 && !_external.containsKey(key)) {
-      _signatures.remove(_external.keys.first);
-      _external.remove(_external.keys.first);
+      final evicted = _external.keys.first;
+      _external.remove(evicted);
+      _signatures.remove(evicted);
+      _results.remove(evicted);
+      _busyBackoff.remove(evicted);
     }
     _external[key] = (spec: Map.of(spec), identity: identity);
     _signatures.remove(key);

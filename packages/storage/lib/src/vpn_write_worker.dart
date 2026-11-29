@@ -9,7 +9,14 @@ final class _VpnProfilePatch {
 /// Owns one SQLite connection for the VPN write path. The caller still orders
 /// this worker with its other repository operations through _serial.
 final class _VpnWriteWorker {
-  _VpnWriteWorker(this._isolate, this._commands, this._exit, this._exited);
+  _VpnWriteWorker(
+    this._isolate,
+    this._commands,
+    this._exit,
+    this._exited,
+    this._replies,
+  );
+  final _WorkerReplies _replies;
 
   final Isolate _isolate;
   final SendPort _commands;
@@ -24,8 +31,10 @@ final class _VpnWriteWorker {
     final ready = ReceivePort();
     final exit = ReceivePort();
     final exited = Completer<void>();
+    final replies = _WorkerReplies();
     exit.listen((_) {
       if (!exited.isCompleted) exited.complete();
+      replies.exited();
     });
     Isolate? isolate;
     try {
@@ -35,17 +44,12 @@ final class _VpnWriteWorker {
         onExit: exit.sendPort,
         onError: exit.sendPort,
       );
-      final result = await Future.any<dynamic>([
-        ready.first,
-        exited.future.then<dynamic>(
-          (_) => throw const VaultFailure(VaultIssue.unavailable),
-        ),
-      ]);
+      final result = await replies.next(ready);
       if (result is! SendPort) {
         if (result is VaultFailure) throw result;
         throw const VaultFailure(VaultIssue.unavailable);
       }
-      return _VpnWriteWorker(isolate, result, exit, exited);
+      return _VpnWriteWorker(isolate, result, exit, exited, replies);
     } catch (_) {
       isolate?.kill(priority: Isolate.immediate);
       exit.close();
@@ -63,18 +67,14 @@ final class _VpnWriteWorker {
     final response = ReceivePort();
     try {
       _commands.send((input, expectedRevision, response.sendPort));
-      final result = await Future.any<dynamic>([
-        response.first,
-        _exited.future.then<dynamic>(
-          (_) => throw const VaultFailure(VaultIssue.unavailable),
-        ),
-      ]);
-      if (result case (true, final int revision)) return revision;
-      if (result case (false, final Object error)) throw error;
-      throw const VaultFailure(VaultIssue.unavailable);
-    } finally {
+    } catch (_) {
       response.close();
+      rethrow;
     }
+    final result = await _replies.next(response);
+    if (result case (true, final int revision)) return revision;
+    if (result case (false, final Object error)) throw error;
+    throw const VaultFailure(VaultIssue.unavailable);
   }
 
   Future<void> close() async {

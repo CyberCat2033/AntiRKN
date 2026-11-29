@@ -1,5 +1,48 @@
 part of 'workspace_database.dart';
 
+/// Replies awaited from a worker isolate; its exit fails those still
+/// waiting. A `Future.any` against the long-lived exit future instead added
+/// a listener to it per call, and kept every reply (decrypted profiles,
+/// whole snapshots) reachable until the isolate exited.
+final class _WorkerReplies {
+  final _waiting = <Completer<Object?>>{};
+  bool _exited = false;
+
+  void exited() {
+    _exited = true;
+    // A copy: a synchronous completer resumes the waiting call, which
+    // removes itself from the set.
+    for (final reply in _waiting.toList()) {
+      if (!reply.isCompleted) {
+        reply.completeError(const VaultFailure(VaultIssue.unavailable));
+      }
+    }
+    _waiting.clear();
+  }
+
+  /// The first message on [port], which is closed afterwards.
+  Future<Object?> next(ReceivePort port) async {
+    if (_exited) {
+      port.close();
+      throw const VaultFailure(VaultIssue.unavailable);
+    }
+    // Completed synchronously from the port, as Future.any did: an async
+    // completer queues the reply in the caller's zone, which a test's fake
+    // clock only runs when it pumps.
+    final reply = Completer<Object?>.sync();
+    _waiting.add(reply);
+    port.listen((message) {
+      if (!reply.isCompleted) reply.complete(message);
+    });
+    try {
+      return await reply.future;
+    } finally {
+      _waiting.remove(reply);
+      port.close();
+    }
+  }
+}
+
 final class _RemoteRestorePlan implements WorkspaceRestorePlan {
   _RemoteRestorePlan(this.owner, this.id, this.summary);
   final WorkspaceDatabase owner;
@@ -62,12 +105,14 @@ final class _DbWorkerClient {
     this._exit,
     this._exited,
     this._changes,
+    this._replies,
   );
 
   final Isolate _isolate;
   final SendPort _commands;
   final ReceivePort _exit, _changes;
   final Completer<void> _exited;
+  final _WorkerReplies _replies;
   bool _closed = false;
 
   static Future<_DbWorkerClient> start(
@@ -80,8 +125,10 @@ final class _DbWorkerClient {
     final exit = ReceivePort();
     final changes = ReceivePort();
     final exited = Completer<void>();
+    final replies = _WorkerReplies();
     exit.listen((_) {
       if (!exited.isCompleted) exited.complete();
+      replies.exited();
     });
     changes.listen((_) => onChange());
     Isolate? isolate;
@@ -92,17 +139,12 @@ final class _DbWorkerClient {
         onExit: exit.sendPort,
         onError: exit.sendPort,
       );
-      final answer = await Future.any<dynamic>([
-        ready.first,
-        exited.future.then<dynamic>(
-          (_) => throw const VaultFailure(VaultIssue.unavailable),
-        ),
-      ]);
+      final answer = await replies.next(ready);
       if (answer is! SendPort) {
         if (answer is VaultFailure) throw answer;
         throw const VaultFailure(VaultIssue.unavailable);
       }
-      return _DbWorkerClient(isolate, answer, exit, exited, changes);
+      return _DbWorkerClient(isolate, answer, exit, exited, changes, replies);
     } catch (_) {
       isolate?.kill(priority: Isolate.immediate);
       exit.close();
@@ -121,18 +163,14 @@ final class _DbWorkerClient {
     final response = ReceivePort();
     try {
       _commands.send((action, args, response.sendPort));
-      final result = await Future.any<dynamic>([
-        response.first,
-        _exited.future.then<dynamic>(
-          (_) => throw const VaultFailure(VaultIssue.unavailable),
-        ),
-      ]);
-      if (result case (true, final Object? value)) return value as T;
-      if (result case (false, final Object error)) throw error;
-      throw const VaultFailure(VaultIssue.unavailable);
-    } finally {
+    } catch (_) {
       response.close();
+      rethrow;
     }
+    final result = await _replies.next(response);
+    if (result case (true, final Object? value)) return value as T;
+    if (result case (false, final Object error)) throw error;
+    throw const VaultFailure(VaultIssue.unavailable);
   }
 
   Future<void> close() async {
