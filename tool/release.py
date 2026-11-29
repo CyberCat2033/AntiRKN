@@ -114,7 +114,7 @@ def main(argv=None):
         if options.push:
             _git('push', '-q', 'origin', branch)
             _git('push', '-q', 'origin', tag)
-            print('release: pushed %s; approve the `release` environment in GitHub Actions' % tag)
+            print('release: pushed %s; the Release workflow builds and publishes it without approval' % tag)
         else:
             print('release: %s committed and tagged; push with: git push origin %s %s' % (tag, branch, tag))
         return 0
