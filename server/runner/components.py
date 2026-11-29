@@ -723,3 +723,70 @@ class ComponentInstaller:
             self.restore_previous(plan, restart=row is not None and row[0] >= 5)
         except (ComponentError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
             sys.stderr.write(f'[runner] component switch back failed: {type(error).__name__}\n')
+
+
+def _job_records(store, component):
+    """[(status, created, plan or None, target or None, id)] of this component's installs."""
+    records = []
+    for row in store.db.execute("SELECT id, request, status, created FROM jobs WHERE request LIKE ?",
+                                ('%"kind":"component_install"%',)).fetchall():
+        request = json.loads(row['request'])
+        if request.get('kind') != 'component_install' or request.get('component') != component:
+            continue
+        work = store.directory / ('component-' + row['id'])
+        found = []
+        for name in ('plan.json', 'target.json'):
+            path = work / name
+            if path.is_symlink() or not path.is_file():
+                found.append(None)
+                continue
+            safe_file(path)
+            found.append(json.loads(path.read_text()))
+        records.append((row['status'], row['created'], found[0], found[1], row['id']))
+    return records
+
+
+def prune_versions(store, component):
+    """Keep the current version, the one it replaced (the software backup a
+    rollback returns to) and any an unfinished or partly applied install may
+    still switch to or back to. Each update used to leave every older version
+    behind for good. Without the record of the install that published the
+    current version nothing is removed."""
+    root = BASE / component
+    versions = root / 'versions'
+    pointer = root / 'current'
+    if not pointer.is_symlink() or versions.is_symlink() or not versions.is_dir():
+        return
+    target = os.readlink(pointer)
+    if not re.fullmatch(r'versions/[a-f0-9]{64}', target):
+        return
+    safe_directory(root)
+    safe_directory(versions)
+    current = target.split('/', 1)[1]
+    keep, staging, installer = {current}, set(), None
+    for status, created, plan, record, job_id in _job_records(store, component):
+        releases = {(plan or {}).get('previous') and plan['previous'].get('release'), (record or {}).get('release')}
+        if status == 'succeeded':
+            if record is not None and record.get('release') == current and (installer is None or created > installer[0]):
+                installer = (created, plan)
+        elif status not in ('cancelled', 'failed') or status == 'failed' and record is not None:
+            keep |= releases
+            staging.add('.' + job_id)
+    if installer is None or installer[1] is None:
+        return
+    previous = installer[1].get('previous')
+    if previous:
+        keep.add(previous.get('release'))
+    for entry in versions.iterdir():
+        if entry.is_symlink() or not entry.is_dir():
+            continue
+        stale = (re.fullmatch(r'[a-f0-9]{64}', entry.name) and entry.name not in keep
+                 or re.fullmatch(r'\.[a-f0-9]{32}', entry.name) and entry.name not in staging)
+        if stale:
+            shutil.rmtree(str(entry), ignore_errors=True)
+    sync_directory(versions)
+
+
+def sweep_versions(store):
+    for component in RELEASES:
+        prune_versions(store, component)

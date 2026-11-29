@@ -97,11 +97,11 @@ def install_runner(request):
                 rw_db.close()
         if changing and alive and transactions_busy(Path('/var/lib/antirkn-runner'), time.time()):
             raise ValueError('busy')
-        if not (BASE / 'v87').exists():
+        if not (BASE / 'v88').exists():
             temp = Path(tempfile.mkdtemp(prefix='.antirkn-', dir='/usr/local/lib'))
             try:
                 temp.chmod(0o755)
-                version = temp / 'v87'
+                version = temp / 'v88'
                 version.mkdir(mode=0o755)
                 version.chmod(0o755)
                 for name in PROGRAMS:
@@ -112,14 +112,14 @@ def install_runner(request):
                 (version / 'manifest.json').write_text(json.dumps(dict(release=release, hashes=hashes), sort_keys=True))
                 (version / 'manifest.json').chmod(0o644)
                 if BASE.exists():
-                    os.rename(str(version), str(BASE / 'v87'))
+                    os.rename(str(version), str(BASE / 'v88'))
                 else:
                     os.rename(str(temp), str(BASE))
             finally:
                 if temp.exists():
                     shutil.rmtree(str(temp))
         # Validate syntax and bytecode generation for all Python programs in the bundle
-        target_dir = BASE / 'v87'
+        target_dir = BASE / 'v88'
         for name in PROGRAMS:
             if name.endswith('.py'):
                 py_file = target_dir / name

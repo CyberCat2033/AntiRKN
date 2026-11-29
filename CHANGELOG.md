@@ -6,6 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Server runner v88. The server no longer keeps the downloads of a failed or cancelled install or update forever: a failed AmneziaWG build left 0.4–0.7 GB, a failed 3x-ui update about 300 MB. A failed job can still be resumed for 7 days, or until a newer one for the same component or panel. Each TrustTunnel or AmneziaWG update no longer leaves every older version behind: the current and the previous one stay. The record of a common exit access keeps only its link.
+
 ## [0.1.4] - 2026-11-29
 
 ### Fixed

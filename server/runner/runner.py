@@ -122,6 +122,13 @@ RETAIN_SECONDS = 30 * 86400
 # Rows that later code reads back by id as ownership or result records.
 RETAINED_KINDS = ('panel_install', 'component_install', 'panel_update', 'ssh_harden',
                   'component_upgrade_apply', 'egress_access', 'egress_apply', 'relay_apply')
+# Per-job work directories of installs and updates (prefix order matters:
+# 'panel-' would also match 'panel-update-').
+WORK_PREFIXES = (('panel-update-', 'panel_update'), ('component-', 'component_install'), ('panel-', 'panel_install'))
+WORK_KINDS = tuple(kind for _, kind in WORK_PREFIXES)
+WORK_EXPIRED = 'expired'
+RESUME_SECONDS = 7 * 86400  # A failed install keeps its downloads for a resume this long.
+SWEEP_INTERVAL = 900
 TABLES = (
     'CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, request TEXT NOT NULL, status TEXT NOT NULL, checkpoint INTEGER NOT NULL, sequence INTEGER NOT NULL, cancel INTEGER NOT NULL, created REAL NOT NULL)',
     'CREATE TABLE IF NOT EXISTS events (id TEXT NOT NULL, sequence INTEGER NOT NULL, event TEXT NOT NULL, PRIMARY KEY(id,sequence))',
@@ -330,22 +337,98 @@ def slim_finished_job(directory, job_id):
                 child.unlink(missing_ok=True)
 
 
-def slim_finished_jobs(store):
-    for work in list(Path(store.directory).glob('component-*')) + list(Path(store.directory).glob('panel-*')):
-        if work.is_symlink() or not work.is_dir():
+def work_kind(name):
+    """(job id, kind) of a per-job work directory name, or None."""
+    for prefix, kind in WORK_PREFIXES:
+        if name.startswith(prefix):
+            job_id = name[len(prefix):]
+            return (job_id, kind) if len(job_id) == 32 else None
+    return None
+
+
+def work_expired(directory, job_id, kind):
+    prefix = next(p for p, k in WORK_PREFIXES if k == kind)
+    return (Path(directory) / (prefix + job_id) / WORK_EXPIRED).exists()
+
+
+def _left_no_effect(work, kind):
+    """A failed job whose files serve only a resume: nothing of it is in effect."""
+    if kind == 'component_install':
+        return not (work / 'target.json').exists()
+    if kind == 'panel_install':
+        return not (work / 'ownership.json').exists()
+    return not (work / 'switch-started').exists() and not (work / 'rollback-started').exists()
+
+
+def expire_work(work, kind):
+    """Drop what only a resume could use (downloads, builds, backups) and mark
+    the job as no longer resumable. Small JSON records of installs stay."""
+    for child in work.iterdir():
+        if child.name == WORK_EXPIRED or kind != 'panel_update' and child.is_file() and child.suffix == '.json':
             continue
-        update = work.name.startswith('panel-update-')
-        job_id = work.name[len('panel-update-'):] if update else work.name.split('-', 1)[1]
-        row = store.db.execute('SELECT status FROM jobs WHERE id=?', (job_id,)).fetchone()
+        if child.is_dir() and not child.is_symlink():
+            shutil.rmtree(str(child), ignore_errors=True)
+        else:
+            child.unlink(missing_ok=True)
+    from panel import atomic_file
+    atomic_file(work / WORK_EXPIRED, b'1')
+
+
+def last_change(db, job_id, created):
+    """Time of a job's latest event (its creation when none is readable)."""
+    last = db.execute('SELECT event FROM events WHERE id=? ORDER BY sequence DESC LIMIT 1', (job_id,)).fetchone()
+    try:
+        return float(json.loads(last[0])['timestamp']) if last else created
+    except (ValueError, KeyError, TypeError):
+        return created
+
+
+def _scope(kind, raw):
+    """What a newer job of the same kind replaces: the same component or panel."""
+    try:
+        request = json.loads(raw)
+    except ValueError:
+        request = {}
+    return kind, request.get('component') or request.get('panelId') if isinstance(request, dict) else None
+
+
+def slim_finished_jobs(store, now=None):
+    """Free the work directories of installs and panel updates.
+
+    Succeeded and cancelled jobs keep only small records. A failed job left
+    nothing in effect but kept its downloads, builds and backups for a resume
+    (hundreds of MB per AmneziaWG build or panel update): they go once a newer
+    job of the same kind and target replaced it, or after RESUME_SECONDS."""
+    now = time.time() if now is None else now
+    newest = {}
+    clause = ' OR '.join('request LIKE ?' for _ in WORK_PREFIXES)
+    for row in store.db.execute('SELECT request, created FROM jobs WHERE ' + clause,
+                                tuple('%"kind":"' + kind + '"%' for kind in WORK_KINDS)).fetchall():
+        try:
+            kind = json.loads(row['request']).get('kind')
+        except (ValueError, AttributeError):
+            continue
+        if kind in WORK_KINDS:
+            scope = _scope(kind, row['request'])
+            newest[scope] = max(newest.get(scope, row['created']), row['created'])
+    for work in Path(store.directory).iterdir():
+        parsed = work_kind(work.name)
+        if parsed is None or work.is_symlink() or not work.is_dir():
+            continue
+        job_id, kind = parsed
+        row = store.db.execute('SELECT request, status, created FROM jobs WHERE id=?', (job_id,)).fetchone()
         if row is None:
             continue
-        if update:
-            # Older releases kept a finished update's DB copy, Xray config
-            # and settings snapshot (keys included) forever.
-            if row[0] in ('succeeded', 'cancelled'):
+        if row['status'] in ('succeeded', 'cancelled'):
+            if kind == 'panel_update':
+                # Its DB copy, Xray config and settings snapshot hold keys.
                 shutil.rmtree(str(work), ignore_errors=True)
-        elif row[0] == 'succeeded':
-            slim_finished_job(store.directory, job_id)
+            else:
+                slim_finished_job(store.directory, job_id)
+        elif row['status'] == 'failed' and not (work / WORK_EXPIRED).exists() and _left_no_effect(work, kind) \
+                and (newest.get(_scope(kind, row['request']), 0) > row['created']
+                     or last_change(store.db, job_id, row['created']) < now - RESUME_SECONDS):
+            expire_work(work, kind)
 
 
 def worker_running(directory):
@@ -700,6 +783,12 @@ class Store:
                 original = json.loads(row['request'])
                 if original['kind'] not in ('panel_install', 'panel_update', 'vless_apply', 'awg_apply', 'awg_external_edit', 'tt_apply', 'tt_external_edit', 'tt_certificate', 'component_install', 'protocol_remove', 'inbound_update', 'inbound_remove', 'egress_access', 'relay_apply') or row['status'] not in ('failed', 'partially_applied'):
                     code = 'conflict'
+                elif original['kind'] in WORK_KINDS and work_expired(self.directory, req['id'], original['kind']):
+                    # Its downloads and backups are gone: a new plan installs afresh.
+                    code = 'conflict'
+                elif original['kind'] == 'egress_access' and row['checkpoint'] > 0 and \
+                        not (self.directory / ('egress-access-' + req['id'] + '.json')).is_file():
+                    code = 'conflict'  # Its intent expired: a new plan issues new access.
                 elif self.db.execute("SELECT 1 FROM jobs WHERE status IN ('planned','running')").fetchone():
                     code = 'busy'
                 else:
@@ -905,6 +994,8 @@ class Store:
                     except Exception:
                         status, code = 'needs_attention', 'egress_rollback_failed'
             self.finish(job_id, status, code, req['count'])
+            if req['kind'] == 'egress_access':
+                egress_access.settle(self, job_id, status)
             if req['kind'] == 'egress_apply' and status in ('succeeded', 'cancelled', 'failed'):
                 # Applied or rolled back (egress jobs are not resumable): the
                 # intent with the exit link is no longer needed.
@@ -1098,6 +1189,11 @@ class Store:
             self.finish(job_id, status, code, req['count'])
             if status == 'succeeded':
                 slim_finished_job(self.directory, job_id)
+                try:
+                    from components import prune_versions
+                    prune_versions(self, req['component'])
+                except Exception as error:
+                    sys.stderr.write(f'[runner] version sweep skipped: {type(error).__name__}\n')
             return 0.1
         if req['kind'] in ('panel_install', 'panel_update'):
             installer = (PanelUpdate if req['kind'] == 'panel_update' else PanelInstaller)(self, req)
@@ -1151,6 +1247,30 @@ class Store:
         return req['interval']
 
 
+def sweep_disk(store):
+    """Files that finished jobs no longer need, at start and then periodically:
+    a long-running worker otherwise kept every failed download until a restart."""
+    def versions(store):
+        from components import sweep_versions
+        sweep_versions(store)
+
+    def egress(store):
+        from egress_access import settle
+        now = time.time()
+        for path in Path(store.directory).glob('egress-access-*.json'):
+            job_id = path.name[len('egress-access-'):-len('.json')]
+            row = store.db.execute('SELECT status, created FROM jobs WHERE id=?', (job_id,)).fetchone()
+            if row is not None:
+                changed = last_change(store.db, job_id, row['created'])
+                settle(store, job_id, row['status'], expired=changed < now - RESUME_SECONDS)
+
+    for name, sweep in (('job directory', slim_finished_jobs), ('egress access', egress), ('component versions', versions)):
+        try:
+            sweep(store)
+        except Exception as error:
+            sys.stderr.write(f'[runner] {name} sweep skipped: {type(error).__name__}\n')
+
+
 def daemon(directory=STATE):
     # FD lifetime, not a timestamp/PID file, owns the exclusive worker lock.
     with (directory / 'worker.lock').open('a') as lock:
@@ -1180,13 +1300,12 @@ def daemon(directory=STATE):
                 recover_deadmen(store)
             except Exception as error:
                 sys.stderr.write(f'[runner] deadman recovery skipped: {type(error).__name__}\n')
-            try:
-                slim_finished_jobs(store)
-            except Exception as error:
-                sys.stderr.write(f'[runner] job directory sweep skipped: {type(error).__name__}\n')
             import traffic
-            next_sample = 0
+            next_sample = next_sweep = 0
             while not stopping:
+                if time.monotonic() >= next_sweep:
+                    sweep_disk(store)
+                    next_sweep = time.monotonic() + SWEEP_INTERVAL
                 if time.monotonic() >= next_sample:
                     traffic.safe_migrate(store)
                     traffic.safe_sample(store)

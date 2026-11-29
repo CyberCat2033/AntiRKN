@@ -241,3 +241,19 @@ def result(store, key):
     safe_file(path)
     value = json.loads(path.read_text())
     return dict(uri=value['uri'])
+
+
+def settle(store, job_id, status, expired=False):
+    """A finished job's intent holds whole inbound rows (every client, the
+    REALITY keys). Success keeps only the link the app reads back, a
+    cancelled or expired failed job keeps nothing."""
+    path = store.directory / ('egress-access-' + job_id + '.json')
+    if path.is_symlink() or not path.is_file():
+        return
+    if status == 'succeeded':
+        safe_file(path)
+        value = json.loads(path.read_text())
+        if set(value) != {'uri'}:
+            atomic_file(path, vless.canonical(dict(uri=value['uri'])).encode())
+    elif status == 'cancelled' or status == 'failed' and expired:
+        path.unlink()
