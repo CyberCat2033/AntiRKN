@@ -265,27 +265,70 @@ class _TtCertificateState extends State<TtCertificateDialog>
       onChanged: (_) => changed(),
     ),
   );
+
+  /// Set while a confirmed deletion is planned and applied.
+  bool removing = false;
+
+  /// Deleting is its own confirmed action, as for an inbound: the server
+  /// refuses while an endpoint still uses the certificate.
+  Future<void> delete() async {
+    final l = AppLocalizations.of(context);
+    final confirmed = await confirmAppDanger(
+      context,
+      title: l.ttDeleteCertificate,
+      message: l.ttDeleteCertificateHelp,
+      confirmLabel: l.vpnDelete,
+      cancelLabel: l.sshCancel,
+      confirmKey: const ValueKey('tt-certificate-delete-confirm'),
+    );
+    if (!confirmed || !mounted) return;
+    setState(() {
+      removing = true;
+      preview = null;
+      payload = null;
+      error = null;
+    });
+    try {
+      await submit(); // The plan: is the certificate still unused?
+      if (mounted && preview != null && error == null) {
+        AppHaptics.deleted();
+        await submit();
+      }
+    } finally {
+      // A refused or failed deletion leaves the form as it was.
+      if (mounted) {
+        setState(() {
+          removing = false;
+          preview = null;
+          payload = null;
+        });
+      }
+    }
+  }
+
   @override
-  Map<String, Object?> buildPayload() => {
-    'id': id,
-    'mode': mode,
-    'domain': fields['domain']!.text.trim().toLowerCase(),
-    'listen': fields['listen']!.text.trim(),
-    'autoDetectIps': mode == 'acme',
-    'expectedIps': <String>{
-      ...List<String>.from(configuration['expectedIps'] as List? ?? []),
-      if (widget.network.inventory?.sshPeer case final IpAddress peer)
-        peer.toString(),
-    }.take(8).toList(),
-    'email': configuration['email'] as String? ?? '',
-    'certificate': fields['certificate']!.text.trim(),
-    'privateKey': fields['privateKey']!.text.trim(),
-    'certificatePem': mode == 'import' ? pem['certificate'] ?? '' : '',
-    'privateKeyPem': mode == 'import' ? pem['privateKey'] ?? '' : '',
-  };
+  Map<String, Object?> buildPayload() => removing
+      ? {'id': id, 'remove': true}
+      : {
+          'id': id,
+          'mode': mode,
+          'domain': fields['domain']!.text.trim().toLowerCase(),
+          'listen': fields['listen']!.text.trim(),
+          'autoDetectIps': mode == 'acme',
+          'expectedIps': <String>{
+            ...List<String>.from(configuration['expectedIps'] as List? ?? []),
+            if (widget.network.inventory?.sshPeer case final IpAddress peer)
+              peer.toString(),
+          }.take(8).toList(),
+          'email': configuration['email'] as String? ?? '',
+          'certificate': fields['certificate']!.text.trim(),
+          'privateKey': fields['privateKey']!.text.trim(),
+          'certificatePem': mode == 'import' ? pem['certificate'] ?? '' : '',
+          'privateKeyPem': mode == 'import' ? pem['privateKey'] ?? '' : '',
+        };
   @override
   Future<Map<String, Object?>> preparePayload() async {
-    if (mode == 'acme' && widget.network.inventory == null) {
+    if (!removing && mode == 'acme' && widget.network.inventory == null) {
       await widget.network.load();
     }
     return buildPayload();
@@ -295,7 +338,6 @@ class _TtCertificateState extends State<TtCertificateDialog>
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     return AppFormDialog(
-      fullscreenOnCompact: true,
       title: Text(widget.certificate == null ? l.ttAddCertificate : l.vpnEdit),
       content: SizedBox(
         width: 650,
@@ -371,7 +413,16 @@ class _TtCertificateState extends State<TtCertificateDialog>
           ),
         ),
       ),
-      actions: actions(l),
+      actions: [
+        if (widget.certificate != null && preview == null)
+          AppDangerButton.text(
+            key: const ValueKey('tt-certificate-delete'),
+            onPressed: busy ? null : delete,
+            icon: const Icon(Icons.delete_outline),
+            child: Text(l.vpnDelete),
+          ),
+        ...actions(l),
+      ],
     );
   }
 }

@@ -2325,11 +2325,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ttFilesHelp =>
-      'Select discovered files or enter server paths. The existing issuer continues renewal; AntiRKN checks changes and restarts linked TrustTunnel services.';
+      'Pick found files or enter server paths. Their issuer keeps renewing them; linked TrustTunnel services restart after a change.';
 
   @override
   String get ttImportHelp =>
-      'Select the full certificate chain and its private key. Files are copied securely to the server. Imported files need a new import when renewed.';
+      'Pick the full chain and its private key. After a renewal, import the new files.';
 
   @override
   String get ttExpectedIps => 'Expected domain IPs, separated by commas';
@@ -2339,7 +2339,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ttAcmeHelp =>
-      'Server IPs are detected automatically. The domain must point to this server, and TCP port 80 must be reachable from the internet. Confirmation issues a Let’s Encrypt certificate and enables automatic renewal. No email is required.';
+      'The domain must point to this server and TCP port 80 must be open. Let’s Encrypt issues the certificate and it renews automatically.';
+
+  @override
+  String get ttDeleteCertificate => 'Delete certificate';
+
+  @override
+  String get ttDeleteCertificateHelp =>
+      'The certificate, its key and its renewal are removed from the server.';
+
+  @override
+  String get ttCertInUse =>
+      'An endpoint uses this certificate. Choose another certificate for it first.';
 
   @override
   String get ttExpiry => 'Valid until';

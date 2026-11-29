@@ -685,7 +685,7 @@ class Store:
         if action == 'tt_certificates':
             return {**self.response('ok'), 'tt': tt_certificates()}
         if action == 'tt_certificate_plan':
-            return {**self.response('ok'), 'tt': tt_certificate_plan(req)}
+            return {**self.response('ok'), 'tt': tt_certificate_plan(req, self)}
         if action == 'submit' and req['kind'] == 'tt_apply':
             TtApply(self, req)
         if action == 'awg_discover':

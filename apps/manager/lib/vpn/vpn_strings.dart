@@ -44,6 +44,7 @@ String vpnMessage(AppLocalizations l, String code) => switch (code) {
   'tt_unsupported' => l.ttUnsupported,
   'tt_socks_failed' => l.ttSocksFailed,
   'tt_certificate_invalid' => l.ttCertInvalid,
+  'tt_certificate_in_use' => l.ttCertInUse,
   'tt_restart_failed' => l.ttRestartFailed,
   'tt_dns_failed' => l.ttDnsFailed,
   'tt_dns_mismatch' => l.ttDnsMismatch,

@@ -6,8 +6,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- A TLS certificate of TrustTunnel can be deleted: "Delete" in its editor, as for an inbound, removes the certificate, its key and its renewal from the server (server runner v90). The server refuses while an endpoint uses it and says so.
+
 ### Fixed
 
+- The TLS certificate editor opens as a dialog on a phone instead of filling the screen; its hints are shorter.
 - Server runner v89. Removing TrustTunnel also removes its TLS certificates and stops their renewal (certbot kept renewing them every 12 hours). The server keeps only the active certificate pair and the one before it, and 10 certbot logs instead of 1000. Old runner versions, closed update confirmation records and the APT package cache no longer pile up. A server with 1000 jobs in its history no longer refuses new operations.
 - Server runner v88. The server no longer keeps the downloads of a failed or cancelled install or update forever: a failed AmneziaWG build left 0.4–0.7 GB, a failed 3x-ui update about 300 MB. A failed job can still be resumed for 7 days, or until a newer one for the same component or panel. Each TrustTunnel or AmneziaWG update no longer leaves every older version behind: the current and the previous one stay. The record of a common exit access keeps only its link.
 

@@ -153,6 +153,11 @@ def inventory():
 
 def decode(raw):
     p = json.loads(raw)
+    if type(p) is dict and set(p) == {'id', 'remove'}:
+        if p['remove'] is not True:
+            raise TtError()
+        identifier(p['id'])
+        return p
     fields = {'id', 'domain', 'mode', 'listen', 'expectedIps', 'email', 'certificate', 'privateKey', 'certificatePem', 'privateKeyPem'}
     if type(p) is not dict or set(p) - {'autoDetectIps'} != fields or type(p.get('autoDetectIps', False)) is not bool or p['mode'] not in ('files', 'import', 'acme'):
         raise TtError()
@@ -219,8 +224,40 @@ def preview_pair(p):
     return None
 
 
-def plan(req):
+def users(store, cid):
+    """Endpoints that use certificate ``cid``: bound services and managed
+    resources whose settings name it."""
+    found = [r['unit'] for r in links(cid)]
+    if store is not None:
+        for (data,) in store.db.execute('SELECT data FROM tt_resources'):
+            try:
+                spec = json.loads(data).get('spec') or {}
+            except (ValueError, AttributeError):
+                continue
+            if spec.get('certificateId') == cid and not spec.get('deleted'):
+                found.append(spec.get('id') or cid)
+    return found
+
+
+def removal_plan(p, store):
+    if not record_path(p['id']).exists():
+        raise TtError('tt_conflict')
+    if users(store, p['id']):
+        raise TtError('tt_certificate_in_use')
+    r = record(p['id'])
+    return dict(fingerprint=digest(dict(remove=p['id'], pairHash=r.get('pairHash'), mode=r.get('mode'))),
+                remove=True, mode=r.get('mode'))
+
+
+def removed_path(cid):
+    """Outside CERT_ROOT (records() reads every subdirectory), on its mount."""
+    return CERT_ROOT.parent / ('.antirkn-certificate-removed-' + identifier(cid))
+
+
+def plan(req, store=None):
     p = decode(req['payload'])
+    if p.get('remove'):
+        return removal_plan(p, store)
     before = record(p['id']) if record_path(p['id']).exists() else None
     if before: before = {k: before[k] for k in ('id', 'domain', 'mode', 'spec', 'pairHash')}
     if before and (before['domain'] != p['domain'] or before['mode'] != p['mode']):
@@ -545,11 +582,45 @@ class CertificateJob:
         self.store, self.req, self.p = store, req, decode(req['payload'])
         self.intent = store.directory / ('tt-certificate-' + req['id'] + '.json')
 
+    def remove(self, checkpoint):
+        """0: plan and use check, 1: move the certificate out of the records,
+        2: delete it (keys, ACME account, logs), 3: stop renewal when no
+        certificate is left. Every step is repeatable after a crash."""
+        cid, moved = self.p['id'], removed_path(self.p['id'])
+        if checkpoint == 0:
+            if removal_plan(self.p, self.store)['fingerprint'] != self.req['fingerprint']:
+                raise TtError('tt_conflict')
+            return 'tt_preparing'
+        if checkpoint == 1:
+            if users(self.store, cid):
+                raise TtError('tt_certificate_in_use')
+            if path_for(cid).exists() or path_for(cid).is_symlink():
+                if path_for(cid).is_symlink() or moved.exists() or moved.is_symlink():
+                    raise TtError('tt_conflict')
+                os.rename(str(path_for(cid)), str(moved))
+                sync_directory(CERT_ROOT.parent)
+            return 'tt_applying'
+        if checkpoint == 2:
+            if moved.is_symlink():
+                raise TtError('tt_conflict')
+            if moved.exists():
+                shutil.rmtree(str(moved))
+            return 'tt_applying'
+        if not records() and (UNITS / 'antirkn-tt-certificates.timer').exists():
+            run(['/usr/bin/systemctl', 'disable', '--now', 'antirkn-tt-certificates.timer'], check=False)
+        return 'tt_checking'
+
     def step(self, checkpoint):
         with lock():
             p = self.p
+            if p.get('remove'):
+                code = self.remove(checkpoint)
+                with self.store.db:
+                    self.store.db.execute('UPDATE jobs SET checkpoint=? WHERE id=?', (checkpoint+1, self.req['id']))
+                    self.store.event(self.req['id'], code, checkpoint+1, self.req['count'])
+                return
             if checkpoint == 0:
-                preview = plan(self.req)
+                preview = plan(self.req, self.store)
                 if preview['fingerprint'] != self.req['fingerprint']:
                     raise TtError('tt_conflict')
                 if not self.intent.exists():

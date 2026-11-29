@@ -701,3 +701,85 @@ class ExternalEditRecoveryTests(unittest.TestCase):
 
 
 if __name__=='__main__':unittest.main()
+
+
+class CertificateRemovalTests(unittest.TestCase):
+    """A certificate no endpoint uses can be deleted, as an inbound can."""
+    def setUp(self):
+        import contextlib
+        from runner import Store
+        self.temp = tempfile.TemporaryDirectory()
+        base = Path(self.temp.name)
+        self.etc = base / 'etc'
+        self.root = self.etc / 'antirkn-certificates'
+        self.cid = 'c' * 32
+        (self.root / self.cid / ('pair-' + 'a' * 64)).mkdir(parents=True)
+        (self.root / self.cid / 'record.json').write_text(json.dumps(dict(id=self.cid, mode='acme', pairHash='a' * 64)))
+        self.store = Store(base)
+        self.units = base / 'units'
+        self.units.mkdir()
+        for name, value in dict(CERT_ROOT=self.root, UNITS=self.units, lock=contextlib.nullcontext,
+                                read=lambda p: Path(p).read_bytes(), sync_directory=lambda p: None).items():
+            patcher = patch.object(cert, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def tearDown(self):
+        self.store.close()
+        self.temp.cleanup()
+
+    def request(self, fingerprint):
+        return dict(version=1, action='submit', id='d' * 32, kind='tt_certificate', count=4, interval=1,
+                    payload=json.dumps(dict(id=self.cid, remove=True)), fingerprint=fingerprint)
+
+    def plan(self):
+        return cert.plan(dict(payload=json.dumps(dict(id=self.cid, remove=True))), self.store)
+
+    def run_job(self, fingerprint):
+        req = self.request(fingerprint)
+        with self.store.db:
+            self.store.db.execute('INSERT INTO jobs VALUES (?,?,?,0,0,0,?)', (req['id'], json.dumps(req), 'running', time.time()))
+        job = cert.CertificateJob(self.store, req)
+        for checkpoint in range(4):
+            job.step(checkpoint)
+
+    def test_unused_certificate_goes_with_its_renewal(self):
+        (self.units / 'antirkn-tt-certificates.timer').write_text('')
+        with patch.object(cert, 'run') as run:
+            self.run_job(self.plan()['fingerprint'])
+        self.assertFalse((self.root / self.cid).exists())
+        self.assertEqual([p.name for p in self.etc.iterdir()], ['antirkn-certificates'])
+        run.assert_called_once_with(['/usr/bin/systemctl', 'disable', '--now', 'antirkn-tt-certificates.timer'], check=False)
+
+    def test_bound_or_named_certificate_is_refused(self):
+        (self.root / self.cid / 'links').mkdir()
+        (self.root / self.cid / 'links' / 'e.json').write_text(json.dumps(dict(unit='antirkn-tt@e.service', host='0.0.0.0', port=443)))
+        with self.assertRaises(cert.TtError) as raised:
+            self.plan()
+        self.assertEqual(raised.exception.code, 'tt_certificate_in_use')
+        for link in (self.root / self.cid / 'links').iterdir():
+            link.unlink()
+        with self.store.db:
+            self.store.db.execute('INSERT INTO tt_resources VALUES (?,?)', ('e', json.dumps(dict(spec=dict(id='e', certificateId=self.cid, deleted=False)))))
+        with self.assertRaises(cert.TtError) as raised:
+            self.plan()
+        self.assertEqual(raised.exception.code, 'tt_certificate_in_use')
+
+    def test_a_repeated_step_after_a_crash_finishes_the_removal(self):
+        fingerprint = self.plan()['fingerprint']
+        req = self.request(fingerprint)
+        with self.store.db:
+            self.store.db.execute('INSERT INTO jobs VALUES (?,?,?,0,0,0,?)', (req['id'], json.dumps(req), 'running', time.time()))
+        job = cert.CertificateJob(self.store, req)
+        job.step(0)
+        job.step(1)
+        job.step(1)  # The move was done, its checkpoint lost.
+        job.step(2)
+        job.step(2)
+        self.assertFalse(cert.removed_path(self.cid).exists())
+        self.assertFalse((self.root / self.cid).exists())
+
+    def test_removal_payload_is_strict(self):
+        for payload in (dict(id=self.cid, remove=False), dict(id='../x', remove=True), dict(id=self.cid, remove=True, domain='x')):
+            with self.assertRaises((cert.TtError, ValueError, KeyError)):
+                cert.decode(json.dumps(payload))

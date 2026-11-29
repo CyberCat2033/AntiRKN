@@ -19,6 +19,7 @@ class CertificateTransport extends FakeRunnerTransport {
   CertificateTransport(super.store);
   Map<String, dynamic>? planned;
   final certificates = <Map<String, Object?>>[];
+  final removed = <String>[];
   String planCode = 'ok';
 
   @override
@@ -43,14 +44,22 @@ class CertificateTransport extends FakeRunnerTransport {
         'tt': action == 'tt_certificate_plan'
             ? {
                 'fingerprint': 'f' * 64,
-                'dns': {'addresses': planned!['expectedIps']},
+                if (planned!['remove'] == true)
+                  'remove': true
+                else
+                  'dns': {'addresses': planned!['expectedIps']},
               }
             : {'certificates': certificates, 'candidates': <Object?>[]},
       });
     }
     if (action == 'submit' && request.json['kind'] == 'tt_certificate') {
       final p = jsonDecode(request.json['payload'] as String) as Map;
-      certificates.add({'id': p['id'], 'domain': p['domain']});
+      if (p['remove'] == true) {
+        removed.add(p['id'] as String);
+        certificates.removeWhere((c) => c['id'] == p['id']);
+      } else {
+        certificates.add({'id': p['id'], 'domain': p['domain']});
+      }
       job = runnerJob(
         request.id!,
         kind: 'tt_certificate',
@@ -264,6 +273,113 @@ void main() {
       expect(tester.widget<ButtonStyleButton>(issue).onPressed, isNull);
       expect(find.text(l.ttIssueWaiting), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
+      runner.dispose();
+    },
+  );
+
+  testWidgets(
+    'A certificate opens in a dialog and is deleted only after a confirmation',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final store = MemoryRunnerJournal();
+      final remote = CertificateTransport(store);
+      final runner = RunnerController(
+        serverId: 'fixture',
+        transport: () => remote,
+        identity: () => 'fixture|key',
+        password: () => null,
+        accessFailure: (_) {},
+        store: store,
+      );
+      final network = NetworkController(reader: SampleInventoryReader());
+      addTearDown(network.dispose);
+      await runner.refresh(prepare: true);
+      final certificate = <String, Object?>{
+        'id': 'c' * 32,
+        'domain': 'vpn.example.com',
+        'mode': 'acme',
+        'expiresAt': DateTime.now().millisecondsSinceEpoch ~/ 1000 + 90 * 86400,
+        'configuration': {'domain': 'vpn.example.com'},
+      };
+      remote.certificates.add(certificate);
+      runner.ttCertificates = {
+        'certificates': [certificate],
+      };
+      late AppLocalizations l;
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          theme: AppTheme.create(Brightness.light),
+          home: Builder(
+            builder: (context) {
+              l = AppLocalizations.of(context);
+              return Scaffold(
+                body: SingleChildScrollView(
+                  child: TtCertificates(
+                    runner: runner,
+                    picker: FakeKeyPicker(),
+                    network: network,
+                    motion: MotionPreference.off,
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(l.vpnEdit));
+      await tester.pumpAndSettle();
+      // A short form: a dialog over the page, not a full-screen one.
+      expect(find.byType(Dialog), findsOneWidget);
+      expect(
+        tester
+            .getSize(
+              find
+                  .descendant(
+                    of: find.byType(Dialog),
+                    matching: find.byType(Material),
+                  )
+                  .first,
+            )
+            .height,
+        lessThan(800 - 2 * AppLayout.gap),
+      );
+      // In use: the server refuses and the form stays.
+      remote.planCode = 'tt_certificate_in_use';
+      await tester.tap(find.byKey(const ValueKey('tt-certificate-delete')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('tt-certificate-delete-confirm')),
+      );
+      await tester.pumpAndSettle();
+      expect(remote.planned, {'id': 'c' * 32, 'remove': true});
+      expect(find.text(l.ttCertInUse), findsOneWidget);
+      expect(remote.removed, isEmpty);
+      // Cancelling the confirmation plans nothing.
+      remote.planned = null;
+      await tester.tap(find.byKey(const ValueKey('tt-certificate-delete')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l.sshCancel).last);
+      await tester.pumpAndSettle();
+      expect(remote.planned, isNull);
+      // Unused: the plan is applied at once and the dialog closes.
+      remote.planCode = 'ok';
+      await tester.tap(find.byKey(const ValueKey('tt-certificate-delete')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('tt-certificate-delete-confirm')),
+      );
+      await tester.pumpAndSettle();
+      expect(remote.removed, ['c' * 32]);
+      expect(find.byType(Dialog), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
       runner.dispose();
     },
   );

@@ -275,6 +275,10 @@ class RunnerController extends ChangeNotifier {
   }
 
   bool _softwareRefreshPending = false;
+
+  /// A certificate job finished: the certificate list is read again once the
+  /// current request ends (an added, changed or deleted certificate shows).
+  bool _certificatesRefreshPending = false;
   final ServerSoftwareInventory? Function()? software;
   final RunnerTransport? Function() transport;
   final String? Function() identity;
@@ -850,6 +854,10 @@ class RunnerController extends ChangeNotifier {
       if (_softwareRefreshPending && !_disposed) {
         _softwareRefreshPending = false;
         refreshSoftware?.call();
+      }
+      if (_certificatesRefreshPending && !_disposed) {
+        _certificatesRefreshPending = false;
+        unawaited(ttRequest('tt_certificates', background: true));
       }
       if (_applySystemUpgrade && !_disposed) {
         _applySystemUpgrade = false;
@@ -2883,6 +2891,7 @@ class RunnerController extends ChangeNotifier {
         }.contains(job.kind) &&
         (selected?.id != job.id || selected?.status != 'succeeded')) {
       _softwareRefreshPending = true;
+      if (job.kind == 'tt_certificate') _certificatesRefreshPending = true;
       // Another device's upgrade too: the next check reads what is left.
       if (job.kind == 'apt_upgrade') {
         aptPlan = null;
