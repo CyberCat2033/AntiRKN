@@ -74,8 +74,11 @@ final class NativeWorker {
     } finally {
       if (process != null) {
         process.kill(ProcessSignal.sigkill);
-        // Safely reap exit code to prevent defunct/zombie process in OS table
-        unawaited(process.exitCode.catchError((_) => -1));
+        // Reaped before its working directory goes: Windows refuses to
+        // delete the directory of a live process, and it stayed behind.
+        await process.exitCode
+            .timeout(const Duration(seconds: 3))
+            .catchError((_) => -1);
       }
       if (Platform.isAndroid) {
         try {
@@ -88,6 +91,37 @@ final class NativeWorker {
       MihomoWorkerGate.instance.leave();
     }
   }
+}
+
+/// Removes `antirkn-mihomo-*` directories left in the system temporary
+/// directory by a validation the app did not finish (a crash or a kill);
+/// Linux clears them only at reboot, Windows never. A validation takes at
+/// most 18 s, so a directory older than [age] belongs to no running one.
+Future<int> sweepStaleWorkerDirectories({
+  Directory? temporary,
+  Duration age = const Duration(minutes: 10),
+  DateTime? now,
+}) async {
+  if (!Platform.isLinux && !Platform.isWindows && temporary == null) return 0;
+  final root = temporary ?? Directory.systemTemp;
+  final before = (now ?? DateTime.now()).subtract(age);
+  var removed = 0;
+  try {
+    await for (final entry in root.list(followLinks: false)) {
+      final name = entry.uri.pathSegments.lastWhere((s) => s.isNotEmpty);
+      if (entry is! Directory || !name.startsWith('antirkn-mihomo-')) continue;
+      try {
+        if ((await entry.stat()).modified.isAfter(before)) continue;
+        await entry.delete(recursive: true);
+        removed++;
+      } on FileSystemException {
+        // In use or not ours to delete: left for the next start.
+      }
+    }
+  } on FileSystemException {
+    return removed;
+  }
+  return removed;
 }
 
 Future<Uint8List> readLimited(Stream<List<int>> stream, int limit) async {

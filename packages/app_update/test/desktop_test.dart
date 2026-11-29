@@ -461,6 +461,17 @@ void main() {
       expect(File('${image.path}.old').existsSync(), isFalse);
     });
 
+    test('copies a crash interrupted are removed at the next start', () async {
+      for (final suffix in ['.part', '.old.part']) {
+        File('${image.path}$suffix').writeAsStringSync('half');
+      }
+      await installer.finishStartup(confirmed: false);
+      for (final suffix in ['.part', '.old.part']) {
+        expect(File('${image.path}$suffix').existsSync(), isFalse);
+      }
+      expect(image.readAsStringSync(), 'old-image');
+    });
+
     test('a symlinked or missing APPIMAGE is notify-only', () async {
       final link = Link('${root.path}/link.AppImage')..createSync(image.path);
       system.env['APPIMAGE'] = link.path;

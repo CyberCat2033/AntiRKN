@@ -25,6 +25,9 @@ final class FakeFeed implements AppUpdateFeed {
 }
 
 final class FakeDownloader implements AppUpdateDownloader {
+  int cleared = 0;
+  @override
+  Future<void> clear() async => cleared++;
   Completer<String>? gate;
   String? failure;
   @override
@@ -481,6 +484,8 @@ void main() {
       );
       await c.confirmStartup();
       expect(installer.startups, [true]);
+      // The installed package leaves the cache once the new build runs.
+      expect(downloader.cleared, 1);
       expect(store.record.pendingBuild, isNull);
       expect(store.record.confirmedBuild, 10200);
       expect(store.record.maxSeenBuild, 10200);
@@ -498,6 +503,8 @@ void main() {
         store.record = const AppUpdateRecord(pendingBuild: 10203);
         await c.confirmStartup();
         expect(installer.startups, [false]);
+        // Kept for the offered retry.
+        expect(downloader.cleared, 0);
         expect(store.record.failedBuild, 10203);
         expect(store.record.pendingBuild, isNull);
         final failed = c.state as AppUpdateFailed;

@@ -58,6 +58,10 @@ WizardStyle=modern
 ; GPL text on the license page; /VERYSILENT updates skip it.
 LicenseFile=..\..\LICENSE
 ShowLanguageDialog=auto
+; Each over-install appended its full file list to unins000.dat. With
+; [InstallDelete] below the previous build's files go first, so a fresh log
+; lists everything an uninstall has to remove.
+UninstallLogMode=overwrite
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
@@ -65,6 +69,12 @@ Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
+[InstallDelete]
+; Files of the previous build that the new one no longer ships (Flutter
+; assets, plugin DLLs) stayed in {app} for good. User data is not in {app}.
+Type: filesandordirs; Name: "{app}\data"
+Type: files; Name: "{app}\*.dll"
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

@@ -9,6 +9,7 @@ import 'package:crypto/crypto.dart';
 import 'package:yaml/yaml.dart';
 import 'src/native_worker.dart';
 
+export 'src/native_worker.dart' show sweepStaleWorkerDirectories;
 export 'src/worker_gate.dart' show MihomoWorkerGate;
 
 const mihomoVersion = '1.19.34';

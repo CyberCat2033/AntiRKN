@@ -51,6 +51,9 @@ import 'update/app_update_view.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   registerAppLicenses();
+  // Config checks a crash or kill interrupted left their temporary
+  // directories on Linux and Windows (Android sweeps its own).
+  unawaited(sweepStaleWorkerDirectories());
   // The Linux window appears with the first frame and Android keeps its
   // launch background until then: the frame waits for the saved theme, so a
   // dark app on a light system does not open with a light screen.

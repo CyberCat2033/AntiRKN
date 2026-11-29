@@ -101,8 +101,17 @@ void main() {
       );
       expect(await db.listServers(), hasLength(3));
       reviewed = await db.listServers();
+      for (final id in [a, b, c]) {
+        await db.writeSetting('serverTrafficBaseline:$id', '{}');
+      }
+      await db.writeSetting('language', 'ru');
       await db.deleteServers(reviewed.where((s) => s.id != c).toList());
       expect((await db.listServers()).map((s) => s.id), [c]);
+      // Settings of a deleted server go with it; others stay.
+      expect(await db.readSetting('serverTrafficBaseline:$a'), isNull);
+      expect(await db.readSetting('serverTrafficBaseline:$b'), isNull);
+      expect(await db.readSetting('serverTrafficBaseline:$c'), '{}');
+      expect(await db.readSetting('language'), 'ru');
       await expectLater(
         one.saveProfile(profile('stale.test')),
         throwsA(isA<VaultFailure>()),

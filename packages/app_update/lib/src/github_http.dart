@@ -257,6 +257,16 @@ final class GithubArtifactDownloader implements AppUpdateDownloader {
     }
   }
 
+  @override
+  Future<void> clear() async {
+    final directory = Directory(cacheDirectory);
+    if (await FileSystemEntity.type(directory.path, followLinks: false) !=
+        FileSystemEntityType.directory) {
+      return;
+    }
+    await _removeOthers(directory, const {});
+  }
+
   Future<Directory> _directory() async {
     final directory = Directory(cacheDirectory);
     try {

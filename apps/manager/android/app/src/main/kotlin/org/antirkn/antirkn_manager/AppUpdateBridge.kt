@@ -157,6 +157,8 @@ class AppUpdateBridge(private val activity: Activity, messenger: BinaryMessenger
                 main.post { finish(error = code) }
                 return@execute
             }
+            var session: PackageInstaller.Session? = null
+            var committed = false
             try {
                 val installer = activity.packageManager.packageInstaller
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
@@ -164,20 +166,34 @@ class AppUpdateBridge(private val activity: Activity, messenger: BinaryMessenger
                 val file = File(path)
                 params.setSize(file.length())
                 val id = installer.createSession(params)
-                installer.openSession(id).use { session ->
-                    file.inputStream().use { input ->
-                        session.openWrite("base.apk", 0, file.length()).use { output ->
-                            input.copyTo(output, 64 * 1024)
-                            session.fsync(output)
-                        }
+                val opened = installer.openSession(id)
+                session = opened
+                file.inputStream().use { input ->
+                    opened.openWrite("base.apk", 0, file.length()).use { output ->
+                        input.copyTo(output, 64 * 1024)
+                        opened.fsync(output)
                     }
-                    val intent = Intent(action).setPackage(activity.packageName)
-                    val flags = PendingIntent.FLAG_UPDATE_CURRENT or
-                        (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
-                    val sender = PendingIntent.getBroadcast(activity, id, intent, flags)
-                    session.commit(sender.intentSender)
+                }
+                val intent = Intent(action).setPackage(activity.packageName)
+                val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                    (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
+                val sender = PendingIntent.getBroadcast(activity, id, intent, flags)
+                opened.commit(sender.intentSender)
+                committed = true
+                try {
+                    opened.close()
+                } catch (_: Exception) {
+                    // Committed: the system installer has taken over.
                 }
             } catch (_: Exception) {
+                // An uncommitted session keeps its staged copy of the APK in
+                // system storage for days, one more with every retry.
+                if (!committed) {
+                    try {
+                        session?.abandon()
+                    } catch (_: Exception) {
+                    }
+                }
                 main.post { finish(error = "update_install_failed") }
             }
         }

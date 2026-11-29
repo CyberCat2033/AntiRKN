@@ -79,6 +79,9 @@ final class AcceptAll implements AppUpdateSignatureVerifier {
 }
 
 final class Downloader implements AppUpdateDownloader {
+  int cleared = 0;
+  @override
+  Future<void> clear() async => cleared++;
   Completer<void>? gate;
   @override
   Future<String> download(

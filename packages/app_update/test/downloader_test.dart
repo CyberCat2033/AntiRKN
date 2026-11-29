@@ -252,6 +252,27 @@ void main() {
     expect(unrelated.existsSync(), isTrue);
   });
 
+  test('clearing removes release files and partial downloads only', () async {
+    await downloader.download(
+      local(),
+      onProgress: (_, _) {},
+      token: CancellationToken(),
+    );
+    final updates = Directory('${cache.path}/updates');
+    final part = File('${updates.path}/AntiRKN-v1.0.1-linux-x64.tar.gz.part');
+    await part.writeAsString('partial');
+    final unrelated = File('${updates.path}/keep.txt');
+    await unrelated.writeAsString('keep');
+    await downloader.clear();
+    expect(updates.listSync().map((e) => e.uri.pathSegments.last).toList(), [
+      'keep.txt',
+    ]);
+    // A cache that was never created is not an error.
+    await GithubArtifactDownloader(
+      cacheDirectory: '${cache.path}/missing',
+    ).clear();
+  });
+
   test('the feed caps the manifest size', () async {
     server.body = List.filled(appUpdateManifestMaxBytes + 1, 0x20);
     final feed = GithubUpdateFeed(

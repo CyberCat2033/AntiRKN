@@ -258,6 +258,12 @@ class PackageTest(unittest.TestCase):
             self.assertIn(line, script)
         self.assertNotIn('[UninstallDelete]\n', script)
         self.assertNotIn('{userappdata}', script)
+        # Over-installs neither grow the uninstall log nor keep dropped files,
+        # and never touch anything outside {app}.
+        self.assertIn('UninstallLogMode=overwrite', script)
+        deletes = script.split('[InstallDelete]\n', 1)[1].split('\n\n', 1)[0]
+        names = [line.split('Name: ', 1)[1] for line in deletes.splitlines() if line.startswith('Type: ')]
+        self.assertEqual(names, ['"{app}\\data"', '"{app}\\*.dll"'])
 
 
 def sha(data):

@@ -493,6 +493,12 @@ final class WorkspaceDatabase
             }
             for (final id in ids) {
               _db.execute('DELETE FROM servers WHERE id=?', [id]);
+              // Device-local settings of one server end with ":<server id>"
+              // (e.g. its traffic baseline); they outlived the server.
+              _db.execute(
+                "DELETE FROM settings WHERE substr(key, -length(?) - 1) = ':' || ?",
+                [id, id],
+              );
             }
             for (final entry in detached.entries) {
               _db.execute(

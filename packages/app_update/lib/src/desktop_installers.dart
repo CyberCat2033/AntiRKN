@@ -322,6 +322,10 @@ final class DesktopAppUpdateInstaller implements AppUpdateInstaller {
         final target = await _appImage(requireWritable: false);
         if (target != null) {
           if (confirmed) await _deleteFile('$target.old');
+          // Copies a crash or power loss interrupted (up to twice the
+          // image): only the next update removed them.
+          await _deleteFile('$target.part');
+          await _deleteFile('$target.old.part');
           await _deleteFile(_appImageJournal(target));
         }
       case AppUpdateKind.linuxTarball:

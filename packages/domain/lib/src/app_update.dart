@@ -463,6 +463,10 @@ abstract interface class AppUpdateDownloader {
     required void Function(int received, int total) onProgress,
     required CancellationToken token,
   });
+
+  /// Removes downloaded artifacts and partial downloads: called once a new
+  /// build has started, so an installed package does not stay on disk.
+  Future<void> clear();
 }
 
 enum AppUpdateInstallResult {
@@ -634,6 +638,14 @@ final class AppUpdateCoordinator {
       final started = pending == null || installed.build >= pending;
       if (pending != null) {
         await installer.finishStartup(confirmed: started);
+        if (started) {
+          // The installed package (an APK, setup or archive of 40-90 MB)
+          // stayed in the cache until the next download. A build that did
+          // not start keeps it for a repeated install.
+          try {
+            await downloader.clear();
+          } catch (_) {}
+        }
       }
       final failed = record.failedBuild;
       await store.write(
