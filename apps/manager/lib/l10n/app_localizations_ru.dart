@@ -4290,6 +4290,16 @@ class AppLocalizationsRu extends AppLocalizations {
       'Подключитесь к серверу, чтобы подтвердить его ключ';
 
   @override
+  String get serverBusyRequest => 'Запрос к серверу…';
+
+  @override
+  String get serverBusyApplying => 'Применение изменений…';
+
+  @override
+  String get serverBusyAfterConnect =>
+      'Действия на этой странице выполнятся после подключения';
+
+  @override
   String get uiApply => 'Применить';
 
   @override

@@ -260,11 +260,14 @@ class _ServerCatalogState extends State<ServerCatalog> {
                     'vless',
                     'VLESS',
                   ),
+                  // The page's banner shows the work; the plan view keeps
+                  // the errors (UI-40).
                   plans: VpnPlanView(
                     controller: vpn,
                     serverName: serverName,
-                    jobServerId: c.selectedId!,
+                    showProgress: false,
                   ),
+                  jobTarget: c.selectedId!,
                   count: managed.length + external.length,
                   detected: session.runner.panelDetected,
                   child: InboundsPanel(
@@ -289,11 +292,14 @@ class _ServerCatalogState extends State<ServerCatalog> {
                     'amneziawg',
                     'AmneziaWG',
                   ),
+                  // The page's banner shows the work; the plan view keeps
+                  // the errors (UI-40).
                   plans: VpnPlanView(
                     controller: vpn,
                     serverName: serverName,
-                    jobServerId: awgTarget(c.selectedId!),
+                    showProgress: false,
                   ),
+                  jobTarget: awgTarget(c.selectedId!),
                   count: awgManaged.length + awgExternal.length,
                   detected:
                       session.runner.presence(VpnComponent.amneziaWg) ==
@@ -330,11 +336,14 @@ class _ServerCatalogState extends State<ServerCatalog> {
                     'trusttunnel',
                     'TrustTunnel',
                   ),
+                  // The page's banner shows the work; the plan view keeps
+                  // the errors (UI-40).
                   plans: VpnPlanView(
                     controller: vpn,
                     serverName: serverName,
-                    jobServerId: ttTarget(c.selectedId!),
+                    showProgress: false,
                   ),
+                  jobTarget: ttTarget(c.selectedId!),
                   count: vpn.workspace.ttEndpoints
                       .where((r) => r.serverId == c.selectedId && !r.deleted)
                       .length,

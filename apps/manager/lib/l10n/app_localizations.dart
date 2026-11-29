@@ -7448,6 +7448,24 @@ abstract class AppLocalizations {
   /// **'Connect to the server to confirm its key'**
   String get uiNeedsFirstConnect;
 
+  /// No description provided for @serverBusyRequest.
+  ///
+  /// In en, this message translates to:
+  /// **'Contacting the server…'**
+  String get serverBusyRequest;
+
+  /// No description provided for @serverBusyApplying.
+  ///
+  /// In en, this message translates to:
+  /// **'Applying changes…'**
+  String get serverBusyApplying;
+
+  /// No description provided for @serverBusyAfterConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Actions on this page will run once connected'**
+  String get serverBusyAfterConnect;
+
   /// No description provided for @uiApply.
   ///
   /// In en, this message translates to:

@@ -3362,6 +3362,105 @@ class AppStatusBanner extends StatelessWidget {
   }
 }
 
+/// A status that comes and goes with work, e.g. an [AppStatusBanner]: it
+/// appears only after the work has lasted [delay] and, once shown, stays at
+/// least [hold], so short work neither flashes nor shifts the page. A
+/// status that needs the person ([immediate]) appears at once. A change of
+/// [child] while shown replaces it in place.
+class AppDelayedStatus extends StatefulWidget {
+  const AppDelayedStatus({
+    required this.child,
+    required this.motion,
+    this.immediate = false,
+    super.key,
+  });
+  final Widget? child;
+  final MotionPreference motion;
+  final bool immediate;
+
+  static const delay = Duration(milliseconds: 300);
+  static const hold = Duration(milliseconds: 600);
+
+  @override
+  State<AppDelayedStatus> createState() => _AppDelayedStatusState();
+}
+
+class _AppDelayedStatusState extends State<AppDelayedStatus> {
+  Widget? _shown;
+  DateTime? _shownAt;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(AppDelayedStatus oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sync();
+  }
+
+  void _show() {
+    _timer?.cancel();
+    _timer = null;
+    _shown = widget.child;
+    _shownAt ??= DateTime.now();
+  }
+
+  void _sync() {
+    if (widget.child != null) {
+      if (_shown != null || widget.immediate) {
+        _show();
+      } else {
+        _timer ??= Timer(AppDelayedStatus.delay, () {
+          if (!mounted) return;
+          setState(() {
+            _timer = null;
+            if (widget.child != null) _show();
+          });
+        });
+      }
+      return;
+    }
+    // Nothing to report: a pending show is dropped; a shown status keeps
+    // its minimum time on screen.
+    if (_shown == null) {
+      _timer?.cancel();
+      _timer = null;
+      return;
+    }
+    final left = AppDelayedStatus.hold - DateTime.now().difference(_shownAt!);
+    void hide() {
+      _timer = null;
+      _shown = null;
+      _shownAt = null;
+    }
+
+    _timer?.cancel();
+    if (left <= Duration.zero) {
+      hide();
+    } else {
+      _timer = Timer(left, () {
+        if (mounted) setState(hide);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AppAnimatedSize(
+    motion: widget.motion,
+    child: _shown ?? const SizedBox(width: double.infinity),
+  );
+}
+
 /// A list row with one button: at the row's end while it fits, under the
 /// text at a narrow width or large text, so the title is never squeezed.
 class AppActionTile extends StatelessWidget {

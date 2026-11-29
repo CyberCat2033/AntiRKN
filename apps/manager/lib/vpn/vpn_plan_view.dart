@@ -6,6 +6,13 @@ import '../runner/runner_panel.dart';
 import 'vpn_controller.dart';
 import 'vpn_strings.dart';
 
+/// Whether a page shows [c]'s foreground work itself: while the job of
+/// [jobServerId] runs on the same page, its [VpnJobView] bar is the page's
+/// one indicator instead (UI-40).
+bool showsVpnWork(VpnController c, String? jobServerId) =>
+    c.foregroundBusy &&
+    (jobServerId == null || c.currentJob(jobServerId)?.terminal != false);
+
 class VpnPlanView extends StatelessWidget {
   const VpnPlanView({
     required this.controller,
@@ -27,10 +34,7 @@ class VpnPlanView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (showProgress &&
-            c.foregroundBusy &&
-            (jobServerId == null ||
-                c.currentJob(jobServerId!)?.terminal != false))
+        if (showProgress && showsVpnWork(c, jobServerId))
           const AppProgressBar(),
         if (c.visibleError case final error?)
           Semantics(

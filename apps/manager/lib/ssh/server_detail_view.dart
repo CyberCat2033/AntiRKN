@@ -11,6 +11,7 @@ import '../runner/runner_panel.dart';
 import 'server_about_view.dart';
 import 'server_reboot_view.dart';
 import 'server_activity.dart';
+import 'server_busy_banner.dart';
 import 'server_service_mode_view.dart';
 import 'ssh_controller.dart';
 import 'ssh_harden_wizard.dart';
@@ -28,8 +29,13 @@ class ServerProtocolSection {
     this.selectionEnabled = true,
     this.selectionActions,
     this.plans,
+    this.jobTarget,
   });
   final String name;
+
+  /// The VPN target whose job view this tab shows; while that job runs, its
+  /// bar stands for the tab's work instead of [ServerBusyBanner]'s.
+  final String? jobTarget;
 
   /// The plan and error view of this tab; replaces [ServerDetailView.plans]
   /// so its progress yields to the tab's own job view (UI-40).
@@ -709,6 +715,18 @@ class _ServerDetailViewState extends State<ServerDetailView> {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => open(2),
               ),
+            // The overview and the access page show the connection
+            // themselves; every page reports what it waits for.
+            ServerBusyBanner(
+              session: c,
+              vpn: widget.vpn,
+              motion: widget.motion,
+              showConnection: index > 1,
+              jobTarget: index >= _firstProtocolPage
+                  ? widget.sections[index - _firstProtocolPage].jobTarget
+                  : null,
+              onOpenAccess: () => open(1),
+            ),
             Expanded(
               child: AppPageSwitch(
                 index: index,

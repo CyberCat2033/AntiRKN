@@ -4278,6 +4278,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get uiNeedsFirstConnect => 'Connect to the server to confirm its key';
 
   @override
+  String get serverBusyRequest => 'Contacting the server…';
+
+  @override
+  String get serverBusyApplying => 'Applying changes…';
+
+  @override
+  String get serverBusyAfterConnect =>
+      'Actions on this page will run once connected';
+
+  @override
   String get uiApply => 'Apply';
 
   @override
