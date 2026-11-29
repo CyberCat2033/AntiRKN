@@ -6,6 +6,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-11-29
+
 ### Added
 
 - A TLS certificate of TrustTunnel can be deleted: "Delete" in its editor, as for an inbound, removes the certificate, its key and its renewal from the server (server runner v90). The server refuses while an endpoint uses it and says so.

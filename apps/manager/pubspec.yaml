@@ -1,7 +1,7 @@
 name: antirkn_manager
 description: AntiRKN infrastructure manager.
 publish_to: none
-version: 0.1.4+104
+version: 0.1.5+105
 resolution: workspace
 environment:
   sdk: '>=3.11.0 <4.0.0'
