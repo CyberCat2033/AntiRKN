@@ -59,6 +59,33 @@ jobs:
           TAR_OPTIONS: --no-same-owner # uid 0 in the namespace must not chown extracted files
         run: unshare -r bash tool/verify.sh
 
+  runner-python38:
+    name: Runner on Python 3.8
+    # The oldest interpreter the runner supports on a VPS: Ubuntu 20.04's
+    # /usr/bin/python3. The container runs as root, as the runner does, so
+    # the root-ownership checks need no user namespace here.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: ubuntu@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214 # 20.04
+    steps:
+      - name: System Python 3.8
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3 openssl iproute2 ca-certificates
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Runner tests
+        run: |
+          python3 -c 'import sys; assert sys.version_info[:2] == (3, 8), sys.version'
+          python3 -m unittest discover -s tests/runner
+
   build:
     name: Build
     # Builds are heavy: pull requests, the default branch and manual runs only.

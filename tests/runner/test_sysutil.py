@@ -42,6 +42,15 @@ class RunTests(unittest.TestCase):
         with self.assertRaises(subprocess.TimeoutExpired):
             sysutil.run([sys.executable, '-c', 'import time; time.sleep(5)'], timeout=0.2)
 
+    def test_resolver_answers_from_a_bounded_child(self):
+        self.assertTrue(sysutil.resolve('localhost', 80) & {'127.0.0.1', '::1'})
+        # A name the resolver refuses (a label over 63 bytes), whatever DNS the host has.
+        self.assertIsNone(sysutil.resolve('x' * 64 + '.test', 80))
+        from unittest.mock import patch
+        for source in ('import time; time.sleep(5)', 'print("not json")', 'print("{}")', 'print("[1]")'):
+            with patch.object(sysutil, '_RESOLVE', source):
+                self.assertIsNone(sysutil.resolve('localhost', 80, timeout=0.5))
+
     def test_lock_refuses_a_link(self):
         with tempfile.TemporaryDirectory() as root:
             target = Path(root) / 'target'; target.write_text('x')

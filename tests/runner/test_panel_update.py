@@ -283,6 +283,16 @@ class PanelRestoreTests(unittest.TestCase):
         self.assertFalse((self.update.directory / 'backup' / 'x-ui.db').exists())
         self.assertEqual(self.update.abort(), 'cancelled')
 
+    def test_restore_opens_and_closes_the_traffic_rewind_around_the_database(self):
+        self.update.switch()
+        db = sqlite3.connect(str(self.database / 'x-ui.db')); db.execute("UPDATE inbounds SET remark='migrated'"); db.commit(); db.close()
+        seen = []
+        remark = lambda: sqlite3.connect(str(self.database / 'x-ui.db')).execute('SELECT remark FROM inbounds').fetchone()[0]
+        with patch('traffic.expect_rewind', lambda store: seen.append(('expect', remark()))), \
+                patch('traffic.rewound', lambda store: seen.append(('rewound', remark()))):
+            self.update.restore()
+        self.assertEqual(seen, [('expect', 'migrated'), ('rewound', 'kept')])
+
     def test_restore_never_overwrites_an_administrators_change(self):
         self.update.switch()
         (self.panel / 'x-ui').write_bytes(b'administrator build')

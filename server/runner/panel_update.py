@@ -411,6 +411,12 @@ class PanelUpdate(PanelInstaller):
             if old['files'][name] is not None and digest(backup / str(index[name])) != old['files'][name]:
                 raise PanelError('panel_conflict')
         atomic_file(self.rolling_back, b'1')
+        restoring_db = (backup / 'x-ui.db').exists()
+        if restoring_db:
+            # Its traffic counters go back to the backup's values, which the
+            # ledger has already counted.
+            import traffic
+            traffic.expect_rewind(self.store)
         systemctl('stop', 'x-ui.service')
         try:
             for name in destinations:
@@ -437,6 +443,9 @@ class PanelUpdate(PanelInstaller):
             systemctl('is-active', '--quiet', 'x-ui.service')
 
         self.settle(check)
+        if restoring_db:
+            import traffic
+            traffic.rewound(self.store)
         # The recorded panel runs again. A retry takes fresh backups: this DB
         # copy must never be restored over changes made after today.
         for name in ('x-ui.db', 'config.json', 'meta.json'):

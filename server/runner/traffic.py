@@ -39,6 +39,8 @@ METRICS_PORT = 1987
 MAX_METRICS = 4 * 1024 * 1024
 MAX_LEDGER = 16 * 1024 * 1024
 TABLES = {'vless': 'vless_resources', 'awg': 'awg_resources', 'tt': 'tt_resources'}
+REWIND = 'traffic.rewind'
+REWIND_SECONDS = 86400
 
 
 class Unavailable(Exception):
@@ -323,13 +325,16 @@ def read_all(store):
 
 # ---- ledger ----
 
-def fold(entry, reading, now, known=False):
+def fold(entry, reading, now, known=False, rewind=False):
     """Add one reading to a ledger entry; True when the entry changed.
 
     ``known``: the resource was read before, so a counter new to the ledger
     appeared since then (a client's first connection) and is this month's.
     At the first reading of a resource what its counters already hold is
-    real traffic of no known month: it goes to the total only."""
+    real traffic of no known month: it goes to the total only.
+    ``rewind``: the counters were put back to older values (a restored
+    database), so a smaller reading or a new epoch was already counted: the
+    entry continues from it without adding anything."""
     epoch, down, up = reading
     last = entry.get('l')
     if last is None:
@@ -340,6 +345,9 @@ def fold(entry, reading, now, known=False):
             return True
         last = [0, 0]
     restarted = epoch != entry.get('e') or down < last[0] or up < last[1]
+    if restarted and rewind and entry.get('l') is not None:
+        entry['e'], entry['l'], entry['s'] = epoch, [down, up], now
+        return True
     dd, du = (down, up) if restarted else (down - last[0], up - last[1])
     changed = restarted or dd or du or now - entry.get('s', 0) > 86400
     if not changed:
@@ -428,16 +436,18 @@ def sample(store, now=None):
         now = int(time.time() if now is None else now)
         readings = read_all(store)
         ledger, seen = load(path)
+        marker = _rewind(store.directory, now)
         changed = prune(ledger, now, seen, {p + '/' + r for p, r in readings})
         for (protocol, rid), (state, workspace, values) in readings.items():
             if state != 'ok':
                 continue
             known = protocol + '/' + rid in seen
+            rewind = marker is not None and marker['protocol'] == protocol
             for uid, reading in values.items():
                 key = protocol + '/' + rid + '/' + uid
                 entry = ledger.setdefault(key, {'w': workspace})
                 entry['w'] = workspace
-                changed = fold(entry, reading, now, known) or changed
+                changed = fold(entry, reading, now, known, rewind) or changed
             if not known or now - seen[protocol + '/' + rid] > 86400:
                 seen[protocol + '/' + rid] = now
                 changed = True
@@ -445,7 +455,72 @@ def sample(store, now=None):
             from panel import atomic_file
             atomic_file(path, json.dumps(dict(version=1, entries=ledger, resources=seen), sort_keys=True,
                                          separators=(',', ':')).encode())
+        if marker is not None and marker['restored'] and any(
+                protocol == marker['protocol'] and value[0] == 'ok' for (protocol, _), value in readings.items()):
+            # The ledger now continues from the restored counters.
+            try:
+                (Path(store.directory) / REWIND).unlink()
+            except FileNotFoundError:
+                pass
     return ledger, {key: value[0] for key, value in readings.items()}
+
+
+def _rewind(directory, now):
+    """The rewind window written by expect_rewind, or None. A damaged or
+    expired marker is removed: it must not hide a real counter reset."""
+    path = Path(directory) / REWIND
+    try:
+        from panel import safe_file
+        safe_file(path, 4096)
+        marker = json.loads(path.read_bytes())
+        if (isinstance(marker, dict) and marker.get('protocol') in TABLES and isinstance(marker.get('restored'), bool)
+                and isinstance(marker.get('until'), int) and now < marker['until']):
+            return marker
+    except FileNotFoundError:
+        return None
+    except Exception:  # Not a root-only regular file, or not ours.
+        pass
+    try:
+        path.unlink()
+    except OSError:
+        pass
+    return None
+
+
+def _write_rewind(store, protocol, restored):
+    from panel import atomic_file
+    with _Locked(store.directory):
+        path = Path(store.directory) / REWIND
+        now = int(time.time())
+        old = _rewind(store.directory, now) if restored else None
+        if restored and old is None:
+            return  # No window was opened (or it expired): nothing to close.
+        until = old['until'] if old else now + REWIND_SECONDS
+        atomic_file(path, json.dumps(dict(protocol=protocol, restored=restored, until=until), sort_keys=True).encode())
+
+
+def expect_rewind(store, protocol='vless'):
+    """Before the counters of ``protocol`` are put back to older values (a
+    restored 3x-ui database): count what they hold now, then fold a smaller
+    reading or a new epoch as a rebase, not as new traffic. The window
+    survives a crash and ends at the first good reading after rewound(), or
+    after REWIND_SECONDS. Accounting never stops the restore."""
+    safe_sample(store)
+    try:
+        _write_rewind(store, protocol, False)
+    except Exception as error:
+        import sys
+        sys.stderr.write(f'[runner] traffic rewind skipped: {type(error).__name__}\n')
+
+
+def rewound(store, protocol='vless'):
+    """The older counters are back: continue from them and close the window."""
+    try:
+        _write_rewind(store, protocol, True)
+    except Exception as error:
+        import sys
+        sys.stderr.write(f'[runner] traffic rewind skipped: {type(error).__name__}\n')
+    safe_sample(store)
 
 
 def read(store, workspace, now=None):

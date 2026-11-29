@@ -12,6 +12,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 - A client whose published file this device has not checked yet (after a sync) no longer shows "Rebinding is pending": nothing is rebound, the file is checked and written only if it differs.
 - The client list shows one progress banner instead of two: while servers are being checked and profiles published, the "Applying changes on servers" banner stays hidden (what needs you is still shown). The server changes sheet no longer says "Queued" with an empty progress bar for each protocol; it names the current step (preparing, applying, checking).
 - After syncing, settings changed on another device no longer show "The server reported different settings" for every client: the app re-reads that server in the background instead of waiting for a manual connection.
+- Server runner v84. A TrustTunnel certificate change on a server set up with runner v24–v83 no longer fails with a conflict: the renewal service those versions wrote is taken over. A power loss while a new certificate pair is stored no longer blocks the next attempt.
+- After a failed 3x-ui update is rolled back, clients' traffic is no longer counted a second time (the restored database's counters were taken for new traffic).
+- A stuck DNS resolver on the server no longer holds all server operations while the common exit for clients is set up: the name is resolved with a time limit.
+- Certbot's error text no longer leaves the server; the app gets only the error code.
 
 ## [0.1.3] - 2026-11-29
 

@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
 import socket
 import ssl
 import tempfile
@@ -21,7 +22,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from tt_common import (CERT_ROOT, STATE, TtError, active, address, available,
     canonical, digest, domain, identifier, ip, lock, mkdir, read, run, safe_path)
 from apt import AptError, run as apt_run
-from panel import atomic_file
+from panel import atomic_file, sync_directory
+from sysutil import resolve
 
 SCRIPT = str(Path(__file__).resolve())
 UNITS = Path('/etc/systemd/system')
@@ -56,12 +58,10 @@ def dns_check(spec):
         raise TtError()
     if not automatic and listen not in ('0.0.0.0', '::') and expected != {listen}:
         raise TtError('tt_dns_mismatch')
-    # Resolver isolation gives getaddrinfo a real, bounded timeout.
-    source = 'import json,socket,sys; print(json.dumps(sorted({r[4][0] for r in socket.getaddrinfo(sys.argv[1],80,type=socket.SOCK_STREAM)})))'
-    result = run(['/usr/bin/python3', '-I', '-c', source, name], timeout=20, check=False)
-    if result.returncode:
+    found = resolve(name, 80)
+    if found is None:
         raise TtError('tt_dns_failed')
-    resolved = {ip(v) for v in json.loads(result.stdout)}
+    resolved = {ip(v) for v in found}
     if not automatic and resolved != expected:
         raise TtError('tt_dns_mismatch')
     local = json.loads(run(['/usr/sbin/ip', '-j', 'address', 'show']).stdout)
@@ -126,12 +126,6 @@ def source_pair(spec):
 def public(r):
     res = {**{k: r.get(k) for k in ('id', 'domain', 'mode', 'expiresAt', 'fingerprint',
         'lastCheck', 'lastSuccess', 'nextCheck', 'lastRenewal', 'error', 'sourceCertificate', 'sourceKey')}, 'configuration': r['spec']}
-    err_path = path_for(r['id']) / 'last_error.log'
-    if err_path.exists():
-        try:
-            res['errorDetail'] = err_path.read_bytes().decode('utf-8', errors='replace')[:2048]
-        except Exception:
-            pass
     return res
 
 
@@ -342,6 +336,41 @@ def public_spec(spec):
     return {k: v for k, v in spec.items() if k not in ('certificatePem', 'privateKeyPem')}
 
 
+PAIR_FILES = ('fullchain.pem', 'privkey.pem')
+
+
+def publish_generation(base, name, contents):
+    """The pair directory ``base/name``, appearing only with both files;
+    ``contents()`` gives (chain, key) and is read only when it is written.
+
+    Both files are written into a staging directory that is renamed into
+    place, so a crash leaves either no generation or a complete one. A
+    generation left incomplete by an earlier runner, never activated since the
+    pointer switches only after its files are checked, is rebuilt."""
+    generation = base / name
+    current = base / 'current'
+    if generation.is_dir() and not generation.is_symlink():
+        if all((generation / f).is_file() and not (generation / f).is_symlink() for f in PAIR_FILES):
+            return generation
+        if current.is_symlink() and os.readlink(current) == name:
+            raise TtError('tt_conflict')
+        shutil.rmtree(str(generation))
+    elif generation.exists() or generation.is_symlink():
+        raise TtError('tt_conflict')
+    staging = base / ('.' + name + '.staging')
+    if staging.is_symlink() or staging.is_file():
+        staging.unlink()
+    elif staging.exists():
+        shutil.rmtree(str(staging))
+    chain, key = contents()
+    mkdir(staging)
+    atomic_file(staging / 'fullchain.pem', chain)
+    atomic_file(staging / 'privkey.pem', key)
+    os.rename(str(staging), str(generation))
+    sync_directory(base)
+    return generation
+
+
 def unchanged(spec, old, signature, now):
     """The active pair is the one already validated: same source files, same
     pointer, no pending activation, still within its validity period."""
@@ -373,11 +402,8 @@ def activate(spec, old=None, cached=False):
     info = inspect_pair(cert, key, spec['domain'])
     base = path_for(spec['id'])
     mkdir(base)
-    generation = base / ('pair-' + info['pairHash'])
-    if not generation.exists():
-        mkdir(generation)
-        atomic_file(generation / 'fullchain.pem', source_path(cert).read_bytes())
-        atomic_file(generation / 'privkey.pem', source_path(key).read_bytes())
+    generation = publish_generation(base, 'pair-' + info['pairHash'],
+                                    lambda: (source_path(cert).read_bytes(), source_path(key).read_bytes()))
     copied = inspect_pair(generation / 'fullchain.pem', generation / 'privkey.pem', spec['domain'])
     if copied != info:
         raise TtError('tt_conflict')  # Issuer changed a file during the read.
@@ -430,10 +456,20 @@ def timer_sources():
     }
 
 
+RUNNER_DIRECTORY = re.compile(rb'/usr/local/lib/antirkn-runner/v[0-9]{1,6}(?=/tt_certificates\.py )')
+
+
+def managed_unit(current, source):
+    """Whether an existing unit is ours: the current text, or the same
+    template written by any earlier runner version from its own directory."""
+    here = str(Path(SCRIPT).parent).encode()
+    return current == source or RUNNER_DIRECTORY.sub(lambda _: here, current) == source
+
+
 def install_timer():
     for name, source in timer_sources().items():
         p = UNITS / name
-        if p.exists() and read(p) not in (source, *(source.replace(str(Path(SCRIPT).parent).encode(), ('/usr/local/lib/antirkn-runner/v%d' % version).encode()) for version in range(11, 24))):
+        if p.exists() and not managed_unit(read(p), source):
             raise TtError('tt_conflict')
         atomic_file(p, source, 0o644)
     run(['/usr/bin/systemctl', 'daemon-reload'])
@@ -453,14 +489,15 @@ def issue(p, renew=False):
             '-d', p['domain'], '--keep-until-expiring']
         args += ['--email', p['email']] if p['email'] else ['--register-unsafely-without-email']
     result = run(args, timeout=600, check=False)
+    try:
+        # Certbot's own text left by runner v83 and earlier: it is upstream
+        # output and never leaves the server (certbot keeps its own logs).
+        (base / 'last_error.log').unlink()
+    except OSError:
+        pass
     if result.returncode:
-        err = (result.stderr or result.stdout or b'').decode('utf-8', errors='replace')
-        if err:
-            try:
-                atomic_file(base / 'last_error.log', err.encode('utf-8'))
-            except OSError:
-                pass
-        err_lower = err.lower()
+        # Only the classified code is kept and reported.
+        err_lower = (result.stderr or result.stdout or b'').decode('utf-8', errors='replace').lower()
         if 'problem binding to port' in err_lower or 'could not bind to ipv4 or ipv6' in err_lower:
             code = 'tt_acme_port_busy'
         elif 'rate' in err_lower and 'limit' in err_lower:
@@ -472,10 +509,6 @@ def issue(p, renew=False):
         else:
             code = 'tt_acme_failed'
         raise TtError(code)
-    try:
-        (base / 'last_error.log').unlink(missing_ok=True)
-    except OSError:
-        pass
 
 
 class CertificateJob:

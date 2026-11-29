@@ -135,31 +135,38 @@ class TrustTunnelTests(unittest.TestCase):
     def test_dns_rejects_wrong_or_additional_aaaa_before_acme(self):
         p={'domain':'vpn.example.com','listen':'203.0.113.1','expectedIps':['203.0.113.1']}
         def result(value):return types.SimpleNamespace(returncode=0,stdout=json.dumps(value).encode())
-        with patch.object(cert,'run',side_effect=[result(['203.0.113.1']),result([{'addr_info':[{'local':'203.0.113.1'}]}])]):
+        with patch.object(cert,'resolve',return_value={'203.0.113.1'}),patch.object(cert,'run',return_value=result([{'addr_info':[{'local':'203.0.113.1'}]}])):
             self.assertEqual(cert.dns_check(p)['addresses'],['203.0.113.1'])
-        for records in (['203.0.113.2'],['203.0.113.1','2001:db8::1']):
-            with patch.object(cert,'run',return_value=result(records)),self.assertRaises(cert.TtError) as e:
+        for records in ({'203.0.113.2'},{'203.0.113.1','2001:db8::1'}):
+            with patch.object(cert,'resolve',return_value=records),self.assertRaises(cert.TtError) as e:
                 cert.dns_check(p)
             self.assertEqual(e.exception.code,'tt_dns_mismatch')
 
+    def test_dns_failure_or_resolver_timeout_is_a_code(self):
+        p={'domain':'vpn.example.com','listen':'203.0.113.1','expectedIps':['203.0.113.1']}
+        with patch.object(cert,'resolve',return_value=None) as resolve,self.assertRaises(cert.TtError) as e:
+            cert.dns_check(p)
+        self.assertEqual(e.exception.code,'tt_dns_failed')
+        resolve.assert_called_once_with('vpn.example.com',80)
+
     def test_wildcard_dns_uses_selected_external_ips(self):
         p={'domain':'vpn.example.com','listen':'0.0.0.0','expectedIps':['203.0.113.1']}
-        results=[types.SimpleNamespace(returncode=0,stdout=b'["203.0.113.1"]'),types.SimpleNamespace(returncode=0,stdout=b'[]')]
-        with patch.object(cert,'run',side_effect=results):self.assertEqual(cert.dns_check(p)['expected'],p['expectedIps'])
+        with patch.object(cert,'resolve',return_value={'203.0.113.1'}),patch.object(cert,'run',return_value=types.SimpleNamespace(returncode=0,stdout=b'[]')):
+            self.assertEqual(cert.dns_check(p)['expected'],p['expectedIps'])
 
     def test_automatic_dns_uses_assigned_addresses_and_ssh_nat_hint(self):
         p=dict(domain='vpn.example.com',listen='0.0.0.0',expectedIps=[],autoDetectIps=True)
         def result(value):return types.SimpleNamespace(returncode=0,stdout=json.dumps(value).encode())
         local=[{'addr_info':[{'local':'203.0.113.1'},{'local':'2001:db8::1'},{'local':'127.0.0.1'},{'local':'fe80::1'}]}]
         for records in (['203.0.113.1'],['203.0.113.1','2001:db8::1']):
-            with patch.object(cert,'run',side_effect=[result(records),result(local)]):
+            with patch.object(cert,'resolve',return_value=set(records)),patch.object(cert,'run',return_value=result(local)):
                 self.assertEqual(cert.dns_check(p)['addresses'],sorted(records))
         for records in ([],['203.0.113.99'],['203.0.113.1','2001:db8::99'],['127.0.0.1']):
-            with patch.object(cert,'run',side_effect=[result(records),result(local)]),self.assertRaises(cert.TtError) as error:
+            with patch.object(cert,'resolve',return_value=set(records)),patch.object(cert,'run',return_value=result(local)),self.assertRaises(cert.TtError) as error:
                 cert.dns_check(p)
             self.assertEqual(error.exception.code,'tt_dns_mismatch')
         p['expectedIps']=['198.51.100.8']
-        with patch.object(cert,'run',side_effect=[result(['198.51.100.8']),result([{'addr_info':[{'local':'10.0.0.5'}]}])]):
+        with patch.object(cert,'resolve',return_value={'198.51.100.8'}),patch.object(cert,'run',return_value=result([{'addr_info':[{'local':'10.0.0.5'}]}])):
             self.assertEqual(cert.dns_check(p)['addresses'],['198.51.100.8'])
 
     def test_email_free_registration_and_existing_email_renewal(self):
@@ -183,39 +190,32 @@ class TrustTunnelTests(unittest.TestCase):
             with self.assertRaises(cert.TtError):cert.decode(json.dumps(dict(p,email=value)))
         with self.assertRaises(cert.TtError):cert.decode(json.dumps(dict(p,autoDetectIps='true')))
 
-    def test_issue_captures_certbot_stderr_and_classifies_errors(self):
+    def test_issue_classifies_certbot_errors_without_keeping_its_text(self):
         with tempfile.TemporaryDirectory() as d:
             cert_dir = Path(d)
             p = dict(id='b'*32, domain='vpn.example.com', mode='acme', listen='0.0.0.0', expectedIps=[], autoDetectIps=True,
                 email='', certificate='', privateKey='', certificatePem='', privateKeyPem='')
             (cert_dir / ('b'*32)).mkdir(parents=True, exist_ok=True)
+            err_file = cert_dir / ('b'*32) / 'last_error.log'
+            err_file.write_text('left by runner v83: upstream text')  # Removed on the next attempt.
             with patch.object(cert, 'CERT_ROOT', cert_dir), patch.object(cert, 'dns_check'), patch.object(cert, 'available', return_value=True):
-                # 1. Rate limited
-                fail_res = types.SimpleNamespace(returncode=1, stdout=b'', stderr=b'An error occurred: rateLimited: too many certificates already issued for example.com')
-                with patch.object(cert, 'run', return_value=fail_res):
-                    with self.assertRaises(cert.TtError) as ctx:
-                        cert.issue(p)
-                    self.assertEqual(ctx.exception.code, 'tt_acme_rate_limited')
-                err_file = cert_dir / ('b'*32) / 'last_error.log'
-                self.assertTrue(err_file.exists())
-                self.assertIn('rateLimited', err_file.read_text())
-
-                # Verify public() surfaces errorDetail
-                rec = dict(id='b'*32, domain='vpn.example.com', mode='acme', error='tt_acme_rate_limited', spec=p)
-                pub = cert.public(rec)
-                self.assertIn('rateLimited', pub.get('errorDetail', ''))
-
-                # 2. DNS NXDOMAIN
-                fail_dns = types.SimpleNamespace(returncode=1, stdout=b'', stderr=b'DNS problem: NXDOMAIN looking up A for vpn.example.com')
-                with patch.object(cert, 'run', return_value=fail_dns):
-                    with self.assertRaises(cert.TtError) as ctx:
-                        cert.issue(p)
-                    self.assertEqual(ctx.exception.code, 'tt_acme_dns_failed')
-                self.assertIn('NXDOMAIN', err_file.read_text())
-
-                # 3. Success clears last_error.log
-                succ_res = types.SimpleNamespace(returncode=0, stdout=b'Congratulations!', stderr=b'')
-                with patch.object(cert, 'run', return_value=succ_res):
+                for stderr, code in ((b'An error occurred: rateLimited: too many certificates already issued for example.com SECRET-MARKER', 'tt_acme_rate_limited'),
+                                     (b'DNS problem: NXDOMAIN looking up A for vpn.example.com SECRET-MARKER', 'tt_acme_dns_failed'),
+                                     (b'Problem binding to port 80 SECRET-MARKER', 'tt_acme_port_busy'),
+                                     (b'Something else SECRET-MARKER', 'tt_acme_failed')):
+                    with patch.object(cert, 'run', return_value=types.SimpleNamespace(returncode=1, stdout=b'', stderr=stderr)):
+                        with self.assertRaises(cert.TtError) as ctx:
+                            cert.issue(p)
+                    self.assertEqual(ctx.exception.code, code)
+                    self.assertFalse(err_file.exists())
+                    stored = b''.join(f.read_bytes() for f in cert_dir.rglob('*') if f.is_file())
+                    self.assertNotIn(b'SECRET-MARKER', stored)
+                # The record answered over RPC carries the code only.
+                err_file.write_text('stale SECRET-MARKER')
+                pub = cert.public(dict(id='b'*32, domain='vpn.example.com', mode='acme', error='tt_acme_rate_limited', spec=p))
+                self.assertNotIn('errorDetail', pub)
+                self.assertNotIn('SECRET-MARKER', json.dumps(pub))
+                with patch.object(cert, 'run', return_value=types.SimpleNamespace(returncode=0, stdout=b'Congratulations!', stderr=b'')):
                     cert.issue(p)
                 self.assertFalse(err_file.exists())
 
@@ -303,6 +303,86 @@ class TrustTunnelTests(unittest.TestCase):
                 verify.assert_called_once()
                 self.assertFalse((base/'activation.json').exists())
                 run.reset_mock();cert.activate(p);run.assert_not_called()
+
+
+class CertificateTimerTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
+        self.units = Path(self.temp.name)
+        # Temporary directories sit under a world-writable /tmp: read() would refuse them.
+        for item in (patch.object(cert, 'UNITS', self.units), patch.object(cert, 'read', lambda p: Path(p).read_bytes()),
+                     patch.object(cert, 'run')):
+            item.start(); self.addCleanup(item.stop)
+        self.service = cert.timer_sources()['antirkn-tt-certificates.service']
+
+    def by(self, version):
+        here = str(Path(cert.SCRIPT).parent).encode()
+        return self.service.replace(here, ('/usr/local/lib/antirkn-runner/v%d' % version).encode())
+
+    def test_unit_written_by_any_earlier_runner_is_taken_over(self):
+        for version in (11, 23, 24, 82, 83):
+            (self.units / 'antirkn-tt-certificates.service').write_bytes(self.by(version))
+            cert.install_timer()
+            self.assertEqual((self.units / 'antirkn-tt-certificates.service').read_bytes(), self.service)
+
+    def test_foreign_or_edited_unit_is_a_conflict(self):
+        for data in (self.by(82).replace(b'TimeoutStartSec=900', b'TimeoutStartSec=0'),
+                     self.by(82).replace(b'/tt_certificates.py watch', b'/evil.py watch'),
+                     self.by(82).replace(b'/usr/local/lib/antirkn-runner/v82', b'/tmp/antirkn-runner/v82'),
+                     b'[Service]\nExecStart=/bin/true\n'):
+            (self.units / 'antirkn-tt-certificates.service').write_bytes(data)
+            with self.assertRaises(cert.TtError) as error:
+                cert.install_timer()
+            self.assertEqual(error.exception.code, 'tt_conflict')
+            self.assertEqual((self.units / 'antirkn-tt-certificates.service').read_bytes(), data)
+
+
+class CertificateGenerationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
+        self.base = Path(self.temp.name)
+        item = patch.object(cert, 'mkdir', lambda p: p.mkdir(parents=True, exist_ok=True))
+        item.start(); self.addCleanup(item.stop)
+        self.pair = lambda: (b'chain', b'key')
+
+    def files(self, path):
+        return sorted(p.name for p in path.iterdir())
+
+    def test_crash_between_the_two_files_leaves_no_generation_and_a_retry_completes(self):
+        real, calls = cert.atomic_file, []
+        def crash(path, data, mode=0o600):
+            calls.append(path.name)
+            if path.name == 'privkey.pem': raise OSError('power loss')
+            real(path, data, mode)
+        with patch.object(cert, 'atomic_file', crash), self.assertRaises(OSError):
+            cert.publish_generation(self.base, 'pair-h', self.pair)
+        self.assertFalse((self.base / 'pair-h').exists())
+        generation = cert.publish_generation(self.base, 'pair-h', self.pair)
+        self.assertEqual(self.files(generation), ['fullchain.pem', 'privkey.pem'])
+        self.assertEqual((generation / 'privkey.pem').read_bytes(), b'key')
+        self.assertEqual(self.files(self.base), ['pair-h'])  # No staging left behind.
+
+    def test_incomplete_generation_of_an_earlier_runner_is_rebuilt(self):
+        (self.base / 'pair-h').mkdir(); (self.base / 'pair-h/fullchain.pem').write_bytes(b'chain')
+        generation = cert.publish_generation(self.base, 'pair-h', self.pair)
+        self.assertEqual(self.files(generation), ['fullchain.pem', 'privkey.pem'])
+
+    def test_complete_generation_is_kept_without_reading_the_sources(self):
+        (self.base / 'pair-h').mkdir()
+        for name in cert.PAIR_FILES: (self.base / 'pair-h' / name).write_bytes(b'served')
+        def unread(): raise AssertionError('sources read')
+        cert.publish_generation(self.base, 'pair-h', unread)
+        self.assertEqual((self.base / 'pair-h/privkey.pem').read_bytes(), b'served')
+
+    def test_incomplete_active_or_linked_generation_is_a_conflict(self):
+        (self.base / 'pair-h').mkdir(); (self.base / 'current').symlink_to('pair-h')
+        with self.assertRaises(cert.TtError):
+            cert.publish_generation(self.base, 'pair-h', self.pair)
+        self.assertTrue((self.base / 'pair-h').is_dir())
+        (self.base / 'elsewhere').mkdir(); (self.base / 'pair-l').symlink_to('elsewhere')
+        with self.assertRaises(cert.TtError):
+            cert.publish_generation(self.base, 'pair-l', self.pair)
+        self.assertEqual(self.files(self.base / 'elsewhere'), [])
 
 
 class NativeTtHost:

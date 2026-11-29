@@ -245,6 +245,58 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(traffic.read(self.store, W, now=NOV)['resources'][0]['users'][0]['down'], 2)
 
 
+    def month(self, uid='u1', now=NOV + 86400):
+        return self.user(traffic.read(self.store, W, now=now), 'vless', self.vless, uid)[1]
+
+    def test_restored_panel_database_is_not_counted_again(self):
+        email = 'ar_' + self.vless + '_u1'
+        self.panel_rows((1, email, 10, 100))
+        traffic.read(self.store, W, now=NOV)
+        self.panel_rows((1, email, 20, 400))
+        self.assertEqual(self.month()['months'], [dict(month='2026-11', down=300, up=10)])
+        traffic.expect_rewind(self.store)
+        self.panel_rows((1, email, 15, 250))  # The backup taken before the update.
+        u1 = self.month(now=NOV + 2 * 86400)
+        self.assertEqual((u1['down'], u1['up'], u1['months']), (400, 20, [dict(month='2026-11', down=300, up=10)]))
+        # A crash before rewound(): the window stays open across samples.
+        self.assertTrue((self.root / traffic.REWIND).exists())
+        traffic.rewound(self.store)
+        self.assertFalse((self.root / traffic.REWIND).exists())
+        self.panel_rows((1, email, 16, 260))  # Growth after the restore is new traffic.
+        self.assertEqual(self.month(now=NOV + 3 * 86400)['months'], [dict(month='2026-11', down=310, up=11)])
+        self.panel_rows((1, email, 1, 5))  # Without a window a smaller reading is a reset.
+        self.assertEqual(self.month(now=NOV + 4 * 86400)['months'], [dict(month='2026-11', down=315, up=12)])
+
+    def test_rewind_window_expires_or_closes_only_when_opened(self):
+        email = 'ar_' + self.vless + '_u1'
+        self.panel_rows((1, email, 10, 100))
+        traffic.read(self.store, W, now=NOV)
+        traffic.rewound(self.store)  # Nothing was opened: nothing to close.
+        self.assertFalse((self.root / traffic.REWIND).exists())
+        traffic.expect_rewind(self.store)
+        self.panel_rows((1, email, 1, 7))
+        later = time.time() + traffic.REWIND_SECONDS + 60  # Expired: a real reset counts again.
+        self.assertEqual(self.month(now=later)['down'], 107)
+        self.assertFalse((self.root / traffic.REWIND).exists())
+
+    def test_damaged_rewind_marker_is_dropped(self):
+        email = 'ar_' + self.vless + '_u1'
+        self.panel_rows((1, email, 10, 100))
+        traffic.read(self.store, W, now=NOV)
+        (self.root / traffic.REWIND).write_text('{"protocol": "vless", "restored": "yes"}')
+        self.panel_rows((1, email, 1, 7))
+        self.assertEqual(self.month()['down'], 107)
+        self.assertFalse((self.root / traffic.REWIND).exists())
+
+    def test_fold_rewind_continues_from_the_smaller_reading(self):
+        e = {}
+        traffic.fold(e, ('1', 1000, 100), NOV)
+        traffic.fold(e, ('1', 1500, 150), NOV + 60)
+        self.assertTrue(traffic.fold(e, ('1', 1200, 120), NOV + 120, rewind=True))
+        self.assertEqual((e['t'], e['m'], e['l']), ([1500, 150], {'2026-11': [500, 50]}, [1200, 120]))
+        traffic.fold(e, ('1', 1300, 120), NOV + 180, rewind=True)  # Growth still counts.
+        self.assertEqual(e['m'], {'2026-11': [600, 50]})
+
 class TtMigrationTests(unittest.TestCase):
     """Endpoints written by a runner before v77 get per-client metrics."""
     def setUp(self):

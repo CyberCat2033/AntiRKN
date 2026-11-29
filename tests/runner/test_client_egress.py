@@ -83,7 +83,7 @@ class TransactionTests(unittest.TestCase):
         self.mock(n, 'check_reservations', lambda *args: None)
         self.mock(n, 'intact', lambda *args: None)
         self.mock(n, 'run', lambda *args: type('Result', (), dict(stdout=b'[]'))())
-        self.mock(socket, 'getaddrinfo', lambda *args, **kwargs: [(None, None, None, None, ('192.0.2.20', 443))])
+        self.mock(e, 'resolve', lambda host, port: {'192.0.2.20'})
         self.mock(e.probe, 'validate', lambda *args: None)
         self.mock(e.probe, 'outbound', lambda *args: dict(tcp=True, udp=True))
         self.mock(e.probe, 'check', lambda *args: dict(tcp=True, udp=True))
@@ -118,6 +118,18 @@ class TransactionTests(unittest.TestCase):
         self.assertFalse(e.public()['enabled'])
         self.assertEqual(before, self.config)
         self.assertEqual(self.networks, [True, False])
+
+    def test_unresolvable_or_stuck_exit_host_is_a_code_without_mutations(self):
+        before = copy.deepcopy(self.config)
+        p = dict(panelId='a' * 32, enabled=True, uri=LINK, socksPort=0, observedHash=e.public()['observedHash'])
+        req = dict(version=1, action='submit', id='d' * 32, kind='egress_apply', count=3, interval=1, payload=json.dumps(p))
+        with patch.object(e, 'resolve', return_value=None) as resolve:
+            with self.assertRaises(e.EgressError) as error:
+                e.plan(self.store, req)
+        self.assertEqual(error.exception.code, 'egress_probe_failed')
+        self.assertTrue(resolve.called)
+        self.assertEqual(before, self.config)
+        self.assertEqual(self.networks, [])
 
     def test_udp_failure_before_mutations_keeps_old_configuration(self):
         req = self.request('b')

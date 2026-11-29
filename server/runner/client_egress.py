@@ -7,10 +7,9 @@ import copy
 import hashlib
 import json
 from pathlib import Path
-import socket
 import time
 
-from sysutil import port_available
+from sysutil import port_available, resolve
 from panel import atomic_file, safe_file
 from vless import canonical, digest, panel_for
 from egress_config import EgressError, parse_link, configure, remove_owned, TAG
@@ -166,7 +165,9 @@ def prepare(store, req):
         raise EgressError('egress_port_busy')
     transparent_port = old['transparentPort'] if old and old.get('enabled') else choose_port(0, [socks_port])
     if connection:
-        addresses = {x[4][0] for x in socket.getaddrinfo(connection['host'], connection['port'], type=socket.SOCK_STREAM)}
+        addresses = resolve(connection['host'], connection['port'])
+        if addresses is None:  # Unresolvable, or the resolver did not answer in time.
+            raise EgressError('egress_probe_failed')
         local = json.loads(network.run(['/usr/sbin/ip', '-j', 'address', 'show']).stdout)
         local_ips = {a['local'] for i in local for a in i.get('addr_info', [])}
         if addresses & (local_ips | {'127.0.0.1', '::1'}): raise EgressError('egress_loop')

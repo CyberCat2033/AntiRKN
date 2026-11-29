@@ -5,6 +5,7 @@ replacement, port probes).
 Standard library only and no other runner import, so the standalone hooks and
 watchdogs (awg-quick hooks, the SSH-hardening watchdog) can use it cheaply.
 """
+import json
 import os
 from pathlib import Path
 import secrets
@@ -36,6 +37,31 @@ def run(argv, *, input=None, timeout=30, check=False, error=None, oversize=None,
     if max_output is not None and len(result.stdout or b'') > max_output:
         raise (oversize or error or subprocess.SubprocessError('output'))
     return result
+
+
+_RESOLVE = ('import json,socket,sys; print(json.dumps(sorted({r[4][0] for r in '
+            'socket.getaddrinfo(sys.argv[1],int(sys.argv[2]),type=socket.SOCK_STREAM)})))')
+
+
+def resolve(name, port, timeout=20):
+    """Addresses of ``name`` from a separate resolver process, or None.
+
+    ``socket.getaddrinfo`` in this process has no timeout: a stuck resolver
+    would hold the job queue. The isolated child is killed after ``timeout``."""
+    try:
+        result = run(['/usr/bin/python3', '-I', '-c', _RESOLVE, name, str(port)], timeout=timeout,
+                     max_output=65536, stderr=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode:
+        return None
+    try:
+        addresses = json.loads(result.stdout)
+    except ValueError:
+        return None
+    if not isinstance(addresses, list) or not all(isinstance(v, str) for v in addresses):
+        return None
+    return set(addresses)
 
 
 def open_lock(path, owner_uid=0):

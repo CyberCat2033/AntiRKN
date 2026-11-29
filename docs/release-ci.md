@@ -6,7 +6,7 @@
 
 | Файл | Когда запускается | Что делает | Секреты |
 |---|---|---|---|
-| `.github/workflows/checks.yml` | push в ветку, pull request, ручной запуск | `tool/verify.sh`, мягкая проверка `[Unreleased]` в changelog; сборка трёх платформ для PR, default-ветки и ручного запуска | нет |
+| `.github/workflows/checks.yml` | push в ветку, pull request, ручной запуск | `tool/verify.sh`, тесты runner на Python 3.8 (Ubuntu 20.04, root в контейнере), мягкая проверка `[Unreleased]` в changelog; сборка трёх платформ для PR, default-ветки и ручного запуска | нет |
 | `.github/workflows/build.yml` | вызывается из двух других | Android (ubuntu-24.04), Linux (ubuntu-22.04 ради старого glibc), Windows (windows-2022), упаковка | нет |
 | `.github/workflows/release.yml` | push тега `vX.Y.Z` | `prepare` → `build` → `sign-android` → `publish` | только в Environment `release` |
 

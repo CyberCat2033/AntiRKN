@@ -803,6 +803,46 @@ store.close()
     return json.loads(out)
 
 
+def tt_certificate_takeover(ctx, vm, mutation=None):
+    """A certificate renewal unit written by an earlier runner (v24-v83 kept
+    their own directory in ExecStart) is taken over by the next certificate
+    job instead of failing it with tt_conflict; an edited unit still blocks."""
+    disk = _ensure_protocols_disk(ctx, vm)
+    vm.start(lib.new_overlay('tt-certificate-takeover', disk))
+    version = ctx.bundle['version']  # 'v<N>'
+    unit = '/etc/systemd/system/antirkn-tt-certificates.service'
+    current = remote('cat ' + unit).stdout.decode()
+    ctx.check('/antirkn-runner/%s/tt_certificates.py watch' % version in current, 'unit_written_by_current_runner')
+    older = current.replace('/antirkn-runner/%s/' % version, '/antirkn-runner/v82/')
+    if mutation == 'foreign_certificate_unit':
+        older = older.replace('TimeoutStartSec=900', 'TimeoutStartSec=0')
+    python("from pathlib import Path\nPath(%r).write_text(%r)\n" % (unit, older))
+    remote('systemctl daemon-reload')
+    pairs = 'ls -d /etc/antirkn-certificates/%s/pair-*' % TT_CERT_ID
+    generations = remote(pairs).stdout.decode().split()
+    ctx.check(len(generations) == 1, 'one_certificate_generation')
+    cert_spec = dict(id=TT_CERT_ID, mode='files', domain='tt.fixture.test', listen='0.0.0.0',
+                     expectedIps=['127.0.0.1'], email='',
+                     certificate='/root/cert/tt.fixture.test/fullchain.pem',
+                     privateKey='/root/cert/tt.fixture.test/privkey.pem',
+                     certificatePem='', privateKeyPem='')
+    plan = ctx.rpc(dict(version=1, action='tt_certificate_plan', payload=json.dumps(cert_spec)))
+    ctx.check(plan.get('code') == 'ok', 'tt_cert_plan_ok')
+    job = ctx.rpc.run_job(dict(version=1, action='submit', id=secrets.token_hex(16), kind='tt_certificate',
+                               count=4, interval=1, payload=json.dumps(cert_spec),
+                               fingerprint=plan['tt']['fingerprint']))
+    ctx.check(job['status'] == 'succeeded', 'certificate_job_takes_over_older_runner_unit')
+    ctx.check(remote('cat ' + unit).stdout.decode() == current, 'unit_points_at_current_runner')
+    ctx.check(remote('systemctl is-active antirkn-tt-certificates.timer', check=False).returncode == 0,
+              'renewal_timer_active')
+    after = remote(pairs).stdout.decode().split()
+    ctx.check(after == generations and all(
+        remote('test -s %s/fullchain.pem -a -s %s/privkey.pem' % (g, g), check=False).returncode == 0 for g in after),
+        'same_complete_generation_kept')
+    tt = ctx.rpc(dict(version=1, action='tt_state', id=WORKSPACE))
+    ctx.check(tt.get('code') == 'ok', 'tt_state_after_takeover')
+
+
 def reality_target(ctx, vm, mutation=None):
     """FR-SNI S5: a temporary REALITY inbound for one target and SNI.
 
@@ -1063,7 +1103,10 @@ SCENARIOS = {
                    mutations={'disable_tt_unit_before_reboot': 'post_reboot_tt_confirmed'}),
     'tt_metrics_upgrade': dict(run=tt_metrics_upgrade, timeout=600, mutations={}),
     'reality_target': dict(run=reality_target, timeout=600, mutations={}),
+    'tt_certificate_takeover': dict(run=tt_certificate_takeover, timeout=600,
+                                    mutations={'foreign_certificate_unit': 'certificate_job_takes_over_older_runner_unit'}),
     # Measurement only (--only xray_cold_start), not part of the default order.
     'xray_cold_start': dict(run=xray_cold_start, timeout=1500, mutations={}),
 }
-ORDER = ['runner_upgrade', 'protocols', 'inbound_isolation', 'tt_metrics_upgrade', 'reality_target', 'upgrade_rollback', 'reboot']
+ORDER = ['runner_upgrade', 'protocols', 'inbound_isolation', 'tt_metrics_upgrade', 'tt_certificate_takeover', 'reality_target',
+         'upgrade_rollback', 'reboot']
