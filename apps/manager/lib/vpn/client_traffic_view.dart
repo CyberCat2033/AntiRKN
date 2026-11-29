@@ -615,17 +615,29 @@ class TrafficChart extends StatelessWidget {
 
   static const _height = 104.0;
 
+  /// Narrowest bar: a touch target (AGENTS.md §4). Where twelve months
+  /// would be narrower (a phone, a narrow pane) the last [narrowMonths] are
+  /// shown (owner 2026-11-29).
+  static const minBarWidth = 48.0;
+  static const narrowMonths = 6;
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context), theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final peak = usage.values.fold<int>(
-      0,
-      (a, u) => u.down + u.up > a ? u.down + u.up : a,
-    );
-    double height(int bytes) => peak == 0 ? 0 : bytes / peak * (_height - 4);
     return LayoutBuilder(
       builder: (context, size) {
+        final months =
+            this.months.length > narrowMonths &&
+                size.maxWidth / this.months.length < minBarWidth
+            ? this.months.sublist(this.months.length - narrowMonths)
+            : this.months;
+        final peak = months.fold<int>(0, (a, m) {
+          final u = usage[m] ?? TrafficUsage.zero;
+          return u.down + u.up > a ? u.down + u.up : a;
+        });
+        double height(int bytes) =>
+            peak == 0 ? 0 : bytes / peak * (_height - 4);
         void pick(double dx) {
           final i = (dx / size.maxWidth * months.length).floor();
           final month = months[i.clamp(0, months.length - 1)];

@@ -1,8 +1,10 @@
 name: Checks
 
-# Pull requests and pushes: full verification plus non-secret builds of all
-# three platforms. No secrets, no pull_request_target; fork pull requests get
-# a placeholder Google Project ID because repository variables may be absent.
+# Pull requests and pushes: full verification plus builds of all three
+# platforms. The only secret is the Desktop OAuth client secret built into
+# Linux/Windows (absent for fork pull requests); no pull_request_target. Fork
+# pull requests get a placeholder Google Project ID because repository
+# variables may be absent.
 
 on:
   push:

@@ -359,6 +359,23 @@ void main() {
         await tester.pump();
         expect(tester.takeException(), isNull);
         expect(find.byType(TrafficChart), findsOneWidget);
+        // Twelve months only where each bar is a touch target; else the
+        // last six (owner 2026-11-29).
+        final bars = find.byWidgetPredicate(
+          (w) =>
+              w.key is ValueKey<String> &&
+              (w.key as ValueKey<String>).value.startsWith('traffic-bar-'),
+        );
+        final chart = tester.getSize(find.byType(TrafficChart)).width;
+        final count = bars.evaluate().length;
+        expect(
+          count,
+          chart / 12 < TrafficChart.minBarWidth ? 6 : 12,
+          reason: '$chart dp',
+        );
+        expect(tester.getSize(bars.first).width, greaterThanOrEqualTo(44));
+        if (width == 390) expect(count, 6);
+        if (width == 1400) expect(count, 12);
       });
     }
 

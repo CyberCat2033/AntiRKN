@@ -29,6 +29,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - TrustTunnel certificate errors say what happened: Let's Encrypt rate limit reached, domain not found in public DNS, or the server unreachable on port 80, instead of a generic issuance failure.
 - A manual connection check whose connection dropped at the end reconnects and removes its temporary test client from the server, instead of leaving it there for up to 15 minutes and blocking further checks and updates meanwhile.
 - When updates cannot be offered (for example, the Windows version could not be read), the app writes the reason to its diagnostics instead of nothing.
+- On a phone (or wherever twelve months would make the bars too narrow to tap) the client's traffic chart shows the last six months with wider bars; wide screens keep twelve.
 
 ## [0.1.3] - 2026-11-29
 
