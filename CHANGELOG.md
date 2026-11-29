@@ -6,6 +6,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-11-29
+
 ### Fixed
 
 - Server runner v87. TrustTunnel traffic is no longer shown with download and upload swapped (watching video looked like uploading). Totals and months already counted are corrected when the server updates its runner.
