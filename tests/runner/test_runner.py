@@ -43,6 +43,20 @@ class RunnerTests(unittest.TestCase):
         self.store.close()
         self.temp.cleanup()
 
+    def test_job_shows_running_while_its_first_traffic_reading_runs(self):
+        import traffic
+        self.assertEqual(self.store.request(submit(count=1))['code'], 'ok')
+        seen = []
+        def reading(store):
+            row = store.db.execute('SELECT status FROM jobs').fetchone()
+            events = [json.loads(r[0])['code'] for r in store.db.execute('SELECT event FROM events')]
+            seen.append((row[0], events[-1]))
+        with patch.object(traffic, 'safe_sample', reading):
+            for _ in range(3):
+                self.store.tick()
+        # Read once, before the first step, with the job already running.
+        self.assertEqual(seen, [('running', 'running')])
+
     def test_strict_request_contract(self):
         req = submit()
         for invalid in ({**req, 'id': '../../etc/passwd'}, {**req, 'count': True}, {**req, 'count': 61}, {**req, 'interval': 0}, {**req, 'shell': 'id'}, {**req, 'kind': 'shell'}, {**req, 'version': 2}):

@@ -687,10 +687,19 @@ def safe_migrate(store):
         sys.stderr.write(f'[runner] traffic metrics migration skipped: {type(error).__name__}\n')
 
 
+SLOW_SAMPLE = 2.0
+
+
 def safe_sample(store):
-    """For the daemon: accounting never stops a job or the worker."""
+    """For the daemon: accounting never stops a job or the worker. A slow
+    reading is logged with its duration only (it delays a job's first step)."""
+    started = time.monotonic()
     try:
         sample(store)
     except Exception as error:
         import sys
         sys.stderr.write(f'[runner] traffic sample skipped: {type(error).__name__}\n')
+    took = time.monotonic() - started
+    if took > SLOW_SAMPLE:
+        import sys
+        sys.stderr.write(f'[runner] traffic sample took {took:.1f} s\n')

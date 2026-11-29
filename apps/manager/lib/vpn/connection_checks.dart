@@ -340,32 +340,62 @@ class ConnectionChecks extends ChangeNotifier {
     return entered;
   }
 
-  /// Ends a diagnostic lease with its own deadline. Null when the server
-  /// confirmed cleanup of an unchanged resource; otherwise the result code.
-  Future<String?> _endLease(VpnRemote connection, String lease) async {
-    try {
+  /// How long a lease end keeps reconnecting and asking again: a lease left
+  /// open keeps its test client on the server until it expires (up to
+  /// 15 min), and meanwhile the resource looks changed and further checks
+  /// and upgrades are refused. probe_end repeats safely (same id).
+  @visibleForTesting
+  static Duration leaseEndWindow = const Duration(seconds: 60);
+  @visibleForTesting
+  static Duration leaseEndPause = const Duration(seconds: 2);
+
+  /// Ends a diagnostic lease on [target], each attempt with its own
+  /// deadline; a lost connection is reconnected and the end asked again,
+  /// as DeviceUpgradeChecks does. Null when the server confirmed cleanup of
+  /// an unchanged resource; otherwise the result code.
+  Future<String?> _endLease(
+    VpnRemote connection,
+    String lease,
+    String target,
+  ) async {
+    final until = DateTime.now().add(leaseEndWindow);
+    VpnRemote? current = connection;
+    while (true) {
       final cleanup = CancellationToken();
       final deadline = Timer(const Duration(seconds: 15), cleanup.cancel);
       try {
-        final response = await connection.transport.request(
-          RunnerRequest.fromJson({
-            'version': 1,
-            'action': 'probe_end',
-            'id': lease,
-          }),
-          cleanup,
-          sudoPassword: connection.password,
-        );
-        if (response.connectionProbe?['closed'] != true) {
-          return 'cleanup_pending';
+        final remote = current;
+        if (remote != null) {
+          final response = await remote.transport.request(
+            RunnerRequest.fromJson({
+              'version': 1,
+              'action': 'probe_end',
+              'id': lease,
+            }),
+            cleanup,
+            sudoPassword: remote.password,
+          );
+          if (response.code != 'probe_busy') {
+            if (response.connectionProbe?['closed'] != true) {
+              return 'cleanup_pending';
+            }
+            if (response.connectionProbe?['stable'] != true) return 'changed';
+            return null;
+          }
         }
-        if (response.connectionProbe?['stable'] != true) return 'changed';
-        return null;
+      } catch (_) {
+        // The connection dropped (the device's VPN or network changed).
       } finally {
         deadline.cancel();
       }
-    } catch (_) {
-      return 'cleanup_pending';
+      if (_disposed || !DateTime.now().isBefore(until)) {
+        return 'cleanup_pending';
+      }
+      await Future<void>.delayed(leaseEndPause);
+      try {
+        await owner.ensureConnected(target);
+      } catch (_) {}
+      current = owner.remote(target);
     }
   }
 
@@ -456,7 +486,7 @@ class ConnectionChecks extends ChangeNotifier {
       );
     }
     onStage?.call(2);
-    final ended = await _endLease(connection, lease);
+    final ended = await _endLease(connection, lease, serverId);
     if (ended != null) result = outcome(ConnectionCheckStatus.notTested, ended);
     if (entered) await owner.leaveConnectionTraffic?.call();
     return result;
@@ -835,7 +865,7 @@ class ConnectionChecks extends ChangeNotifier {
       );
     } finally {
       if (lease != null && connection != null) {
-        final ended = await _endLease(connection, lease);
+        final ended = await _endLease(connection, lease, key.target);
         if (ended != null) {
           result = outcome(ConnectionCheckStatus.notTested, ended);
         }

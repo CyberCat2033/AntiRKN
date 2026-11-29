@@ -5,10 +5,12 @@ import 'dart:io';
 import 'package:antirkn_app_update/antirkn_app_update.dart';
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:antirkn_mihomo_runtime/antirkn_mihomo_runtime.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../sync/sync_diag.dart';
 import 'app_update_controller.dart';
 
 const _channel = MethodChannel('org.antirkn/app_update');
@@ -84,7 +86,7 @@ final class AndroidAppUpdateInstaller implements AppUpdateInstaller {
 Future<(String, int)> _bundleVersion() async {
   if (Platform.isWindows) {
     return readWindowsFileVersion(Platform.resolvedExecutable) ??
-        (throw StateError('windows_version'));
+        (throw const AppUpdateUnavailable('windows_version'));
   }
   final json =
       jsonDecode(await rootBundle.loadString('version.json'))
@@ -94,6 +96,18 @@ Future<(String, int)> _bundleVersion() async {
     int.tryParse('${json['build_number']}') ?? 0,
   );
 }
+
+/// Why this build cannot check for updates, a code for the diagnostics.
+final class AppUpdateUnavailable implements Exception {
+  const AppUpdateUnavailable(this.code);
+  final String code;
+}
+
+/// The diagnostics code of a failure to set up updates: a known reason, else
+/// only the error's type (its message may quote paths).
+@visibleForTesting
+String appUpdateUnavailableCode(Object error) =>
+    error is AppUpdateUnavailable ? error.code : error.runtimeType.toString();
 
 /// What is installed here, or null where updates are not supported.
 Future<InstalledApp?> readInstalledApp() async {
@@ -149,6 +163,7 @@ Future<AppUpdateController> createAppUpdateController(
   try {
     final installed = await readInstalledApp();
     if (installed == null) {
+      syncDiag('app_update unavailable reason=unsupported_platform');
       return AppUpdateController(settings: settings, openUrl: open);
     }
     final cache = '${(await getTemporaryDirectory()).path}/antirkn-update';
@@ -172,7 +187,12 @@ Future<AppUpdateController> createAppUpdateController(
         core: MihomoWorkerGate.instance,
       ),
     );
-  } catch (_) {
+  } catch (error) {
+    // Updates read as unavailable; the reason is said here, not swallowed
+    // (0.1.3: an unread Windows version showed nothing at all).
+    syncDiag(
+      'app_update unavailable reason=${appUpdateUnavailableCode(error)}',
+    );
     return AppUpdateController(settings: settings, openUrl: open);
   }
 }

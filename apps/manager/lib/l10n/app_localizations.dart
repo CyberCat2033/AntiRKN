@@ -4322,6 +4322,24 @@ abstract class AppLocalizations {
   /// **'ACME issuance or renewal failed. Check public DNS, port 80 reachability and the ACME log on the server.'**
   String get ttAcmeFailed;
 
+  /// No description provided for @ttAcmeRateLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Let’s Encrypt’s limit for this domain is reached. Wait until it resets (from an hour to a week, depending on the limit) and try again.'**
+  String get ttAcmeRateLimited;
+
+  /// No description provided for @ttAcmeDnsFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Let’s Encrypt could not find the domain in public DNS. Check that its A or AAAA record exists and points to this server.'**
+  String get ttAcmeDnsFailed;
+
+  /// No description provided for @ttAcmeUnreachable.
+  ///
+  /// In en, this message translates to:
+  /// **'Let’s Encrypt could not reach this server on TCP port 80. Check the server firewall and the hosting provider’s port filtering.'**
+  String get ttAcmeUnreachable;
+
   /// No description provided for @backupTitle.
   ///
   /// In en, this message translates to:

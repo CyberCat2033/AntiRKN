@@ -865,10 +865,6 @@ class Store:
         _load_errors()
         req = validate_request(json.loads(row['request']))
         job_id = row['id']
-        if row['status'] == 'planned':
-            # A job may restart a service and with it the traffic counters.
-            import traffic
-            traffic.safe_sample(self)
         self.current = (job_id, row['checkpoint'])
         # Checkpointed steps record their own completion; the terminal status
         # is a separate commit. After a crash between the two the job resumes
@@ -882,6 +878,12 @@ class Store:
             if row['status'] == 'planned':
                 self.db.execute("UPDATE jobs SET status='running' WHERE id=?", (job_id,))
                 self.event(job_id, 'running', row['checkpoint'], req['count'])
+        if row['status'] == 'planned':
+            # A job may restart a service and with it the traffic counters:
+            # they are read before its first step, once it shows as running
+            # (2026-11-29: the reading kept jobs "queued" in the app).
+            import traffic
+            traffic.safe_sample(self)
         if req['kind'] in ('egress_apply', 'egress_access'):
             import client_egress as egress
             import egress_access

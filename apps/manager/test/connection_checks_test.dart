@@ -107,6 +107,32 @@ class DiagnosticRemote extends f.Remote {
   }
 }
 
+/// Loses the connection on the first lease end, as a dropped SSH session.
+class _DroppingRemote extends DiagnosticRemote {
+  _DroppingRemote(f.MemoryVpn store)
+    : super(store, const {'closed': true, 'stable': true});
+  void Function()? onDrop;
+  var dropped = false;
+  @override
+  Future<RunnerResponse> request(
+    RunnerRequest request,
+    CancellationToken token, {
+    String? sudoPassword,
+  }) async {
+    if (request.json['action'] == 'probe_end' && !dropped) {
+      dropped = true;
+      actions.add('probe_end');
+      onDrop?.call();
+      throw const SocketExceptionLike();
+    }
+    return super.request(request, token, sudoPassword: sudoPassword);
+  }
+}
+
+final class SocketExceptionLike implements Exception {
+  const SocketExceptionLike();
+}
+
 /// The runner side of a REALITY target check (connectivity_probe).
 class TargetRemote extends f.Remote {
   TargetRemote(
@@ -303,6 +329,53 @@ void main() {
       expect(c.workspace.inbounds, isEmpty);
     });
   }
+  test(
+    'a lease whose end met a lost connection is ended after reconnecting',
+    () async {
+      final store = f.MemoryVpn(), probe = Probe();
+      final remote = _DroppingRemote(store);
+      var connected = true, reconnects = 0;
+      final c = VpnController(
+        repository: store,
+        remote: (id) => connected
+            ? VpnRemote(
+                transport: remote,
+                panelId: f.panel,
+                identity: 'identity-$id',
+              )
+            : null,
+        connectForAction: (id) async {
+          reconnects++;
+          connected = true;
+          return true;
+        },
+        template: () => f.template,
+        connectionProbe: ConnectionProbeEngine(
+          core: probe,
+          network: Net(),
+          controls: [
+            for (var i = 1; i <= 10; i++)
+              IpControl('c$i', 'p$i', IpProbeTarget('192.0.2.$i', 443)),
+          ],
+        ),
+        timer: (d, f) => Timer(Duration.zero, () {}),
+      );
+      addTearDown(c.dispose);
+      await c.load();
+      remote.onDrop = () => connected = false;
+      final key = c.connections.registerExternal(
+        'one',
+        a.spec('vless'),
+        'identity-one',
+      );
+      await c.connections.check(key);
+      // The test client is not left on the server until its lease expires.
+      expect(remote.actions, ['probe_begin', 'probe_end', 'probe_end']);
+      expect(reconnects, 1);
+      expect(c.connections.result(key)?.code, 'connected');
+    },
+  );
+
   test(
     'local auto-check waits for successful readback; reload alone does not probe',
     () async {

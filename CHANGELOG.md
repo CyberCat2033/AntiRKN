@@ -25,6 +25,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Switches in forms and settings move under their text with large text instead of squeezing it.
 - Traffic chart bars show the tap, hover and keyboard focus highlight over the bars.
 - TrustTunnel is harder to recognise. Client profiles open its TLS connection with a Chrome fingerprint, as the official TrustTunnel client does, instead of the Go library's own (also for adopted TrustTunnel and VLESS-over-TLS servers). Server runner v85: a request without valid credentials, including simply opening the domain in a browser, gets an ordinary "404" ("405" for CONNECT) instead of "407 Proxy Authentication Required", which revealed a proxy. Existing endpoints get it once after the runner update (a short restart of each endpoint; one that does not come back gets its old settings).
+- Server runner v86: a job no longer shows as queued while the server reads traffic counters before its first step; it shows as running. A slow reading is noted in the runner log with its duration.
+- TrustTunnel certificate errors say what happened: Let's Encrypt rate limit reached, domain not found in public DNS, or the server unreachable on port 80, instead of a generic issuance failure.
+- A manual connection check whose connection dropped at the end reconnects and removes its temporary test client from the server, instead of leaving it there for up to 15 minutes and blocking further checks and updates meanwhile.
+- When updates cannot be offered (for example, the Windows version could not be read), the app writes the reason to its diagnostics instead of nothing.
 
 ## [0.1.3] - 2026-11-29
 

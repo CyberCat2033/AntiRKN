@@ -2439,6 +2439,18 @@ class AppLocalizationsRu extends AppLocalizations {
       'Выпуск или продление ACME завершились ошибкой. Проверьте публичный DNS, доступность порта 80 и журнал ACME на сервере.';
 
   @override
+  String get ttAcmeRateLimited =>
+      'Достигнут лимит Let’s Encrypt для этого домена. Подождите, пока он сбросится (от часа до недели, в зависимости от лимита), и повторите.';
+
+  @override
+  String get ttAcmeDnsFailed =>
+      'Let’s Encrypt не нашёл домен в публичном DNS. Проверьте, что A- или AAAA-запись существует и указывает на этот сервер.';
+
+  @override
+  String get ttAcmeUnreachable =>
+      'Let’s Encrypt не смог подключиться к этому серверу по TCP-порту 80. Проверьте файрвол сервера и фильтрацию портов у хостера.';
+
+  @override
   String get backupTitle => 'Резервные копии';
 
   @override

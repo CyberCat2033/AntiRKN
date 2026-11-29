@@ -4,8 +4,10 @@ import 'package:antirkn_manager/network/network_controller.dart';
 import 'package:antirkn_manager/network/sample_inventory_reader.dart';
 import 'package:antirkn_manager/network/server_address_field.dart';
 import 'package:antirkn_manager/vpn/tt_panel.dart';
+import 'package:antirkn_manager/vpn/vpn_strings.dart';
 import 'package:flutter/material.dart';
 import 'dart:convert';
+import 'dart:io';
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:antirkn_profile_compiler/antirkn_profile_compiler.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -102,6 +104,38 @@ class TtRemote extends fixtures.Remote {
 }
 
 void main() {
+  test('every certbot outcome of the contract has its own text', () {
+    final schema =
+        jsonDecode(File('../../schemas/runner-v1.json').readAsStringSync())
+            as Map<String, dynamic>;
+    final codes = [
+      for (final code in (schema['codes'] as List).cast<String>())
+        if (code.startsWith('tt_acme_')) code,
+    ];
+    expect(
+      codes,
+      containsAll([
+        'tt_acme_rate_limited',
+        'tt_acme_dns_failed',
+        'tt_acme_unreachable',
+      ]),
+    );
+    for (final locale in ['en', 'ru']) {
+      final l = lookupAppLocalizations(Locale(locale));
+      final texts = {for (final code in codes) vpnMessage(l, code)};
+      expect(texts, hasLength(codes.length), reason: locale);
+      // Not the fallback an unknown code gets.
+      final unknown = vpnMessage(l, 'tt_acme_fixture_unknown');
+      for (final code in codes) {
+        expect(
+          vpnMessage(l, code),
+          isNot(unknown.replaceAll('tt_acme_fixture_unknown', code)),
+          reason: code,
+        );
+      }
+    }
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   test(
     'TT-only workflow retries busy runner, exports personal keys and migrates workspace',
