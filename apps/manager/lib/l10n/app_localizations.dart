@@ -8654,6 +8654,18 @@ abstract class AppLocalizations {
   /// **'The update could not be installed. The installed version is unchanged.'**
   String get appUpdateErrorInstall;
 
+  /// No description provided for @appUpdateStartFailedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'The update did not take effect'**
+  String get appUpdateStartFailedTitle;
+
+  /// No description provided for @appUpdateStartFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The new version did not install or did not start, so the previous one is running. You can try again or install the update manually from the release page.'**
+  String get appUpdateStartFailed;
+
   /// No description provided for @appUpdateErrorAborted.
   ///
   /// In en, this message translates to:

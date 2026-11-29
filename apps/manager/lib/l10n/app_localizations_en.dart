@@ -5016,6 +5016,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'The update could not be installed. The installed version is unchanged.';
 
   @override
+  String get appUpdateStartFailedTitle => 'The update did not take effect';
+
+  @override
+  String get appUpdateStartFailed =>
+      'The new version did not install or did not start, so the previous one is running. You can try again or install the update manually from the release page.';
+
+  @override
   String get appUpdateErrorAborted => 'The installation was cancelled.';
 
   @override

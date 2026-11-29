@@ -248,7 +248,17 @@ void main() {
         'old',
       );
       expect(Directory('${install.path}.new').existsSync(), isFalse);
-      expect(system.started.single.$1, '${install.path}/antirkn_manager');
+      // Started through the rollback watch, which waits for its start.
+      final (shell, watch, _) = system.started.single;
+      expect(shell, '/bin/sh');
+      expect(watch.sublist(2), [
+        'antirkn-update',
+        'tarball',
+        '${install.path}/antirkn_manager',
+        '${install.path}.update-journal.json',
+        install.path,
+        '$linuxStartWindowSeconds',
+      ]);
       expect(
         jsonDecode(
           File('${install.path}.update-journal.json').readAsStringSync(),
@@ -308,6 +318,95 @@ void main() {
     );
   });
 
+  group('Linux rollback watch (real sh)', () {
+    /// An "executable" script: logs its run, confirms (deletes the journal)
+    /// or exits at once, as a build whose libraries are missing.
+    File program(String path, String body) {
+      final file = File(path)
+        ..createSync(recursive: true)
+        ..writeAsStringSync('#!/bin/sh\n$body\n');
+      Process.runSync('chmod', ['+x', path]);
+      return file;
+    }
+
+    Future<void> watch(
+      String kind,
+      String exe,
+      String journal,
+      String target, {
+      int window = linuxStartWindowSeconds,
+    }) async {
+      final result = await Process.run('/bin/sh', [
+        '-c',
+        linuxRollbackWatch,
+        'antirkn-update',
+        kind,
+        exe,
+        journal,
+        target,
+        '$window',
+      ]);
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+    }
+
+    test('a tarball build that does not start is rolled back', () async {
+      final install = '${root.path}/My Apps/AntiRKN';
+      final log = '${root.path}/log';
+      program('$install/antirkn_manager', 'echo new >> "$log"; exit 127');
+      program('$install.old/antirkn_manager', 'echo old >> "$log"');
+      final journal = File('$install.update-journal.json')
+        ..writeAsStringSync('{}');
+      await watch('tarball', '$install/antirkn_manager', journal.path, install);
+      expect(File(log).readAsLinesSync(), ['new', 'old']);
+      expect(
+        File('$install/antirkn_manager').readAsStringSync(),
+        contains('echo old'),
+      );
+      expect(Directory('$install.old').existsSync(), isFalse);
+      expect(Directory('$install.failed').existsSync(), isFalse);
+      expect(journal.existsSync(), isFalse);
+    });
+
+    test('an AppImage that does not start is rolled back', () async {
+      final image = '${root.path}/Apps/AntiRKN.AppImage';
+      final log = '${root.path}/log';
+      program(image, 'echo new >> "$log"; exit 1');
+      program('$image.old', 'echo old >> "$log"');
+      final journal = File('$image.update-journal.json')
+        ..writeAsStringSync('{}');
+      await watch('appimage', image, journal.path, image);
+      expect(File(log).readAsLinesSync(), ['new', 'old']);
+      expect(File('$image.old').existsSync(), isFalse);
+      expect(journal.existsSync(), isFalse);
+    });
+
+    test('a build that confirmed its start, or ran long, stays', () async {
+      final install = '${root.path}/AntiRKN';
+      final journal = '$install.update-journal.json';
+      program('$install/antirkn_manager', 'rm -f "$journal"; exit 1');
+      program('$install.old/antirkn_manager', 'exit 0');
+      File(journal).writeAsStringSync('{}');
+      await watch('tarball', '$install/antirkn_manager', journal, install);
+      expect(
+        File('$install/antirkn_manager').readAsStringSync(),
+        contains('rm -f'),
+      );
+      expect(Directory('$install.old').existsSync(), isTrue);
+      // Not confirmed, but it ran past the start window (window 0 here).
+      File(journal).writeAsStringSync('{}');
+      program('$install/antirkn_manager', 'exit 1');
+      await watch(
+        'tarball',
+        '$install/antirkn_manager',
+        journal,
+        install,
+        window: 0,
+      );
+      expect(Directory('$install.old').existsSync(), isTrue);
+      expect(File(journal).existsSync(), isTrue);
+    });
+  });
+
   group('Linux AppImage', () {
     late File image;
     late FakeSystem system;
@@ -344,9 +443,20 @@ void main() {
       expect(image.readAsStringSync(), 'new-image');
       expect(File('${image.path}.old').readAsStringSync(), 'old-image');
       expect(File('${image.path}.part').existsSync(), isFalse);
-      final (exe, _, env) = system.started.single;
-      expect(exe, image.path);
+      final (shell, watch, env) = system.started.single;
+      expect(shell, '/bin/sh');
+      expect(watch.sublist(3, 7), [
+        'appimage',
+        image.path,
+        '${image.path}.update-journal.json',
+        image.path,
+      ]);
       expect(env!.keys, ['HOME']);
+      expect(File('${image.path}.update-journal.json').existsSync(), isTrue);
+      // A start that is not the new build keeps the previous image.
+      await installer.finishStartup(confirmed: false);
+      expect(File('${image.path}.old').existsSync(), isTrue);
+      expect(File('${image.path}.update-journal.json').existsSync(), isFalse);
       await installer.finishStartup(confirmed: true);
       expect(File('${image.path}.old').existsSync(), isFalse);
     });

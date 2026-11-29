@@ -33,12 +33,15 @@ abstract final class AppUpdateCode {
   static const versionCode = 'update_version_code';
   static const archiveUnsafe = 'update_archive_unsafe';
 
+  /// The installed build did not start; the previous one was put back.
+  static const startFailed = 'update_start_failed';
+
   static const all = {
     unavailable, network, http, redirect, manifestInvalid, unknownKey, //
     signature, appMismatch, channelMismatch, replay, size, checksum,
     storage, cancelled, coreBusy, installUnsupported, installPermission,
     installAborted, installFailed, packageMismatch, signerMismatch,
-    versionCode, archiveUnsafe,
+    versionCode, archiveUnsafe, startFailed,
   };
 }
 
@@ -393,6 +396,7 @@ final class AppUpdateRecord {
     this.maxSeenBuild = 0,
     this.confirmedBuild = 0,
     this.pendingBuild,
+    this.failedBuild,
   });
   final int maxSeenBuild;
   final int confirmedBuild;
@@ -400,14 +404,20 @@ final class AppUpdateRecord {
   /// The build an install was started for, until a start confirms it.
   final int? pendingBuild;
 
+  /// A build whose install did not start here (the previous build came
+  /// back): offered again only as a failure with a retry, until a newer one.
+  final int? failedBuild;
+
   AppUpdateRecord copyWith({
     int? maxSeenBuild,
     int? confirmedBuild,
     int? Function()? pendingBuild,
+    int? Function()? failedBuild,
   }) => AppUpdateRecord(
     maxSeenBuild: maxSeenBuild ?? this.maxSeenBuild,
     confirmedBuild: confirmedBuild ?? this.confirmedBuild,
     pendingBuild: pendingBuild == null ? this.pendingBuild : pendingBuild(),
+    failedBuild: failedBuild == null ? this.failedBuild : failedBuild(),
   );
 
   Map<String, Object?> toJson() => {
@@ -415,6 +425,7 @@ final class AppUpdateRecord {
     'maxSeenBuild': maxSeenBuild,
     'confirmedBuild': confirmedBuild,
     if (pendingBuild != null) 'pendingBuild': pendingBuild,
+    if (failedBuild != null) 'failedBuild': failedBuild,
   };
 
   static AppUpdateRecord fromJson(Object? value) {
@@ -424,11 +435,12 @@ final class AppUpdateRecord {
     if (value is! Map<String, Object?> || value['version'] != 1) {
       throw const FormatException('update_state');
     }
-    final pending = value['pendingBuild'];
+    final pending = value['pendingBuild'], failed = value['failedBuild'];
     return AppUpdateRecord(
       maxSeenBuild: read(value['maxSeenBuild']),
       confirmedBuild: read(value['confirmedBuild']),
       pendingBuild: pending == null ? null : read(pending),
+      failedBuild: failed == null ? null : read(failed),
     );
   }
 }
@@ -619,16 +631,25 @@ final class AppUpdateCoordinator {
     try {
       final record = await store.read();
       final pending = record.pendingBuild;
+      final started = pending == null || installed.build >= pending;
       if (pending != null) {
-        await installer.finishStartup(confirmed: installed.build >= pending);
+        await installer.finishStartup(confirmed: started);
       }
+      final failed = record.failedBuild;
       await store.write(
         record.copyWith(
           maxSeenBuild: _max(record.maxSeenBuild, installed.build),
           confirmedBuild: _max(record.confirmedBuild, installed.build),
           pendingBuild: () => null,
+          // An older build runs after an install: the new one did not start.
+          failedBuild: () => !started
+              ? pending
+              : failed != null && installed.build >= failed
+              ? null
+              : failed,
         ),
       );
+      if (!started) _emit(const AppUpdateFailed(AppUpdateCode.startFailed));
     } catch (_) {
       // A failed confirmation is retried on the next start.
     }
@@ -673,7 +694,12 @@ final class AppUpdateCoordinator {
               mandatory: decision.mandatory,
             );
           }
-          _emit(AppUpdateAvailable(offer));
+          // The build that did not start here: said so, with its retry.
+          _emit(
+            record.failedBuild == offer.payload.build
+                ? AppUpdateFailed(AppUpdateCode.startFailed, offer: offer)
+                : AppUpdateAvailable(offer),
+          );
       }
     } catch (error) {
       _emit(AppUpdateFailed(_code(error, token)));

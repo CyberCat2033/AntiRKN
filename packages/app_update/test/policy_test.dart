@@ -488,5 +488,37 @@ void main() {
       await c.confirmStartup();
       expect(installer.startups, [true, false]);
     });
+
+    test(
+      'a build that did not start is said so and offered as a retry',
+      () async {
+        final c = await coordinator();
+        // The install of 10203 handed over, but the running build is older:
+        // the new one did not start and the previous one came back.
+        store.record = const AppUpdateRecord(pendingBuild: 10203);
+        await c.confirmStartup();
+        expect(installer.startups, [false]);
+        expect(store.record.failedBuild, 10203);
+        expect(store.record.pendingBuild, isNull);
+        final failed = c.state as AppUpdateFailed;
+        expect(failed.code, AppUpdateCode.startFailed);
+        expect(failed.offer, isNull);
+        expect(
+          AppUpdateRecord.fromJson(store.record.toJson()).failedBuild,
+          10203,
+        );
+        // The same build is offered again only as that failure, with a retry.
+        await c.check();
+        final again = c.state as AppUpdateFailed;
+        expect(again.code, AppUpdateCode.startFailed);
+        expect(again.offer!.payload.build, 10203);
+        await c.download();
+        expect(c.state, isA<AppUpdateReadyToInstall>());
+        // Once a build at least as new runs, the failure is forgotten.
+        store.record = const AppUpdateRecord(failedBuild: 10100);
+        await c.confirmStartup();
+        expect(store.record.failedBuild, isNull);
+      },
+    );
   });
 }

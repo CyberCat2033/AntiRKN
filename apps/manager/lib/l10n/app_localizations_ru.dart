@@ -5032,6 +5032,13 @@ class AppLocalizationsRu extends AppLocalizations {
       'Не удалось установить обновление. Установленная версия не изменена.';
 
   @override
+  String get appUpdateStartFailedTitle => 'Обновление не применилось';
+
+  @override
+  String get appUpdateStartFailed =>
+      'Новая версия не установилась или не запустилась, поэтому работает прежняя. Можно повторить или установить обновление вручную со страницы выпуска.';
+
+  @override
   String get appUpdateErrorAborted => 'Установка отменена.';
 
   @override

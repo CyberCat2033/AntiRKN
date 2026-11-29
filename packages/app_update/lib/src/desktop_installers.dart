@@ -80,6 +80,47 @@ Future<AppUpdateKind?> readInstallKind(String executable) async {
   }
 }
 
+/// How long a new Linux build has to confirm its start (delete the update
+/// journal) once it exits: one that ends sooner without confirming did not
+/// start, and the previous build is put back.
+const linuxStartWindowSeconds = 90;
+
+/// Starts the new Linux build and waits for it. When it exits within
+/// [linuxStartWindowSeconds] and the update journal is still there (no start
+/// confirmed it: missing libraries, a crash at start), the previous build
+/// (`.old`) is put back and started. A build that ran longer, or confirmed,
+/// is never rolled back. POSIX sh, paths only as arguments:
+/// `$1` appimage|tarball, `$2` executable, `$3` journal, `$4` the replaced
+/// file (AppImage) or install directory (tarball).
+const linuxRollbackWatch = r'''
+kind=$1 exe=$2 journal=$3 target=$4 window=$5
+start=$(date +%s)
+"$exe" &
+wait $!
+[ -e "$journal" ] || exit 0
+[ $(( $(date +%s) - start )) -lt "$window" ] || exit 0
+case "$kind" in
+  appimage)
+    [ -f "$target.old" ] || exit 0
+    mv -f -- "$target.old" "$target" || exit 0
+    ;;
+  tarball)
+    [ -d "$target.old" ] || exit 0
+    rm -rf -- "$target.failed"
+    mv -- "$target" "$target.failed" || exit 0
+    if ! mv -- "$target.old" "$target"; then
+      mv -- "$target.failed" "$target"
+      exit 0
+    fi
+    rm -rf -- "$target.failed"
+    cd -- "$target" || exit 0
+    ;;
+  *) exit 0 ;;
+esac
+rm -f -- "$journal"
+exec "$exe"
+''';
+
 /// Windows and Linux installs. The kind comes from the `install-kind` marker;
 /// AppImage additionally needs `$APPIMAGE`. Whatever cannot be replaced
 /// safely by the running user (root-owned, symlinked, read-only) is
@@ -113,6 +154,8 @@ final class DesktopAppUpdateInstaller implements AppUpdateInstaller {
 
   String get _installDirectory => File(executable).parent.path;
   String get _journal => '$_installDirectory.update-journal.json';
+  static String _appImageJournal(String target) =>
+      '$target.update-journal.json';
 
   @override
   Future<AppUpdateInstallMode> mode(AppUpdateArtifact artifact) async {
@@ -179,13 +222,24 @@ final class DesktopAppUpdateInstaller implements AppUpdateInstaller {
             throw const AppUpdateFailure(AppUpdateCode.installUnsupported);
           }
           await _replaceAppImage(path, artifact, target);
-          return _handOver(target, const [], environment: _cleanEnvironment());
+          await _writeJournal(
+            'done',
+            payload.build,
+            at: _appImageJournal(target),
+          );
+          return _handOver(
+            target,
+            const [],
+            environment: _cleanEnvironment(),
+            watch: ('appimage', _appImageJournal(target), target),
+          );
         case AppUpdateKind.linuxTarball:
           await _replaceTarball(path, artifact, payload);
           return _handOver(
             executable,
             const [],
             workingDirectory: _installDirectory,
+            watch: ('tarball', _journal, _installDirectory),
           );
         case AppUpdateKind.windowsPortable:
         case AppUpdateKind.androidApk:
@@ -204,11 +258,16 @@ final class DesktopAppUpdateInstaller implements AppUpdateInstaller {
   /// point the workspace is closed, so a failed launch still exits: the
   /// files are already replaced (or the old version stays installed) and
   /// the next start confirms the build that actually runs.
+  ///
+  /// With [watch] (Linux: kind, journal, replaced path) the new build is
+  /// started by [linuxRollbackWatch], which puts the previous one back if
+  /// the new one does not start.
   Future<Never> _handOver(
     String executable,
     List<String> arguments, {
     Map<String, String>? environment,
     String? workingDirectory,
+    (String, String, String)? watch,
   }) async {
     try {
       await prepareExit?.call().timeout(prepareExitTimeout);
@@ -216,12 +275,30 @@ final class DesktopAppUpdateInstaller implements AppUpdateInstaller {
       // A slow or failing shutdown must not keep the update from finishing.
     }
     try {
-      await system.startDetached(
-        executable,
-        arguments,
-        environment: environment,
-        workingDirectory: workingDirectory,
-      );
+      if (watch case (final kind, final journal, final target)?) {
+        await system.startDetached(
+          '/bin/sh',
+          [
+            '-c',
+            linuxRollbackWatch,
+            'antirkn-update',
+            kind,
+            executable,
+            journal,
+            target,
+            '$linuxStartWindowSeconds',
+          ],
+          environment: environment,
+          workingDirectory: workingDirectory,
+        );
+      } else {
+        await system.startDetached(
+          executable,
+          arguments,
+          environment: environment,
+          workingDirectory: workingDirectory,
+        );
+      }
     } finally {
       system.exitApp();
     }
@@ -241,8 +318,12 @@ final class DesktopAppUpdateInstaller implements AppUpdateInstaller {
   Future<void> finishStartup({required bool confirmed}) async {
     switch (installKind) {
       case AppUpdateKind.linuxAppimage:
+        // Deleting the journal confirms the start to the rollback watch.
         final target = await _appImage(requireWritable: false);
-        if (target != null) await _deleteFile('$target.old');
+        if (target != null) {
+          if (confirmed) await _deleteFile('$target.old');
+          await _deleteFile(_appImageJournal(target));
+        }
       case AppUpdateKind.linuxTarball:
         if (confirmed) await _deleteTree('$_installDirectory.old');
         await _deleteTree('$_installDirectory.new');
@@ -377,13 +458,14 @@ final class DesktopAppUpdateInstaller implements AppUpdateInstaller {
     }
   }
 
-  Future<void> _writeJournal(String step, int build) async {
-    final file = File('$_journal.part');
+  Future<void> _writeJournal(String step, int build, {String? at}) async {
+    final journal = at ?? _journal;
+    final file = File('$journal.part');
     await file.writeAsString(
       jsonEncode({'version': 1, 'step': step, 'build': build}),
       flush: true,
     );
-    await file.rename(_journal);
+    await file.rename(journal);
   }
 
   Future<void> _chmod(String? path, String mode, {List<String>? paths}) async {

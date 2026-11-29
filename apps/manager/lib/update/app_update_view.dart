@@ -36,6 +36,10 @@ const appUpdateNetworkCodes = {
   AppUpdateCode.installFailed ||
   AppUpdateCode.installUnsupported ||
   AppUpdateCode.cancelled => (title: null, message: l.appUpdateErrorInstall),
+  AppUpdateCode.startFailed => (
+    title: l.appUpdateStartFailedTitle,
+    message: l.appUpdateStartFailed,
+  ),
   _ => (
     title: l.appUpdateErrorVerificationTitle,
     message: l.appUpdateErrorVerification,

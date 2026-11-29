@@ -1818,6 +1818,8 @@
   "appUpdateErrorStorage": "Could not save the update file. Check free space and try again.",
   "appUpdateErrorCoreBusy": "A Mihomo check is still running. Wait for it to finish and install again.",
   "appUpdateErrorInstall": "The update could not be installed. The installed version is unchanged.",
+  "appUpdateStartFailedTitle": "The update did not take effect",
+  "appUpdateStartFailed": "The new version did not install or did not start, so the previous one is running. You can try again or install the update manually from the release page.",
   "appUpdateErrorAborted": "The installation was cancelled.",
   "appUpdateErrorPermission": "Installing apps is not allowed for AntiRKN.",
   "uiAbout": "About",
