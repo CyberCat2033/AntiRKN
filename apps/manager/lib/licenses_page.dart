@@ -93,7 +93,7 @@ class _LicensesPageState extends State<LicensesPage> {
                   }
                   final all = snapshot.data;
                   if (all == null) {
-                    return const Center(child: CircularProgressIndicator());
+                    return const Center(child: AppProgressRing());
                   }
                   return LayoutBuilder(
                     builder: (context, box) =>

@@ -103,6 +103,13 @@ class ServerOperationsBanner extends StatelessWidget {
     }
   }
 
+  /// Whether the banner shows a progress bar for [controller]: work on
+  /// servers that needs nobody. The page's other bars give way to it.
+  static bool showsProgress(VpnController controller) {
+    final items = controller.attention;
+    return items.isNotEmpty && !items.first.needsUser;
+  }
+
   void _details(BuildContext context) => showAppDetails(
     context,
     title: AppLocalizations.of(context).opsDetailsTitle,
@@ -148,7 +155,7 @@ class ServerOperationsBanner extends StatelessWidget {
               ?action,
             ],
           );
-        } else if (showProgress) {
+        } else if (showProgress && showsProgress(controller)) {
           final servers = [for (final item in items) serverName(item.serverId)];
           final running = [
             for (final item in items)

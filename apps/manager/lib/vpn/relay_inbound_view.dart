@@ -250,11 +250,11 @@ class _RelayInboundSectionState extends State<RelayInboundSection> {
         children: [
           AppDisabledReason(
             reason: blocked,
-            child: SwitchListTile(
-              key: const ValueKey('relay-switch'),
-              contentPadding: EdgeInsets.zero,
-              title: Text(l.relayTitle),
-              subtitle: Text(l.relayHelp),
+            child: AppFormSwitch(
+              switchKey: const ValueKey('relay-switch'),
+              padding: EdgeInsets.zero,
+              title: l.relayTitle,
+              subtitle: l.relayHelp,
               value: on,
               onChanged: canChange ? apply : null,
             ),
@@ -304,7 +304,7 @@ class _RelayInboundSectionState extends State<RelayInboundSection> {
           if (busy)
             const Padding(
               padding: EdgeInsets.only(top: 8),
-              child: LinearProgressIndicator(),
+              child: AppProgressBar(),
             ),
           if (failure != null)
             AppNotice(

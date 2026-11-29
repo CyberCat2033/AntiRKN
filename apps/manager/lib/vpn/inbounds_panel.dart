@@ -561,7 +561,7 @@ class InboundsPanelState extends State<InboundsPanel> {
             if (deleting &&
                 !c.foregroundBusy &&
                 c.currentJob(serverId)?.terminal != false)
-              const LinearProgressIndicator(),
+              const AppProgressBar(),
             if (deletionIssue != null)
               AppNotice(message: deletionIssue!, error: true),
             CatalogNormalContent(

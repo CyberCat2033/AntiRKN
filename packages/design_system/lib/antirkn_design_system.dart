@@ -4,6 +4,7 @@ import 'package:animations/animations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 abstract final class AppLayout {
@@ -47,6 +48,60 @@ abstract final class AppMotion {
     }
     return preference == MotionPreference.reduced ? reduced : standard;
   }
+}
+
+/// Share 0..1 an indeterminate indicator shows, standing still, while
+/// animations are off (system setting or the app's motion setting).
+const appStillProgress = 0.25;
+
+/// The M3 linear progress indicator of every screen. Without a known [value]
+/// it runs only while animations are on; otherwise it stands still at
+/// [stillValue] (a visible share, never an empty track).
+final class AppProgressBar extends StatelessWidget {
+  const AppProgressBar({
+    super.key,
+    this.value,
+    this.stillValue = appStillProgress,
+    this.minHeight,
+    this.borderRadius,
+    this.semanticsLabel,
+  });
+  final double? value;
+  final double stillValue;
+  final double? minHeight;
+  final BorderRadiusGeometry? borderRadius;
+  final String? semanticsLabel;
+  @override
+  Widget build(BuildContext context) => LinearProgressIndicator(
+    value:
+        value ?? (MediaQuery.disableAnimationsOf(context) ? stillValue : null),
+    minHeight: minHeight,
+    borderRadius: borderRadius,
+    semanticsLabel: semanticsLabel,
+  );
+}
+
+/// The M3 circular progress indicator of every screen; like [AppProgressBar]
+/// it stands still at [stillValue] while animations are off.
+final class AppProgressRing extends StatelessWidget {
+  const AppProgressRing({
+    super.key,
+    this.value,
+    this.stillValue = appStillProgress,
+    this.strokeWidth,
+    this.semanticsLabel,
+  });
+  final double? value;
+  final double stillValue;
+  final double? strokeWidth;
+  final String? semanticsLabel;
+  @override
+  Widget build(BuildContext context) => CircularProgressIndicator(
+    value:
+        value ?? (MediaQuery.disableAnimationsOf(context) ? stillValue : null),
+    strokeWidth: strokeWidth,
+    semanticsLabel: semanticsLabel,
+  );
 }
 
 /// Opens a full page above the current one with the shared-axis transition
@@ -401,19 +456,162 @@ class AppPageHeader extends StatelessWidget {
         children: [
           ?leading,
           Expanded(
-            child: Semantics(
-              header: true,
-              child: DefaultTextStyle.merge(
-                style: Theme.of(context).textTheme.headlineSmall,
-                child: title,
-              ),
+            child: _HeaderLayout(
+              children: [
+                Semantics(
+                  header: true,
+                  child: DefaultTextStyle.merge(
+                    style: Theme.of(context).textTheme.headlineSmall,
+                    child: title,
+                  ),
+                ),
+                // Actions wider than the pane wrap, end-aligned, never
+                // overflow.
+                if (actions.isNotEmpty)
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: actions,
+                  ),
+              ],
             ),
           ),
-          ...actions,
         ],
       ),
     ),
   );
+}
+
+/// Title and actions of [AppPageHeader]: one row while the actions leave
+/// the title its whole width or at least [_minTitleShare] of the row (a
+/// longer title is cut there, as before), else the actions on their own row
+/// under it at the end edge, so a narrow pane or large text never squeezes
+/// the title to nothing.
+class _HeaderLayout extends MultiChildRenderObjectWidget {
+  const _HeaderLayout({required super.children});
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderHeaderLayout(Directionality.of(context));
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderHeaderLayout renderObject,
+  ) => renderObject.textDirection = Directionality.of(context);
+}
+
+class _HeaderParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderHeaderLayout extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _HeaderParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _HeaderParentData> {
+  _RenderHeaderLayout(this._textDirection);
+  static const double _gap = 8, _minTitleShare = .35;
+  TextDirection _textDirection;
+  set textDirection(TextDirection value) {
+    if (value == _textDirection) return;
+    _textDirection = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _HeaderParentData) {
+      child.parentData = _HeaderParentData();
+    }
+  }
+
+  RenderBox? get _actions => childCount > 1 ? lastChild : null;
+
+  /// (size, title offset, actions offset) for [constraints], with [measure]
+  /// laying out or dry-laying a child under loose constraints.
+  (Size, Offset, Offset) _arrange(
+    BoxConstraints constraints,
+    Size Function(RenderBox child, BoxConstraints constraints) measure,
+  ) {
+    final width = constraints.maxWidth;
+    final loose = BoxConstraints(maxWidth: width);
+    var title = measure(firstChild!, loose);
+    final actionsChild = _actions;
+    final actions = actionsChild == null
+        ? Size.zero
+        : measure(actionsChild, loose);
+    final rtl = _textDirection == TextDirection.rtl;
+    double start(double w) => rtl ? width - w : 0;
+    double end(double w) => rtl ? 0 : width - w;
+    final room = width - actions.width - _gap;
+    if (actionsChild == null ||
+        room >= math.min(title.width, width * _minTitleShare)) {
+      // The title's last layout is the one kept: cut to the room left.
+      if (actionsChild != null && title.width > room) {
+        title = measure(firstChild!, BoxConstraints(maxWidth: room));
+      }
+      final height = math.max(title.height, actions.height);
+      return (
+        constraints.constrain(Size(width, height)),
+        Offset(start(title.width), (height - title.height) / 2),
+        Offset(end(actions.width), (height - actions.height) / 2),
+      );
+    }
+    return (
+      constraints.constrain(Size(width, title.height + actions.height)),
+      Offset(start(title.width), 0),
+      Offset(end(actions.width), title.height),
+    );
+  }
+
+  @override
+  Size computeDryLayout(covariant BoxConstraints constraints) =>
+      _arrange(constraints, (child, c) => child.getDryLayout(c)).$1;
+
+  @override
+  void performLayout() {
+    final (size, title, actions) = _arrange(constraints, (child, c) {
+      child.layout(c, parentUsesSize: true);
+      return child.size;
+    });
+    this.size = size;
+    (firstChild!.parentData! as _HeaderParentData).offset = title;
+    if (_actions case final child?) {
+      (child.parentData! as _HeaderParentData).offset = actions;
+    }
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) {
+    var result = 0.0;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      result = math.max(result, child.getMinIntrinsicWidth(height));
+    }
+    return result;
+  }
+
+  @override
+  double computeMaxIntrinsicWidth(double height) {
+    var result = 0.0;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      result += child.getMaxIntrinsicWidth(height);
+    }
+    return result + (childCount > 1 ? _gap : 0);
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) => _arrange(
+    BoxConstraints(maxWidth: width),
+    (child, c) => child.getDryLayout(c),
+  ).$1.height;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      computeMinIntrinsicHeight(width);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
 }
 
 /// Stable catalogue rows animate insertion and removal without losing gestures.
@@ -955,19 +1153,25 @@ class SummaryCard extends StatelessWidget {
           final stacked =
               size.maxWidth < 480 ||
               MediaQuery.textScalerOf(context).scale(14) > 21;
+          final colors = Theme.of(context).colorScheme;
+          // Text on a selected card takes the role paired with its
+          // secondaryContainer.
           final summary = Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
                 title,
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: selected ? colors.onSecondaryContainer : null,
+                ),
               ),
               const SizedBox(height: 4),
               DefaultTextStyle.merge(
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  color: selected
+                      ? colors.onSecondaryContainer
+                      : colors.onSurfaceVariant,
                 ),
                 child: subtitle,
               ),
@@ -1137,9 +1341,7 @@ class ResourceTile extends StatelessWidget {
                             if (badgeBusy)
                               const SizedBox.square(
                                 dimension: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
+                                child: AppProgressRing(strokeWidth: 2),
                               )
                             else
                               Switch(
@@ -1160,9 +1362,7 @@ class ResourceTile extends StatelessWidget {
                           child: badgeBusy
                               ? const SizedBox.square(
                                   dimension: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
+                                  child: AppProgressRing(strokeWidth: 2),
                                 )
                               : Text(badge!),
                         ),
@@ -1525,19 +1725,12 @@ class AppIconTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!busy) return _tile(context, size, round);
-    final still = MediaQuery.disableAnimationsOf(context);
     return SizedBox.square(
       dimension: size,
       child: Stack(
         alignment: Alignment.center,
         children: [
-          Positioned.fill(
-            child: CircularProgressIndicator(
-              // Reduced motion: a still ring, not a spinner.
-              value: value ?? (still ? 0.25 : null),
-              strokeWidth: 3,
-            ),
-          ),
+          Positioned.fill(child: AppProgressRing(value: value, strokeWidth: 3)),
           _tile(context, size - 12, true),
         ],
       ),
@@ -1663,7 +1856,6 @@ class AppProgressCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context), colors = theme.colorScheme;
-    final still = MediaQuery.disableAnimationsOf(context);
     return Padding(
       padding: margin,
       child: Semantics(
@@ -1687,9 +1879,8 @@ class AppProgressCard extends StatelessWidget {
                         alignment: Alignment.center,
                         children: [
                           Positioned.fill(
-                            child: CircularProgressIndicator(
-                              // Reduced motion: a still ring, not a spinner.
-                              value: value ?? (still ? 0.25 : null),
+                            child: AppProgressRing(
+                              value: value,
                               strokeWidth: 3,
                             ),
                           ),
@@ -2182,7 +2373,7 @@ class AppFormAction extends StatelessWidget {
       icon: busy
           ? const SizedBox.square(
               dimension: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
+              child: AppProgressRing(strokeWidth: 2),
             )
           : Icon(icon),
       label: Text(label),
@@ -2272,7 +2463,7 @@ class AppOperationStatus extends StatelessWidget {
             ),
             if (tone == AppOperationTone.running) ...[
               const SizedBox(height: 8),
-              const LinearProgressIndicator(),
+              const AppProgressBar(),
             ],
             for (var i = 0; i < steps.length; i++)
               Padding(
@@ -2351,20 +2542,29 @@ class AppFormSwitch extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.subtitle,
+    this.subtitleContent,
     this.secondary,
     this.switchKey,
+    this.padding = const EdgeInsets.symmetric(horizontal: 16),
     super.key,
   });
   final String title;
   final String? subtitle;
+
+  /// Several lines under the title, in place of [subtitle].
+  final Widget? subtitleContent;
   final Widget? secondary;
   final bool value;
   final ValueChanged<bool>? onChanged;
   final Key? switchKey;
 
+  /// Zero inside a form, whose fields already have the dialog's inset.
+  final EdgeInsetsGeometry padding;
+
   @override
   Widget build(BuildContext context) {
-    const padding = EdgeInsets.symmetric(horizontal: 16);
+    final details =
+        subtitleContent ?? (subtitle == null ? null : Text(subtitle!));
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(12),
     );
@@ -2383,7 +2583,7 @@ class AppFormSwitch extends StatelessWidget {
           subtitle: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (subtitle != null) Text(subtitle!),
+              ?details,
               Switch(value: value, onChanged: onChanged),
             ],
           ),
@@ -2395,7 +2595,7 @@ class AppFormSwitch extends StatelessWidget {
       contentPadding: padding,
       shape: shape,
       title: Text(title),
-      subtitle: subtitle == null ? null : Text(subtitle!),
+      subtitle: details,
       secondary: secondary,
       value: value,
       onChanged: onChanged,
@@ -3132,7 +3332,7 @@ class AppStatusBanner extends StatelessWidget {
                 ),
               ),
             if (tone == AppStatusTone.progress)
-              LinearProgressIndicator(value: progress, minHeight: 3),
+              AppProgressBar(value: progress, minHeight: 3),
           ],
         );
       },
@@ -3148,9 +3348,14 @@ class AppStatusBanner extends StatelessWidget {
             ? content
             : InkWell(
                 onTap: onTap,
-                child: tooltip == null
-                    ? content
-                    : Tooltip(message: tooltip!, child: content),
+                // The whole banner opens its details: announced as a button;
+                // its own action buttons stay separate targets.
+                child: Semantics(
+                  button: true,
+                  child: tooltip == null
+                      ? content
+                      : Tooltip(message: tooltip!, child: content),
+                ),
               ),
       ),
     );
@@ -3481,7 +3686,9 @@ class _PaneHandleState extends State<_PaneHandle> {
             onHorizontalDragEnd: (_) => _set(active: false),
             child: Center(
               child: AnimatedContainer(
-                duration: AppMotion.reduced,
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : AppMotion.reduced,
                 width: 4,
                 height: lit ? 56 : 48,
                 decoration: BoxDecoration(

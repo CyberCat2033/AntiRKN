@@ -201,7 +201,7 @@ class _ComponentVersionsDialogState extends State<_ComponentVersionsDialog> {
     final children = <Widget>[];
     if (loading) {
       children.addAll([
-        const LinearProgressIndicator(),
+        const AppProgressBar(),
         const SizedBox(height: 12),
         Text(l.versionsLoading),
       ]);
@@ -227,10 +227,7 @@ class _ComponentVersionsDialogState extends State<_ComponentVersionsDialog> {
         ),
       );
       if (resolving) {
-        children.addAll([
-          const SizedBox(height: 12),
-          const LinearProgressIndicator(),
-        ]);
+        children.addAll([const SizedBox(height: 12), const AppProgressBar()]);
       }
       if (assetMissing) {
         children.addAll([

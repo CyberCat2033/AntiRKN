@@ -200,7 +200,7 @@ class _ProfileShareSheetState extends State<ProfileShareSheet> {
                       icon: regenerating && result != null
                           ? const SizedBox.square(
                               dimension: 24,
-                              child: CircularProgressIndicator(strokeWidth: 2),
+                              child: AppProgressRing(strokeWidth: 2),
                             )
                           : const Icon(Icons.refresh),
                     ),
@@ -229,7 +229,7 @@ class _ProfileShareSheetState extends State<ProfileShareSheet> {
                         children: [
                           const SizedBox.square(
                             dimension: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                            child: AppProgressRing(strokeWidth: 2),
                           ),
                           const SizedBox(width: AppLayout.gap),
                           Expanded(
@@ -350,7 +350,7 @@ class _ProfileShareSheetState extends State<ProfileShareSheet> {
                               c.hasObservedRunning)
                           ? const SizedBox.square(
                               dimension: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
+                              child: AppProgressRing(strokeWidth: 2),
                             )
                           : const Icon(Icons.cloud_upload_outlined),
                       label: Text(

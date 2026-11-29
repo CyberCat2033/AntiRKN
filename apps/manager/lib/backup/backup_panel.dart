@@ -160,7 +160,7 @@ class _BackupDialogState extends State<_BackupDialog> {
                 // Fixed height: the bar appearing must not move the form.
                 SizedBox(
                   height: 4,
-                  child: c.busy ? const LinearProgressIndicator() : null,
+                  child: c.busy ? const AppProgressBar() : null,
                 ),
                 const SizedBox(height: AppLayout.smallGap),
                 if (c.busy) Text(l.backupWorking),

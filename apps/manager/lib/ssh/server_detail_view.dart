@@ -527,7 +527,7 @@ class _ServerDetailViewState extends State<ServerDetailView> {
       if (!c.initialised) {
         final issue = c.vaultError;
         if (c.vaultBusy || issue == null) {
-          return const Center(child: CircularProgressIndicator());
+          return const Center(child: AppProgressRing());
         }
         // Opening the vault failed: never leave an endless spinner without a
         // way back or a retry.
@@ -870,7 +870,7 @@ class _ProtocolTile extends StatelessWidget {
                     if (busy)
                       const SizedBox.square(
                         dimension: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: AppProgressRing(strokeWidth: 2),
                       )
                     else if (onRemove != null)
                       AppMoreMenu(

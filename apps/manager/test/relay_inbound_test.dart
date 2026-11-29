@@ -334,7 +334,12 @@ void main() {
 
   bool switchEnabled(WidgetTester tester) =>
       tester
-          .widget<SwitchListTile>(find.byKey(const ValueKey('relay-switch')))
+          .widget<Switch>(
+            find.descendant(
+              of: find.byKey(const ValueKey('relay-switch')),
+              matching: find.byType(Switch),
+            ),
+          )
           .onChanged !=
       null;
 

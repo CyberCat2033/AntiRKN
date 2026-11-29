@@ -8,8 +8,9 @@ import 'vpn_controller.dart';
 
 /// Status above the client list, shown only when there is something to
 /// say. Nowhere to connect is a standing state of the setup and is said on
-/// its own; of the passing states only the most pressing is shown: Google
-/// sign-in, a check in progress, profiles that failed to publish.
+/// its own; of the passing states only the most pressing is shown: a check
+/// in progress (saying a needed Google sign-in), Google sign-in, profiles
+/// that failed to publish.
 class ClientsStatusCard extends StatelessWidget {
   const ClientsStatusCard({
     required this.vpn,
@@ -48,29 +49,35 @@ class ClientsStatusCard extends StatelessWidget {
     final configured = pub?.settings != null;
     final failed = configured ? pub!.publicationErrorUserIds : const <String>[];
     final Widget? banner;
-    if (configured && pub!.needsAuthorization) {
+    final signIn = configured && pub!.needsAuthorization;
+    final signInAction = TextButton(
+      key: const ValueKey('clients-sign-in-action'),
+      onPressed: signIn && !pub.editing ? pub.authorize : null,
+      child: Text(l.googleSignIn),
+    );
+    if (syncing || pub?.hasActiveSync == true) {
+      // A running check is never hidden; a needed sign-in is said in it.
+      final total = pub?.activeSyncTotal ?? 0;
+      final done = pub?.activeSyncCompleted ?? 0;
+      banner = AppStatusBanner(
+        key: const ValueKey('clients-sync-progress'),
+        title: l.clientsSyncTitle,
+        message: signIn
+            ? l.clientsSignInMessage
+            : total > 0
+            ? l.clientsSyncProgress(done, total)
+            : null,
+        progress: total > 0 ? (done / total).clamp(0.0, 1.0) : null,
+        actions: [if (signIn) signInAction],
+      );
+    } else if (signIn) {
       banner = AppStatusBanner(
         key: const ValueKey('clients-sign-in'),
         tone: AppStatusTone.attention,
         icon: Icons.account_circle_outlined,
         title: l.googleReauthorize,
         message: l.clientsSignInMessage,
-        actions: [
-          TextButton(
-            key: const ValueKey('clients-sign-in-action'),
-            onPressed: pub.editing ? null : pub.authorize,
-            child: Text(l.googleSignIn),
-          ),
-        ],
-      );
-    } else if (syncing || pub?.hasActiveSync == true) {
-      final total = pub?.activeSyncTotal ?? 0;
-      final done = pub?.activeSyncCompleted ?? 0;
-      banner = AppStatusBanner(
-        key: const ValueKey('clients-sync-progress'),
-        title: l.clientsSyncTitle,
-        message: total > 0 ? l.clientsSyncProgress(done, total) : null,
-        progress: total > 0 ? (done / total).clamp(0.0, 1.0) : null,
+        actions: [signInAction],
       );
     } else if (failed.isNotEmpty) {
       final names = [

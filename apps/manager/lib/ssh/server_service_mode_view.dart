@@ -170,11 +170,11 @@ class ServerServiceModeSection extends StatelessWidget {
               // On and off both ask first; the way back runs on its own
               // and is cancelled below, not with the switch.
               guarded(
-                SwitchListTile(
-                  key: const ValueKey('service-mode-switch'),
+                AppFormSwitch(
+                  switchKey: const ValueKey('service-mode-switch'),
                   secondary: const Icon(Icons.construction_outlined),
-                  title: Text(l.serviceModeTitle),
-                  subtitle: stateText == null
+                  title: l.serviceModeTitle,
+                  subtitleContent: stateText == null
                       ? Text(l.serviceModeHelp)
                       : Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -187,7 +187,6 @@ class ServerServiceModeSection extends StatelessWidget {
                             Text(l.serviceModeHelp),
                           ],
                         ),
-                  isThreeLine: true,
                   value: mode != null,
                   onChanged: !ready || returning
                       ? null
@@ -205,7 +204,7 @@ class ServerServiceModeSection extends StatelessWidget {
                               style: theme.textTheme.bodyMedium,
                             ),
                             const SizedBox(height: 8),
-                            const LinearProgressIndicator(
+                            const AppProgressBar(
                               key: ValueKey('service-mode-progress'),
                             ),
                           ],

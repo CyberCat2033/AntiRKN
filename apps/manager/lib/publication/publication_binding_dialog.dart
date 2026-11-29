@@ -149,102 +149,100 @@ class _PublicationBindingDialogState extends State<PublicationBindingDialog> {
         title: Text(l.publicationBindTitle),
         content: SizedBox(
           width: 620,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(widget.user.name),
-                Text(l.publicationBindHelp),
-                const SizedBox(height: 12),
-                TextField(
-                  key: const ValueKey('publication-file-link'),
-                  controller: link,
-                  enabled: !busy,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  decoration: InputDecoration(labelText: l.publicationFileLink),
-                  onSubmitted: busy ? null : (_) => submit(),
-                  onChanged: (_) => setState(() {
-                    preview = null;
-                    issue = null;
-                  }),
-                ),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    OutlinedButton(
-                      onPressed: busy ? null : inspect,
-                      child: Text(l.publicationInspect),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(widget.user.name),
+              Text(l.publicationBindHelp),
+              const SizedBox(height: 12),
+              TextField(
+                key: const ValueKey('publication-file-link'),
+                controller: link,
+                enabled: !busy,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(labelText: l.publicationFileLink),
+                onSubmitted: busy ? null : (_) => submit(),
+                onChanged: (_) => setState(() {
+                  preview = null;
+                  issue = null;
+                }),
+              ),
+              Wrap(
+                spacing: 8,
+                children: [
+                  OutlinedButton(
+                    onPressed: busy ? null : inspect,
+                    child: Text(l.publicationInspect),
+                  ),
+                  TextButton.icon(
+                    key: const ValueKey('publication-pick-file'),
+                    onPressed: busy || !c.pickerReady
+                        ? null
+                        : () => inspect(pick: true),
+                    icon: const Icon(Icons.folder_open),
+                    label: Text(l.publicationPickFile),
+                  ),
+                ],
+              ),
+              if (!c.pickerReady) Text(l.publicationPickerSetupHelp),
+              if (busy) const AppProgressBar(),
+              if (picking) Text(l.publicationPickerWaiting),
+              if (issue != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    ['missing', 'forbidden', 'unauthorized'].contains(issue)
+                        ? l.publicationFileAccessHelp
+                        : issue == 'picker'
+                        ? l.publicationPickerSetupHelp
+                        : issue == 'invalid'
+                        ? l.publicationBindInvalid
+                        : publicationMessage(l, issue),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
                     ),
-                    TextButton.icon(
-                      key: const ValueKey('publication-pick-file'),
-                      onPressed: busy || !c.pickerReady
-                          ? null
-                          : () => inspect(pick: true),
-                      icon: const Icon(Icons.folder_open),
-                      label: Text(l.publicationPickFile),
-                    ),
-                  ],
+                  ),
                 ),
-                if (!c.pickerReady) Text(l.publicationPickerSetupHelp),
-                if (busy) const LinearProgressIndicator(),
-                if (picking) Text(l.publicationPickerWaiting),
-                if (issue != null)
+              if (value != null) ...[
+                const Divider(),
+                Text(
+                  value.file.name,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                SelectableText(value.file.id),
+                Text(l.publicationBindReplace),
+                Text(
+                  c.settings?.access == PublicationAccess.link
+                      ? l.publicationLinkHelp
+                      : l.publicationPrivateHelp,
+                ),
+                AppExpansionTile(
+                  key: const PageStorageKey('binding-old-preview'),
+                  title: Text(l.publicationOldContent),
+                  children: [SelectableText(excerpt(value.content))],
+                ),
+                if (value.draft case final draft?)
+                  AppExpansionTile(
+                    key: const PageStorageKey('binding-new-preview'),
+                    title: Text(l.publicationNewContent),
+                    children: [
+                      SelectableText(excerpt(utf8.decode(draft.bytes))),
+                    ],
+                  )
+                else
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
-                      ['missing', 'forbidden', 'unauthorized'].contains(issue)
-                          ? l.publicationFileAccessHelp
-                          : issue == 'picker'
-                          ? l.publicationPickerSetupHelp
-                          : issue == 'invalid'
-                          ? l.publicationBindInvalid
-                          : publicationMessage(l, issue),
+                      l.vpnLastProfile,
                       style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
+                        color: Theme.of(context).colorScheme.primary,
                       ),
                     ),
                   ),
-                if (value != null) ...[
-                  const Divider(),
-                  Text(
-                    value.file.name,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  SelectableText(value.file.id),
-                  Text(l.publicationBindReplace),
-                  Text(
-                    c.settings?.access == PublicationAccess.link
-                        ? l.publicationLinkHelp
-                        : l.publicationPrivateHelp,
-                  ),
-                  AppExpansionTile(
-                    key: const PageStorageKey('binding-old-preview'),
-                    title: Text(l.publicationOldContent),
-                    children: [SelectableText(excerpt(value.content))],
-                  ),
-                  if (value.draft case final draft?)
-                    AppExpansionTile(
-                      key: const PageStorageKey('binding-new-preview'),
-                      title: Text(l.publicationNewContent),
-                      children: [
-                        SelectableText(excerpt(utf8.decode(draft.bytes))),
-                      ],
-                    )
-                  else
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        l.vpnLastProfile,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                      ),
-                    ),
-                ],
               ],
-            ),
+            ],
           ),
         ),
         actions: [

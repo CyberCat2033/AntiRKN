@@ -112,7 +112,7 @@ class AccessLinkView extends StatelessWidget {
       if (loading)
         const Padding(
           padding: EdgeInsets.only(top: 12),
-          child: LinearProgressIndicator(),
+          child: AppProgressBar(),
         ),
       if (link case final text?) ...[
         if (hint != null) ...[

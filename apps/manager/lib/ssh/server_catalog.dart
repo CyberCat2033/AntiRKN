@@ -394,7 +394,7 @@ class _ServerCatalogState extends State<ServerCatalog> {
             // the list under the pointer (UI-63).
             SizedBox(
               height: 4,
-              child: c.loading ? const LinearProgressIndicator() : null,
+              child: c.loading ? const AppProgressBar() : null,
             ),
             if (c.error case final issue?) ...[
               AppNotice(

@@ -31,7 +31,7 @@ class VpnPlanView extends StatelessWidget {
             c.foregroundBusy &&
             (jobServerId == null ||
                 c.currentJob(jobServerId!)?.terminal != false))
-          const LinearProgressIndicator(),
+          const AppProgressBar(),
         if (c.visibleError case final error?)
           Semantics(
             liveRegion: true,
@@ -136,7 +136,7 @@ class VpnJobView extends StatelessWidget {
                     runnerStateLabel(l, job.status))
               Text(vpnMessage(l, job.events.last.code)),
             if (!job.terminal) ...[
-              LinearProgressIndicator(
+              AppProgressBar(
                 value: job.count > 0 ? job.checkpoint / job.count : null,
               ),
               Text('${job.checkpoint} / ${job.count}'),

@@ -166,7 +166,7 @@ class _ClientEgressCardState extends State<ClientEgressCard> {
               if (busy && !dialogOpen)
                 const Padding(
                   padding: EdgeInsets.only(top: 8),
-                  child: LinearProgressIndicator(),
+                  child: AppProgressBar(),
                 ),
               if (failure != null)
                 AppNotice(
@@ -484,7 +484,7 @@ class _ClientEgressFormState extends State<ClientEgressForm> {
             if (busy)
               const Padding(
                 padding: EdgeInsets.only(top: 12),
-                child: LinearProgressIndicator(),
+                child: AppProgressBar(),
               ),
           ],
         ),

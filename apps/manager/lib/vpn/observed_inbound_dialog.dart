@@ -234,7 +234,7 @@ class _ObservedInboundDialogState extends State<ObservedInboundDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (loading) const LinearProgressIndicator(),
+              if (loading) const AppProgressBar(),
               if (failed)
                 AppNotice(
                   error: true,

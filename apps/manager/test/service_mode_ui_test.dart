@@ -7,6 +7,7 @@ import 'package:antirkn_manager/ssh/server_service_mode_view.dart';
 import 'package:antirkn_manager/vpn/connection_check_view.dart';
 import 'package:antirkn_manager/vpn/server_operations_banner.dart';
 import 'package:antirkn_manager/vpn/vpn_controller.dart';
+import 'package:antirkn_manager/vpn/vpn_plan_view.dart';
 import 'package:antirkn_manager/vpn/vpn_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,8 +16,12 @@ import 'service_mode_flow_test.dart' as sm;
 import 'ssh_support.dart' as ssh;
 import 'vpn_controller_test.dart' as f;
 
-SwitchListTile _switch(WidgetTester tester) => tester.widget<SwitchListTile>(
-  find.byKey(const ValueKey('service-mode-switch')),
+// The switch beside the text, or under it with large text (AppFormSwitch).
+Switch _switch(WidgetTester tester) => tester.widget<Switch>(
+  find.descendant(
+    of: find.byKey(const ValueKey('service-mode-switch')),
+    matching: find.byType(Switch),
+  ),
 );
 bool switchOn(WidgetTester tester) => _switch(tester).value;
 bool switchEnabled(WidgetTester tester) => _switch(tester).onChanged != null;
@@ -544,6 +549,32 @@ void main() {
       find.byKey(const ValueKey('server-operations-banner')),
       findsNothing,
     );
+
+    // A person's apply while that work shows its bar: one bar on the page.
+    expect(ServerOperationsBanner.showsProgress(c), isTrue);
+    c.busy = true;
+    await tester.pumpWidget(
+      app(
+        Column(
+          children: [
+            ServerOperationsBanner(
+              controller: c,
+              serverName: (id) => 'Server $id',
+            ),
+            VpnPlanView(
+              controller: c,
+              serverName: (id) => 'Server $id',
+              showProgress: !ServerOperationsBanner.showsProgress(c),
+            ),
+          ],
+        ),
+        locale: 'en',
+        scale: 1,
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    c.busy = false;
   });
 
   test('service mode codes have their own messages', () {

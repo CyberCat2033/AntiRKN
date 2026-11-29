@@ -277,7 +277,7 @@ class _EditExistingAwgState extends State<_EditExistingAwg> {
                     }),
                   ),
                 ),
-              if (busy) const LinearProgressIndicator(),
+              if (busy) const AppProgressBar(),
               if (error != null)
                 AppNotice(message: vpnMessage(l, error!), error: true),
               if (preview != null) ...[

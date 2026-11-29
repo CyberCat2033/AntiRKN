@@ -4,6 +4,7 @@ import 'package:antirkn_manager/l10n/app_localizations.dart';
 import 'package:antirkn_manager/vpn/client_traffic_view.dart';
 import 'package:antirkn_manager/vpn/users_page.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../client_traffic_test.dart' as traffic;
@@ -124,6 +125,77 @@ void main() {
         expect(find.byKey(const ValueKey('vpn-sync-force')), findsOne);
         expect(tester.takeException(), isNull);
       });
+    }
+  }
+
+  // Medium text, Russian, with and without a card beside the list: the
+  // header never squeezes its title nor overflows (2026-11-29: 8 dp title
+  // and a 102 dp overflow with a card open at 1200 dp).
+  for (final open in [false, true]) {
+    for (final width in [600.0, 1200.0]) {
+      for (final scale in [1.3, 1.5]) {
+        testWidgets(
+          'clients header keeps its title at $width dp, text x$scale, card ${open ? 'open' : 'closed'}',
+          (tester) async {
+            tester.view.physicalSize = Size(width, 1000);
+            tester.view.devicePixelRatio = 1;
+            addTearDown(tester.view.resetPhysicalSize);
+            addTearDown(tester.view.resetDevicePixelRatio);
+            final c = fixtures.controller(fixtures.MemoryVpn(), {});
+            addTearDown(c.dispose);
+            await tester.runAsync(() async {
+              await c.load();
+              await c.saveUser(
+                VpnUser(id: traffic.alice, login: 'alice', name: 'Alice'),
+              );
+            });
+            final t = traffic.controller();
+            addTearDown(t.dispose);
+            await tester.runAsync(t.load);
+            await tester.pumpWidget(
+              MaterialApp(
+                locale: const Locale('ru'),
+                supportedLocales: AppLocalizations.supportedLocales,
+                localizationsDelegates: AppLocalizations.localizationsDelegates,
+                theme: AppTheme.create(Brightness.light),
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context).copyWith(
+                    textScaler: TextScaler.linear(scale),
+                    disableAnimations: true,
+                  ),
+                  child: child!,
+                ),
+                home: Scaffold(
+                  body: UsersPage(
+                    controller: c,
+                    traffic: t,
+                    serverName: (s) => s,
+                    exporter: _Export(),
+                    motion: MotionPreference.off,
+                  ),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+            if (open) {
+              await tester.tap(find.text('Alice'));
+              await tester.pumpAndSettle();
+            }
+            expect(tester.takeException(), isNull);
+            final title = tester.renderObject<RenderParagraph>(
+              find.text('Клиенты').first,
+            );
+            expect(
+              title.size.width,
+              moreOrLessEquals(
+                title.getMaxIntrinsicWidth(double.infinity),
+                epsilon: 1,
+              ),
+            );
+            expect(find.byKey(const ValueKey('vpn-user-add')), findsOneWidget);
+          },
+        );
+      }
     }
   }
 }

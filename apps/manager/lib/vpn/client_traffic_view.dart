@@ -51,7 +51,7 @@ class _RefreshButton extends StatelessWidget {
       icon: controller.busy
           ? const SizedBox.square(
               dimension: 20,
-              child: CircularProgressIndicator(strokeWidth: 2),
+              child: AppProgressRing(strokeWidth: 2),
             )
           : const Icon(Icons.refresh),
     ),
@@ -76,6 +76,8 @@ class _UsageCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context), colors = theme.colorScheme;
     String value(int? bytes) => bytes == null ? '—' : serverBytes(bytes);
+    // On the selected card's secondaryContainer, its paired role.
+    final text = selected ? colors.onSecondaryContainer : null;
     return Semantics(
       selected: selected,
       child: SummaryCard(
@@ -94,7 +96,7 @@ class _UsageCard extends StatelessWidget {
                 Flexible(
                   child: Text(
                     value(usage?.down),
-                    style: theme.textTheme.titleLarge,
+                    style: theme.textTheme.titleLarge?.copyWith(color: text),
                   ),
                 ),
               ],
@@ -106,7 +108,7 @@ class _UsageCard extends StatelessWidget {
                 Flexible(
                   child: Text(
                     value(usage?.up),
-                    style: theme.textTheme.bodyMedium,
+                    style: theme.textTheme.bodyMedium?.copyWith(color: text),
                   ),
                 ),
               ],
@@ -715,33 +717,41 @@ class _Bar extends StatelessWidget {
       selected: selected,
       label: label,
       excludeSemantics: true,
-      child: InkWell(
-        borderRadius: radius,
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 2),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              if (upHeight > 0)
-                Container(
-                  height: upHeight,
+      // Its own Material: the bars' ink stays inside the scrolled sheet.
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: radius,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                // Ink, not Container: the bars are painted on the InkWell's
+                // Material, so its splash, hover and focus show over them.
+                if (upHeight > 0)
+                  Ink(
+                    height: upHeight,
+                    decoration: BoxDecoration(
+                      color: colors.tertiary.withValues(alpha: alpha),
+                      borderRadius: radius,
+                    ),
+                  ),
+                if (upHeight > 0 && downHeight > 0) const SizedBox(height: 2),
+                Ink(
+                  height: downHeight > 0 ? downHeight : 2,
                   decoration: BoxDecoration(
-                    color: colors.tertiary.withValues(alpha: alpha),
+                    color:
+                        (downHeight > 0
+                                ? colors.primary
+                                : colors.outlineVariant)
+                            .withValues(alpha: alpha),
                     borderRadius: radius,
                   ),
                 ),
-              if (upHeight > 0 && downHeight > 0) const SizedBox(height: 2),
-              Container(
-                height: downHeight > 0 ? downHeight : 2,
-                decoration: BoxDecoration(
-                  color:
-                      (downHeight > 0 ? colors.primary : colors.outlineVariant)
-                          .withValues(alpha: alpha),
-                  borderRadius: radius,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

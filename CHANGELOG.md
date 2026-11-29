@@ -18,6 +18,12 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Certbot's error text no longer leaves the server; the app gets only the error code.
 - Linux and Windows: a Google sign-in made with an imported Desktop client (0.1.2) moves to the client built into the app at the next sign-in, and a sign-in that the old client can no longer refresh asks to sign in again instead of showing a configuration error. A new secret of the built-in client is picked up without signing in again.
 - Choosing "Keep this device's data" after a sync conflict no longer brings back a client another device has finished deleting. Choosing the cloud version while another device uploads a newer one compares the versions again instead of applying one that was not shown.
+- With system animations turned off, progress bars and rings no longer move: they stand still, and the pane divider no longer animates.
+- Page headers no longer squeeze their title: when the buttons do not fit beside it (a narrow pane, a client card open beside the list, large text), they move to a row under the title. With a client card open at 1200 dp the Clients header no longer overflows.
+- While servers are being checked, the Clients page keeps showing that progress even when Google needs a new sign-in; the sign-in button is in the same banner. Applying a change while servers are busy shows one progress bar instead of two.
+- A selected client is announced as selected by screen readers and uses the matching text colour; selected traffic cards too. Banners that open details are announced as buttons.
+- Switches in forms and settings move under their text with large text instead of squeezing it.
+- Traffic chart bars show the tap, hover and keyboard focus highlight over the bars.
 
 ## [0.1.3] - 2026-11-29
 

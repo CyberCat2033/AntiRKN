@@ -140,6 +140,13 @@ void main() {
     expect(byKey('clients-sign-in-action'), findsOneWidget);
     expect(byKey('publication-failures'), findsNothing);
 
+    // A running check stays visible and says the sign-in, with its action.
+    await show(syncing: true);
+    expect(byKey('clients-sync-progress'), findsOneWidget);
+    expect(byKey('clients-sign-in'), findsNothing);
+    expect(byKey('clients-sign-in-action'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+
     c.error = null;
     await show();
     expect(byKey('publication-failures'), findsOneWidget);

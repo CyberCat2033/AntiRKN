@@ -278,7 +278,7 @@ class _SshHardenDialogState extends State<_SshHardenDialog> {
               const Center(
                 child: Padding(
                   padding: EdgeInsets.symmetric(vertical: 24),
-                  child: CircularProgressIndicator(),
+                  child: AppProgressRing(),
                 ),
               ),
               Text(
@@ -295,7 +295,7 @@ class _SshHardenDialogState extends State<_SshHardenDialog> {
                   child: Column(
                     children: [
                       if (_testInProgress)
-                        const CircularProgressIndicator()
+                        const AppProgressRing()
                       else
                         Icon(
                           Icons.warning_amber_rounded,
@@ -350,7 +350,7 @@ class _SshHardenDialogState extends State<_SshHardenDialog> {
               const Center(
                 child: Padding(
                   padding: EdgeInsets.symmetric(vertical: 24),
-                  child: CircularProgressIndicator(),
+                  child: AppProgressRing(),
                 ),
               ),
             ],

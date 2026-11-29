@@ -68,7 +68,7 @@ mixin TtPlannedState<T extends StatefulWidget> on State<T> {
   }
 
   List<Widget> status(AppLocalizations l) => [
-    if (busy) const LinearProgressIndicator(),
+    if (busy) const AppProgressBar(),
     if (error != null) AppNotice(message: vpnMessage(l, error!), error: true),
     if (preview != null) ...[
       const Divider(),

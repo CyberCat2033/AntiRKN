@@ -149,7 +149,7 @@ class _GoogleAccountPanelState extends State<GoogleAccountPanel> {
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_busy) const LinearProgressIndicator(),
+        if (_busy) const AppProgressBar(),
         if (error != null)
           AppNotice(
             key: const ValueKey('google-account-error'),
@@ -258,10 +258,10 @@ class _GoogleAccountPanelState extends State<GoogleAccountPanel> {
             _SyncStatusTile(sync: sync, busy: _busy),
             if (sync.divergence != null) SyncDivergenceNotice(sync: sync),
             const Divider(indent: 17, endIndent: 17),
-            SwitchListTile(
-              key: const ValueKey('google-auto-sync'),
-              title: Text(l.autoSyncTitle),
-              subtitle: Text(l.uiSyncAutomaticHelp),
+            AppFormSwitch(
+              switchKey: const ValueKey('google-auto-sync'),
+              title: l.autoSyncTitle,
+              subtitle: l.uiSyncAutomaticHelp,
               value: sync.enabled,
               onChanged: _busy
                   ? null

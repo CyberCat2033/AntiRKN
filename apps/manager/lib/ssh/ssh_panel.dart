@@ -338,7 +338,7 @@ class _SshPanelState extends State<SshPanel> {
     return [
       if (c.hasSavedProfile || c.stage != SshStage.idle) ...[
         _status(context, c),
-        if (_showsProgress(c)) const LinearProgressIndicator(),
+        if (_showsProgress(c)) const AppProgressBar(),
         const SizedBox(height: AppLayout.gap),
       ],
       ?_issue(c, l),
@@ -419,7 +419,7 @@ class _SshPanelState extends State<SshPanel> {
                 _supporting(context, l.sshKeyHelp),
                 if (c.picking) ...[
                   const SizedBox(height: AppLayout.smallGap),
-                  const LinearProgressIndicator(),
+                  const AppProgressBar(),
                 ],
                 const SizedBox(height: AppLayout.smallGap),
                 Wrap(
@@ -486,7 +486,7 @@ class _SshPanelState extends State<SshPanel> {
             issue,
           ],
           const SizedBox(height: AppLayout.gap),
-          if (_showsProgress(c)) const LinearProgressIndicator(),
+          if (_showsProgress(c)) const AppProgressBar(),
           Semantics(liveRegion: true, child: Text(_stageLabel(l, c.stage))),
           const SizedBox(height: AppLayout.gap),
           if (widget.showConnectionActions)
@@ -533,7 +533,7 @@ class _SshPanelState extends State<SshPanel> {
         children: [
           // One bar: a vault write the person waits for, else the
           // connection (UI-42).
-          if (c.vaultSaving && !_wizardOpen) const LinearProgressIndicator(),
+          if (c.vaultSaving && !_wizardOpen) const AppProgressBar(),
           if (c.vaultError case final issue?)
             AppNotice(message: vaultIssueLabel(l, issue), error: true),
           if (!c.initialised && !c.vaultBusy)

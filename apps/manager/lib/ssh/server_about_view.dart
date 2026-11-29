@@ -228,7 +228,7 @@ class ServerAboutView extends StatelessWidget {
                   ),
                   if (free != null && total != null && total > 0) ...[
                     const SizedBox(height: 18),
-                    LinearProgressIndicator(
+                    AppProgressBar(
                       value: (1 - free / total).clamp(0, 1),
                       minHeight: 8,
                       borderRadius: BorderRadius.circular(8),

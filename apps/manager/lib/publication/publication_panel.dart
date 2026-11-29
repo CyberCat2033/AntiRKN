@@ -118,7 +118,7 @@ class _PublicationSettingsState extends State<PublicationSettingsPanel> {
               icon: const Icon(Icons.add_link),
               label: Text(l.publicationAuthorize),
             ),
-          if (c.editing) const LinearProgressIndicator(),
+          if (c.editing) const AppProgressBar(),
           // An unauthorized error and the account error read the same:
           // one line (UI-51).
           for (final message in {
@@ -241,9 +241,9 @@ class _PublicationSettingsState extends State<PublicationSettingsPanel> {
                 child: Text(l.publicationCompleteSetup),
               )
             else
-              SwitchListTile(
-                title: Text(l.publicationAuto),
-                subtitle: Text(l.uiPublicationAutoHelp),
+              AppFormSwitch(
+                title: l.publicationAuto,
+                subtitle: l.uiPublicationAutoHelp,
                 value: c.enabling ?? settings.enabled,
                 onChanged: c.editing ? null : c.setEnabled,
               ),
@@ -331,7 +331,7 @@ class UserPublicationView extends StatelessWidget {
                   : l.publicationWaiting,
             ),
           if (!published && (controller.busy || isUserBusy))
-            const LinearProgressIndicator(),
+            const AppProgressBar(),
           if (!published) ...[
             const SizedBox(height: 8),
             Wrap(
@@ -552,7 +552,7 @@ class _RenameFolderDialogState extends State<_RenameFolderDialog> {
                   errorText: invalid ? l.publicationFolderNameInvalid : null,
                 ),
               ),
-              if (busy) const LinearProgressIndicator(),
+              if (busy) const AppProgressBar(),
               if (failure != null)
                 AppNotice(
                   message: failure!,

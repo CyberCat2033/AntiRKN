@@ -589,17 +589,17 @@ class AppUpdateSettings extends StatelessWidget {
         AppSettingsSection(
           child: Column(
             children: [
-              SwitchListTile(
-                key: const ValueKey('app-update-automatic'),
-                title: Text(l.updatesAutomatic),
-                subtitle: Text(l.uiUpdatesAutomaticHelp),
+              AppFormSwitch(
+                switchKey: const ValueKey('app-update-automatic'),
+                title: l.updatesAutomatic,
+                subtitle: l.uiUpdatesAutomaticHelp,
                 value: c.automatic,
                 onChanged: (v) => c.setPreference(automatic: v),
               ),
-              SwitchListTile(
-                key: const ValueKey('app-update-suggestions'),
-                title: Text(l.updatesSuggestions),
-                subtitle: Text(l.uiUpdatesSuggestionsHelp),
+              AppFormSwitch(
+                switchKey: const ValueKey('app-update-suggestions'),
+                title: l.updatesSuggestions,
+                subtitle: l.uiUpdatesSuggestionsHelp,
                 value: c.suggestions,
                 onChanged: (v) => c.setPreference(suggestions: v),
               ),

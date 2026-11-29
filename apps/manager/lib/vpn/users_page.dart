@@ -868,7 +868,10 @@ class _UsersPageState extends State<UsersPage> {
                                 (showProgress) => VpnPlanView(
                                   controller: c,
                                   serverName: serverName,
-                                  showProgress: showProgress,
+                                  // One bar: the operations banner's, if any.
+                                  showProgress:
+                                      showProgress &&
+                                      !ServerOperationsBanner.showsProgress(c),
                                 ),
                               ),
                               if (total == 0)
@@ -1000,12 +1003,11 @@ class _DisabledHeader extends StatelessWidget {
         decoration: BoxDecoration(
           border: Border(top: BorderSide(color: colors.outlineVariant)),
         ),
+        // A row of the list card like the client rows: square ink, the
+        // card clips its own corners at the ends.
         child: Material(
           type: MaterialType.transparency,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppLayout.radius),
-          ),
+          clipBehavior: Clip.hardEdge,
           child: Semantics(
             button: true,
             expanded: open,
@@ -1147,6 +1149,10 @@ class UserTile extends StatelessWidget {
             clipBehavior: Clip.hardEdge,
             child: ListTile(
               key: ValueKey('client-${user.id}'),
+              // Selected or open: announced as selected, with the M3 pair of
+              // the secondaryContainer background.
+              selected: isSelected,
+              selectedColor: Theme.of(context).colorScheme.onSecondaryContainer,
               leading: CatalogSelectionLeading(
                 active: selection.active,
                 selected: isSelected,
@@ -1166,7 +1172,7 @@ class UserTile extends StatelessWidget {
               // stays fully legible and live (no Opacity layer, UI-59).
               title: Text(
                 user.name,
-                style: user.enabled
+                style: user.enabled || isSelected
                     ? null
                     : Theme.of(context).textTheme.titleMedium?.copyWith(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -1340,7 +1346,7 @@ class UserTile extends StatelessWidget {
     if (pub.isUserInFlight(user.id)) {
       icon = const SizedBox.square(
         dimension: 18,
-        child: CircularProgressIndicator(strokeWidth: 2),
+        child: AppProgressRing(strokeWidth: 2),
       );
     } else if (pub.isUserCompleted(user.id)) {
       icon = Icon(Icons.check_circle, color: colors.primary);
@@ -1461,175 +1467,167 @@ class _UserFormState extends State<_UserForm> {
       canPop: !saving,
       child: AppFormDialog(
         title: Text(widget.user == null ? l.vpnAddUser : l.vpnEdit),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                key: const ValueKey('vpn-user-name'),
-                controller: name,
-                decoration: InputDecoration(labelText: l.vpnName),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              key: const ValueKey('vpn-user-name'),
+              controller: name,
+              decoration: InputDecoration(labelText: l.vpnName),
+            ),
+            AppFormSwitch(
+              padding: EdgeInsets.zero,
+              title: l.vpnEnabled,
+              value: enabled,
+              onChanged: (v) {
+                setState(() => enabled = v);
+              },
+            ),
+            const Divider(),
+            AppFormSwitch(
+              switchKey: const ValueKey('vpn-user-individual-template'),
+              padding: EdgeInsets.zero,
+              title: l.vpnIndividualTemplate,
+              subtitle: individualTemplate
+                  ? l.vpnIndividualTemplateHelp
+                  : l.vpnSharedTemplateHelp,
+              value: individualTemplate,
+              onChanged: (value) => setState(() => individualTemplate = value),
+            ),
+            if (individualTemplate)
+              TemplateSettings(
+                controller: template,
+                emptyMessage: l.vpnIndividualTemplateRequired,
               ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(l.vpnEnabled),
-                value: enabled,
-                onChanged: (v) {
-                  setState(() => enabled = v);
+            if (widget.user == null &&
+                widget.publications?.settings?.enabled == true &&
+                widget.publications?.settings?.folderReady == true) ...[
+              const Divider(),
+              TextField(
+                key: const ValueKey('vpn-user-custom-link'),
+                controller: customLink,
+                decoration: InputDecoration(
+                  labelText: l.publicationFileLink,
+                  hintText: 'https://drive.google.com/...',
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  OutlinedButton.icon(
+                    key: const ValueKey('vpn-user-pick-file'),
+                    onPressed:
+                        picking || widget.publications?.pickerReady != true
+                        ? null
+                        : () async {
+                            setState(() => picking = true);
+                            try {
+                              final target = await widget.publications!
+                                  .pickFile();
+                              if (target != null && mounted) {
+                                customLink.text = target.resourceKey == null
+                                    ? target.fileId
+                                    : Uri.https('drive.google.com', '/uc', {
+                                        'id': target.fileId,
+                                        'resourcekey': target.resourceKey!,
+                                      }).toString();
+                              }
+                            } catch (_) {}
+                            if (mounted) setState(() => picking = false);
+                          },
+                    icon: const Icon(Icons.folder_open),
+                    label: Text(l.publicationPickFile),
+                  ),
+                ],
+              ),
+            ],
+            if (widget.user != null && widget.publications != null)
+              ListenableBuilder(
+                listenable: Listenable.merge([
+                  name,
+                  template,
+                  widget.publications!,
+                ]),
+                builder: (context, _) {
+                  final c = widget.publications!;
+                  final unchanged =
+                      name.text.trim() == widget.user!.name &&
+                      enabled == widget.user!.enabled &&
+                      (individualTemplate ? template.source : null) ==
+                          widget.user!.baseTemplate;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Divider(),
+
+                      UserPublicationView(
+                        controller: c,
+                        userId: widget.user!.id,
+                      ),
+                      Builder(
+                        builder: (context) {
+                          final fileId =
+                              c.bindings[widget.user!.id]?['fileId'] ??
+                              c.results[widget.user!.id]?['fileId'];
+                          if (fileId is String && fileId.isNotEmpty) {
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 4, bottom: 8),
+                              child: Text(
+                                '${l.publicationFileLink}: $fileId',
+                                style: Theme.of(context).textTheme.bodySmall,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            );
+                          }
+                          return const SizedBox.shrink();
+                        },
+                      ),
+                      OutlinedButton.icon(
+                        key: const ValueKey('client-change-file'),
+                        onPressed:
+                            !unchanged ||
+                                c.editing ||
+                                !enabled ||
+                                c.settings?.folderReady != true ||
+                                c.settings?.enabled != true
+                            ? null
+                            : () => showDialog<void>(
+                                context: context,
+                                builder: (_) => PublicationBindingDialog(
+                                  controller: c,
+                                  user: widget.user!,
+                                ),
+                              ),
+                        icon: const Icon(Icons.edit_outlined),
+                        label: Text(l.publicationChangeFile),
+                      ),
+                      if (c.settings?.folderReady != true ||
+                          c.settings?.enabled != true)
+                        Text(l.publicationBindSetupHelp),
+                      if (!unchanged) Text(l.publicationSaveClientFirst),
+                    ],
+                  );
                 },
               ),
-              const Divider(),
-              SwitchListTile(
-                key: const ValueKey('vpn-user-individual-template'),
-                contentPadding: EdgeInsets.zero,
-                title: Text(l.vpnIndividualTemplate),
-                subtitle: Text(
-                  individualTemplate
-                      ? l.vpnIndividualTemplateHelp
-                      : l.vpnSharedTemplateHelp,
-                ),
-                value: individualTemplate,
-                onChanged: (value) =>
-                    setState(() => individualTemplate = value),
+            if (error != null)
+              Text(
+                error == 'template_required'
+                    ? l.vpnIndividualTemplateRequired
+                    : l.vpnInvalid,
               ),
-              if (individualTemplate)
-                TemplateSettings(
-                  controller: template,
-                  emptyMessage: l.vpnIndividualTemplateRequired,
-                ),
-              if (widget.user == null &&
-                  widget.publications?.settings?.enabled == true &&
-                  widget.publications?.settings?.folderReady == true) ...[
-                const Divider(),
-                TextField(
-                  key: const ValueKey('vpn-user-custom-link'),
-                  controller: customLink,
-                  decoration: InputDecoration(
-                    labelText: l.publicationFileLink,
-                    hintText: 'https://drive.google.com/...',
+            if (saveError case final code?)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Semantics(
+                  liveRegion: true,
+                  child: AppNotice(
+                    key: const ValueKey('vpn-user-save-error'),
+                    message: vpnMessage(l, code),
+                    error: true,
                   ),
                 ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    OutlinedButton.icon(
-                      key: const ValueKey('vpn-user-pick-file'),
-                      onPressed:
-                          picking || widget.publications?.pickerReady != true
-                          ? null
-                          : () async {
-                              setState(() => picking = true);
-                              try {
-                                final target = await widget.publications!
-                                    .pickFile();
-                                if (target != null && mounted) {
-                                  customLink.text = target.resourceKey == null
-                                      ? target.fileId
-                                      : Uri.https('drive.google.com', '/uc', {
-                                          'id': target.fileId,
-                                          'resourcekey': target.resourceKey!,
-                                        }).toString();
-                                }
-                              } catch (_) {}
-                              if (mounted) setState(() => picking = false);
-                            },
-                      icon: const Icon(Icons.folder_open),
-                      label: Text(l.publicationPickFile),
-                    ),
-                  ],
-                ),
-              ],
-              if (widget.user != null && widget.publications != null)
-                ListenableBuilder(
-                  listenable: Listenable.merge([
-                    name,
-                    template,
-                    widget.publications!,
-                  ]),
-                  builder: (context, _) {
-                    final c = widget.publications!;
-                    final unchanged =
-                        name.text.trim() == widget.user!.name &&
-                        enabled == widget.user!.enabled &&
-                        (individualTemplate ? template.source : null) ==
-                            widget.user!.baseTemplate;
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const Divider(),
-
-                        UserPublicationView(
-                          controller: c,
-                          userId: widget.user!.id,
-                        ),
-                        Builder(
-                          builder: (context) {
-                            final fileId =
-                                c.bindings[widget.user!.id]?['fileId'] ??
-                                c.results[widget.user!.id]?['fileId'];
-                            if (fileId is String && fileId.isNotEmpty) {
-                              return Padding(
-                                padding: const EdgeInsets.only(
-                                  top: 4,
-                                  bottom: 8,
-                                ),
-                                child: Text(
-                                  '${l.publicationFileLink}: $fileId',
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              );
-                            }
-                            return const SizedBox.shrink();
-                          },
-                        ),
-                        OutlinedButton.icon(
-                          key: const ValueKey('client-change-file'),
-                          onPressed:
-                              !unchanged ||
-                                  c.editing ||
-                                  !enabled ||
-                                  c.settings?.folderReady != true ||
-                                  c.settings?.enabled != true
-                              ? null
-                              : () => showDialog<void>(
-                                  context: context,
-                                  builder: (_) => PublicationBindingDialog(
-                                    controller: c,
-                                    user: widget.user!,
-                                  ),
-                                ),
-                          icon: const Icon(Icons.edit_outlined),
-                          label: Text(l.publicationChangeFile),
-                        ),
-                        if (c.settings?.folderReady != true ||
-                            c.settings?.enabled != true)
-                          Text(l.publicationBindSetupHelp),
-                        if (!unchanged) Text(l.publicationSaveClientFirst),
-                      ],
-                    );
-                  },
-                ),
-              if (error != null)
-                Text(
-                  error == 'template_required'
-                      ? l.vpnIndividualTemplateRequired
-                      : l.vpnInvalid,
-                ),
-              if (saveError case final code?)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Semantics(
-                    liveRegion: true,
-                    child: AppNotice(
-                      key: const ValueKey('vpn-user-save-error'),
-                      message: vpnMessage(l, code),
-                      error: true,
-                    ),
-                  ),
-                ),
-            ],
-          ),
+              ),
+          ],
         ),
         actions: [
           TextButton(

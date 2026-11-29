@@ -184,6 +184,74 @@ void main() {
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
+  testWidgets('progress indicators stand still with system animations off', (
+    tester,
+  ) async {
+    Future<void> pump({required bool still}) => tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: MediaQueryData(
+            size: const Size(800, 600),
+            disableAnimations: still,
+          ),
+          child: Scaffold(
+            body: Column(
+              children: [
+                const AppProgressBar(),
+                const AppProgressRing(),
+                const AppProgressRing(stillValue: .6),
+                const AppProgressBar(value: .4),
+                AppStatusBanner(title: 'Applying', onTap: () {}),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await pump(still: true);
+    await tester.pump();
+    expect(
+      tester
+          .widgetList<LinearProgressIndicator>(
+            find.byType(LinearProgressIndicator),
+          )
+          .map((w) => w.value),
+      [appStillProgress, .4, appStillProgress],
+    );
+    expect(
+      tester
+          .widgetList<CircularProgressIndicator>(
+            find.byType(CircularProgressIndicator),
+          )
+          .map((w) => w.value),
+      [appStillProgress, .6],
+    );
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    // The banner that opens its details is announced as a button.
+    final handle = tester.ensureSemantics();
+    expect(
+      tester.getSemantics(find.text('Applying')),
+      matchesSemantics(
+        label: 'Applying',
+        isButton: true,
+        hasTapAction: true,
+        hasFocusAction: true,
+        isFocusable: true,
+      ),
+    );
+    handle.dispose();
+    await pump(still: false);
+    expect(
+      tester
+          .widgetList<LinearProgressIndicator>(
+            find.byType(LinearProgressIndicator),
+          )
+          .map((w) => w.value),
+      [null, .4, null],
+    );
+    expect(tester.binding.hasScheduledFrame, isTrue);
+  });
+
   for (final brightness in Brightness.values) {
     test(
       'legacy dynamic palette retains system accents and distinct surfaces $brightness',

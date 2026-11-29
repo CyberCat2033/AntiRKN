@@ -144,11 +144,9 @@ class RunnerJobIcon extends StatelessWidget {
           // visible start, never an empty one.
           'running' => Padding(
             padding: const EdgeInsets.all(2),
-            child: CircularProgressIndicator(
+            child: AppProgressRing(
               strokeWidth: 3,
-              value: MediaQuery.disableAnimationsOf(context)
-                  ? max(job.checkpoint / job.count, .08)
-                  : null,
+              stillValue: max(job.checkpoint / job.count, .08),
             ),
           ),
           _ => Icon(Icons.schedule, color: colors.onSurfaceVariant),
@@ -364,7 +362,7 @@ class _JobDetailsState extends State<_JobDetails> {
             subtitle: at == null ? null : Text(l.formatDateTime(at)),
           ),
           if (failed && reason != null) AppNotice(message: reason, error: true),
-          if (loading) const LinearProgressIndicator(),
+          if (loading) const AppProgressBar(),
           if (!loading && full == null)
             AppNotice(message: l.uiActivityStepsUnavailable),
           if (job.events.isNotEmpty) ...[
