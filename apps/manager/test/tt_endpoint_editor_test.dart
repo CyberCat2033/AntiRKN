@@ -278,7 +278,7 @@ void main() {
   );
 
   testWidgets(
-    'A certificate opens in a dialog and is deleted only after a confirmation',
+    'A certificate row deletes after a confirmation; ACME has nothing to edit',
     (tester) async {
       tester.view.physicalSize = const Size(390, 800);
       tester.view.devicePixelRatio = 1;
@@ -333,26 +333,18 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip(l.vpnEdit));
+      // Tapping the row shows the details; ACME offers no edit there.
+      await tester.tap(find.text('vpn.example.com'));
       await tester.pumpAndSettle();
-      // A short form: a dialog over the page, not a full-screen one.
-      expect(find.byType(Dialog), findsOneWidget);
-      expect(
-        tester
-            .getSize(
-              find
-                  .descendant(
-                    of: find.byType(Dialog),
-                    matching: find.byType(Material),
-                  )
-                  .first,
-            )
-            .height,
-        lessThan(800 - 2 * AppLayout.gap),
-      );
-      // In use: the server refuses and the form stays.
+      expect(find.text(l.ttRenewAcme), findsOneWidget);
+      expect(find.byKey(const ValueKey('tt-certificate-edit')), findsNothing);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      final delete = find.byKey(ValueKey('tt-certificate-delete-${'c' * 32}'));
+      expect(find.byTooltip(l.vpnEdit), findsNothing);
+      // In use: the server refuses and says why; nothing is removed.
       remote.planCode = 'tt_certificate_in_use';
-      await tester.tap(find.byKey(const ValueKey('tt-certificate-delete')));
+      await tester.tap(delete);
       await tester.pumpAndSettle();
       await tester.tap(
         find.byKey(const ValueKey('tt-certificate-delete-confirm')),
@@ -361,23 +353,26 @@ void main() {
       expect(remote.planned, {'id': 'c' * 32, 'remove': true});
       expect(find.text(l.ttCertInUse), findsOneWidget);
       expect(remote.removed, isEmpty);
+      ScaffoldMessenger.of(
+        tester.element(find.byType(TtCertificates)),
+      ).removeCurrentSnackBar();
+      await tester.pumpAndSettle();
       // Cancelling the confirmation plans nothing.
       remote.planned = null;
-      await tester.tap(find.byKey(const ValueKey('tt-certificate-delete')));
+      await tester.tap(delete);
       await tester.pumpAndSettle();
       await tester.tap(find.text(l.sshCancel).last);
       await tester.pumpAndSettle();
       expect(remote.planned, isNull);
-      // Unused: the plan is applied at once and the dialog closes.
+      // Unused: the plan is applied at once.
       remote.planCode = 'ok';
-      await tester.tap(find.byKey(const ValueKey('tt-certificate-delete')));
+      await tester.tap(delete);
       await tester.pumpAndSettle();
       await tester.tap(
         find.byKey(const ValueKey('tt-certificate-delete-confirm')),
       );
       await tester.pumpAndSettle();
       expect(remote.removed, ['c' * 32]);
-      expect(find.byType(Dialog), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       runner.dispose();

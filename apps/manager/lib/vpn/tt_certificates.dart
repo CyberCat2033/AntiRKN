@@ -87,7 +87,60 @@ class TtCertificates extends StatelessWidget {
         if (c['nextCheck'] case final num at)
           row(Icons.schedule, l.ttNextCheck, l.formatEpochSeconds(at)),
       ],
+      actions: [
+        // ACME has nothing to edit: its domain is fixed and it renews by
+        // itself. Server files and imported PEM can be replaced.
+        if (c['mode'] != 'acme')
+          TextButton.icon(
+            key: const ValueKey('tt-certificate-edit'),
+            onPressed: runner.busy
+                ? null
+                : () {
+                    Navigator.pop(context);
+                    _edit(context, c);
+                  },
+            icon: const Icon(Icons.edit_outlined),
+            label: Text(l.vpnEdit),
+          ),
+      ],
     );
+  }
+
+  /// Deleting is its own confirmed action, as for an inbound. The server
+  /// plans it first and refuses while an endpoint still uses the certificate.
+  Future<void> _delete(BuildContext context, Map c) async {
+    final l = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final confirmed = await confirmAppDanger(
+      context,
+      title: l.ttDeleteCertificate,
+      message: l.ttDeleteCertificateHelp,
+      confirmLabel: l.vpnDelete,
+      cancelLabel: l.sshCancel,
+      confirmKey: const ValueKey('tt-certificate-delete-confirm'),
+    );
+    if (!confirmed) return;
+    final payload = <String, Object?>{'id': c['id'], 'remove': true};
+    String code;
+    if (!await runner.ensureReady()) {
+      code = 'vpn_connection';
+    } else if (await runner.ttRequest('tt_certificate_plan', payload: payload)
+        case final Map plan) {
+      if (await runner.applyTtJob(
+        payload,
+        plan['fingerprint'] as String,
+        kind: 'tt_certificate',
+        count: 4,
+      )) {
+        AppHaptics.deleted();
+        await runner.ttRequest('tt_certificates');
+        return;
+      }
+      code = runner.responseCode ?? 'tt_failed';
+    } else {
+      code = runner.responseCode ?? 'tt_failed';
+    }
+    messenger?.showSnackBar(SnackBar(content: Text(vpnMessage(l, code))));
   }
 
   @override
@@ -135,9 +188,10 @@ class TtCertificates extends StatelessWidget {
                   ),
                   onTap: () => _details(context, c),
                   trailing: IconButton(
-                    icon: const Icon(Icons.edit_outlined),
-                    tooltip: l.vpnEdit,
-                    onPressed: runner.busy ? null : () => _edit(context, c),
+                    key: ValueKey('tt-certificate-delete-${c['id']}'),
+                    icon: const Icon(Icons.delete_outline),
+                    tooltip: l.ttDeleteCertificate,
+                    onPressed: runner.busy ? null : () => _delete(context, c),
                   ),
                 ),
             if (certificates.isNotEmpty) const Divider(),
@@ -266,69 +320,27 @@ class _TtCertificateState extends State<TtCertificateDialog>
     ),
   );
 
-  /// Set while a confirmed deletion is planned and applied.
-  bool removing = false;
-
-  /// Deleting is its own confirmed action, as for an inbound: the server
-  /// refuses while an endpoint still uses the certificate.
-  Future<void> delete() async {
-    final l = AppLocalizations.of(context);
-    final confirmed = await confirmAppDanger(
-      context,
-      title: l.ttDeleteCertificate,
-      message: l.ttDeleteCertificateHelp,
-      confirmLabel: l.vpnDelete,
-      cancelLabel: l.sshCancel,
-      confirmKey: const ValueKey('tt-certificate-delete-confirm'),
-    );
-    if (!confirmed || !mounted) return;
-    setState(() {
-      removing = true;
-      preview = null;
-      payload = null;
-      error = null;
-    });
-    try {
-      await submit(); // The plan: is the certificate still unused?
-      if (mounted && preview != null && error == null) {
-        AppHaptics.deleted();
-        await submit();
-      }
-    } finally {
-      // A refused or failed deletion leaves the form as it was.
-      if (mounted) {
-        setState(() {
-          removing = false;
-          preview = null;
-          payload = null;
-        });
-      }
-    }
-  }
-
   @override
-  Map<String, Object?> buildPayload() => removing
-      ? {'id': id, 'remove': true}
-      : {
-          'id': id,
-          'mode': mode,
-          'domain': fields['domain']!.text.trim().toLowerCase(),
-          'listen': fields['listen']!.text.trim(),
-          'autoDetectIps': mode == 'acme',
-          'expectedIps': <String>{
-            ...List<String>.from(configuration['expectedIps'] as List? ?? []),
-            if (widget.network.inventory?.sshPeer case final IpAddress peer)
-              peer.toString(),
-          }.take(8).toList(),
-          'email': configuration['email'] as String? ?? '',
-          'certificate': fields['certificate']!.text.trim(),
-          'privateKey': fields['privateKey']!.text.trim(),
-          'certificatePem': mode == 'import' ? pem['certificate'] ?? '' : '',
-          'privateKeyPem': mode == 'import' ? pem['privateKey'] ?? '' : '',
-        };
+  Map<String, Object?> buildPayload() => {
+    'id': id,
+    'mode': mode,
+    'domain': fields['domain']!.text.trim().toLowerCase(),
+    'listen': fields['listen']!.text.trim(),
+    'autoDetectIps': mode == 'acme',
+    'expectedIps': <String>{
+      ...List<String>.from(configuration['expectedIps'] as List? ?? []),
+      if (widget.network.inventory?.sshPeer case final IpAddress peer)
+        peer.toString(),
+    }.take(8).toList(),
+    'email': configuration['email'] as String? ?? '',
+    'certificate': fields['certificate']!.text.trim(),
+    'privateKey': fields['privateKey']!.text.trim(),
+    'certificatePem': mode == 'import' ? pem['certificate'] ?? '' : '',
+    'privateKeyPem': mode == 'import' ? pem['privateKey'] ?? '' : '',
+  };
   @override
   Future<Map<String, Object?>> preparePayload() async {
-    if (!removing && mode == 'acme' && widget.network.inventory == null) {
+    if (mode == 'acme' && widget.network.inventory == null) {
       await widget.network.load();
     }
     return buildPayload();
@@ -413,16 +425,7 @@ class _TtCertificateState extends State<TtCertificateDialog>
           ),
         ),
       ),
-      actions: [
-        if (widget.certificate != null && preview == null)
-          AppDangerButton.text(
-            key: const ValueKey('tt-certificate-delete'),
-            onPressed: busy ? null : delete,
-            icon: const Icon(Icons.delete_outline),
-            child: Text(l.vpnDelete),
-          ),
-        ...actions(l),
-      ],
+      actions: actions(l),
     );
   }
 }
