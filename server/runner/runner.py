@@ -4,6 +4,7 @@ import fcntl
 import json
 import shutil
 import os
+import re
 from pathlib import Path
 import signal
 import sqlite3
@@ -874,13 +875,57 @@ class Store:
             if row['id'] in referenced or json.loads(row['request']).get('kind') in RETAINED_KINDS:
                 continue
             removed.append(row['id'])
+        if total - len(removed) > keep:
+            removed += self.prunable_records(total - len(removed) - keep, set(removed) | referenced)
         for job_id in removed:
             self.db.execute('DELETE FROM jobs WHERE id=?', (job_id,))
             self.db.execute('DELETE FROM events WHERE id=?', (job_id,))
             self.db.execute('DELETE FROM step_crashes WHERE id=?', (job_id,))
         for job_id in removed:
             cleanup_job_transients(self.directory, job_id)
+            for prefix, _kind in WORK_PREFIXES:
+                work = self.directory / (prefix + job_id)
+                if work.is_dir() and not work.is_symlink():
+                    shutil.rmtree(str(work), ignore_errors=True)
+            (self.directory / ('egress-access-' + job_id + '.json')).unlink(missing_ok=True)
         return total - len(removed) < SCHEMA['maxJobs']
+
+    def prunable_records(self, wanted, skip):
+        """Old record jobs that later code no longer reads back, when the
+        history is full of them: before, a server whose 1000 slots held only
+        such rows refused every new job (capacity) for good.
+
+        Kept: panel installs (the panel's identity), SSH hardening (its backups
+        are matched by job id), the newest job and the newest succeeded job of
+        each kind and target, unsettled jobs and upgrades whose directory
+        still exists (an open or recent confirmation window)."""
+        rows = self.db.execute("SELECT id, request, status, created FROM jobs WHERE status IN ('succeeded','failed','cancelled') "
+                               "AND created < ? ORDER BY created", (time.time() - RETAIN_SECONDS,)).fetchall()
+        newest = {}
+        for row in self.db.execute('SELECT id, request, status, created FROM jobs ORDER BY created').fetchall():
+            try:
+                request = json.loads(row['request'])
+                kind = request.get('kind')
+            except (ValueError, AttributeError):
+                continue
+            scope = (kind, request.get('component') or request.get('panelId'))
+            newest[scope] = row['id']
+            if row['status'] == 'succeeded':
+                newest[scope + ('succeeded',)] = row['id']
+        protected = set(newest.values()) | skip
+        chosen = []
+        for row in rows:
+            if len(chosen) >= wanted:
+                break
+            try:
+                kind = json.loads(row['request']).get('kind')
+            except (ValueError, AttributeError):
+                continue
+            if kind not in RETAINED_KINDS or kind in ('panel_install', 'ssh_harden') or row['id'] in protected \
+                    or (self.directory / ('upgrade-' + row['id'])).exists():
+                continue
+            chosen.append(row['id'])
+        return chosen
 
     def record_crash(self, job_id, checkpoint):
         """Count unexpected step crashes; return the attempts at this checkpoint."""
@@ -1042,6 +1087,8 @@ class Store:
             with self.db:
                 self.db.execute('UPDATE jobs SET status=?,checkpoint=? WHERE id=?',(status,2 if status=='succeeded' else row['checkpoint'],job_id))
                 self.event(job_id,code,2 if status=='succeeded' else row['checkpoint'],2)
+            if status in ('succeeded', 'cancelled'):
+                cleanup_job_transients(self.directory, job_id)  # The new boot id was read.
             return .1
         if req['kind'] in ('apt_update', 'apt_upgrade'):
             task = AptJob(self, req)
@@ -1247,6 +1294,65 @@ class Store:
         return req['interval']
 
 
+RUNNER_BASE = Path('/usr/local/lib/antirkn-runner')
+# Where files written by a runner name its own directory: AWG PostUp/PostDown
+# hooks, the egress, certificate and watchdog units, transient units.
+RUNNER_REFERENCES = (Path('/etc/systemd/system'), Path('/run/systemd/transient'), Path('/run/systemd/system'),
+                     Path('/etc/antirkn-components'), Path('/etc/amnezia'), Path('/etc/amneziawg'))
+RUNNER_PATH = re.compile(rb'/usr/local/lib/antirkn-runner/(v[0-9]{1,6})/')
+
+
+def runner_references(roots=RUNNER_REFERENCES, proc=Path('/proc')):
+    """Runner directories still named by a unit, hook or running process."""
+    found = set()
+    for root in roots:
+        if not root.is_dir() or root.is_symlink():
+            continue
+        for directory, _dirs, files in os.walk(str(root)):
+            for name in files:
+                path = Path(directory) / name
+                try:
+                    if path.is_symlink() or not path.is_file() or path.stat().st_size > 1024 * 1024:
+                        continue
+                    found.update(m.decode() for m in RUNNER_PATH.findall(path.read_bytes()))
+                except OSError:
+                    continue
+    for cmdline in proc.glob('[0-9]*/cmdline'):
+        try:
+            found.update(m.decode() for m in RUNNER_PATH.findall(cmdline.read_bytes().replace(b'\0', b' ')))
+        except OSError:
+            continue
+    return found
+
+
+def prune_runner_versions(base=RUNNER_BASE, current=None, references=None):
+    """Directories of earlier runner releases: every update left one behind
+    (about 2 MB each). Kept: this one, the one before it (an install that
+    fails puts its unit back) and any still named by a unit, hook or process.
+    Under the exclusive directory lock, so no RPC or install runs meanwhile."""
+    current = Path(__file__).resolve().parent.name if current is None else current
+    if not re.fullmatch(r'v[0-9]{1,6}', current) or base.is_symlink() or not base.is_dir():
+        return
+    numbers = sorted(int(p.name[1:]) for p in base.iterdir()
+                     if re.fullmatch(r'v[0-9]{1,6}', p.name) and p.is_dir() and not p.is_symlink())
+    older = [n for n in numbers if n < int(current[1:])]
+    if len(older) < 2:
+        return
+    keep = {current, 'v%d' % older[-1]} | (runner_references() if references is None else references)
+    lock = os.open(str(base.parent), os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return  # An RPC or install is running: the next sweep retries.
+        for number in older:
+            name = 'v%d' % number
+            if name not in keep:
+                shutil.rmtree(str(base / name), ignore_errors=True)
+    finally:
+        os.close(lock)
+
+
 def sweep_disk(store):
     """Files that finished jobs no longer need, at start and then periodically:
     a long-running worker otherwise kept every failed download until a restart."""
@@ -1264,7 +1370,12 @@ def sweep_disk(store):
                 changed = last_change(store.db, job_id, row['created'])
                 settle(store, job_id, row['status'], expired=changed < now - RESUME_SECONDS)
 
-    for name, sweep in (('job directory', slim_finished_jobs), ('egress access', egress), ('component versions', versions)):
+    def windows(store):
+        from component_upgrade import drop_closed_windows
+        drop_closed_windows(store, time.time() - RESUME_SECONDS)
+
+    for name, sweep in (('job directory', slim_finished_jobs), ('egress access', egress), ('component versions', versions),
+                        ('upgrade windows', windows), ('runner versions', lambda store: prune_runner_versions())):
         try:
             sweep(store)
         except Exception as error:

@@ -149,6 +149,9 @@ def quarantine(path, backup):
     quarantine(path, backup)
 
 
+CERTIFICATE_UNITS = ('antirkn-tt-certificates.timer', 'antirkn-tt-certificates.service')
+
+
 def unit_matches(protocol, name):
     patterns = {
         'vless': r'(?:x-ui|3x-ui|xray|antirkn-x-ui-bootstrap)\.service',
@@ -198,6 +201,12 @@ def discover(protocol):
     for p in Path('/etc/systemd/system').glob('*.service'):
         if unit_matches(protocol, p.name):
             units.add(p.name)
+    if protocol == 'trusttunnel':
+        # Certificates serve only TrustTunnel endpoints: without them the
+        # renewal timer kept running certbot for nothing.
+        for name in CERTIFICATE_UNITS:
+            if exists(Path('/etc/systemd/system') / name):
+                units.add(name)
     for unit in sorted(units):
         p = unit_fragment(unit)
         if p is not None:
@@ -235,6 +244,9 @@ def discover(protocol):
                     paths.add(p)
         if issues:
             raise RemovalError('protocol_remove_unsupported')
+        from tt_common import CERT_ROOT
+        if exists(CERT_ROOT):
+            paths.add(CERT_ROOT)
     elif protocol == 'vless':
         from panel_discovery import databases
         for path, source in databases():
@@ -272,8 +284,11 @@ def discover(protocol):
     # Keep only outermost paths; shared directories are never removed by glob.
     paths = {p for p in paths if exists(p)}
     paths = sorted(p for p in paths if not any(parent in paths for parent in p.parents))
+    # Certbot rotates its logs and the timer adds pair generations between the
+    # plan and the removal: the certificate tree is part of the plan by name.
+    from tt_common import CERT_ROOT
     record = dict(protocol=protocol, units=sorted(units), containers=containers,
-                  paths={str(p): path_state(p, content=False) for p in paths},
+                  paths={str(p): 'certificates' if p == CERT_ROOT else path_state(p, content=False) for p in paths},
                   interfaces=interfaces)
     record['fingerprint'] = digest(record)
     return record

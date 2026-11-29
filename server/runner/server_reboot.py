@@ -48,6 +48,7 @@ def poll(store,req):
 
 def execute(store,key):
     path=record_path(store,key)
+    if not path.exists():return  # Settled: the job dropped its record after the new boot.
     lock=open_lock(path.with_suffix('.lock'))  # No link/FIFO/foreign file.
     try:
         fcntl.flock(lock,fcntl.LOCK_EX)

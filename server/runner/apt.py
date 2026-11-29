@@ -22,8 +22,10 @@ from panel import atomic_file, run as run_command  # noqa: E402
 ENV = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LC_ALL': 'C',
        'DEBIAN_FRONTEND': 'noninteractive', 'NEEDRESTART_MODE': 'l',
        'APT_LISTCHANGES_FRONTEND': 'none', 'UCF_FORCE_CONFFOLD': '1'}
+# apt-get keeps every downloaded package in /var/cache/apt/archives unless told
+# otherwise, and Ubuntu does not clean it periodically by default.
 OPTIONS = ['-o', 'DPkg::Lock::Timeout=60', '-o', 'Dpkg::Options::=--force-confdef',
-           '-o', 'Dpkg::Options::=--force-confold', '--no-remove']
+           '-o', 'Dpkg::Options::=--force-confold', '-o', 'APT::Keep-Downloaded-Packages=false', '--no-remove']
 
 
 class AptError(Exception):

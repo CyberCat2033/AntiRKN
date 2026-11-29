@@ -210,3 +210,141 @@ class VersionTests(Base):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ClosedWindowTests(Base):
+    def window(self, status, **info):
+        job_id = self.job('component_upgrade_apply', status)
+        work = self.directory / ('upgrade-' + job_id)
+        work.mkdir()
+        path = work / 'deadman.json'
+        path.write_text(json.dumps(dict(id=job_id, deadline=0, **info)))
+        os.utime(path, (1, 1))
+        return work
+
+    def test_old_closed_windows_go_open_or_unsettled_ones_stay(self):
+        from component_upgrade import drop_closed_windows
+        confirmed = self.window('succeeded', confirmed=True)
+        rolled_back = self.window('failed', rolledBack=True)
+        unsettled = self.window('succeeded', rolledBack=True)  # Recovery settles it first.
+        failed = self.window('needs_attention', rollbackFailed=True)
+        waiting = self.window('succeeded', confirmed=False)
+        with_backup = self.window('succeeded', confirmed=True)
+        (with_backup / 'backup').mkdir()
+        drop_closed_windows(self.store, time.time())
+        self.assertFalse(confirmed.exists())
+        self.assertFalse(rolled_back.exists())
+        for kept in (unsettled, failed, waiting, with_backup):
+            self.assertTrue(kept.exists(), kept.name)
+
+    def test_a_recent_window_stays(self):
+        from component_upgrade import drop_closed_windows
+        work = self.window('succeeded', confirmed=True)
+        drop_closed_windows(self.store, 0)
+        self.assertTrue(work.exists())
+
+
+class CapacityTests(Base):
+    def test_full_history_of_record_jobs_frees_old_superseded_ones(self):
+        from contract import SCHEMA
+        old = time.time() - 2 * 30 * 86400
+        with patch.dict(SCHEMA, maxJobs=10, pageSize=2):
+            first = self.job('component_install', 'succeeded', created=old, component='amneziawg')
+            superseded = [self.job('component_install', 'failed', created=old + n, component='amneziawg') for n in range(1, 6)]
+            panel = self.job('panel_install', 'succeeded', created=old)
+            harden = self.job('ssh_harden', 'succeeded', created=old)
+            newest = self.job('component_install', 'failed', created=old + 10, component='amneziawg')
+            window = self.job('component_upgrade_apply', 'succeeded', created=old)
+            (self.directory / ('upgrade-' + window)).mkdir()
+            work = self.directory / ('component-' + superseded[0])
+            work.mkdir()
+            self.assertEqual(self.store.request(dict(version=1, action='submit', id='f' * 32, kind='diagnostic',
+                                                     count=1, interval=1))['code'], 'ok')
+        left = {r[0] for r in self.store.db.execute('SELECT id FROM jobs')}
+        # Down to maxJobs - pageSize: the oldest superseded installs went.
+        self.assertEqual(len(left), 9)
+        for kept in (first, panel, harden, newest, window):
+            self.assertIn(kept, left)
+        self.assertNotIn(superseded[0], left)
+        self.assertFalse(work.exists())
+
+
+class RunnerVersionTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.base = Path(self.temp.name) / 'lib' / 'antirkn-runner'
+        for number in range(1, 7):
+            (self.base / ('v%d' % number)).mkdir(parents=True)
+            (self.base / ('v%d' % number) / 'runner.py').write_text('')
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def names(self):
+        return sorted(p.name for p in self.base.iterdir())
+
+    def test_keeps_current_previous_and_referenced(self):
+        from runner import prune_runner_versions
+        prune_runner_versions(self.base, current='v5', references={'v2'})
+        self.assertEqual(self.names(), ['v2', 'v4', 'v5', 'v6'])
+
+    def test_references_come_from_units_hooks_and_processes(self):
+        from runner import runner_references
+        root = Path(self.temp.name)
+        (root / 'units').mkdir()
+        (root / 'units' / 'antirkn-client-egress.service').write_text(
+            'ExecStart=/usr/bin/python3 -I /usr/local/lib/antirkn-runner/v3/egress_network.py\n')
+        (root / 'awg').mkdir()
+        (root / 'awg' / 'ar0.conf').write_text('PostUp = /usr/bin/python3 -I /usr/local/lib/antirkn-runner/v12/awg_network.py up ar0\n')
+        (root / 'proc' / '42').mkdir(parents=True)
+        (root / 'proc' / '42' / 'cmdline').write_bytes(b'/usr/bin/python3\0-I\0/usr/local/lib/antirkn-runner/v7/component_upgrade.py\0')
+        self.assertEqual(runner_references((root / 'units', root / 'awg', root / 'missing'), root / 'proc'), {'v3', 'v12', 'v7'})
+
+
+class CertificateTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_rotated_logs_above_the_limit_go(self):
+        import tt_certificates as certificates
+        logs = self.root / 'logs'
+        logs.mkdir()
+        for name in ['letsencrypt.log'] + ['letsencrypt.log.%d' % n for n in range(1, 15)]:
+            (logs / name).write_text('')
+        certificates.prune_logs(logs)
+        self.assertEqual(len(list(logs.iterdir())), 1 + certificates.LOG_BACKUPS)
+        self.assertTrue((logs / 'letsencrypt.log.10').exists())
+        self.assertFalse((logs / 'letsencrypt.log.11').exists())
+
+    def test_only_the_active_and_replaced_pairs_stay(self):
+        import tt_certificates as certificates
+        names = ['pair-' + c * 64 for c in 'abc']
+        for name in names + ['.pair-' + 'd' * 64 + '.staging', 'acme', 'links']:
+            (self.root / name).mkdir()
+        os.symlink(names[2], self.root / 'current')
+        os.symlink(names[0], self.root / ('.current-' + '0' * 16))
+        certificates.prune_generations(self.root, {names[2], names[1]})
+        self.assertEqual(sorted(p.name for p in self.root.iterdir()), ['acme', 'current', 'links'] + names[1:])
+
+    def test_trusttunnel_removal_takes_its_certificates_and_timer(self):
+        import subprocess
+        import protocol_remove as removal
+        from tt_common import CERT_ROOT
+        present = {CERT_ROOT, Path('/etc/systemd/system/antirkn-tt-certificates.timer'),
+                   Path('/etc/systemd/system/antirkn-tt-certificates.service')}
+        empty = subprocess.CompletedProcess([], 0, b'', b'')
+        with patch.object(removal, 'exists', side_effect=lambda p: Path(p) in present), \
+             patch.object(removal, 'run', return_value=empty), \
+             patch.object(removal, 'unit_fragment', side_effect=lambda unit: Path('/etc/systemd/system') / unit), \
+             patch.object(removal, 'path_state', return_value='state'), \
+             patch.object(removal.Path, 'glob', return_value=[]), \
+             patch('tt_external.definitions', return_value=[]), \
+             patch.object(removal.shutil, 'which', return_value=None):
+            record = removal.discover('trusttunnel')
+        self.assertEqual(record['units'], ['antirkn-tt-certificates.service', 'antirkn-tt-certificates.timer'])
+        self.assertEqual(record['paths'][str(CERT_ROOT)], 'certificates')
+        self.assertIn('/etc/systemd/system/antirkn-tt-certificates.timer', record['paths'])

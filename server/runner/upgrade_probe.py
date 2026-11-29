@@ -208,10 +208,10 @@ def probe_vless(binary=None, config_path=XRAY_CONFIG, timeout=10, deadline=None)
         with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as handle:
             json.dump(client, handle)
             path = handle.name
-        os.chmod(path, 0o600)
-        proc = subprocess.Popen([str(binary), 'run', '-c', path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        ok = False
+        ok, proc = False, None
         try:
+            os.chmod(path, 0o600)
+            proc = subprocess.Popen([str(binary), 'run', '-c', path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             until = time.monotonic() + budget
             if _wait_port(socks, until):
                 for _ in range(2):  # one retry absorbs a cold DNS/TLS start on the server
@@ -225,11 +225,14 @@ def probe_vless(binary=None, config_path=XRAY_CONFIG, timeout=10, deadline=None)
                     if ok:
                         break
         finally:
-            proc.terminate()
-            try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                proc.kill()
+            # The client config holds the probe user's credentials.
+            if proc is not None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=5)
             os.unlink(path)
         results[key] = ok
     return results

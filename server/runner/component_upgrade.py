@@ -2319,6 +2319,29 @@ def sweep_finished_upgrades(store):
         retire_work_dir(store.directory, job_id)
 
 
+def drop_closed_windows(store, before):
+    """The record of a window closed before ``before`` (confirmed with the job
+    succeeded, or rolled back with the job failed) and its emptied directory:
+    every upgrade used to leave one behind for good. Only a late repeated
+    confirmation reads it, which then answers upgrade_conflict."""
+    for path in Path(store.directory).glob('upgrade-*/deadman.json'):
+        work = path.parent
+        job_id = work.name[len('upgrade-'):]
+        try:
+            if work.is_symlink() or path.is_symlink() or not re.fullmatch('[a-f0-9]{32}', job_id) \
+                    or any(child.name != 'deadman.json' for child in work.iterdir()) or path.stat().st_mtime >= before:
+                continue
+            info = _read_window(path)
+        except (OSError, ValueError):
+            continue
+        if info.get('rollingBack') or info.get('rollbackFailed'):
+            continue
+        row = store.db.execute('SELECT status FROM jobs WHERE id=?', (job_id,)).fetchone()
+        if row is None or not (info.get('confirmed') and row[0] == 'succeeded' or info.get('rolledBack') and row[0] == 'failed'):
+            continue
+        shutil.rmtree(str(work), ignore_errors=True)
+
+
 def recover_deadmen(store):
     """After a runner restart or reboot: expire due windows, re-arm the others."""
     for path in Path(store.directory).glob('upgrade-*/deadman.json'):

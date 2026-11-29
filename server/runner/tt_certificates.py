@@ -445,6 +445,8 @@ def activate(spec, old=None, cached=False):
     else:
         saved = old
     pending.unlink(missing_ok=True)
+    if changed:
+        prune_generations(base, {generation.name, recovery['before']})
     return saved
 
 
@@ -476,6 +478,32 @@ def install_timer():
     run(['/usr/bin/systemctl', 'enable', '--now', 'antirkn-tt-certificates.timer'])
 
 
+LOG_BACKUPS = 10  # Certbot's default of 1000 rotated logs grew with every 12-hour renewal.
+
+
+def prune_logs(directory):
+    """Rotated certbot logs above LOG_BACKUPS, left by its earlier default:
+    a lower limit only stops new ones."""
+    if directory.is_symlink() or not directory.is_dir():
+        return
+    for path in directory.iterdir():
+        match = re.fullmatch(r'letsencrypt\.log\.([0-9]{1,6})', path.name)
+        if match and int(match.group(1)) > LOG_BACKUPS and path.is_file() and not path.is_symlink():
+            path.unlink(missing_ok=True)
+
+
+def prune_generations(base, keep):
+    """Pair generations and staging leftovers other than ``keep`` (the
+    active pair and the one it replaced): each renewal added one for good."""
+    for path in base.iterdir():
+        if path.name in keep:
+            continue
+        if re.fullmatch(r'\.current-[0-9a-f]{16}', path.name) and path.is_symlink():
+            path.unlink(missing_ok=True)  # A pointer switch interrupted before its rename.
+        elif re.fullmatch(r'\.?pair-[0-9a-f]{64}(\.staging)?', path.name) and path.is_dir() and not path.is_symlink():
+            shutil.rmtree(str(path), ignore_errors=True)
+
+
 def issue(p, renew=False):
     dns_check(p)
     if not available('0.0.0.0', 80):
@@ -483,12 +511,13 @@ def issue(p, renew=False):
     base = path_for(p['id'])
     args = ['/usr/bin/certbot', 'renew' if renew else 'certonly', '--non-interactive',
         '--config-dir', str(base / 'acme'), '--work-dir', str(base / 'work'),
-        '--logs-dir', str(base / 'logs'), '--cert-name', 'endpoint']
+        '--logs-dir', str(base / 'logs'), '--max-log-backups', str(LOG_BACKUPS), '--cert-name', 'endpoint']
     if not renew:
         args += ['--standalone', '--preferred-challenges', 'http', '--agree-tos',
             '-d', p['domain'], '--keep-until-expiring']
         args += ['--email', p['email']] if p['email'] else ['--register-unsafely-without-email']
     result = run(args, timeout=600, check=False)
+    prune_logs(base / 'logs')
     try:
         # Certbot's own text left by runner v83 and earlier: it is upstream
         # output and never leaves the server (certbot keeps its own logs).
