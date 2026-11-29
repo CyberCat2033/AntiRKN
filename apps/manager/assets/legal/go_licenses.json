@@ -239,7 +239,7 @@
   },
   {
    "module": "github.com/insomniacslk/dhcp",
-   "version": "v0.0.0-20250109001534-8abf58130905",
+   "version": "v0.0.0-20260719225207-c76316d4aa82",
    "text": 27
   },
   {
@@ -254,7 +254,7 @@
   },
   {
    "module": "github.com/klauspost/compress",
-   "version": "v1.17.9",
+   "version": "v1.18.7",
    "text": 30
   },
   {
@@ -694,7 +694,7 @@
   },
   {
    "module": "golang.org/x/crypto",
-   "version": "v0.33.0",
+   "version": "v0.52.0",
    "text": 0
   },
   {
@@ -704,27 +704,27 @@
   },
   {
    "module": "golang.org/x/net",
-   "version": "v0.35.0",
+   "version": "v0.55.0",
    "text": 0
   },
   {
    "module": "golang.org/x/sync",
-   "version": "v0.11.0",
+   "version": "v0.20.0",
    "text": 0
   },
   {
    "module": "golang.org/x/sys",
-   "version": "v0.30.0",
+   "version": "v0.45.0",
    "text": 0
   },
   {
    "module": "golang.org/x/term",
-   "version": "v0.29.0",
+   "version": "v0.43.0",
    "text": 0
   },
   {
    "module": "golang.org/x/text",
-   "version": "v0.22.0",
+   "version": "v0.37.0",
    "text": 0
   },
   {

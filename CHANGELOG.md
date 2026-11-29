@@ -6,6 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- The built-in Mihomo core uses current Go libraries: golang.org/x/crypto 0.52, golang.org/x/net 0.55, klauspost/compress 1.18.7 and insomniacslk/dhcp of 2026-07. This closes 21 GitHub advisories; most concern SSH code the core does not link, and the relevant ones are an HTTP proxy bypass via IPv6 zone IDs and a DoS on a malformed DHCP packet.
+
 ## [0.1.5] - 2026-11-29
 
 ### Added
