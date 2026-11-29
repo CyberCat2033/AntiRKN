@@ -71,6 +71,11 @@ Future<GoogleDesktopClient?> loadDesktopGoogleClient() async {
   }
 }
 
+bool _sameClient(GoogleDesktopClient a, GoogleDesktopClient b) =>
+    a.projectId == b.projectId &&
+    a.clientId == b.clientId &&
+    a.clientSecret == b.clientSecret;
+
 final class _IdentityToken implements SyncAccessTokenProvider {
   const _IdentityToken(this.value);
   final String value;
@@ -137,6 +142,7 @@ final class DesktopGoogleAccountService
     required this.store,
     GoogleDesktopOAuth? oauth,
     this.loadClient = loadDesktopGoogleClient,
+    this.embeddedClient = embeddedDesktopGoogleClient,
     DriveHttp? http,
     DateTime Function()? now,
   }) : _oauth =
@@ -149,6 +155,11 @@ final class DesktopGoogleAccountService
        _now = now ?? DateTime.now;
   final GoogleSessionStore store;
   final Future<GoogleDesktopClient?> Function() loadClient;
+
+  /// The client compiled into this build, if any. A session made with another
+  /// client (an imported JSON, or the build's client before its secret was
+  /// rotated) moves to it at the next sign-in.
+  final GoogleDesktopClient? Function() embeddedClient;
   final GoogleDesktopOAuth _oauth;
   final DriveHttp? _http;
   final DateTime Function() _now;
@@ -259,7 +270,7 @@ final class DesktopGoogleAccountService
       // silently replaced, and a second process cannot overwrite a newer login.
       final expected = await store.read();
       final old = expected == null ? null : _Session.decode(expected);
-      final client = old?.client ?? await loadClient();
+      final client = embeddedClient() ?? old?.client ?? await loadClient();
       if (client == null || cancellation.cancelled) return null;
       final started = _now();
       final tokens = publications
@@ -312,8 +323,27 @@ final class DesktopGoogleAccountService
     // find its token here.
     if (_access.fresh case final cached?) return cached;
     final started = _now();
+    final embedded = embeddedClient();
+    // Refresh tokens belong to a client id: a rotated secret of the same
+    // client is taken from the build; another client needs a new sign-in.
+    final client =
+        embedded != null &&
+            embedded.projectId == session.client.projectId &&
+            embedded.clientId == session.client.clientId
+        ? embedded
+        : session.client;
     try {
-      final tokens = await _oauth.refresh(session.client, session.refresh);
+      final GoogleOAuthTokens tokens;
+      try {
+        tokens = await _oauth.refresh(client, session.refresh);
+      } on GoogleAccountFailure catch (error) {
+        if (error.issue == GoogleAccountIssue.configuration &&
+            embedded != null &&
+            !_sameClient(client, embedded)) {
+          throw const GoogleAccountFailure(GoogleAccountIssue.reauthorize);
+        }
+        rethrow;
+      }
       final identity = await _identity(tokens.accessToken);
       if (identity.permissionId != session.account.permissionId) {
         throw const GoogleAccountFailure(GoogleAccountIssue.reauthorize);
@@ -321,11 +351,12 @@ final class DesktopGoogleAccountService
       await _stillCurrent();
       final rotated =
           tokens.refreshToken != null && tokens.refreshToken != session.refresh;
+      final moved = !_sameClient(client, session.client);
       // The same account may come with a newer profile (one stored before
       // the picture was kept has none); it is stored with the session.
-      if (rotated || identity != session.account) {
+      if (rotated || moved || identity != session.account) {
         final next = _Session(
-          session.client,
+          client,
           identity,
           rotated ? tokens.refreshToken! : session.refresh,
           id: session.id,
@@ -336,8 +367,8 @@ final class DesktopGoogleAccountService
           await store.replace(_stored, encoded);
           await _remember(next, encoded);
         } catch (_) {
-          // A new refresh token must be kept; a profile is decoration and
-          // is tried again at the next renewal.
+          // A new refresh token must be kept; a profile or the client's new
+          // secret is tried again at the next renewal.
           if (rotated) rethrow;
         }
       }

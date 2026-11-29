@@ -41,12 +41,14 @@ class OAuth implements GoogleDesktopOAuth, GooglePublicationOAuth {
   int authorizations = 0, refreshes = 0;
   Future<void> Function(GoogleOAuthCancellation)? waiting;
   final refreshArguments = <String>[];
+  final clients = <String>[];
   @override
   Future<GoogleOAuthTokens?> authorize(
     GoogleDesktopClient client,
     GoogleOAuthCancellation cancellation,
   ) async {
     authorizations++;
+    clients.add('authorize ${client.clientId} ${client.clientSecret}');
     await waiting?.call(cancellation);
     if (error != null) throw GoogleAccountFailure(error!);
     return tokens;
@@ -59,6 +61,7 @@ class OAuth implements GoogleDesktopOAuth, GooglePublicationOAuth {
   ) async {
     refreshes++;
     refreshArguments.add(token);
+    clients.add('refresh ${client.clientId} ${client.clientSecret}');
     if (error != null) throw GoogleAccountFailure(error!);
     return tokens!;
   }
@@ -162,11 +165,13 @@ void main() {
   late Http http;
   late Store store;
   var now = DateTime.utc(2026, 9, 15);
+  GoogleDesktopClient? embedded;
   DesktopGoogleAccountService service({GoogleSessionStore? secrets}) =>
       DesktopGoogleAccountService(
         store: secrets ?? store,
         oauth: oauth,
         loadClient: () async => client,
+        embeddedClient: () => embedded,
         http: http,
         now: () => now,
       );
@@ -175,7 +180,83 @@ void main() {
     http = Http();
     store = Store();
     now = DateTime.utc(2026, 9, 15);
+    embedded = null;
   });
+
+  GoogleDesktopClient built({
+    String project = 'public-project',
+    String id = '123-desktop.apps.googleusercontent.com',
+    String secret = 'rotated-client-secret',
+  }) => GoogleDesktopClient.of(
+    projectId: project,
+    clientId: id,
+    clientSecret: secret,
+  );
+
+  test(
+    'a session of an imported client moves to the build client at the next sign-in',
+    () async {
+      await service().signIn(); // 0.1.2: the user's own Desktop JSON.
+      embedded = built(id: '456-build.apps.googleusercontent.com');
+      final upgraded = service();
+      await upgraded.restore();
+      // Another client id: its refresh token is kept until the build client
+      // is refused, then a new sign-in is asked for, not a configuration error.
+      oauth.error = GoogleAccountIssue.configuration;
+      now = now.add(const Duration(hours: 2));
+      await expectLater(
+        upgraded.accessToken(),
+        throwsA(issue(GoogleAccountIssue.reauthorize)),
+      );
+      expect(
+        oauth.clients.last,
+        'refresh 123-desktop.apps.googleusercontent.com public-client-secret',
+      );
+      expect((await service().restore()), isNotNull);
+      oauth.error = null;
+      await upgraded.signIn();
+      expect(
+        oauth.clients.last,
+        'authorize 456-build.apps.googleusercontent.com rotated-client-secret',
+      );
+      expect(store.value, contains('456-build.apps.googleusercontent.com'));
+      expect(store.value, isNot(contains('public-client-secret')));
+    },
+  );
+
+  test('a rotated secret of the same client is taken from the build', () async {
+    await service().signIn();
+    embedded = built();
+    final upgraded = service();
+    await upgraded.restore();
+    final key = upgraded.accountKey;
+    now = now.add(const Duration(hours: 2));
+    expect(await upgraded.accessToken(), 'public-fixture-token');
+    expect(
+      oauth.clients.last,
+      'refresh 123-desktop.apps.googleusercontent.com rotated-client-secret',
+    );
+    expect(upgraded.accountKey, key);
+    expect(store.value, contains('rotated-client-secret'));
+    expect(store.value, isNot(contains('public-client-secret')));
+    expect(store.value, contains('public-refresh-token'));
+  });
+
+  test(
+    'a refused build client stays a configuration error, not a sign-in loop',
+    () async {
+      embedded = built(secret: client.clientSecret);
+      final account = service();
+      await account.signIn();
+      oauth.error = GoogleAccountIssue.configuration;
+      now = now.add(const Duration(hours: 2));
+      await expectLater(
+        account.accessToken(),
+        throwsA(issue(GoogleAccountIssue.configuration)),
+      );
+      expect(store.value, isNot(contains('"reauthorize":true')));
+    },
+  );
 
   test('compiled-in desktop client is validated; absent defines fall back', () {
     expect(
