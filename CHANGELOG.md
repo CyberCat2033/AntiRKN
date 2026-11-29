@@ -10,6 +10,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 - A downloaded newer version that waits to be applied now says what holds it (an open server page, a dialog, profiles being published, an operation on servers, and so on) instead of a generic "close editors and dialogs". A server page left open on another tab no longer holds it.
 - A client whose published file this device has not checked yet (after a sync) no longer shows "Rebinding is pending": nothing is rebound, the file is checked and written only if it differs.
+- The client list shows one progress banner instead of two: while servers are being checked and profiles published, the "Applying changes on servers" banner stays hidden (what needs you is still shown). The server changes sheet no longer says "Queued" with an empty progress bar for each protocol; it names the current step (preparing, applying, checking).
 - After syncing, settings changed on another device no longer show "The server reported different settings" for every client: the app re-reads that server in the background instead of waiting for a manual connection.
 
 ## [0.1.3] - 2026-11-29

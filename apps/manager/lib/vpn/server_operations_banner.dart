@@ -15,10 +15,16 @@ class ServerOperationsBanner extends StatelessWidget {
     required this.controller,
     required this.serverName,
     this.onOpenServer,
+    this.showProgress = true,
     super.key,
   });
   final VpnController controller;
   final String Function(String) serverName;
+
+  /// False while another progress banner covers the same work (the page's
+  /// server check and publication): work that runs by itself is then not
+  /// summarized twice. What needs the person is shown regardless.
+  final bool showProgress;
 
   /// Shows the server page where the person connects, signs in or updates.
   final void Function(String serverId)? onOpenServer;
@@ -142,7 +148,7 @@ class ServerOperationsBanner extends StatelessWidget {
               ?action,
             ],
           );
-        } else {
+        } else if (showProgress) {
           final servers = [for (final item in items) serverName(item.serverId)];
           final running = [
             for (final item in items)
@@ -240,17 +246,9 @@ class _OperationsDetails extends StatelessWidget {
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(ServerOperationsBanner.protocolLabel(target.target)),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(vpnMessage(l, target.code)),
-                  if (target.progress case final progress?)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: LinearProgressIndicator(value: progress),
-                    ),
-                ],
-              ),
+              // The step says what runs; the summary banner carries the one
+              // progress bar (2026-11-29: a bar per target was noise).
+              subtitle: Text(vpnMessage(l, target.code)),
             ),
           Wrap(
             spacing: AppLayout.smallGap,

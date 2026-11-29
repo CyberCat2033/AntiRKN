@@ -343,6 +343,16 @@ class _UsersPageState extends State<UsersPage> {
     return _sorted = sortUsersForDisplay(users, _sortField, _sortAscending);
   }
 
+  /// Builds [child] with whether it may show its own progress: not while
+  /// the status card shows the page's check or a publication, so one
+  /// progress banner covers the work.
+  Widget _unlessSyncing(Widget Function(bool showProgress) child) =>
+      ListenableBuilder(
+        listenable: Listenable.merge([publications]),
+        builder: (context, _) =>
+            child(!_syncing && publications?.hasActiveSync != true),
+      );
+
   Future<void> _syncAndPublish(
     BuildContext context, {
     bool force = false,
@@ -817,10 +827,15 @@ class _UsersPageState extends State<UsersPage> {
                         slivers: [
                           SliverList.list(
                             children: [
-                              ServerOperationsBanner(
-                                controller: c,
-                                serverName: serverName,
-                                onOpenServer: widget.onOpenServer,
+                              // One progress banner at a time: the page's
+                              // check and publication cover server work.
+                              _unlessSyncing(
+                                (showProgress) => ServerOperationsBanner(
+                                  controller: c,
+                                  serverName: serverName,
+                                  onOpenServer: widget.onOpenServer,
+                                  showProgress: showProgress,
+                                ),
                               ),
                               CatalogNormalContent(
                                 selection: selection,
@@ -849,23 +864,13 @@ class _UsersPageState extends State<UsersPage> {
                                   ),
                                 ),
                               ?listBar,
-                              if (publications != null)
-                                ListenableBuilder(
-                                  listenable: publications!,
-                                  builder: (context, _) => VpnPlanView(
-                                    controller: c,
-                                    serverName: serverName,
-                                    showProgress:
-                                        !_syncing &&
-                                        !publications!.hasActiveSync,
-                                  ),
-                                )
-                              else
-                                VpnPlanView(
+                              _unlessSyncing(
+                                (showProgress) => VpnPlanView(
                                   controller: c,
                                   serverName: serverName,
-                                  showProgress: !_syncing,
+                                  showProgress: showProgress,
                                 ),
+                              ),
                               if (total == 0)
                                 AppEmptyState(
                                   title: l.vpnNoUsers,

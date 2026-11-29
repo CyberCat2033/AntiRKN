@@ -522,6 +522,28 @@ void main() {
     noOverflow(tester);
     expect(find.widgetWithText(StatusChip, l.serviceModeTitle), findsOne);
     expect(find.text(l.vpnServiceMode), findsWidgets);
+
+    // While the page's own check shows its progress, quiet server work is
+    // not a second progress banner.
+    Navigator.of(
+      tester.element(find.text(l.vpnServiceMode).first),
+    ).popUntil((route) => route.isFirst);
+    await tester.pumpWidget(
+      app(
+        ServerOperationsBanner(
+          controller: c,
+          serverName: (id) => 'Server $id',
+          showProgress: false,
+        ),
+        locale: 'en',
+        scale: 1,
+      ),
+    );
+    await frames(tester);
+    expect(
+      find.byKey(const ValueKey('server-operations-banner')),
+      findsNothing,
+    );
   });
 
   test('service mode codes have their own messages', () {

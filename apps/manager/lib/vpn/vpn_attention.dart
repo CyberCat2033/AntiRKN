@@ -77,6 +77,37 @@ bool _transientIssue(Object? code) =>
 
 const _failedJobStates = {'failed', 'partially_applied', 'needs_attention'};
 
+/// Step events of an apply job that say what it does right now.
+const _applyStepEvents = {
+  'vless_preparing',
+  'vless_applying',
+  'vless_checking',
+  'awg_preparing',
+  'awg_applying',
+  'awg_checking',
+  'tt_preparing',
+  'tt_applying',
+  'tt_checking',
+  'tt_certificate_ready',
+  'tt_restarting',
+};
+
+/// An unfinished job of [target] in the person's words: its latest step,
+/// or "applying" while it is only accepted ("planned" lasts until the
+/// runner's next tick and is no queue the person waits in). Progress is
+/// known only once a step is done; before that the summary is indeterminate.
+VpnTargetState _jobState(String target, RunnerJob job) => VpnTargetState(
+  target,
+  job.events.reversed
+          .map((e) => e.code)
+          .where(_applyStepEvents.contains)
+          .firstOrNull ??
+      'vpn_applying',
+  progress: job.count > 0 && job.checkpoint > 0
+      ? job.checkpoint / job.count
+      : null,
+);
+
 extension VpnAttention on VpnController {
   /// Every physical server with waiting VPN work, those that need the person
   /// first. Empty when everything is applied.
@@ -189,11 +220,7 @@ extension VpnAttention on VpnController {
       if (workspace.inServiceMode(id)) {
         targets.add(
           job != null && !job.terminal
-              ? VpnTargetState(
-                  id,
-                  job.status,
-                  progress: job.count > 0 ? job.checkpoint / job.count : null,
-                )
+              ? _jobState(id, job)
               : VpnTargetState(id, 'vpn_service_mode'),
         );
         continue;
@@ -222,13 +249,7 @@ extension VpnAttention on VpnController {
         continue;
       }
       if (job != null && !job.terminal) {
-        targets.add(
-          VpnTargetState(
-            id,
-            job.status,
-            progress: job.count > 0 ? job.checkpoint / job.count : null,
-          ),
-        );
+        targets.add(_jobState(id, job));
         continue;
       }
       // Approved work that waits for a server the app cannot reach.

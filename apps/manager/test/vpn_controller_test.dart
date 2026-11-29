@@ -1277,6 +1277,56 @@ void main() {
       expect(c.currentJob('one')!.status, 'succeeded');
     });
 
+    test(
+      'is shown as applying, not as a queue, with no progress yet',
+      () async {
+        final (c, _, _, _) = await stale();
+        addTearDown(c.dispose);
+        final state = c.targetState('one')!;
+        expect(state.code, 'vpn_applying');
+        expect(state.progress, isNull);
+      },
+    );
+
+    test('a running job names its latest step and its progress', () async {
+      final store = MemoryVpn();
+      final remotes = {'one': Remote(store), 'two': Remote(store)};
+      final c = controller(store, remotes);
+      await setup(c);
+      await c.prepare();
+      await c.apply();
+      final doc = jsonDecode(store.raw!) as Map<String, dynamic>;
+      final record = (doc['servers'] as Map)['one'] as Map;
+      final job = Map<String, dynamic>.from(record['job'] as Map);
+      final count = job['count'] as int;
+      Map<String, Object> event(int sequence, String code, int progress) => {
+        'sequence': sequence,
+        'timestamp': 0,
+        'code': code,
+        'progress': progress,
+        'total': count,
+      };
+      record['job'] = {
+        ...job,
+        'status': 'running',
+        'checkpoint': 1,
+        'sequence': 3,
+        'events': [
+          event(1, 'planned', 0),
+          event(2, 'vless_preparing', 0),
+          event(3, 'running', 1),
+        ],
+      };
+      store.raw = jsonEncode(doc);
+      c.dispose();
+      final reloaded = controller(store, remotes);
+      addTearDown(reloaded.dispose);
+      await reloaded.load();
+      final state = reloaded.targetState('one')!;
+      expect(state.code, 'vless_preparing');
+      expect(state.progress, 1 / count);
+    });
+
     test('is dropped once the runner no longer knows the job', () async {
       final (c, _, remote, id) = await stale();
       addTearDown(c.dispose);
