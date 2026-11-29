@@ -126,10 +126,11 @@ void main() {
       final yaml = c.results[fixtures.alice]!.yaml;
       expect(yaml, contains('synthetic-password-${fixtures.alice}'));
       expect(yaml, isNot(contains('synthetic-password-${fixtures.bob}')));
-      expect(
-        ttUserAccesses(c.workspace, fixtures.alice).single.fields['type'],
-        'trusttunnel',
-      );
+      final proxy = ttUserAccesses(c.workspace, fixtures.alice).single;
+      expect(proxy.fields['type'], 'trusttunnel');
+      // A browser's TLS ClientHello over HTTP/2, not Go's own.
+      expect(proxy.fields['client-fingerprint'], 'chrome');
+      expect(yaml, contains('client-fingerprint: chrome'));
       expect(VpnWorkspace.decode(c.workspace.encode()).ttEndpoints.length, 1);
       final legacy = jsonDecode(c.workspace.encode()) as Map<String, dynamic>;
       legacy['version'] = 1;

@@ -68,6 +68,12 @@ PreparedProxy adoptedProxy(
         'username': client['username'],
         'password': client['password'],
       },
+      // TLS of an adopted inbound (TrustTunnel, VLESS over TLS) without a
+      // fingerprint of its own speaks as a browser too; REALITY has one.
+      if (base['type'] == 'trusttunnel' ||
+          (base['type'] == 'vless' && base['tls'] == true))
+        'client-fingerprint':
+            base['client-fingerprint'] ?? defaultClientFingerprint,
       if (base['type'] == 'wireguard') ...{
         'ip': client['address'],
         if (client['address6'] != null && client['address6'] != '')

@@ -272,6 +272,11 @@ void main() {
             : ttUserAccesses(restored, f.alice, serverNames: serverNames);
         expect(accesses, hasLength(1));
         expect(accesses.single.fields['server'], 'vpn.example.com');
+        // TLS speaks as a browser; this VLESS fixture has no TLS.
+        expect(
+          accesses.single.fields['client-fingerprint'],
+          protocol == 'tt' ? 'chrome' : isNull,
+        );
         expect(
           accesses.single.fields['name'],
           endsWith('Alice_Managed server'),

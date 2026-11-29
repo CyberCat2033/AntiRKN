@@ -140,7 +140,7 @@ Map<String, Object?> vlessProxyFields({
     'udp': true,
     'tls': true,
     'servername': spec['sni'],
-    'client-fingerprint': spec['fingerprint'] ?? 'chrome',
+    'client-fingerprint': spec['fingerprint'] ?? defaultClientFingerprint,
     'packet-encoding': 'xudp',
     'network': raw ? 'tcp' : 'xhttp',
     if (raw) 'flow': 'xtls-rprx-vision',

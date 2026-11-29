@@ -298,7 +298,8 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(e['m'], {'2026-11': [600, 50]})
 
 class TtMigrationTests(unittest.TestCase):
-    """Endpoints written by a runner before v77 get per-client metrics."""
+    """Endpoints of an older runner get what a new apply writes: per-client
+    metrics (before v77), web server answers without credentials (v85)."""
     def setUp(self):
         import hashlib
         import tt_common
@@ -331,7 +332,7 @@ class TtMigrationTests(unittest.TestCase):
 
     def migrate(self, up=True):
         with patch.object(traffic, '_endpoint_up', lambda *a, **k: up):
-            traffic.enable_tt_metrics(self.store, sleep=lambda s: None)
+            traffic.migrate_tt_endpoints(self.store, sleep=lambda s: None)
 
     def test_untouched_endpoint_gets_metrics_and_one_restart(self):
         self.record()
@@ -340,18 +341,44 @@ class TtMigrationTests(unittest.TestCase):
         host, port = traffic.metrics_address(self.rid, 443)
         self.assertEqual(config['metrics'], dict(address='%s:%d' % (host, port), request_timeout_secs=3, per_client_metrics=True))
         self.assertEqual(config['listen_address'], '0.0.0.0:443')
+        self.assertEqual((config['auth_failure_status_code'], config['non_connect_auth_failure_status_code']), (405, 404))
         self.assertEqual(self.saved_hash(), self.hashlib.sha256(self.vpn.read_bytes()).hexdigest())
         self.assertEqual(len(self.restarts), 1)
         self.migrate()  # Done: nothing more.
         self.assertEqual(len(self.restarts), 1)
         self.assertEqual(json.loads((self.root / traffic.TT_MIGRATION).read_text()), {})
 
-    def test_drifted_private_or_busy_endpoint_is_left_alone(self):
-        for allow_private, recorded in [(False, 'f' * 64), (True, None)]:
-            with self.subTest(allow_private=allow_private):
-                self.record(allow_private, recorded)
-                self.migrate()
-                self.assertEqual((self.vpn.read_bytes(), self.restarts), (self.old, []))
+    def test_private_network_endpoint_gets_the_answers_without_metrics(self):
+        self.record(allow_private=True)
+        seen = []
+        def up(unit, rid, spec, sleep, saved=None, metrics=True):
+            seen.append(metrics)
+            return True
+        with patch.object(traffic, '_endpoint_up', up):
+            traffic.migrate_tt_endpoints(self.store, sleep=lambda s: None)
+        config = self.tt_common.toml_loads(self.vpn.read_text())
+        self.assertNotIn('metrics', config)  # Clients there could read them.
+        self.assertEqual(config['non_connect_auth_failure_status_code'], 404)
+        self.assertEqual((len(self.restarts), seen), (1, [False]))
+
+    def test_endpoint_with_metrics_gets_only_the_answers(self):
+        config = self.tt_common.toml_loads(self.old.decode())
+        config['metrics'] = traffic._wanted_metrics(self.rid, dict(port=443))
+        self.old = self.tt_common.toml_bytes(config)
+        self.vpn.write_bytes(self.old)
+        self.record()
+        self.migrate()
+        after = self.tt_common.toml_loads(self.vpn.read_text())
+        self.assertEqual(after['metrics'], config['metrics'])
+        self.assertEqual(after['auth_failure_status_code'], 405)
+        self.assertEqual(len(self.restarts), 1)
+        self.migrate()
+        self.assertEqual(len(self.restarts), 1)
+
+    def test_drifted_or_busy_endpoint_is_left_alone(self):
+        self.record(False, 'f' * 64)
+        self.migrate()
+        self.assertEqual((self.vpn.read_bytes(), self.restarts), (self.old, []))
         self.record()
         with self.store.db:
             self.store.db.execute("INSERT INTO jobs VALUES ('j',?,'running',0,0,0,0)", ('{}',))
@@ -363,7 +390,7 @@ class TtMigrationTests(unittest.TestCase):
         self.migrate(up=False)
         self.assertEqual(self.vpn.read_bytes(), self.old)
         self.assertEqual(self.saved_hash(), self.hashlib.sha256(self.old).hexdigest())
-        self.assertEqual(len(self.restarts), 2)  # With metrics, then back.
+        self.assertEqual(len(self.restarts), 2)  # Migrated, then back.
         self.migrate()
         self.assertEqual(len(self.restarts), 2)
 

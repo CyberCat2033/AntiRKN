@@ -80,6 +80,13 @@ def prerequisites():
     return r['release']
 
 
+# Answers without valid credentials, as a plain web server gives them, not
+# 407 "Proxy Authentication Required", which tells any probe (a browser
+# opening the domain too) it is a proxy. Clients send credentials with their
+# first request (Mihomo expects 200 only), so they never rely on a 407.
+PROBE_CODES = dict(auth_failure_status_code=405, non_connect_auth_failure_status_code=404)
+
+
 def defaults(store):
     prerequisites()
     # HTTP/2 is the default. A busy wildcard bind can still be free on the
@@ -125,7 +132,7 @@ def desired(p, spec, old, preview=False):
         tls_handshake_timeout_secs=10, client_listener_timeout_secs=600,
         connection_establishment_timeout_secs=30, tcp_connections_timeout_secs=604800,
         udp_connections_timeout_secs=300, credentials_file=str(base / 'credentials.toml'),
-        listen_protocols=dict(http1={}, http2={}),
+        listen_protocols=dict(http1={}, http2={}), **PROBE_CODES,
         forward_protocol={'direct': {}} if spec['outbound']=='direct' else {'socks5': dict(address=spec['socksAddress'], extended_auth=False)})
     # Per-client byte counters for the traffic ledger, on a loopback address
     # of this endpoint's own (TrustTunnel 1.1.0+). Clients allowed into

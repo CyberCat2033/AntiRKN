@@ -24,6 +24,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - A selected client is announced as selected by screen readers and uses the matching text colour; selected traffic cards too. Banners that open details are announced as buttons.
 - Switches in forms and settings move under their text with large text instead of squeezing it.
 - Traffic chart bars show the tap, hover and keyboard focus highlight over the bars.
+- TrustTunnel is harder to recognise. Client profiles open its TLS connection with a Chrome fingerprint, as the official TrustTunnel client does, instead of the Go library's own (also for adopted TrustTunnel and VLESS-over-TLS servers). Server runner v85: a request without valid credentials, including simply opening the domain in a browser, gets an ordinary "404" ("405" for CONNECT) instead of "407 Proxy Authentication Required", which revealed a proxy. Existing endpoints get it once after the runner update (a short restart of each endpoint; one that does not come back gets its old settings).
 
 ## [0.1.3] - 2026-11-29
 

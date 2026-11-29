@@ -556,23 +556,41 @@ def _wanted_metrics(rid, spec):
     return dict(address=address(host, port), request_timeout_secs=3, per_client_metrics=True)
 
 
-def _endpoint_up(unit, rid, spec, sleep=time.sleep):
-    """The restarted endpoint runs and answers on its metrics listener."""
+def _wanted_settings(rid, spec, config):
+    """Settings a new apply would write that [config] lacks: per-client
+    metrics (runner v77) unless private networks are allowed, and the web
+    server answers to unauthenticated requests (v85)."""
+    import tt
+    wanted = {key: value for key, value in tt.PROBE_CODES.items() if config.get(key) != value}
+    if spec.get('allowPrivate') is False and (config.get('metrics') or {}).get('per_client_metrics') is not True:
+        wanted['metrics'] = _wanted_metrics(rid, spec)
+    return wanted
+
+
+def _endpoint_up(unit, rid, spec, sleep=time.sleep, saved=None, metrics=True):
+    """The restarted endpoint runs and answers: on its metrics listener when
+    it has one, else as the runner confirms it (service active, TLS with its
+    certificate on its port)."""
     from tt_common import active
+    import tt
     for _ in range(10):
         sleep(1)
         if active(unit):
             try:
-                fetch_metrics(*metrics_address(rid, spec['port']))
-                return True
+                if metrics:
+                    fetch_metrics(*metrics_address(rid, spec['port']))
+                    return True
+                if saved is not None and tt.confirmed(saved):
+                    return True
             except Unavailable:
                 pass
     return False
 
 
-def enable_tt_metrics(store, sleep=time.sleep):
-    """Per-client metrics for managed TrustTunnel endpoints written by a
-    runner before v77, which a new apply would enable anyway.
+def migrate_tt_endpoints(store, sleep=time.sleep):
+    """Settings a new apply would write anyway (_wanted_settings) for managed
+    TrustTunnel endpoints written by an older runner: per-client metrics
+    (before v77), web server answers to unauthenticated requests (before v85).
 
     Runs in the worker between jobs only: a job's intent compares the very
     file hashes this changes. Only an untouched file (its hash is the one
@@ -605,7 +623,7 @@ def enable_tt_metrics(store, sleep=time.sleep):
 
     for rid, saved in tt.owned(store).items():
         spec = saved.get('spec') or {}
-        if saved.get('adopted') or spec.get('deleted') or spec.get('allowPrivate') is not False:
+        if saved.get('adopted') or spec.get('deleted'):
             continue
         vpn, unit = tt.paths(rid)[0], tt.unit_for(rid)
         try:
@@ -620,7 +638,8 @@ def enable_tt_metrics(store, sleep=time.sleep):
             if saved['hashes'][0] != current:
                 record(rid, saved, current)
         else:
-            if (config.get('metrics') or {}).get('per_client_metrics') is True:
+            wanted = _wanted_settings(rid, spec, config)
+            if not wanted:
                 if rid in state:
                     state.pop(rid)
                     save_state()
@@ -630,7 +649,7 @@ def enable_tt_metrics(store, sleep=time.sleep):
             if saved['hashes'][0] != current:
                 continue
             before = current
-            config['metrics'] = _wanted_metrics(rid, spec)
+            config.update(wanted)
             data = tt_common.toml_bytes(config)
             state[rid] = dict(before=before, after=hashlib.sha256(data).hexdigest(), phase='writing',
                               old=raw.decode())
@@ -641,7 +660,9 @@ def enable_tt_metrics(store, sleep=time.sleep):
         if spec.get('enabled') and not spec.get('deleted'):
             try:
                 tt_common.run(['/usr/bin/systemctl', 'restart', unit], timeout=60)
-                up = _endpoint_up(unit, rid, spec, sleep)
+                written = tt_common.toml_loads(tt_common.read(vpn).decode())
+                up = _endpoint_up(unit, rid, spec, sleep, saved=saved,
+                                  metrics=(written.get('metrics') or {}).get('per_client_metrics') is True)
             except Exception:
                 up = False
             if not up and old is not None:
@@ -660,7 +681,7 @@ def enable_tt_metrics(store, sleep=time.sleep):
 
 def safe_migrate(store):
     try:
-        enable_tt_metrics(store)
+        migrate_tt_endpoints(store)
     except Exception as error:
         import sys
         sys.stderr.write(f'[runner] traffic metrics migration skipped: {type(error).__name__}\n')

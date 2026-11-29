@@ -3,6 +3,11 @@ import 'package:antirkn_domain/antirkn_domain.dart';
 export 'package:antirkn_domain/antirkn_domain.dart'
     show canonicalJson, canonicalValue;
 
+/// uTLS ClientHello of the TLS proxies (VLESS, TrustTunnel over HTTP/2): a
+/// browser's, as the official TrustTunnel client sends, not Go's own TLS
+/// stack, whose fingerprint is easy to tell apart. QUIC ignores it.
+const defaultClientFingerprint = 'chrome';
+
 /// Ephemeral adapter output after credentials have been resolved from a vault.
 /// Never store these fields in logs or an unencrypted database.
 final class PreparedProxy {

@@ -458,6 +458,13 @@ class NativeTtApplyTests(unittest.TestCase):
         self.host.calls.clear()
         return p, [f.read_bytes() for f in tt.paths(p['resources'][0]['id'])[:3]]
 
+    def test_unauthenticated_requests_get_web_server_codes_not_407(self):
+        _, files = self.installed()
+        config = common.toml_loads(files[0].decode())
+        # 407 would tell a probe it is a proxy; 1.1.0 accepts 404 and 405.
+        self.assertEqual((config['auth_failure_status_code'], config['non_connect_auth_failure_status_code']),
+                         (405, 404))
+
     def test_credentials_change_restarts_once_without_stop_and_not_on_replay(self):
         p, _ = self.installed()
         p['users'] = payload()['users']

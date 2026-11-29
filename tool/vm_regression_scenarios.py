@@ -80,6 +80,22 @@ def _tt_spec():
                 allowPrivate=True, outbound='direct', socksAddress='127.0.0.1:1080', rotation=0)
 
 
+def _tt_probe(spec):
+    """HTTP status codes a probe without credentials gets from the endpoint:
+    a plain GET of the site, then a CONNECT (a web server, not a proxy, says
+    404 and 405; TrustTunnel's default is 407 to both)."""
+    requests = ['GET / HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n' % spec['domain'],
+                'CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n']
+    return python('\n'.join([
+        'import socket,ssl',
+        'c=ssl.create_default_context();c.check_hostname=False;c.verify_mode=ssl.CERT_NONE',
+        'for line in %r:' % (requests,),
+        '    s=c.wrap_socket(socket.create_connection(("127.0.0.1",%d),timeout=10),server_hostname=%r)'
+        % (spec['port'], spec['domain']),
+        '    s.sendall(line.encode());print(s.recv(64).split(b" ")[1].decode());s.close()',
+    ])).stdout.decode().split()
+
+
 def _compiler_workspace(vless_specs, vless_obs, tt_spec, tt_obs, awg_spec, awg_obs):
     return dict(
         version=3,
@@ -382,6 +398,7 @@ def protocols(ctx, vm, mutation=None):
     ctx.check(tt_job['status'] == 'succeeded', 'tt_applied')
     tt_obs = ctx.rpc(dict(version=1, action='tt_state', id=WORKSPACE))['tt']['resources']
     ctx.check(len(tt_obs) == 1 and tt_obs[0]['confirmed'] and len(tt_obs[0]['clients']) == 2, 'tt_state_confirmed')
+    ctx.check(_tt_probe(tt_spec) == ['404', '405'], 'tt_unauthenticated_probe_sees_web_server')
 
     # 4. AmneziaWG component (built offline with pre-cached Go modules) + interface with 2 users
     awg_comp_plan = _component_plan(current['version'], 'amneziawg')
@@ -742,8 +759,9 @@ def reboot(ctx, vm, mutation=None):
 
 def tt_metrics_upgrade(ctx, vm, mutation=None):
     """A TrustTunnel endpoint written before runner v77 (no metrics section,
-    private networks off) gets per-client metrics once the worker restarts,
-    stays confirmed and counts its clients."""
+    private networks off) and v85 (407 to unauthenticated requests) gets
+    per-client metrics and web server answers once the worker restarts, stays
+    confirmed and counts its clients."""
     disk = _ensure_protocols_disk(ctx, vm)
     meta = _load_meta()
     vm.start(lib.new_overlay('tt-metrics', disk))
@@ -753,12 +771,19 @@ def tt_metrics_upgrade(ctx, vm, mutation=None):
     ctx.check('per_client_metrics' not in remote('cat ' + vpn).stdout.decode(), 'old_endpoint_has_no_metrics')
     # The stage endpoint allows private networks (the echo fixtures); its
     # record now says it does not, like an endpoint of an older runner.
-    python("import json,sqlite3\n"
+    # Its file has no web server answers either, as before v85; the record
+    # holds that file's hash, as that runner wrote it.
+    python("import hashlib,json,re,sqlite3\n"
+           "from pathlib import Path\n"
+           "p=Path(%r);t=p.read_text()\n"
+           "t=re.sub(r'(?m)^\"?(non_connect_)?auth_failure_status_code\"? = .*\\n','',t);p.write_text(t)\n"
            "db=sqlite3.connect('/var/lib/antirkn-runner/jobs.sqlite')\n"
            "d=json.loads(db.execute('SELECT data FROM tt_resources WHERE id=?',(%r,)).fetchone()[0])\n"
            "d['spec']['allowPrivate']=False\n"
+           "d['hashes'][0]=hashlib.sha256(p.read_bytes()).hexdigest()\n"
            "db.execute('UPDATE tt_resources SET data=? WHERE id=?',(json.dumps(d,sort_keys=True),%r))\n"
-           "db.commit()\n" % (TT_RES_ID, TT_RES_ID))
+           "db.commit()\n" % (vpn, TT_RES_ID, TT_RES_ID))
+    ctx.check('auth_failure_status_code' not in remote('cat ' + vpn).stdout.decode(), 'old_endpoint_has_no_web_answers')
     pid = lib.main_pid()
     remote('systemctl restart antirkn-runner')
     deadline = time.monotonic() + 90
@@ -773,6 +798,11 @@ def tt_metrics_upgrade(ctx, vm, mutation=None):
                      check=False).stdout.decode(errors='replace')[-4000:])
     ctx.check(migrated and lib.main_pid() != pid, 'worker_enables_metrics_after_restart')
     ctx.check(remote('systemctl is-active ' + unit, check=False).returncode == 0, 'tt_active_with_metrics')
+    after = remote('cat ' + vpn).stdout.decode()
+    ctx.check(re.search(r'(?m)^"?auth_failure_status_code"? = 405$', after) is not None and
+              re.search(r'(?m)^"?non_connect_auth_failure_status_code"? = 404$', after) is not None,
+              'worker_writes_web_answers_after_restart')
+    ctx.check(_tt_probe(_tt_spec()) == ['404', '405'], 'tt_migrated_probe_sees_web_server')
     tt_state = ctx.rpc(dict(version=1, action='tt_state', id=WORKSPACE))['tt']['resources']
     ctx.check(len(tt_state) == 1 and tt_state[0]['confirmed'], 'tt_confirmed_after_migration')
     _traffic(ctx)

@@ -106,6 +106,7 @@ List<PreparedProxy> ttUserAccesses(
         'username': client['username'],
         'password': client['password'],
         'sni': r.spec['domain'],
+        'client-fingerprint': defaultClientFingerprint,
         'udp': true,
         'quic': r.spec['quic'],
       },
