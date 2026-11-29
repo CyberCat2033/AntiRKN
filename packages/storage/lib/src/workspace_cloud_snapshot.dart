@@ -463,8 +463,9 @@ Map<String, dynamic>? _vpnRow(List<Map<String, dynamic>> rows) =>
 
 /// A copy of [into] with the unfinished work of [from] whose executor device
 /// [owns] accepts: VPN target records with an operation, runner journals with
-/// one, and client deletions not yet complete. Choosing a version never
-/// drops or orphans such work, and never brings back a client it deletes.
+/// one, and client deletions not yet complete; finished deletions are carried
+/// whoever ran them. Choosing a version never drops or orphans such work, and
+/// never brings back a client it deletes or has deleted.
 /// Where [into] holds other unfinished work on the same target, the chosen
 /// version keeps it. Null when nothing had to be carried.
 Map<String, dynamic>? _carryOperations(
@@ -520,10 +521,11 @@ Map<String, dynamic>? _carryOperations(
     };
     for (final user in VpnWorkspace.decode(fromRow['source'] as String).users) {
       final executor = user.deletion?['executor'];
+      // A finished deletion is a fact on the servers, whoever ran it: the
+      // other version must not bring the client back.
       if (!user.deleted ||
-          user.deletionComplete ||
-          executor is! String ||
-          !owns(executor)) {
+          (!user.deletionComplete &&
+              (executor is! String || !owns(executor)))) {
         continue;
       }
       final index = users.indexWhere((value) => value['id'] == user.id);

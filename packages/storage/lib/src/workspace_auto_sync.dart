@@ -878,6 +878,18 @@ final class _SnapshotAutoSync implements AutoSyncSession {
         await remote.readSnapshot(file.id),
       ),
     );
+    // The download carries no version: a newer one written meanwhile must not
+    // be applied or overwritten in place of the version shown. The download
+    // may change the etag without changing the content (Drive view
+    // metadata), so this is also the precondition of a write over it.
+    cancellation.check();
+    final current = await remote.findSnapshot();
+    if (current == null ||
+        current.id != stored.fileId ||
+        current.version != stored.version) {
+      await store.writeSetting('syncSnapshotDivergence', '');
+      return _exchange(apply, cancellation, true, true);
+    }
     final captured = await store._captureSnapshot();
     final otherWorkspace = cloud.summary.workspaceId != captured.workspaceId;
     if (otherWorkspace && !stored.divergence.otherWorkspace) {
@@ -895,17 +907,8 @@ final class _SnapshotAutoSync implements AutoSyncSession {
         // This device's own unfinished work survives taking the cloud.
         : _carryOperations(cloud.data, local, (e) => e == device);
     if (choice == SyncDivergenceChoice.keepLocal && merged == null) {
-      // Over exactly the version shown; a newer one diverges again. The
-      // download above may change the etag without changing the content
-      // (Drive view metadata), so the precondition is read after it.
-      cancellation.check();
-      final current = await remote.findSnapshot();
-      if (current == null ||
-          current.id != stored.fileId ||
-          current.version != stored.version) {
-        await store.writeSetting('syncSnapshotDivergence', '');
-        return _exchange(apply, cancellation, true, true);
-      }
+      // Over exactly the version shown (checked above); a newer one diverges
+      // again.
       final out = await _keepLocally(captured);
       final AutoSyncResult result;
       try {
@@ -934,7 +937,7 @@ final class _SnapshotAutoSync implements AutoSyncSession {
         throw const SyncTransportFailure(SyncTransportIssue.changed);
       }
       await store._applyCloudSnapshot((
-        file: file,
+        file: current,
         snapshot: snapshot,
       ), boundIntent: merged == null ? null : cloud.intent);
     });

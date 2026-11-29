@@ -17,6 +17,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - A stuck DNS resolver on the server no longer holds all server operations while the common exit for clients is set up: the name is resolved with a time limit.
 - Certbot's error text no longer leaves the server; the app gets only the error code.
 - Linux and Windows: a Google sign-in made with an imported Desktop client (0.1.2) moves to the client built into the app at the next sign-in, and a sign-in that the old client can no longer refresh asks to sign in again instead of showing a configuration error. A new secret of the built-in client is picked up without signing in again.
+- Choosing "Keep this device's data" after a sync conflict no longer brings back a client another device has finished deleting. Choosing the cloud version while another device uploads a newer one compares the versions again instead of applying one that was not shown.
 
 ## [0.1.3] - 2026-11-29
 

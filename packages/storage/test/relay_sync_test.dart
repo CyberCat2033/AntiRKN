@@ -395,6 +395,31 @@ void main() {
     },
   );
 
+  for (final choice in SyncDivergenceChoice.values) {
+    test(
+      'a version uploaded while the shown one downloads is compared anew: ${choice.name}',
+      () async {
+        final (pc, phone, _) = await killedUploadThenPc();
+        final sync = await session(phone);
+        final hold = remote.holdRead = Completer<void>();
+        final resolving = choose(sync, choice);
+        while (!remote.calls.contains('readSnapshot')) {
+          await Future<void>.delayed(Duration.zero);
+        }
+        // The PC uploads again while the shown version is downloading.
+        await pc.writeDraft('newer PC edit, never shown');
+        await leave(await session(pc));
+        remote.holdRead = null;
+        hold.complete();
+        final result = await resolving;
+        expect(result.received, isFalse);
+        expect(result.divergence, isNotNull);
+        expect(await phone.readDraft(), 'edit made on the phone');
+        expect(await cloudDraft(), 'newer PC edit, never shown');
+      },
+    );
+  }
+
   test(
     'taking the cloud version replaces unsent edits and keeps own operations',
     () async {
@@ -499,6 +524,53 @@ void main() {
       expect(await phone.readRestoredTargets(), isNot(contains(target)));
     },
   );
+
+  for (final choice in SyncDivergenceChoice.values) {
+    test(
+      'a client the PC finished deleting stays deleted: ${choice.name}',
+      () async {
+        late String deleted;
+        final (pc, before, _) = await killedUploadThenPc(
+          // The phone still has the client and edited it offline.
+          phoneVpn: (vpn, _) {
+            final users = vpn['users'] as List;
+            deleted = (users[0] as Map)['id'] as String;
+            users[0] = {...users[0] as Map, 'name': 'renamed on the phone'};
+          },
+          pcVpn: (vpn, device) {
+            final target = (vpn['servers'] as Map).keys.first as String;
+            final users = vpn['users'] as List;
+            users[0] = {
+              ...users[0] as Map,
+              'enabled': false,
+              'deleted': true,
+              'deletion': {
+                'version': 1,
+                'id': 'd5' * 16,
+                'executor': device,
+                'targets': {
+                  target: {'status': 'revoked'},
+                },
+              },
+            };
+          },
+        );
+        final pcDevice = (await pc.readWorkspaceIdentity()).deviceId;
+        await choose(await session(before), choice, _Gate());
+        final phone = await reopen(before, 'phone', 22);
+        final user = (_vpnOf((await phone.readVpn()).source!)['users'] as List)
+            .singleWhere((u) => u['id'] == deleted);
+        expect(user['deleted'], isTrue);
+        expect(user['deletion']['executor'], pcDevice);
+        expect(
+          VpnWorkspace.decode(
+            (await phone.readVpn()).source!,
+          ).users.singleWhere((u) => u.id == deleted).deletionComplete,
+          isTrue,
+        );
+      },
+    );
+  }
 
   test(
     'own unfinished operations after a cloud pull need no confirmation',
