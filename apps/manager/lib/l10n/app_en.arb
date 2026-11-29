@@ -1570,6 +1570,8 @@
   "uiBusyServerOperation": "The server is running another operation",
   "uiBusyConnecting": "Connecting to the server",
   "uiNeedsConnection": "Not connected to the server",
+  "uiBusyLoading": "Loading data…",
+  "uiNeedsFirstConnect": "Connect to the server to confirm its key",
   "uiApply": "Apply",
   "inboundDeleteReadFailed": "The selected inbounds could not be read on the server. Nothing was deleted; try again after refreshing the list.",
   "egressInbound": "VLESS inbound",

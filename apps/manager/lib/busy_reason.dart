@@ -14,17 +14,26 @@ String? busyReason(
   SshController? ssh,
   bool syncing = false,
   bool needsConnection = false,
+  bool runnerAction = false,
 }) {
   if (syncing) return l.uiBusySync;
+  if (vpn != null && !vpn.loaded) return l.uiBusyLoading;
   if (vpn != null && !vpn.canMutate) return l.uiBusyChanges;
-  if (runner != null && (runner.busy || runner.actionPending)) {
+  if (runner != null &&
+      (runner.busy ||
+          runner.actionPending ||
+          // A control that starts [RunnerController.requestAction] is also
+          // refused while another job runs; say so instead of a silent tap.
+          runnerAction && !runner.canRequestAction)) {
     return l.uiBusyServerOperation;
   }
   if (ssh != null) {
     if (ssh.busy) return l.uiBusyConnecting;
     if (ssh.vaultBusy) return l.uiBusyChanges;
     if (needsConnection && ssh.stage != SshStage.connected) {
-      return l.uiNeedsConnection;
+      return ssh.needsFirstConnect
+          ? l.uiNeedsFirstConnect
+          : l.uiNeedsConnection;
     }
   }
   return null;

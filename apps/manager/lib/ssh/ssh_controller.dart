@@ -375,6 +375,12 @@ class SshController extends ChangeNotifier {
     }
   }
 
+  /// A saved server whose key was never confirmed: an action cannot connect
+  /// it ([ensureConnected] never trusts a first key), only the person's own
+  /// Connect can. Shown instead of letting such an action end silently.
+  bool get needsFirstConnect =>
+      stage == SshStage.idle && hasSavedProfile && saved && trustedKey == null;
+
   TrustedHostKey? get trustedKey =>
       unlocked && _sameHost(_vault!.profile?.host, host.text)
       ? _vault!.profile?.hostKey

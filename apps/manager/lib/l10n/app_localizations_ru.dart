@@ -4283,6 +4283,13 @@ class AppLocalizationsRu extends AppLocalizations {
   String get uiNeedsConnection => 'Нет подключения к серверу';
 
   @override
+  String get uiBusyLoading => 'Загрузка данных…';
+
+  @override
+  String get uiNeedsFirstConnect =>
+      'Подключитесь к серверу, чтобы подтвердить его ключ';
+
+  @override
   String get uiApply => 'Применить';
 
   @override

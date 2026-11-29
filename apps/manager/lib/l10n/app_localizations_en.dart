@@ -4272,6 +4272,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get uiNeedsConnection => 'Not connected to the server';
 
   @override
+  String get uiBusyLoading => 'Loading data…';
+
+  @override
+  String get uiNeedsFirstConnect => 'Connect to the server to confirm its key';
+
+  @override
   String get uiApply => 'Apply';
 
   @override

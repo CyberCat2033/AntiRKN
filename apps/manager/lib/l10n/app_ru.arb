@@ -1510,6 +1510,8 @@
   "uiBusyServerOperation": "Сервер выполняет другую операцию",
   "uiBusyConnecting": "Идёт подключение к серверу",
   "uiNeedsConnection": "Нет подключения к серверу",
+  "uiBusyLoading": "Загрузка данных…",
+  "uiNeedsFirstConnect": "Подключитесь к серверу, чтобы подтвердить его ключ",
   "uiApply": "Применить",
   "inboundDeleteReadFailed": "Не удалось прочитать выбранные inbounds на сервере. Ничего не удалено; повторите после обновления списка.",
   "egressInbound": "VLESS inbound",

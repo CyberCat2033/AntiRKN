@@ -182,7 +182,7 @@ class SoftwareOverview extends StatelessWidget {
           // The one update check is the page's button (UI-45).
           ? null
           : AppDisabledReason(
-              reason: busyReason(l, runner: c),
+              reason: busyReason(l, runner: c, runnerAction: true),
               child: FilledButton.tonal(
                 key: ValueKey(
                   isPanel
@@ -294,7 +294,7 @@ class SoftwareOverview extends StatelessWidget {
               updates != null &&
               choosable.isNotEmpty
           ? AppDisabledReason(
-              reason: busyReason(l, runner: c),
+              reason: busyReason(l, runner: c, runnerAction: true),
               child: TextButton.icon(
                 key: ValueKey('component-versions-$key'),
                 onPressed: c.busy || !c.canRequestAction
@@ -620,7 +620,7 @@ class AptMaintenanceView extends StatelessWidget {
                 ),
               ] else
                 AppDisabledReason(
-                  reason: busyReason(l, runner: c),
+                  reason: busyReason(l, runner: c, runnerAction: true),
                   child: FilledButton.tonal(
                     key: const ValueKey('system-update'),
                     onPressed: idle

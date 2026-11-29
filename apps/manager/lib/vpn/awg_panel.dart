@@ -141,9 +141,10 @@ class AwgPanel extends StatelessWidget {
             title: l.uiInterfaces,
             count: interfaces.length,
             action: IconButton(
-              tooltip: l.awgRefresh,
-              onPressed:
-                  !c.canMutate || r != null && (r.busy || r.actionPending)
+              tooltip:
+                  busyReason(l, vpn: c, runner: r, runnerAction: true) ??
+                  l.awgRefresh,
+              onPressed: !c.canMutate || r != null && !r.canRequestAction
                   ? null
                   : () async {
                       await c.refreshServer(target);

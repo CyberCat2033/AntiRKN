@@ -7436,6 +7436,18 @@ abstract class AppLocalizations {
   /// **'Not connected to the server'**
   String get uiNeedsConnection;
 
+  /// No description provided for @uiBusyLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading data…'**
+  String get uiBusyLoading;
+
+  /// No description provided for @uiNeedsFirstConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to the server to confirm its key'**
+  String get uiNeedsFirstConnect;
+
   /// No description provided for @uiApply.
   ///
   /// In en, this message translates to:

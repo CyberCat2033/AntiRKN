@@ -527,10 +527,14 @@ void main() {
     expect(connector.calls, 0);
     expect(vault.saved!.hostKey, isNull);
     expect(c.stage, SshStage.idle);
+    // The refusal is a state the page can show, not a silent tap.
+    expect(c.needsFirstConnect, isTrue);
     await c.connect();
     expect(c.stage, SshStage.connected);
+    expect(c.needsFirstConnect, isFalse);
     expect(vault.saved!.hostKey!.fingerprint, 'SHA256:fixture');
     c.disconnect();
+    expect(c.needsFirstConnect, isFalse);
     // Once pinned, an action may reconnect by itself.
     connector.connection = FakeConnection();
     await c.ensureConnected();
