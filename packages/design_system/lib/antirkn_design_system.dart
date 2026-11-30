@@ -2950,27 +2950,35 @@ Future<bool> _confirmApp(
       false;
 }
 
-/// [actions] go in the title row before the close button.
-Future<void> showAppDetails(
-  BuildContext context, {
-  required String title,
-  required List<Widget> children,
-  List<Widget> actions = const [],
-}) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  showDragHandle: true,
-  sheetAnimationStyle: AnimationStyle(
-    duration: AppMotion.duration(context, MotionPreference.system),
-  ),
-  builder: (context) => ConstrainedBox(
+/// The body both details surfaces share: a title row with the close button,
+/// then [children], scrolling within [maxHeight] of the window. The route,
+/// the width and the padding stay with the surface that shows it.
+class _DetailsBody extends StatelessWidget {
+  const _DetailsBody({
+    required this.title,
+    required this.children,
+    required this.maxWidth,
+    required this.padding,
+    this.actions = const [],
+    this.childSpacing = 12,
+  });
+  final String title;
+  final List<Widget> children;
+  final double maxWidth;
+  final EdgeInsetsGeometry padding;
+
+  /// In the title row before the close button.
+  final List<Widget> actions;
+  final double childSpacing;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
     constraints: BoxConstraints(
       maxHeight: MediaQuery.sizeOf(context).height * .8,
-      maxWidth: 680,
+      maxWidth: maxWidth,
     ),
     child: SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(22, 4, 22, 24),
+      padding: padding,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2993,10 +3001,36 @@ Future<void> showAppDetails(
           ),
           const SizedBox(height: 12),
           for (final child in children)
-            Padding(padding: const EdgeInsets.only(bottom: 12), child: child),
+            Padding(
+              padding: EdgeInsets.only(bottom: childSpacing),
+              child: child,
+            ),
         ],
       ),
     ),
+  );
+}
+
+/// [actions] go in the title row before the close button.
+Future<void> showAppDetails(
+  BuildContext context, {
+  required String title,
+  required List<Widget> children,
+  List<Widget> actions = const [],
+}) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  showDragHandle: true,
+  sheetAnimationStyle: AnimationStyle(
+    duration: AppMotion.duration(context, MotionPreference.system),
+  ),
+  builder: (context) => _DetailsBody(
+    title: title,
+    actions: actions,
+    maxWidth: 680,
+    padding: const EdgeInsets.fromLTRB(22, 4, 22, 24),
+    children: children,
   ),
 );
 
@@ -3022,42 +3056,17 @@ Future<void> showAppAdaptiveDetails(
     ),
     builder: (context) => Dialog(
       clipBehavior: Clip.antiAlias,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: 560,
-          maxHeight: MediaQuery.sizeOf(context).height * .8,
-        ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 16, 16, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: MaterialLocalizations.of(
-                      context,
-                    ).closeButtonTooltip,
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Padding(
-                padding: const EdgeInsetsDirectional.only(end: 8),
-                child: Builder(builder: builder),
-              ),
-            ],
+      child: _DetailsBody(
+        title: title,
+        maxWidth: 560,
+        padding: const EdgeInsets.fromLTRB(24, 16, 16, 24),
+        childSpacing: 0,
+        children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 8),
+            child: Builder(builder: builder),
           ),
-        ),
+        ],
       ),
     ),
   );
