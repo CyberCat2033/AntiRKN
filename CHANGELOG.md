@@ -12,6 +12,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Diagnostic `sync_diag` lines no longer appear in the terminal that started the app on Linux or Windows. Start the app with `ANTIRKN_DIAG=1` to get them; Android still writes them to logcat.
 - The update window opened from the home banner shows "What's new" collapsed: the version, size and buttons fit without scrolling, and a tap opens the changes.
 - A TLS certificate row deletes the certificate (with a confirmation) instead of opening an edit form that changed nothing for ACME. Tapping the row shows its details; certificates from server files or imported PEM can be edited from there.
 
