@@ -85,6 +85,9 @@ void main() {
       runnerVersion: 90,
       runnerRelease: 'abc123',
       mihomoVersion: '1.19.34',
+      commit: 'abcdef012345',
+      flutterVersion: '3.41.2',
+      dartVersion: '3.11.0',
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -110,6 +113,12 @@ void main() {
     expect(copied, contains('AntiRKN 0.1.6 · build 7'));
     expect(copied, contains('Server runner: v90 (abc123)'));
     expect(copied, contains('OS: Ubuntu 24.04'));
+    expect(copied, contains('Commit: abcdef012345'));
+    expect(copied, contains('Update channel: stable'));
+    expect(copied, contains('Flutter: 3.41.2'));
+    expect(copied, contains('Dart: 3.11.0'));
+    // Technical values stay off the screen.
+    expect(find.textContaining('abcdef012345'), findsNothing);
     expect(find.text('Details copied'), findsOneWidget);
   });
 
@@ -119,5 +128,17 @@ void main() {
     expect(info.runnerRelease, hasLength(64));
     expect(info.mihomoVersion, isNotEmpty);
     expect(info.architecture, isNotEmpty);
+    expect(info.dartVersion, isNotEmpty);
+  });
+
+  test('only a Git hash passed by CI becomes the build commit', () {
+    expect(AppBuildInfo.buildCommit(''), isNull);
+    expect(AppBuildInfo.buildCommit('main'), isNull);
+    expect(AppBuildInfo.buildCommit('ABCDEF0'), isNull);
+    expect(AppBuildInfo.buildCommit('abcdef0'), 'abcdef0');
+    expect(
+      AppBuildInfo.buildCommit('9ead864a3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e'),
+      '9ead864a3b2c',
+    );
   });
 }

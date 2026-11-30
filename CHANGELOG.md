@@ -8,7 +8,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- Settings → About shows the app version and build, the platform with CPU and install type, the bundled server runner version and the Mihomo core version. A button copies these details, with the runner release hash and the OS version, for a bug report.
+- Settings → About shows the app version and build, the platform with CPU and install type, the bundled server runner version and the Mihomo core version. A button copies these details for a bug report, together with the build commit, update channel, OS version, runner release hash and the Flutter and Dart versions.
 
 ### Changed
 

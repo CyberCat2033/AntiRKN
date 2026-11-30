@@ -109,7 +109,7 @@ jobs:
         run: |
           out="$RUNNER_TEMP/flutter-apk"
           mkdir -p "$out"
-          common=(--release --no-pub --build-name "$VERSION" --build-number "$BUILD" "--dart-define-from-file=$RUNNER_TEMP/google-defines.json")
+          common=(--release --no-pub --build-name "$VERSION" --build-number "$BUILD" "--dart-define-from-file=$RUNNER_TEMP/google-defines.json" "--dart-define=ANTIRKN_COMMIT=$GITHUB_SHA")
           # Release builds start with an empty Gradle cache, and Maven Central
           # rate-limits shared runners (HTTP 429). Retry only download failures.
           build_apk() {
@@ -193,6 +193,7 @@ jobs:
           --build-name '${{ steps.version.outputs.version }}'
           --build-number '${{ steps.version.outputs.build }}'
           "--dart-define-from-file=$RUNNER_TEMP/google-defines.json"
+          "--dart-define=ANTIRKN_COMMIT=$GITHUB_SHA"
 
       - name: Package tarball and AppImage
         env:
@@ -253,6 +254,7 @@ jobs:
           --build-name '${{ steps.version.outputs.version }}'
           --build-number '${{ steps.version.outputs.build }}'
           "--dart-define-from-file=$RUNNER_TEMP/google-defines.json"
+          "--dart-define=ANTIRKN_COMMIT=$GITHUB_SHA"
 
       - name: Add MSVC runtime and build portable zip
         env:

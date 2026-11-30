@@ -61,6 +61,9 @@ class AppBuildInfo {
     this.runnerVersion = runner.runnerVersion,
     this.runnerRelease = runner.runnerRelease,
     this.mihomoVersion = mihomo.mihomoVersion,
+    this.commit,
+    this.flutterVersion,
+    this.dartVersion,
   });
 
   /// The running process: the installed app from the update scope and the
@@ -78,7 +81,19 @@ class AppBuildInfo {
     operatingSystemVersion: Platform.operatingSystemVersion,
     // `linux_x64`, `android_arm64`, `windows_arm64`…
     architecture: Abi.current().toString().split('_').skip(1).join('_'),
+    commit: buildCommit(const String.fromEnvironment('ANTIRKN_COMMIT')),
+    // The flutter tool defines these in every build.
+    flutterVersion: FlutterVersion.version,
+    dartVersion: FlutterVersion.dartVersion,
   );
+
+  /// The Git commit CI passes as `--dart-define=ANTIRKN_COMMIT=…`, shortened;
+  /// null for a local build without it or a value that is not a hash.
+  @visibleForTesting
+  static String? buildCommit(String value) =>
+      RegExp(r'^[0-9a-f]{7,40}$').hasMatch(value)
+      ? value.substring(0, value.length < 12 ? value.length : 12)
+      : null;
 
   /// Null when the platform did not report the installed build.
   final InstalledApp? installed;
@@ -88,6 +103,9 @@ class AppBuildInfo {
   final int runnerVersion;
   final String runnerRelease;
   final String mihomoVersion;
+  final String? commit;
+  final String? flutterVersion;
+  final String? dartVersion;
 
   String appVersion(AppLocalizations l) => switch (installed) {
     final app? => l.aboutAppVersion(app.version, app.build),
@@ -108,15 +126,18 @@ class AppBuildInfo {
   ].join(' · ');
 
   /// Plain text for a bug report, with the technical values the screen
-  /// leaves out: the runner release hash and the OS version string.
+  /// leaves out: commit, channel, OS version, runner release hash and the
+  /// Flutter and Dart the app was built with.
   String report(AppLocalizations l) => [
     'AntiRKN ${appVersion(l)}',
+    if (commit case final commit?) '${l.aboutCommit}: $commit',
+    if (installed?.channel case final channel?) '${l.aboutChannel}: $channel',
     '${l.aboutPlatform}: ${platform(l)}',
-    if (installed?.channel case final channel? when channel != 'stable')
-      'Channel: $channel',
-    'OS: $operatingSystemVersion',
+    '${l.aboutOs}: $operatingSystemVersion',
     '${l.aboutRunner}: v$runnerVersion ($runnerRelease)',
     '${l.aboutMihomo}: $mihomoVersion',
+    if (flutterVersion case final flutter?) 'Flutter: $flutter',
+    if (dartVersion case final dart?) 'Dart: $dart',
   ].join('\n');
 }
 

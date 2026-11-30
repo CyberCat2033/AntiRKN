@@ -8858,6 +8858,24 @@ abstract class AppLocalizations {
   /// **'Details copied'**
   String get aboutCopied;
 
+  /// No description provided for @aboutChannel.
+  ///
+  /// In en, this message translates to:
+  /// **'Update channel'**
+  String get aboutChannel;
+
+  /// No description provided for @aboutOs.
+  ///
+  /// In en, this message translates to:
+  /// **'OS'**
+  String get aboutOs;
+
+  /// No description provided for @aboutCommit.
+  ///
+  /// In en, this message translates to:
+  /// **'Commit'**
+  String get aboutCommit;
+
   /// No description provided for @aboutInstallAppImage.
   ///
   /// In en, this message translates to:

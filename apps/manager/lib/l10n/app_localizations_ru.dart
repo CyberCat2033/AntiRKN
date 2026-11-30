@@ -5145,6 +5145,15 @@ class AppLocalizationsRu extends AppLocalizations {
   String get aboutCopied => 'Сведения скопированы';
 
   @override
+  String get aboutChannel => 'Канал обновлений';
+
+  @override
+  String get aboutOs => 'ОС';
+
+  @override
+  String get aboutCommit => 'Коммит';
+
+  @override
   String get aboutInstallAppImage => 'AppImage';
 
   @override

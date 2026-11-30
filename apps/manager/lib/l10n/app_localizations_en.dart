@@ -5128,6 +5128,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aboutCopied => 'Details copied';
 
   @override
+  String get aboutChannel => 'Update channel';
+
+  @override
+  String get aboutOs => 'OS';
+
+  @override
+  String get aboutCommit => 'Commit';
+
+  @override
   String get aboutInstallAppImage => 'AppImage';
 
   @override
