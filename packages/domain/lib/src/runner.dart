@@ -113,10 +113,16 @@ final class RunnerRequest {
         'action': 'component_upgrade_confirm',
         'id': id,
       });
+
+  /// Installs or updates TrustTunnel or AmneziaWG. [choice] is the JSON of a
+  /// chosen upstream release ('' = the pinned one). [deviceCheck] makes it a
+  /// checked update (as [RunnerRequest.componentUpgradeApply]): the leases
+  /// and results of this device's connection checks before the switch.
   factory RunnerRequest.componentInstall(
     String id,
     ComponentPlan plan, {
     String choice = '',
+    Map<String, Object?>? deviceCheck,
   }) => RunnerRequest.fromJson({
     'version': 1,
     'action': 'submit',
@@ -125,7 +131,13 @@ final class RunnerRequest {
     'count': 6,
     'interval': 1,
     'component': plan.component,
-    'payload': choice,
+    'payload': deviceCheck == null
+        ? choice
+        : jsonEncode({
+            if (choice.isNotEmpty)
+              ...jsonDecode(choice) as Map<String, dynamic>,
+            'deviceCheck': deviceCheck,
+          }),
     'fingerprint': plan.fingerprint,
   });
   factory RunnerRequest.realityScan(String id, String target, String sni) =>

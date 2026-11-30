@@ -232,5 +232,7 @@ String upgradeChecksProblem(AppLocalizations l, String code) => switch (code) {
   'cancelled' => l.runnerCancelled,
   'upgrade_checks_unavailable' => l.upgradeChecksUnavailable,
   final String v when v.startsWith('upgrade_') => runnerCodeLabel(l, v),
+  // A checked install of TrustTunnel or AmneziaWG that failed on its own.
+  final String v when v.startsWith('component_') => runnerEventLabel(l, v),
   _ => l.upgradeChecksProblem,
 };

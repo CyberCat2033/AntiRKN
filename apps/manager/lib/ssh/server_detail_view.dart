@@ -7,6 +7,7 @@ import '../protocol_icon.dart';
 import '../catalog_selection.dart';
 import '../runner/component_installation_view.dart';
 import '../runner/component_updates_controller.dart';
+import '../runner/device_upgrade_checks.dart';
 import '../runner/runner_panel.dart';
 import 'server_about_view.dart';
 import 'server_reboot_view.dart';
@@ -86,11 +87,38 @@ class _ServerDetailViewState extends State<ServerDetailView> {
   final workingProtocols = <int>{};
   final protocolJobs = <int, String>{};
 
+  /// The device's connection checks around a 3x-ui, TrustTunnel or
+  /// AmneziaWG update of this server. Registered while the server is open,
+  /// whatever page shows: an update can start from any of them.
+  DeviceUpgradeChecks _deviceChecks(
+    CancellationToken token,
+    VoidCallback changed,
+  ) => DeviceUpgradeChecks(
+    runner: widget.session.runner,
+    vpn: widget.vpn!,
+    // The saved host, as the protocol panels get it (server_catalog).
+    host: widget.session.profile?.host ?? widget.session.host.text.trim(),
+    token: token,
+    changed: changed,
+  );
+
+  void _offerDeviceChecks() {
+    if (widget.vpn != null) widget.session.runner.deviceChecks = _deviceChecks;
+  }
+
+  void _withdrawDeviceChecks(SshController session) {
+    // Tear-offs of one method on one object are equal, not identical.
+    if (session.runner.deviceChecks == _deviceChecks) {
+      session.runner.deviceChecks = null;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     widget.session.addListener(_keepAccessPage);
     _keepAccessPage();
+    _offerDeviceChecks();
   }
 
   @override
@@ -101,11 +129,16 @@ class _ServerDetailViewState extends State<ServerDetailView> {
       widget.session.addListener(_keepAccessPage);
       _keepAccessPage();
     }
+    if (oldWidget.session != widget.session || oldWidget.vpn != widget.vpn) {
+      _withdrawDeviceChecks(oldWidget.session);
+      _offerDeviceChecks();
+    }
   }
 
   @override
   void dispose() {
     widget.session.removeListener(_keepAccessPage);
+    _withdrawDeviceChecks(widget.session);
     super.dispose();
   }
 

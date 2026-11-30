@@ -240,8 +240,7 @@ class SoftwareOverview extends StatelessWidget {
                                   version: updates.latest[target]!,
                                 );
                             if (choice != null) {
-                              await c.prepareComponent(target, choice: choice);
-                              await c.applyComponent();
+                              await c.installComponent(target, choice: choice);
                               return;
                             }
                           } else if (target != null &&
@@ -270,8 +269,7 @@ class SoftwareOverview extends StatelessWidget {
                             await c.applyPanel();
                           }
                         } else {
-                          await c.prepareComponent(key);
-                          await c.applyComponent();
+                          await c.installComponent(key);
                         }
                       }),
                 child: Text(

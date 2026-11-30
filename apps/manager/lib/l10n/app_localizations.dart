@@ -7385,7 +7385,7 @@ abstract class AppLocalizations {
   /// No description provided for @versionsSafetyInstaller.
   ///
   /// In en, this message translates to:
-  /// **'Keys and settings stay as they are. The new version goes into its own folder; if the service does not start or connections stop working after the switch, the server returns to the current version by itself.'**
+  /// **'Keys and settings stay as they are. The new version goes into its own folder. Before the switch this device checks every enabled connection and repeats the checks after it. If a connection got worse, the checks are not confirmed within 5 minutes or the device loses the server, the server returns to the current version by itself. Without enabled connections the server only checks that the service starts.'**
   String get versionsSafetyInstaller;
 
   /// No description provided for @versionsXraySafety.
@@ -7403,7 +7403,7 @@ abstract class AppLocalizations {
   /// No description provided for @versionsHelpInstaller.
   ///
   /// In en, this message translates to:
-  /// **'Newer releases are installed into their own folder next to the current one; betas are marked and installed only when you choose them. If the service does not start or connections stop working after the switch, the server returns to the current version by itself. Older versions are not offered.'**
+  /// **'Newer releases are installed into their own folder next to the current one; betas are marked and installed only when you choose them. This device checks every enabled connection before and after the switch; if a connection got worse or the checks are not confirmed in time, the server returns to the current version by itself. Older versions are not offered.'**
   String get versionsHelpInstaller;
 
   /// No description provided for @uiOperationRunning.

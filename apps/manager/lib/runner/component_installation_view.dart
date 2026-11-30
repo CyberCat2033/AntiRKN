@@ -68,19 +68,26 @@ class ComponentInstallationView extends StatelessWidget {
               child: Text(l.networkClose),
             ),
           ),
+        // A checked update shows its own outcome above; one the server
+        // rolled back has nothing to resume (a new choice starts it again).
         if (job?.kind == 'component_install' &&
+            c.upgradeCheckPhase == null &&
             const {'failed', 'partially_applied'}.contains(job?.status))
           AppNotice(
             title: title,
             message: job?.status == 'partially_applied'
                 ? l.componentsPartial
+                : job!.events.any((e) => e.code == 'upgrade_rolled_back')
+                ? l.runnerUpgradeRolledBack
                 : l.softwareFailed,
             error: true,
-            action: TextButton(
-              key: const ValueKey('component-retry'),
-              onPressed: c.canRequestAction ? c.retryJob : null,
-              child: Text(l.runnerRetry),
-            ),
+            action: RunnerController.resumable(job)
+                ? TextButton(
+                    key: const ValueKey('component-retry'),
+                    onPressed: c.canRequestAction ? c.retryJob : null,
+                    child: Text(l.runnerRetry),
+                  )
+                : null,
           ),
       ],
     );

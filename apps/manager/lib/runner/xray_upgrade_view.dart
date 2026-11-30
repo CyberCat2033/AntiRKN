@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../vpn/vpn_controller.dart';
 import 'panel_login_view.dart';
-import 'device_upgrade_checks.dart';
 import 'runner_controller.dart';
 import 'component_updates_controller.dart';
 import 'component_installation_view.dart' show SoftwareProgress;
@@ -42,18 +41,6 @@ class _XrayUpgradeViewState extends State<XrayUpgradeView>
   /// Update was pressed and its plan is still being read: shown as the
   /// first step of the run. The background read on opening is not.
   bool _starting = false;
-
-  /// Component upgrades check their connections through the same VPN side.
-  DeviceUpgradeChecks _deviceChecks(
-    CancellationToken token,
-    VoidCallback changed,
-  ) => DeviceUpgradeChecks(
-    runner: widget.runner,
-    vpn: widget.vpn,
-    host: widget.host,
-    token: token,
-    changed: changed,
-  );
 
   late final XrayVersionChoice _choice = XrayVersionChoice(
     install: _install,
@@ -190,7 +177,6 @@ class _XrayUpgradeViewState extends State<XrayUpgradeView>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.runner.xrayVersionChoice = _choice;
-    widget.runner.deviceChecks = _deviceChecks;
     c.addListener(_bump);
     _bump();
     unawaited(c.inspect());
@@ -229,10 +215,6 @@ class _XrayUpgradeViewState extends State<XrayUpgradeView>
     WidgetsBinding.instance.removeObserver(this);
     if (identical(widget.runner.xrayVersionChoice, _choice)) {
       widget.runner.xrayVersionChoice = null;
-    }
-    // Tear-offs of one method on one object are equal, not identical.
-    if (widget.runner.deviceChecks == _deviceChecks) {
-      widget.runner.deviceChecks = null;
     }
     _poll?.cancel();
     c.removeListener(_bump);

@@ -192,8 +192,7 @@ class _ComponentVersionsDialogState extends State<_ComponentVersionsDialog> {
     final c = widget.controller;
     await c.requestAction(() async {
       if (installerComponents.contains(component)) {
-        await c.prepareComponent(component, choice: chosen);
-        await c.applyComponent();
+        await c.installComponent(component, choice: chosen);
       } else {
         await c.installComponentVersion(chosen);
       }

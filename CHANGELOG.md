@@ -12,6 +12,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- TrustTunnel and AmneziaWG updates are now checked from this device, like 3x-ui and Xray updates. Before the switch the app checks every enabled connection of the component and repeats the checks after it. The new version stays only if the connections work no worse. If they got worse, the checks are not confirmed within 5 minutes, or the device loses the server, the server returns the previous version by itself, even with the runner service stopped. Before, the server only checked that the port was open and kept a version that broke client connections while the port stayed up. A first install and an update without enabled connections are checked as before. Server runner v101.
 - TrustTunnel betas and release candidates can now be installed from Versions on the TrustTunnel card. They are marked "beta", and the confirmation warns that the developers do not consider them stable yet. Update still offers only stable releases; on a beta, the app offers the next stable one newer than it. Server runner v100.
 - A new TrustTunnel endpoint gets TrustTunnel 1.3.1 (before: 1.1.0). Servers on 1.1.0 keep working: their clients are still added and removed, and Updates offers 1.3.1, which keeps the endpoint and its clients. Client apps need no update: AntiRKN does not turn on the new 1.3 options. Server runner v97.
 - Removing several clients at once revokes them together: one change per protocol on each server instead of one per client, so the removal finishes several times sooner.
@@ -23,6 +24,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The AmneziaWG connection check works again: the server could not give it temporary diagnostic access and answered with an error. Server runner v101.
 - The first-run guide's "Open Servers / Clients / Settings" steps outline the section to tap, not the whole navigation bar or rail; keyboard focus lands on that section.
 - The first-run guide no longer leaves server steps (connect, sudo, host key, VLESS) without a highlight when you are in another section or on another page of the server: it points at Servers or at Back first. On a settings page other than Sync, the account step points at Back.
 - The guide walks the 3x-ui panel sign-in field by field (login, password, Connect) instead of outlining the whole dialog. On the changed host key card nothing is focused in advance, so Enter does not trust the new key.

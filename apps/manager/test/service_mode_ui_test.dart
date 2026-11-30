@@ -478,6 +478,9 @@ void main() {
         ),
       );
       await frames(tester);
+      // The open server offers the device's connection checks for updates
+      // from any of its pages, not only the software one.
+      expect(session.runner.deviceChecks, isNotNull);
       final badge = find.byKey(const ValueKey('server-overview-service-mode'));
       expect(badge, findsNothing);
       await tester.runAsync(() => c.enterServiceMode('two'));
@@ -491,6 +494,7 @@ void main() {
         findsOneWidget,
       );
       await tester.pumpWidget(const SizedBox());
+      expect(session.runner.deviceChecks, isNull);
       session.dispose();
       session.network.dispose();
     });

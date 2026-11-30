@@ -167,6 +167,8 @@ class RunnerController extends ChangeNotifier {
         queuedInstalls.remove(component);
         responseCode = null;
         final before = selected?.id;
+        // The outcome of an earlier checked update is not this one's.
+        if (!upgradeChecking) dismissUpgradeChecks();
         _notify();
         await _install(component);
         // Done only when a job really went to the server or the server gave
@@ -175,8 +177,11 @@ class RunnerController extends ChangeNotifier {
         // app's own VPN sync, another device): "busy" or a silent stop
         // because such a job appeared admits no effect, so wait and retry.
         final submitted = selected != null && selected!.id != before;
+        // A checked update that ended before or after its job (a failed
+        // check, a rollback) shows its own outcome: never tried again here.
         final refused =
             error != null ||
+            upgradeCheckPhase != null ||
             (component == 'panel'
                 ? panelPlan?.canApply == false
                 : componentPlan?.component == component &&
@@ -237,8 +242,7 @@ class RunnerController extends ChangeNotifier {
         await applyPanel();
       }
     } else {
-      await prepareComponent(component);
-      await applyComponent();
+      await installComponent(component);
     }
   }
 
@@ -252,8 +256,8 @@ class RunnerController extends ChangeNotifier {
   final xrayRevision = ValueNotifier<int>(0);
 
   /// The device's connection checks around a 3x-ui, TrustTunnel or
-  /// AmneziaWG upgrade; registered with [xrayVersionChoice], which has the
-  /// VPN side they need.
+  /// AmneziaWG upgrade; registered while the server's page is open
+  /// (`ServerDetailView`), which has the VPN side they need.
   DeviceUpgradeChecks Function(CancellationToken token, VoidCallback changed)?
   deviceChecks;
 
@@ -2335,7 +2339,9 @@ class RunnerController extends ChangeNotifier {
       componentRunnerPlan != null &&
       !jobs.any((j) => !j.terminal);
 
-  Future<void> applyComponent() {
+  /// Submits the prepared [componentPlan]. [deviceCheck] makes it a checked
+  /// update ([installComponent]); the plan must be read after its leases.
+  Future<void> applyComponent({Map<String, Object?>? deviceCheck}) {
     if (!canApplyComponent) return Future.value();
     final plan = componentPlan!;
     final runnerPlan = componentRunnerPlan!;
@@ -2352,12 +2358,19 @@ class RunnerController extends ChangeNotifier {
         componentPlan = null;
         throw const RunnerFailure(RunnerIssue.conflict);
       }
-      installation = await remote.install(
-        runnerPlan,
-        token,
-        sudoPassword: password(),
-      );
-      token.check();
+      // A checked update brought the runner up to date before its leases;
+      // reinstalling the current one now would only spend their time.
+      if (deviceCheck == null ||
+          runnerPlan.state != 'installed' ||
+          runnerPlan.upgradable ||
+          runnerPlan.release != remote.bundledRelease) {
+        installation = await remote.install(
+          runnerPlan,
+          token,
+          sudoPassword: password(),
+        );
+        token.check();
+      }
       final random = Random.secure();
       final id = List.generate(
         16,
@@ -2368,6 +2381,7 @@ class RunnerController extends ChangeNotifier {
         id,
         plan,
         choice: componentChoice,
+        deviceCheck: deviceCheck,
       );
       selected = null;
       cursor = 0;
@@ -2467,10 +2481,54 @@ class RunnerController extends ChangeNotifier {
     if (plan == null || plan['upgradable'] != true) return;
     final targets = plan['deviceChecks'];
     if (targets is Map && _checkedTargets(targets)) {
-      await _checkedComponentUpgrade(plan, candidate, targets);
+      await _checkedUpgrade(
+        (plan['component'] ?? candidate['component']) as String,
+        targets,
+        (deviceCheck) => applyComponentUpgrade(plan, {
+          ...candidate,
+          'deviceCheck': deviceCheck,
+        }),
+      );
       return;
     }
     await applyComponentUpgrade(plan, candidate);
+  }
+
+  /// Installs or updates TrustTunnel or AmneziaWG ([choice]: a chosen
+  /// upstream release, null = the pinned one). An update of a component
+  /// that serves enabled connections is checked from this device like a
+  /// 3x-ui upgrade ([_checkedUpgrade]); the server refuses it otherwise.
+  /// A first install, or an update without connections, has nothing a
+  /// device could check and keeps the server's own check after the switch.
+  Future<void> installComponent(
+    String component, {
+    Map<String, Object?>? choice,
+  }) async {
+    await prepareComponent(component, choice: choice);
+    final plan = componentPlan;
+    if (plan == null || !plan.canApply) return;
+    if (plan.state == 'update') {
+      // Also brings the runner up to date before any lease is opened.
+      final targets = (await componentVersionPlans([
+        component,
+      ]))[component]?['deviceChecks'];
+      if (error != null) return;
+      if (targets is Map && _checkedTargets(targets)) {
+        // The plan is read again after the leases: they add a temporary
+        // client to the configuration the plan's fingerprint covers.
+        componentPlan = null;
+        componentRunnerPlan = null;
+        await _checkedUpgrade(component, targets, (deviceCheck) async {
+          await prepareComponent(component, choice: choice);
+          if (componentPlan?.canApply != true) {
+            throw const FormatException('upgrade_conflict');
+          }
+          await applyComponent(deviceCheck: deviceCheck);
+        });
+        return;
+      }
+    }
+    await applyComponent();
   }
 
   /// Whether the server names connections to check (or failed to list them).
@@ -2486,12 +2544,14 @@ class RunnerController extends ChangeNotifier {
   /// lease before the switch, the job keeps the leases, and its confirmation
   /// window waits for the same checks from the same network. Only a commit
   /// keeps the new version; anything else rolls it back on the server.
-  Future<void> _checkedComponentUpgrade(
-    Map<String, dynamic> plan,
-    Map<String, Object?> candidate,
+  /// [submit] sends the job of its kind with the device's checks
+  /// (`component_upgrade_apply`, or `component_install` for the versions
+  /// AntiRKN installs itself); everything around it is the same.
+  Future<void> _checkedUpgrade(
+    String component,
     Map targets,
+    Future<void> Function(Map<String, Object?> deviceCheck) submit,
   ) async {
-    final component = (plan['component'] ?? candidate['component']) as String;
     final token = CancellationToken();
     _upgradeCheckToken = token;
     final deadline = Timer(const Duration(minutes: 14), token.cancel);
@@ -2556,20 +2616,25 @@ class RunnerController extends ChangeNotifier {
       await checks.sameNetwork();
       upgradeCheckPhase = 'upgrading';
       _notify();
-      await applyComponentUpgrade(plan, {
-        ...candidate,
-        'deviceCheck': {
-          'leases': checks.leases,
-          'baseline': checks.results('before'),
-          'network': checks.tag,
-          'keyHash': sha256.convert(utf8.encode(key)).toString(),
-          'panelId': ?panelId,
-        },
+      final earlier = selected?.id;
+      responseCode = null;
+      await submit({
+        'leases': checks.leases,
+        'baseline': checks.results('before'),
+        'network': checks.tag,
+        'keyHash': sha256.convert(utf8.encode(key)).toString(),
+        'panelId': ?panelId,
       });
-      jobId = selected?.id;
-      if (responseCode != 'ok' || jobId == null) {
-        throw FormatException(responseCode ?? 'upgrade_failed');
+      // Only the job this submission created: a start that was refused
+      // leaves the job selected before it.
+      if (responseCode != 'ok' || selected == null || selected!.id == earlier) {
+        throw FormatException(
+          responseCode == null || responseCode == 'ok'
+              ? 'upgrade_failed'
+              : responseCode!,
+        );
       }
+      jobId = selected!.id;
       awaiting = await _awaitChecks(jobId, token);
       if (!awaiting) {
         throw FormatException(_failureCode(selected) ?? 'upgrade_failed');
@@ -2641,13 +2706,30 @@ class RunnerController extends ChangeNotifier {
   static String? _failureCode(RunnerJob? job) {
     if (job == null) return null;
     for (final event in job.events.reversed) {
-      if (event.code.startsWith('upgrade_') &&
-          upgradeFailureCodes.contains(event.code)) {
+      if (upgradeFailureCodes.contains(event.code) ||
+          installFailureCodes.contains(event.code)) {
         return event.code;
       }
     }
     return null;
   }
+
+  /// Codes that end a `component_install` before its confirmation window.
+  static const installFailureCodes = {
+    'component_conflict',
+    'component_incompatible',
+    'component_download_failed',
+    'component_checksum_failed',
+    'component_archive_invalid',
+    'component_build_failed',
+    'component_check_failed',
+    'component_prerequisites',
+    'component_partial',
+  };
+
+  /// The job kinds whose confirmation window waits for this device's
+  /// connection checks ([_checkedUpgrade]).
+  static const checkedKinds = {'component_upgrade_apply', 'component_install'};
 
   /// Codes of a checked upgrade that ended it: shown as the reason.
   static const upgradeFailureCodes = {
@@ -2759,7 +2841,12 @@ class RunnerController extends ChangeNotifier {
         await selectJob(id);
         final job = selected?.id == id ? selected : null;
         if (job != null && job.terminal && job.status != 'succeeded') {
-          upgradeCheckPhase = job.status == 'needs_attention'
+          // Partly applied: the server could not undo the change itself.
+          upgradeCheckPhase =
+              const {
+                'needs_attention',
+                'partially_applied',
+              }.contains(job.status)
               ? 'failed'
               : 'rolled_back';
           break;
@@ -2811,24 +2898,32 @@ class RunnerController extends ChangeNotifier {
     await _submit(remote, token);
   });
 
+  /// Whether [job] failed in a way the server can continue from. A failed
+  /// component upgrade has already been rolled back, and so has a checked
+  /// install whose window ended (`upgrade_rolled_back`): nothing is left to
+  /// resume, a new choice of version starts it again.
+  static bool resumable(RunnerJob? job) =>
+      job != null &&
+      const {
+        'panel_install',
+        'panel_update',
+        'component_install',
+        'protocol_remove',
+        'inbound_update',
+        'inbound_remove',
+        'awg_external_edit',
+        'tt_external_edit',
+        'tt_certificate',
+      }.contains(job.kind) &&
+      const {'failed', 'partially_applied'}.contains(job.status) &&
+      !job.events.any(
+        (e) =>
+            e.code == 'upgrade_rolled_back' ||
+            e.code == 'upgrade_rollback_failed',
+      );
+
   void prepareResume() {
-    // A failed component upgrade has already been rolled back; the runner
-    // refuses to resume it, a new choice of version starts it again.
-    if (busy ||
-        !const {
-          'panel_install',
-          'panel_update',
-          'component_install',
-          'protocol_remove',
-          'inbound_update',
-          'inbound_remove',
-          'awg_external_edit',
-          'tt_external_edit',
-          'tt_certificate',
-        }.contains(selected?.kind) ||
-        !const {'failed', 'partially_applied'}.contains(selected?.status)) {
-      return;
-    }
+    if (busy || !resumable(selected)) return;
     resumePlan = selected!.id;
     _notify();
   }
@@ -3146,7 +3241,7 @@ class RunnerController extends ChangeNotifier {
     // A checked upgrade waits for this device's connection checks instead
     // (_checkedComponentUpgrade); it is watched, never confirmed here.
     final awaitingChecks =
-        job.kind == 'component_upgrade_apply' &&
+        checkedKinds.contains(job.kind) &&
         job.status == 'succeeded' &&
         hasEvent('upgrade_awaiting_checks') &&
         !hasEvent('upgrade_confirmed') &&
