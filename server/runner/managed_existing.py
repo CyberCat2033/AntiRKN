@@ -122,6 +122,25 @@ def preflight(store, p, r, old, protocol, inbounds=None):
     return current['fingerprint']
 
 
+def intent_path(store, job_id, resource_id):
+    """The adoption intent of one resource of one job."""
+    return store.directory / ('adopt-' + job_id + '-' + resource_id + '.json')
+
+
+def restart_marker(path):
+    return path.with_name(path.stem + '.restart')
+
+
+def request_hash(payload, protocol, resource_id):
+    return digest(dict(payload=payload, protocol=protocol, resource=resource_id))
+
+
+def read_intent(path):
+    """A saved intent, read only from a safe root-owned file."""
+    safe_file(path)
+    return json.loads(path.read_text())
+
+
 def apply(store, req, p, r, old, protocol, checkpoint):
     if r.get('deleted') and (not old or old.get('deleted')):
         record = dict(old) if old else dict(
@@ -138,7 +157,7 @@ def apply(store, req, p, r, old, protocol, checkpoint):
             store.checkpoint(req['id'], checkpoint + 1, protocol + '_applying', req['count'])
         return
     a = adapter(protocol)
-    path = store.directory / ('adopt-' + req['id'] + '-' + r['id'] + '.json')
+    path = intent_path(store, req['id'], r['id'])
     if not path.exists():
         current = (a.snapshot(store, p, r, expected_hash=old['observedHash'] if old else r['adoption']['observedHash'])
                    if protocol == 'vless' else a.snapshot(store, p, r))
@@ -151,11 +170,10 @@ def apply(store, req, p, r, old, protocol, checkpoint):
             api = panel_for(store, p['panelId'])
             intent['cleanupClients'] = capture(current['row'], api.call('/panel/api/clients/list'))
         intent['keyId'] = hashlib.sha256(key(store)).hexdigest()
-        intent['requestHash'] = digest(dict(payload=p, protocol=protocol, resource=r['id']))
+        intent['requestHash'] = request_hash(p, protocol, r['id'])
         atomic_file(path, canonical(intent).encode())
-    safe_file(path)
-    intent = json.loads(path.read_text())
-    if intent['requestHash'] != digest(dict(payload=p, protocol=protocol, resource=r['id'])):
+    intent = read_intent(path)
+    if intent['requestHash'] != request_hash(p, protocol, r['id']):
         raise VlessError('vpn_adoption_conflict')
     if intent['keyId'] != hashlib.sha256(key(store)).hexdigest():
         raise VlessError('vpn_adoption_conflict')
@@ -163,7 +181,7 @@ def apply(store, req, p, r, old, protocol, checkpoint):
     # own committed revision. A stale resumed job cannot overtake another job.
     if digest(old) != intent['oldHash']:
         raise VlessError('vpn_adoption_conflict')
-    a.apply(store, p, r, intent, marker=path.with_name(path.stem + '.restart'))
+    a.apply(store, p, r, intent, marker=restart_marker(path))
     observed = (a.snapshot(store, p, r, prefer_detail=True) if protocol == 'vless'
                 else a.snapshot(store, p, r))
     if not a.verify(observed, intent):
@@ -190,14 +208,13 @@ def restore(store, req, p, r, old, protocol):
     it holds a foreign change and was left alone. Raises if restoring failed."""
     if r.get('deleted') and (not old or old.get('deleted')):
         return True
-    path = store.directory / ('adopt-' + req['id'] + '-' + r['id'] + '.json')
+    path = intent_path(store, req['id'], r['id'])
     if not path.exists():
         return True  # The intent precedes every write.
-    safe_file(path)
-    intent = json.loads(path.read_text())
-    if intent['requestHash'] != digest(dict(payload=p, protocol=protocol, resource=r['id'])):
+    intent = read_intent(path)
+    if intent['requestHash'] != request_hash(p, protocol, r['id']):
         return None
-    return adapter(protocol).restore(store, p, r, intent, marker=path.with_name(path.stem + '.restart'))
+    return adapter(protocol).restore(store, p, r, intent, marker=restart_marker(path))
 
 
 def source_of(store, saved, protocol):
@@ -207,10 +224,8 @@ def source_of(store, saved, protocol):
         return saved['source']
     if not saved.get('jobId'):
         return None
-    path = store.directory / ('adopt-' + saved['jobId'] + '-' + saved['spec']['id'] + '.json')
     try:
-        safe_file(path)
-        return adapter(protocol).locator(json.loads(path.read_text())['before'])
+        return adapter(protocol).locator(read_intent(intent_path(store, saved['jobId'], saved['spec']['id']))['before'])
     except (OSError, ValueError, KeyError, TypeError, PanelError):
         return None
 
@@ -293,10 +308,8 @@ def recover_vless_readback(store, saved, observed):
         if (resource != saved['spec'] or payload['workspaceId'] != saved['workspaceId']
                 or payload['panelId'] != saved['panelId'] or digest(payload) != saved['revision']):
             return observed
-        path = store.directory / ('adopt-' + saved['jobId'] + '-' + resource['id'] + '.json')
-        safe_file(path)
-        intent = json.loads(path.read_text())
-        if (intent['requestHash'] != digest(dict(payload=payload, protocol='vless', resource=resource['id']))
+        intent = read_intent(intent_path(store, saved['jobId'], resource['id']))
+        if (intent['requestHash'] != request_hash(payload, 'vless', resource['id'])
                 or intent['keyId'] != saved['keyId']
                 or intent['record']['clients'] != saved['clients']
                 or intent['record']['proxy'] != saved['proxy']):
