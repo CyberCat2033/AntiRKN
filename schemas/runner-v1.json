@@ -1,5 +1,12 @@
 {
   "version": 1,
+  "incidents": {
+    "limit": 30,
+    "states": ["active", "activating", "inactive", "deactivating", "failed", "missing", "unknown"],
+    "history": ["ready", "unsupported", "unavailable"],
+    "results": ["exit-code", "signal", "core-dump", "timeout", "watchdog", "start-limit-hit", "oom-kill", "resources", "protocol", "exec-condition"],
+    "signals": ["HUP", "INT", "QUIT", "ILL", "TRAP", "ABRT", "BUS", "FPE", "KILL", "USR1", "SEGV", "USR2", "PIPE", "ALRM", "TERM", "CHLD", "CONT", "STOP", "TSTP", "TTIN", "TTOU", "URG", "XCPU", "XFSZ", "VTALRM", "PROF", "WINCH", "IO", "PWR", "SYS"]
+  },
   "request": {
     "type": "object",
     "required": [
@@ -17,6 +24,7 @@
         "type": "string",
         "enum": [
           "list",
+          "incident_report",
           "status",
           "submit",
           "cancel",
@@ -171,6 +179,7 @@
       }
     },
     "actions": {
+      "incident_report": ["version", "action"],
       "list": [
         "version",
         "action"

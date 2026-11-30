@@ -1929,5 +1929,70 @@
   "realityDetailsLatencyBoth": "{device} мс с устройства · {server} мс с сервера",
   "@realityDetailsLatencyBoth": {"placeholders": {"device": {"type": "int"}, "server": {"type": "int"}}},
   "realityDetailsCertificate": "{issuer}, до {date}",
-  "@realityDetailsCertificate": {"placeholders": {"issuer": {"type": "String"}, "date": {"type": "String"}}}
+  "@realityDetailsCertificate": {"placeholders": {"issuer": {"type": "String"}, "date": {"type": "String"}}},
+  "incidentTitle": "Журнал службы",
+  "incidentLast": "Последний сбой · {time}",
+  "@incidentLast": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "incidentSshUnavailable": "Нет связи по SSH. Состояние службы неизвестно.",
+  "incidentStatusUnavailable": "Не удалось проверить состояние службы.",
+  "incidentRunning": "Служба запущена",
+  "incidentStarting": "Служба запускается",
+  "incidentStopped": "Служба остановлена",
+  "incidentStartLimit": "Служба в состоянии сбоя. Лимит перезапусков исчерпан.",
+  "incidentFailed": "Служба в состоянии сбоя",
+  "incidentMissing": "Служба не установлена",
+  "incidentNotRead": "Журнал ещё не получен",
+  "incidentEmpty": "В журнале пока нет сбоев",
+  "incidentUnsupported": "Эта версия службы не ведёт журнал сбоев",
+  "incidentHistoryUnavailable": "Журнал сбоев недоступен",
+  "incidentObserved": "Последняя проверка · {time}",
+  "@incidentObserved": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "incidentCrash": "Аварийное завершение службы",
+  "incidentOutOfMemory": "Служба остановлена из-за нехватки памяти",
+  "incidentTimeout": "Истекло время ожидания службы",
+  "incidentRepeated": "{event} · {count, plural, one{{count} раз} few{{count} раза} many{{count} раз} other{{count} раза}}",
+  "@incidentRepeated": {
+    "placeholders": {
+      "event": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "incidentRefresh": "Проверить",
+  "incidentPreview": "Предпросмотр отчёта",
+  "incidentPreviewInfo": "Эти данные будут сохранены в JSON-файле.",
+  "incidentSave": "Сохранить файл",
+  "incidentSaved": "Отчёт сохранён",
+  "incidentSaveFailed": "Не удалось сохранить отчёт",
+  "githubIssueReportProblem": "Сообщить о проблеме",
+  "githubIssueCopyAndOpen": "Скопировать сводку и открыть GitHub",
+  "githubIssuePublicNotice": "Issue будет публичным. Вставьте сводку в форму GitHub и проверьте её перед публикацией.",
+  "githubIssueSummaryCopied": "Сводка скопирована. Вставьте её в форму GitHub.",
+  "githubIssueCopyFailed": "Не удалось скопировать сводку.",
+  "githubIssueBrowserFailed": "Сводка скопирована. Откройте Issues AntiRKN в браузере, чтобы её вставить.",
+  "githubIssueAppTitle": "[Баг] Приложение AntiRKN",
+  "githubIssueRunnerTitle": "[Баг] Служба runner",
+  "githubIssueTemplate": "## Что произошло?\n\n## Что вы делали перед сбоем?\n\n## Сводка из AntiRKN\n\nВставьте скопированную сводку.",
+  "appFailureStartupNotice": "При предыдущем запуске произошла ошибка AntiRKN. Можно открыть локальный отчёт.",
+  "appFailureViewReport": "Открыть отчёт",
+  "appFailureDismiss": "Скрыть",
+  "appFailureHistory": "Последние ошибки",
+  "appFailureFlutter": "Ошибка Flutter",
+  "appFailureDart": "Необработанная ошибка Dart",
+  "appFailureAboutHelp": "Локальный журнал ошибок и отчёт для GitHub"
 }

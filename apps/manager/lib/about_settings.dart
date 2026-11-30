@@ -16,12 +16,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'app_failure_report.dart';
+import 'github_feedback.dart';
 import 'l10n/app_localizations.dart';
 import 'licenses_page.dart';
 import 'update/app_update_platform.dart' show readInstalledApp;
 
 const appLicenseAsset = 'assets/legal/LICENSE';
-final appRepository = Uri.parse('https://github.com/CyberCat2033/AntiRKN');
 final appDisclaimer = Uri.parse(
   'https://github.com/CyberCat2033/AntiRKN/blob/master/DISCLAIMER.md',
 );
@@ -202,6 +203,15 @@ class AboutSettings extends StatelessWidget {
                   semanticLabel: l.aboutOpensBrowser,
                 ),
                 onTap: () => openExternalUrl(appDisclaimer),
+              ),
+              const Divider(height: 1, indent: 16, endIndent: 16),
+              ListTile(
+                key: const ValueKey('about-feedback'),
+                leading: const Icon(Icons.bug_report_outlined),
+                title: Text(l.githubIssueReportProblem),
+                subtitle: Text(l.appFailureAboutHelp),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => showAppFailureReport(context),
               ),
               const Divider(height: 1, indent: 16, endIndent: 16),
               ListTile(

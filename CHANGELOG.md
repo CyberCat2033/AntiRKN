@@ -10,6 +10,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 - The address sheet of a service form (VLESS, AmneziaWG, TrustTunnel) marks each public IP with the latest IP diagnostics result from this device: reachable, signs of blocking, no connection, error, outdated (older than 7 days) or not checked. A tooltip gives the protocol, the result and the time. A line at the bottom shows when the addresses were checked, explains the icons in use and has "Check", which runs the same diagnostics as the server page.
 - Settings → About shows the app version and build, the platform with CPU and install type, the bundled server runner version and the Mihomo core version. A button copies these details for a bug report, together with the build commit, update channel, OS version, runner release hash and the Flutter and Dart versions.
+- AntiRKN keeps a local history of unhandled Flutter and Dart errors. After restarting, it offers to open a report that can be reviewed before sharing via GitHub.
+- The service report preview and Settings → About can copy a short diagnostic summary and open a new GitHub issue in the browser.
+- Server About now shows runner failures retained across automatic restarts. If SSH is lost, the service status is shown as unknown. A preview lets you save a JSON report locally.
 
 ### Changed
 

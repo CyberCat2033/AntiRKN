@@ -5595,4 +5595,149 @@ class AppLocalizationsEn extends AppLocalizations {
   String realityDetailsCertificate(String issuer, String date) {
     return '$issuer, until $date';
   }
+
+  @override
+  String get incidentTitle => 'Service history';
+
+  @override
+  String incidentLast(String time) {
+    return 'Last failure · $time';
+  }
+
+  @override
+  String get incidentSshUnavailable =>
+      'No SSH connection. Service status is unknown.';
+
+  @override
+  String get incidentStatusUnavailable => 'Could not check the service status.';
+
+  @override
+  String get incidentRunning => 'Service is running';
+
+  @override
+  String get incidentStarting => 'Service is starting';
+
+  @override
+  String get incidentStopped => 'Service is stopped';
+
+  @override
+  String get incidentStartLimit => 'Service failed. Restart limit reached.';
+
+  @override
+  String get incidentFailed => 'Service failed';
+
+  @override
+  String get incidentMissing => 'Service is not installed';
+
+  @override
+  String get incidentNotRead => 'History has not been read yet';
+
+  @override
+  String get incidentEmpty => 'No failures recorded yet';
+
+  @override
+  String get incidentUnsupported =>
+      'This service version does not record failures';
+
+  @override
+  String get incidentHistoryUnavailable => 'Failure history is unavailable';
+
+  @override
+  String incidentObserved(String time) {
+    return 'Last checked · $time';
+  }
+
+  @override
+  String get incidentCrash => 'Unexpected service exit';
+
+  @override
+  String get incidentOutOfMemory =>
+      'Service stopped because it ran out of memory';
+
+  @override
+  String get incidentTimeout => 'Service timed out';
+
+  @override
+  String incidentRepeated(String event, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count times',
+      one: '$count time',
+    );
+    return '$event · $_temp0';
+  }
+
+  @override
+  String get incidentRefresh => 'Check';
+
+  @override
+  String get incidentPreview => 'Report preview';
+
+  @override
+  String get incidentPreviewInfo =>
+      'The JSON file will contain the data shown below.';
+
+  @override
+  String get incidentSave => 'Save file';
+
+  @override
+  String get incidentSaved => 'Report saved';
+
+  @override
+  String get incidentSaveFailed => 'Could not save the report';
+
+  @override
+  String get githubIssueReportProblem => 'Report a problem';
+
+  @override
+  String get githubIssueCopyAndOpen => 'Copy summary and open GitHub';
+
+  @override
+  String get githubIssuePublicNotice =>
+      'The issue will be public. Paste the summary into the GitHub form and review it before posting.';
+
+  @override
+  String get githubIssueSummaryCopied =>
+      'Summary copied. Paste it into the GitHub form.';
+
+  @override
+  String get githubIssueCopyFailed => 'Could not copy the summary.';
+
+  @override
+  String get githubIssueBrowserFailed =>
+      'Summary copied. Open AntiRKN Issues in your browser to paste it.';
+
+  @override
+  String get githubIssueAppTitle => '[Bug] AntiRKN app';
+
+  @override
+  String get githubIssueRunnerTitle => '[Bug] Runner service';
+
+  @override
+  String get githubIssueTemplate =>
+      '## What happened?\n\n## What were you doing before the failure?\n\n## AntiRKN summary\n\nPaste the copied summary.';
+
+  @override
+  String get appFailureStartupNotice =>
+      'AntiRKN recorded an error during a previous run. You can review the local report.';
+
+  @override
+  String get appFailureViewReport => 'Open report';
+
+  @override
+  String get appFailureDismiss => 'Dismiss';
+
+  @override
+  String get appFailureHistory => 'Recent errors';
+
+  @override
+  String get appFailureFlutter => 'Flutter error';
+
+  @override
+  String get appFailureDart => 'Unhandled Dart error';
+
+  @override
+  String get appFailureAboutHelp =>
+      'Local error history and a report for GitHub';
 }

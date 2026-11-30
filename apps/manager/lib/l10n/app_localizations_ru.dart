@@ -5613,4 +5613,150 @@ class AppLocalizationsRu extends AppLocalizations {
   String realityDetailsCertificate(String issuer, String date) {
     return '$issuer, до $date';
   }
+
+  @override
+  String get incidentTitle => 'Журнал службы';
+
+  @override
+  String incidentLast(String time) {
+    return 'Последний сбой · $time';
+  }
+
+  @override
+  String get incidentSshUnavailable =>
+      'Нет связи по SSH. Состояние службы неизвестно.';
+
+  @override
+  String get incidentStatusUnavailable =>
+      'Не удалось проверить состояние службы.';
+
+  @override
+  String get incidentRunning => 'Служба запущена';
+
+  @override
+  String get incidentStarting => 'Служба запускается';
+
+  @override
+  String get incidentStopped => 'Служба остановлена';
+
+  @override
+  String get incidentStartLimit =>
+      'Служба в состоянии сбоя. Лимит перезапусков исчерпан.';
+
+  @override
+  String get incidentFailed => 'Служба в состоянии сбоя';
+
+  @override
+  String get incidentMissing => 'Служба не установлена';
+
+  @override
+  String get incidentNotRead => 'Журнал ещё не получен';
+
+  @override
+  String get incidentEmpty => 'В журнале пока нет сбоев';
+
+  @override
+  String get incidentUnsupported => 'Эта версия службы не ведёт журнал сбоев';
+
+  @override
+  String get incidentHistoryUnavailable => 'Журнал сбоев недоступен';
+
+  @override
+  String incidentObserved(String time) {
+    return 'Последняя проверка · $time';
+  }
+
+  @override
+  String get incidentCrash => 'Аварийное завершение службы';
+
+  @override
+  String get incidentOutOfMemory => 'Служба остановлена из-за нехватки памяти';
+
+  @override
+  String get incidentTimeout => 'Истекло время ожидания службы';
+
+  @override
+  String incidentRepeated(String event, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count раза',
+      many: '$count раз',
+      few: '$count раза',
+      one: '$count раз',
+    );
+    return '$event · $_temp0';
+  }
+
+  @override
+  String get incidentRefresh => 'Проверить';
+
+  @override
+  String get incidentPreview => 'Предпросмотр отчёта';
+
+  @override
+  String get incidentPreviewInfo => 'Эти данные будут сохранены в JSON-файле.';
+
+  @override
+  String get incidentSave => 'Сохранить файл';
+
+  @override
+  String get incidentSaved => 'Отчёт сохранён';
+
+  @override
+  String get incidentSaveFailed => 'Не удалось сохранить отчёт';
+
+  @override
+  String get githubIssueReportProblem => 'Сообщить о проблеме';
+
+  @override
+  String get githubIssueCopyAndOpen => 'Скопировать сводку и открыть GitHub';
+
+  @override
+  String get githubIssuePublicNotice =>
+      'Issue будет публичным. Вставьте сводку в форму GitHub и проверьте её перед публикацией.';
+
+  @override
+  String get githubIssueSummaryCopied =>
+      'Сводка скопирована. Вставьте её в форму GitHub.';
+
+  @override
+  String get githubIssueCopyFailed => 'Не удалось скопировать сводку.';
+
+  @override
+  String get githubIssueBrowserFailed =>
+      'Сводка скопирована. Откройте Issues AntiRKN в браузере, чтобы её вставить.';
+
+  @override
+  String get githubIssueAppTitle => '[Баг] Приложение AntiRKN';
+
+  @override
+  String get githubIssueRunnerTitle => '[Баг] Служба runner';
+
+  @override
+  String get githubIssueTemplate =>
+      '## Что произошло?\n\n## Что вы делали перед сбоем?\n\n## Сводка из AntiRKN\n\nВставьте скопированную сводку.';
+
+  @override
+  String get appFailureStartupNotice =>
+      'При предыдущем запуске произошла ошибка AntiRKN. Можно открыть локальный отчёт.';
+
+  @override
+  String get appFailureViewReport => 'Открыть отчёт';
+
+  @override
+  String get appFailureDismiss => 'Скрыть';
+
+  @override
+  String get appFailureHistory => 'Последние ошибки';
+
+  @override
+  String get appFailureFlutter => 'Ошибка Flutter';
+
+  @override
+  String get appFailureDart => 'Необработанная ошибка Dart';
+
+  @override
+  String get appFailureAboutHelp =>
+      'Локальный журнал ошибок и отчёт для GitHub';
 }
