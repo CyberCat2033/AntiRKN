@@ -1,6 +1,6 @@
 # AntiRKN privacy policy
 
-Last updated: 2026-11-28
+Last updated: 2026-11-30
 
 AntiRKN helps you manage your own VPN servers and client configurations. It connects to servers you add and, if you enable Google Drive features, to the Google account you authorize. The project does not operate an application backend that receives your workspace data.
 
@@ -23,7 +23,9 @@ The app connects only to:
 - public measurement addresses during network and connection checks: well-known public DNS resolvers (Cloudflare, Google, Quad9, AdGuard, Yandex), RIPE Atlas anchors and test pages such as `1.1.1.1/cdn-cgi/trace` and `www.gstatic.com/generate_204`. Only reachability is measured; no data about you or your workspace is sent. The list is documented in `docs/ip-diagnostics.md`.
 - when you start a REALITY target search (VLESS form → Find): TLS handshakes from your device to the addresses you choose — by default the neighbours of your server in its /24 — at most 1024 addresses, with the certificate names of those addresses as SNI. Only TLS properties and certificates are read; nothing about you or your workspace is sent. If you check a candidate's connection, your device downloads 100 KB from `speed.cloudflare.com` through a temporary inbound on your server.
 
-There is no analytics, crash reporting or other telemetry.
+There is no analytics or telemetry.
+
+The managed server retains up to 30 service failures in a private journal. The manager reads this history over SSH. An optional, user-initiated JSON export includes timestamps, application and runner versions, SSH availability, service state and allowed failure codes. The device's file picker lets you choose where to save it and you decide whether to share it.
 
 ## Your choices and deletion
 

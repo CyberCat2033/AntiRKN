@@ -70,6 +70,10 @@ def bundle_from_source(source):
         parts['panel_inspector'] = _extract(source, 'runnerPanelInspector')
     except AttributeError:
         pass
+    try:
+        parts['incident_inspector'] = _extract(source, 'runnerIncidentInspector')
+    except AttributeError:
+        pass
     return parts
 
 

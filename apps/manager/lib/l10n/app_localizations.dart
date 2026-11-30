@@ -9535,6 +9535,156 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{issuer}, until {date}'**
   String realityDetailsCertificate(String issuer, String date);
+
+  /// No description provided for @incidentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Service history'**
+  String get incidentTitle;
+
+  /// No description provided for @incidentLast.
+  ///
+  /// In en, this message translates to:
+  /// **'Last failure · {time}'**
+  String incidentLast(String time);
+
+  /// No description provided for @incidentSshUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'No SSH connection. Service status is unknown.'**
+  String get incidentSshUnavailable;
+
+  /// No description provided for @incidentStatusUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not check the service status.'**
+  String get incidentStatusUnavailable;
+
+  /// No description provided for @incidentRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Service is running'**
+  String get incidentRunning;
+
+  /// No description provided for @incidentStarting.
+  ///
+  /// In en, this message translates to:
+  /// **'Service is starting'**
+  String get incidentStarting;
+
+  /// No description provided for @incidentStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'Service is stopped'**
+  String get incidentStopped;
+
+  /// No description provided for @incidentStartLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Service failed. Restart limit reached.'**
+  String get incidentStartLimit;
+
+  /// No description provided for @incidentFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Service failed'**
+  String get incidentFailed;
+
+  /// No description provided for @incidentMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Service is not installed'**
+  String get incidentMissing;
+
+  /// No description provided for @incidentNotRead.
+  ///
+  /// In en, this message translates to:
+  /// **'History has not been read yet'**
+  String get incidentNotRead;
+
+  /// No description provided for @incidentEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No failures recorded yet'**
+  String get incidentEmpty;
+
+  /// No description provided for @incidentUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'This service version does not record failures'**
+  String get incidentUnsupported;
+
+  /// No description provided for @incidentHistoryUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Failure history is unavailable'**
+  String get incidentHistoryUnavailable;
+
+  /// No description provided for @incidentObserved.
+  ///
+  /// In en, this message translates to:
+  /// **'Last checked · {time}'**
+  String incidentObserved(String time);
+
+  /// No description provided for @incidentCrash.
+  ///
+  /// In en, this message translates to:
+  /// **'Unexpected service exit'**
+  String get incidentCrash;
+
+  /// No description provided for @incidentOutOfMemory.
+  ///
+  /// In en, this message translates to:
+  /// **'Service stopped because it ran out of memory'**
+  String get incidentOutOfMemory;
+
+  /// No description provided for @incidentTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Service timed out'**
+  String get incidentTimeout;
+
+  /// No description provided for @incidentRepeated.
+  ///
+  /// In en, this message translates to:
+  /// **'{event} · {count, plural, one{{count} time} other{{count} times}}'**
+  String incidentRepeated(String event, int count);
+
+  /// No description provided for @incidentRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Check'**
+  String get incidentRefresh;
+
+  /// No description provided for @incidentPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Report preview'**
+  String get incidentPreview;
+
+  /// No description provided for @incidentPreviewInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'The JSON file will contain the data shown below.'**
+  String get incidentPreviewInfo;
+
+  /// No description provided for @incidentSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save file'**
+  String get incidentSave;
+
+  /// No description provided for @incidentSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Report saved'**
+  String get incidentSaved;
+
+  /// No description provided for @incidentSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the report'**
+  String get incidentSaveFailed;
 }
 
 class _AppLocalizationsDelegate

@@ -1981,5 +1981,54 @@
   "realityDetailsLatencyBoth": "{device} ms from this device · {server} ms from the server",
   "@realityDetailsLatencyBoth": {"placeholders": {"device": {"type": "int"}, "server": {"type": "int"}}},
   "realityDetailsCertificate": "{issuer}, until {date}",
-  "@realityDetailsCertificate": {"placeholders": {"issuer": {"type": "String"}, "date": {"type": "String"}}}
+  "@realityDetailsCertificate": {"placeholders": {"issuer": {"type": "String"}, "date": {"type": "String"}}},
+  "incidentTitle": "Service history",
+  "incidentLast": "Last failure · {time}",
+  "@incidentLast": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "incidentSshUnavailable": "No SSH connection. Service status is unknown.",
+  "incidentStatusUnavailable": "Could not check the service status.",
+  "incidentRunning": "Service is running",
+  "incidentStarting": "Service is starting",
+  "incidentStopped": "Service is stopped",
+  "incidentStartLimit": "Service failed. Restart limit reached.",
+  "incidentFailed": "Service failed",
+  "incidentMissing": "Service is not installed",
+  "incidentNotRead": "History has not been read yet",
+  "incidentEmpty": "No failures recorded yet",
+  "incidentUnsupported": "This service version does not record failures",
+  "incidentHistoryUnavailable": "Failure history is unavailable",
+  "incidentObserved": "Last checked · {time}",
+  "@incidentObserved": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "incidentCrash": "Unexpected service exit",
+  "incidentOutOfMemory": "Service stopped because it ran out of memory",
+  "incidentTimeout": "Service timed out",
+  "incidentRepeated": "{event} · {count, plural, one{{count} time} other{{count} times}}",
+  "@incidentRepeated": {
+    "placeholders": {
+      "event": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "incidentRefresh": "Check",
+  "incidentPreview": "Report preview",
+  "incidentPreviewInfo": "The JSON file will contain the data shown below.",
+  "incidentSave": "Save file",
+  "incidentSaved": "Report saved",
+  "incidentSaveFailed": "Could not save the report"
 }

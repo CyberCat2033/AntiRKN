@@ -260,6 +260,64 @@ def runner_upgrade(ctx, vm, mutation=None):
     ctx.check(job['status'] == 'succeeded', 'upgraded_runner_runs_new_jobs')
 
 
+def runner_incidents(ctx, vm, mutation=None):
+    vm.start(lib.new_overlay('runner-incidents', lib.BASE / 'golden.qcow2'))
+    lib.install_runner(ctx.bundle)
+
+    def read(check=True):
+        result = python(ctx.bundle['incident_inspector'],
+                        data=b'{"version":1,"action":"incident_report"}', timeout=12, check=check)
+        return json.loads(result.stdout)['incidents'] if result.returncode == 0 else None
+
+    def wait_for(condition):
+        deadline = time.monotonic() + 35
+        while time.monotonic() < deadline:
+            snapshot = read(check=False)
+            if snapshot and condition(snapshot):
+                return snapshot
+            time.sleep(1)
+        return None
+
+    original = read()
+    ctx.check(original['state'] == 'active' and original['history'] == 'ready'
+              and original['events'] == [], 'fresh_history_is_empty')
+    remote('systemctl restart antirkn-runner.service')
+    ctx.check(read()['events'] == [], 'planned_restart_not_recorded')
+    remote("logger -t antirkn-incident-fixture 'fixture-canary-private-token'")
+    remote('systemctl kill --kill-who=main --signal=KILL antirkn-runner.service')
+    recovered = wait_for(lambda snapshot: snapshot['state'] == 'active' and len(snapshot['events']) == 1)
+    ctx.check(recovered and recovered['events'][0]['signal'] == 'KILL', 'crash_retained_after_auto_restart')
+    ctx.check('fixture-canary-private-token' not in json.dumps(recovered)
+              and set(recovered['events'][0]) == {'at', 'result', 'version', 'exitStatus', 'signal'},
+              'incident_contains_only_allowed_fields')
+
+    remote('systemd-run --on-active=12s /usr/bin/systemctl start ssh.service')
+    remote('systemctl stop ssh.socket ssh.service', check=False, timeout=10)
+    ctx.check(read(check=False) is None, 'ssh_can_be_unavailable_independently')
+    resumed = wait_for(lambda snapshot: snapshot['state'] == 'active')
+    ctx.check(resumed and resumed['events'] == recovered['events'], 'history_unchanged_after_ssh_returns')
+
+    remote('systemctl stop antirkn-runner.service')
+    remote('mv /var/lib/antirkn-runner/jobs.sqlite /var/lib/antirkn-runner/jobs.saved')
+    stopped = read()
+    ctx.check(stopped['state'] == 'inactive' and stopped['events'] == recovered['events'],
+              'history_readable_with_daemon_stopped_and_jobs_db_missing')
+    ctx.check(ctx.rpc(dict(version=1, action='incident_report'))['incidents'] == stopped,
+              'runner_rpc_can_also_read_without_jobs_db')
+    remote('mkdir -p /run/systemd/system/antirkn-runner.service.d')
+    upload(b'[Unit]\nStartLimitBurst=2\n[Service]\nExecStart=\nExecStart=/usr/bin/false\n',
+           '/run/systemd/system/antirkn-runner.service.d/incident-test.conf')
+    remote('systemctl daemon-reload && systemctl reset-failed antirkn-runner.service')
+    remote('systemctl start antirkn-runner.service', check=False)
+    # Some systemd releases retain the last process result when refusing the
+    # next start. The failed state and two matching exits are both observable.
+    failed = wait_for(lambda snapshot: snapshot['state'] == 'failed')
+    ctx.check(failed and failed['result'] in ('start-limit-hit', 'exit-code')
+              and len(failed['events']) == 3
+              and [event['exitStatus'] for event in failed['events'][1:]] == [1, 1],
+              'restart_loop_stops_after_two_failures_with_history')
+
+
 # ---------------------------------------------------------------- protocols
 
 
@@ -1120,6 +1178,7 @@ print(json.dumps(dict(ready=round(time.monotonic() - start, 1), probes=r)))
 SCENARIOS = {
     'runner_upgrade': dict(run=runner_upgrade, timeout=900,
                            mutations={'installer_drops_jobs_db': 'upgrade_preserves_old_job'}),
+    'runner_incidents': dict(run=runner_incidents, timeout=360, mutations={}),
     'protocols': dict(run=protocols, timeout=1500,
                       mutations={'drop_vless_tls_before_traffic_check': 'vless_xhttp_tls_tcp_udp'}),
     'inbound_isolation': dict(run=inbound_isolation, timeout=600,
@@ -1138,5 +1197,5 @@ SCENARIOS = {
     # Measurement only (--only xray_cold_start), not part of the default order.
     'xray_cold_start': dict(run=xray_cold_start, timeout=1500, mutations={}),
 }
-ORDER = ['runner_upgrade', 'protocols', 'inbound_isolation', 'tt_metrics_upgrade', 'tt_certificate_takeover', 'reality_target',
+ORDER = ['runner_upgrade', 'runner_incidents', 'protocols', 'inbound_isolation', 'tt_metrics_upgrade', 'tt_certificate_takeover', 'reality_target',
          'upgrade_rollback', 'reboot']

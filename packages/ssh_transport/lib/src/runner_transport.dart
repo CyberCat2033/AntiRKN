@@ -92,11 +92,12 @@ final class SshRunnerTransport implements RunnerTransport {
     validateRunnerRequest(request.json);
     final action = request.json['action'];
     final result = await _privileged(
-      action == 'component_plan'
-          ? python(runnerComponentInspector)
-          : action == 'panel_plan'
-          ? python(runnerPanelInspector)
-          : _rpcDispatchCommand,
+      switch (action) {
+        'component_plan' => python(runnerComponentInspector),
+        'panel_plan' => python(runnerPanelInspector),
+        'incident_report' => python(runnerIncidentInspector),
+        _ => _rpcDispatchCommand,
+      },
       jsonEncode(
         action == 'panel_verify'
             ? {...request.json, 'action': 'panel_access'}

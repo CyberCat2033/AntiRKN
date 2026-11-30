@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'runner_contract.g.dart';
+import 'runner_incidents.dart';
 import 'ssh.dart';
 import 'ssh_harden.dart';
 export 'runner_contract.g.dart'
@@ -28,6 +29,9 @@ final class RunnerRequest {
     : json = Map.unmodifiable(value) {
     validateRunnerRequest(value);
   }
+  factory RunnerRequest.incidentReport() =>
+      RunnerRequest.fromJson({'version': 1, 'action': 'incident_report'});
+
   factory RunnerRequest.panelUpdatePlan(String panelId) =>
       RunnerRequest.fromJson({
         'version': 1,
@@ -471,7 +475,12 @@ final class RunnerJob {
 
 final class RunnerResponse {
   RunnerResponse.fromJson(Map<String, dynamic> value)
-    : egress = value['egress'] == null
+    : incidents = value['incidents'] == null
+          ? null
+          : RunnerIncidentReport.fromJson(
+              Map<String, dynamic>.from(value['incidents'] as Map),
+            ),
+      egress = value['egress'] == null
           ? null
           : Map<String, dynamic>.from(value['egress'] as Map),
       relay = value['relay'] == null
@@ -580,6 +589,7 @@ final class RunnerResponse {
   }
   final String code;
   final Map<String, dynamic>? egress;
+  final RunnerIncidentReport? incidents;
 
   /// `relay_state`, `relay_plan` and `relay_link` results.
   final Map<String, dynamic>? relay;

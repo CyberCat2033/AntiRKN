@@ -5529,4 +5529,95 @@ class AppLocalizationsEn extends AppLocalizations {
   String realityDetailsCertificate(String issuer, String date) {
     return '$issuer, until $date';
   }
+
+  @override
+  String get incidentTitle => 'Service history';
+
+  @override
+  String incidentLast(String time) {
+    return 'Last failure · $time';
+  }
+
+  @override
+  String get incidentSshUnavailable =>
+      'No SSH connection. Service status is unknown.';
+
+  @override
+  String get incidentStatusUnavailable => 'Could not check the service status.';
+
+  @override
+  String get incidentRunning => 'Service is running';
+
+  @override
+  String get incidentStarting => 'Service is starting';
+
+  @override
+  String get incidentStopped => 'Service is stopped';
+
+  @override
+  String get incidentStartLimit => 'Service failed. Restart limit reached.';
+
+  @override
+  String get incidentFailed => 'Service failed';
+
+  @override
+  String get incidentMissing => 'Service is not installed';
+
+  @override
+  String get incidentNotRead => 'History has not been read yet';
+
+  @override
+  String get incidentEmpty => 'No failures recorded yet';
+
+  @override
+  String get incidentUnsupported =>
+      'This service version does not record failures';
+
+  @override
+  String get incidentHistoryUnavailable => 'Failure history is unavailable';
+
+  @override
+  String incidentObserved(String time) {
+    return 'Last checked · $time';
+  }
+
+  @override
+  String get incidentCrash => 'Unexpected service exit';
+
+  @override
+  String get incidentOutOfMemory =>
+      'Service stopped because it ran out of memory';
+
+  @override
+  String get incidentTimeout => 'Service timed out';
+
+  @override
+  String incidentRepeated(String event, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count times',
+      one: '$count time',
+    );
+    return '$event · $_temp0';
+  }
+
+  @override
+  String get incidentRefresh => 'Check';
+
+  @override
+  String get incidentPreview => 'Report preview';
+
+  @override
+  String get incidentPreviewInfo =>
+      'The JSON file will contain the data shown below.';
+
+  @override
+  String get incidentSave => 'Save file';
+
+  @override
+  String get incidentSaved => 'Report saved';
+
+  @override
+  String get incidentSaveFailed => 'Could not save the report';
 }

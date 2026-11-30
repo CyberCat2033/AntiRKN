@@ -6,6 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Server About now shows runner failures retained across automatic restarts. If SSH is lost, the service status is shown as unknown. A preview lets you save a JSON report locally.
+
 ### Changed
 
 - The update window opened from the home banner shows "What's new" collapsed: the version, size and buttons fit without scrolling, and a tap opens the changes.

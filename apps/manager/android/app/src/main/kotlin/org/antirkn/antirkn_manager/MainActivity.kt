@@ -41,7 +41,7 @@ class MainActivity : FlutterActivity() {
                 if (call.method == "cancelKey") {
                     if (pickingKey) finishPick(requestId)
                     result.success(null)
-                } else if (call.method !in setOf("pick", "pickKey", "saveProfile", "pickBackup", "saveBackup")) {
+                } else if (call.method !in setOf("pick", "pickKey", "saveProfile", "pickBackup", "saveBackup", "saveIncidentReport")) {
                     result.notImplemented()
                 } else if (pending != null) {
                     result.error("picker_busy", null, null)
@@ -49,7 +49,8 @@ class MainActivity : FlutterActivity() {
                     pending = result
                     pickingKey = call.method == "pickKey"
                     backup = call.method == "pickBackup" || call.method == "saveBackup"
-                    val save = call.method == "saveProfile" || call.method == "saveBackup"
+                    val incident = call.method == "saveIncidentReport"
+                    val save = call.method == "saveProfile" || call.method == "saveBackup" || incident
                     exporting = if (save) call.argument<ByteArray>("bytes") else null
                     if (save && (exporting == null || exporting!!.size > (if (backup) BACKUP_BYTES else 4 * 1024 * 1024))) {
                         finishPick(requestId, error = "template_size_limit")
@@ -60,7 +61,12 @@ class MainActivity : FlutterActivity() {
                     // Validate the returned display name before reading any content.
                     val intent = Intent(if (save) Intent.ACTION_CREATE_DOCUMENT else Intent.ACTION_OPEN_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
-                        type = if (save && backup) "application/octet-stream" else if (save) "application/yaml" else "*/*"
+                        type = when {
+                            incident -> "application/json"
+                            save && backup -> "application/octet-stream"
+                            save -> "application/yaml"
+                            else -> "*/*"
+                        }
                         if (save) putExtra(Intent.EXTRA_TITLE, call.argument<String>("name"))
                     }
                     try {

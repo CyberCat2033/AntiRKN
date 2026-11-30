@@ -5,6 +5,7 @@ export 'src/desktop_google_account.dart';
 export 'src/google_account_factory.dart';
 export 'src/google_session_store.dart';
 export 'src/profile_exporter.dart';
+export 'src/incident_report_file.dart';
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

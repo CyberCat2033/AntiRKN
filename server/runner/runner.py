@@ -1465,7 +1465,7 @@ def main():
     if sys.argv[1] == 'daemon':
         daemon()
         return
-    if sys.argv[1] != 'rpc' or not (STATE / 'jobs.sqlite').is_file():
+    if sys.argv[1] != 'rpc':
         raise ValueError('missing')
     import warnings
     warnings.simplefilter('ignore')
@@ -1474,6 +1474,12 @@ def main():
     if len(raw) > SCHEMA['maxRequestBytes']:
         raise ValueError('invalid')
     req = validate_request(strict_json(raw))
+    if req['action'] == 'incident_report':
+        from runner_incidents import report_response
+        write_rpc_response(report_response())
+        return
+    if not (STATE / 'jobs.sqlite').is_file():
+        raise ValueError('missing')
     lock = os.open('/usr/local/lib', os.O_RDONLY | os.O_DIRECTORY)
     fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
     store = Store(STATE)

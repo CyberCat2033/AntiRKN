@@ -238,6 +238,92 @@ class SshController extends ChangeNotifier {
   SshConnection? _connection;
   CancellationToken? _cancellation;
   CancellationToken? _keyImport;
+  CancellationToken? _incidentRead;
+  ({RunnerIncidentReport report, DateTime at, String identity, int generation})?
+  _incidentSnapshot;
+  String? get _incidentIdentity {
+    final target = profile;
+    final key = target?.hostKey;
+    return target == null || key == null
+        ? null
+        : '${target.host}:${target.port}|${key.fingerprint}';
+  }
+
+  ({RunnerIncidentReport report, DateTime at})? get runnerIncidentSnapshot {
+    final snapshot = _incidentSnapshot;
+    if (snapshot == null || snapshot.identity != _incidentIdentity) return null;
+    return (report: snapshot.report, at: snapshot.at);
+  }
+
+  bool get incidentReading => _incidentRead != null;
+  bool _incidentReadFailed = false;
+  bool get incidentSshConnected => _connection != null;
+  bool get incidentSnapshotStale =>
+      !incidentSshConnected ||
+      _incidentReadFailed ||
+      needsPrivilegeInput ||
+      (_incidentSnapshot != null &&
+          _incidentSnapshot!.generation != _generation);
+
+  Future<void> refreshRunnerIncidents() async {
+    final connection = _connection;
+    final transport = connection?.runner;
+    final identity = _incidentIdentity;
+    final generation = _generation;
+    if (_disposed ||
+        transport == null ||
+        identity == null ||
+        _incidentRead != null ||
+        needsPrivilegeInput ||
+        runner.pollingPaused) {
+      return;
+    }
+    final cancellation = CancellationToken();
+    _incidentRead = cancellation;
+    _incidentReadFailed = false;
+    _notify();
+    try {
+      final response = await transport.request(
+        RunnerRequest.incidentReport(),
+        cancellation,
+        sudoPassword: isRoot ? null : _effectiveSudoPassword,
+      );
+      final report = response.incidents;
+      if (!cancellation.isCancelled && _connection == connection) {
+        if (response.code == 'ok' && report != null) {
+          _incidentSnapshot = (
+            report: report,
+            at: DateTime.now(),
+            identity: identity,
+            generation: generation,
+          );
+        } else {
+          _incidentReadFailed = true;
+        }
+      }
+    } on SshFailure catch (failure) {
+      if (!cancellation.isCancelled && _connection == connection) {
+        recordPrivilegeFailure(failure.issue);
+        _incidentReadFailed = true;
+      }
+    } catch (_) {
+      if (!cancellation.isCancelled && _connection == connection) {
+        _incidentReadFailed = true;
+      }
+    } finally {
+      if (_incidentRead == cancellation) {
+        _incidentRead = null;
+        _notify();
+      }
+    }
+  }
+
+  void _cancelIncidentRead() {
+    final read = _incidentRead;
+    _incidentRead = null;
+    read?.cancel();
+  }
+
   Timer? _clock;
   Timer? _reconnectTimer;
   Timer? _refreshRetry;
@@ -1011,6 +1097,7 @@ class SshController extends ChangeNotifier {
         return;
       }
       runner.connectionReady();
+      unawaited(refreshRunnerIncidents());
       _autoReconnect = false;
       _reconnectAttempt = 0;
     } on SshFailure catch (e) {
@@ -1089,6 +1176,7 @@ class SshController extends ChangeNotifier {
     }
     cancellation.check();
     if (replaceServer) {
+      _incidentSnapshot = null;
       observation = null;
       network.clear();
       if (!isJump) onServerReplaced?.call('${profile.host}|${key.fingerprint}');
@@ -1101,6 +1189,7 @@ class SshController extends ChangeNotifier {
   void _ended(SshConnection connection) {
     if (_disposed || _connection != connection) return;
     _connection = null;
+    _cancelIncidentRead();
     runner.disconnected();
     privileges = null;
     if (!busy) {
@@ -1231,6 +1320,7 @@ class SshController extends ChangeNotifier {
       if (!_disposed && generation == _generation) {
         stage = SshStage.connected;
         runner.connectionReady();
+        unawaited(refreshRunnerIncidents());
       }
     } on SshFailure catch (e) {
       if (!_disposed && generation == _generation) error = e.issue;
@@ -1291,6 +1381,7 @@ class SshController extends ChangeNotifier {
         stage = SshStage.connected;
         await _remember(next);
         runner.connectionReady();
+        unawaited(refreshRunnerIncidents());
       }
     } on SshFailure catch (e) {
       if (!_disposed && generation == _generation) error = e.issue;
@@ -1309,6 +1400,7 @@ class SshController extends ChangeNotifier {
   }
 
   void disconnect() {
+    _cancelIncidentRead();
     _autoReconnect = false;
     _reconnectAttempt = 0;
     _reconnectTimer?.cancel();
@@ -1425,6 +1517,7 @@ class SshController extends ChangeNotifier {
   }
 
   void lock() {
+    _incidentSnapshot = null;
     if (picking) cancelKeyImport();
     disconnect();
     _vault?.lock();
