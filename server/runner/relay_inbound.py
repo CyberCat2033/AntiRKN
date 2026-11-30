@@ -289,9 +289,10 @@ class RelayApply:
     def template(self, api, wanted, other):
         import client_egress as egress
         current, url = egress.read_template(api)
-        if current == wanted: return
-        if current != other: raise RelayError('relay_conflict')
+        if current not in (wanted, other): raise RelayError('relay_conflict')
+        if current == wanted: return  # The check step restarts Xray anyway.
         egress.write_template(api, wanted, url)
+        egress.restart(api)
 
     def client(self, api, value):
         if not changes_client(value):
@@ -352,7 +353,9 @@ class RelayApply:
                 raise RelayError('relay_conflict')
 
         def template():
-            if current != value['templateBefore']: egress.write_template(api, value['templateBefore'], url)
+            if current != value['templateBefore']:
+                egress.write_template(api, value['templateBefore'], url)
+                egress.restart(api)
 
         def client():
             if row is None: return  # The job did not change the inbound.

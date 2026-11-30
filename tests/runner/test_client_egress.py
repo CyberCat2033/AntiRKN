@@ -77,6 +77,9 @@ class TransactionTests(unittest.TestCase):
         self.mock(e, 'panel_for', lambda *args: self.api)
         self.mock(e, 'read_template', lambda api: (copy.deepcopy(self.config), 'https://test.example/'))
         self.mock(e, 'write_template', self.write)
+        # The template Xray runs: the panel's one as of the last restart.
+        self.running = copy.deepcopy(self.config)
+        self.mock(e, 'restart', lambda api: setattr(self, 'running', copy.deepcopy(self.config)))
         self.mock(e, 'inventory', lambda store: dict(interfaces=['awg0'], tt=[]))
         self.mock(e, 'configure_network', lambda info, previous=None: self.networks.append(info['enabled']))
         self.mock(e, 'choose_port', lambda preferred, occupied=(): 1080 if not occupied else 1081)
@@ -156,6 +159,25 @@ class TransactionTests(unittest.TestCase):
         self.assertEqual(self.finish(req)['status'], 'succeeded')
         self.assertEqual(len(self.config['outbounds']), 2)
         self.assertEqual(len(self.config['inbounds']), 3)
+
+    def test_template_already_in_the_panel_is_still_restarted(self):
+        req = self.request('b')
+        before = copy.deepcopy(self.config)
+        task = e.EgressApply(self.store, req)
+        task.step(0)
+        # The write reached the panel, the reply was lost before the restart.
+        self.config = copy.deepcopy(task.read()['after'])
+        task.step(1)
+        self.assertEqual(self.running, self.config)
+        self.assertEqual(self.finish(req)['status'], 'succeeded')
+        self.assertEqual(self.running, self.config)
+        # The same for a rollback whose restart was lost after the write.
+        task = e.EgressApply(self.store, self.request('c', False))
+        task.step(0); task.step(1)
+        self.assertEqual(self.running, before)
+        self.config = copy.deepcopy(task.read()['before'])
+        task.rollback()
+        self.assertEqual(self.running, task.read()['before'])
 
     def test_changed_state_or_panel_between_plan_and_apply_is_rejected(self):
         req = self.request('b')

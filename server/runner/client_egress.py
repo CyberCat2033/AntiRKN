@@ -75,16 +75,32 @@ def read_template(api):
 
 
 def write_template(api, template, test_url):
+    """Write the panel's template and read it back. Xray still runs the old
+    one until restart()."""
     api.call('/panel/api/xray/update', dict(xraySetting=canonical(template), outboundTestUrl=test_url), form=True)
     observed, _ = read_template(api)
     if observed != template: raise EgressError('egress_conflict')
-    api.call('/panel/api/server/restartXrayService', {})
-    deadline = time.monotonic() + 20
-    while time.monotonic() < deadline:
-        from panel_api import xray_status
-        if xray_status(api.call('/panel/api/server/status')).get('state') == 'running': return
-        time.sleep(.25)
-    raise EgressError('egress_config_failed')
+
+
+def restart(api):
+    """Restart Xray and wait until it runs the panel's current template."""
+    from panel_api import restart_xray
+    try:
+        restart_xray(api)
+    except ValueError as error:
+        if str(error) != 'panel_api_failed': raise
+        raise EgressError('egress_config_failed') from None
+
+
+def apply_template(api, template, test_url, other):
+    """Make Xray run [template], replacing [other]. The template in the panel
+    alone never proves that Xray runs it (the reply may have been lost
+    between the write and the restart), so a replay restarts again."""
+    current, _ = read_template(api)
+    if current != template:
+        if current != other: raise EgressError('egress_conflict')
+        write_template(api, template, test_url)
+    restart(api)
 
 
 def inventory(store):
@@ -279,11 +295,7 @@ class EgressApply:
     def rollback(self):
         value = self.read()
         api = panel_for(self.store, value['new']['panelId'])
-        current, url = read_template(api)
-        if current == value['after']:
-            write_template(api, value['before'], url)
-        elif current != value['before']:
-            raise EgressError('egress_conflict')
+        apply_template(api, value['before'], read_template(api)[1], value['after'])
         for item in value['tt']:
             update_tt(self.store, item, item['forward'], [item['forward'], item['after']])
         restored = value['old'] or dict(enabled=False, panelId=value['new']['panelId'], phase='applied',
@@ -309,9 +321,7 @@ class EgressApply:
         elif checkpoint == 1:
             value = self.read()
             api = panel_for(self.store, value['new']['panelId'])
-            current, _ = read_template(api)
-            if current not in (value['before'], value['after']): raise EgressError('egress_conflict')
-            if current != value['after']: write_template(api, value['after'], value['testUrl'])
+            apply_template(api, value['after'], value['testUrl'], value['before'])
             # Save before switching routes: a machine restart replays the same intent.
             save(value['new'])
             configure_network(value['new'], value['old'])

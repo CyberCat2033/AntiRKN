@@ -318,8 +318,9 @@ class RelayTransactionTests(unittest.TestCase):
         before = copy.deepcopy(self.api.rows[3])
         calls = []
         def failing(api):
+            # The first restart applies the route; the check's one fails.
             calls.append(1)
-            if len(calls) == 1: raise ValueError('panel_api_failed')
+            if len(calls) == 2: raise ValueError('panel_api_failed')
             api.call('/panel/api/server/restartXrayService', {})
         with patch.object(panel_api, 'restart_xray', failing):
             job = self.finish(req)
