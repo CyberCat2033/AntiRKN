@@ -579,8 +579,9 @@ void main() {
     Map<String, dynamic> vpn,
     String id,
     String executor,
-    String status,
-  ) {
+    String status, {
+    Map<String, dynamic>? file,
+  }) {
     // Key order differs between devices: the same target on both sides.
     final target =
         ((vpn['servers'] as Map).keys.cast<String>().toList()..sort()).first;
@@ -596,6 +597,7 @@ void main() {
         'targets': {
           target: {'status': status},
         },
+        'file': ?file,
       },
     };
   }
@@ -651,6 +653,86 @@ void main() {
         },
       );
     }
+  }
+
+  for (final choice in SyncDivergenceChoice.values) {
+    for (final otherStatus in ['revoked', 'abandoned']) {
+      test(
+        'two deletions of one client: the chosen one stays and takes only a '
+        'confirmed revocation of the other: ${choice.name}, $otherStatus',
+        () async {
+          late String deleted;
+          final phoneChosen = choice == SyncDivergenceChoice.keepLocal;
+          String status(bool chosen) => chosen ? 'waiting' : otherStatus;
+          final (_, before, _) = await killedUploadThenPc(
+            phoneVpn: (vpn, device) {
+              deleted = ((vpn['users'] as List)[0] as Map)['id'] as String;
+              deleteFirst(vpn, 'd6' * 16, device, status(phoneChosen));
+            },
+            pcVpn: (vpn, device) =>
+                deleteFirst(vpn, 'd7' * 16, device, status(!phoneChosen)),
+          );
+          await choose(await session(before), choice, _Gate());
+          final phone = await reopen(before, 'phone', 22);
+          final user = VpnWorkspace.decode(
+            (await phone.readVpn()).source!,
+          ).users.singleWhere((u) => u.id == deleted);
+          expect(user.deletion!['id'], phoneChosen ? 'd6' * 16 : 'd7' * 16);
+          expect(
+            (user.deletion!['targets'] as Map).values.single['status'],
+            otherStatus == 'revoked' ? 'revoked' : 'waiting',
+            reason: 'abandoned tracking of another deletion is no revocation',
+          );
+        },
+      );
+    }
+  }
+
+  for (final sameFile in [true, false]) {
+    test('another deletion carries its deleted file only when it is the same '
+        'file: ${sameFile ? 'same' : 'other'} file', () async {
+      late String deleted;
+      Map<String, dynamic> file(String id, String status) => {
+        'accountKey': 'account',
+        'fileId': id,
+        'registryId': 'registry',
+        'folderId': 'folder',
+        'status': status,
+      };
+      final (_, before, _) = await killedUploadThenPc(
+        phoneVpn: (vpn, device) {
+          deleted = ((vpn['users'] as List)[0] as Map)['id'] as String;
+          deleteFirst(
+            vpn,
+            'd6' * 16,
+            device,
+            'waiting',
+            file: file('file-1', 'waiting'),
+          );
+        },
+        pcVpn: (vpn, device) => deleteFirst(
+          vpn,
+          'd7' * 16,
+          device,
+          'waiting',
+          file: file(sameFile ? 'file-1' : 'file-2', 'deleted'),
+        ),
+      );
+      await choose(
+        await session(before),
+        SyncDivergenceChoice.keepLocal,
+        _Gate(),
+      );
+      final phone = await reopen(before, 'phone', 22);
+      final user = VpnWorkspace.decode(
+        (await phone.readVpn()).source!,
+      ).users.singleWhere((u) => u.id == deleted);
+      expect(user.deletion!['id'], 'd6' * 16);
+      expect(
+        user.deletion!['file'],
+        file('file-1', sameFile ? 'deleted' : 'waiting'),
+      );
+    });
   }
 
   test(

@@ -458,16 +458,19 @@ String? _executorOf(Object? operation) =>
     ? operation['executorDeviceId'] as String
     : null;
 
-/// [into] with the settled targets and deleted file that [from], the same
-/// deletion in the other version, has reached: progress of one deletion is a
-/// fact on the servers whoever reached it, and never goes back to waiting.
-/// A confirmed revocation also replaces abandoned tracking. Null when the
-/// deletions differ or [from] adds nothing.
+/// [into] with the settled targets and deleted file that [from] has reached:
+/// progress of a deletion is a fact on the servers whoever reached it, and
+/// never goes back to waiting. For the same deletion a confirmed revocation
+/// also replaces abandoned tracking. Another deletion of the same client
+/// (owner decision 2026-11-30: the chosen one stays, nobody is asked) gives
+/// only what it confirmed on the same server and the same published file;
+/// its abandoned tracking says nothing about the server. Null when [from]
+/// adds nothing.
 Map<String, dynamic>? _deletionProgress(
   Map<String, dynamic> into,
   Map<String, dynamic> from,
 ) {
-  if (into['id'] != from['id']) return null;
+  final same = into['id'] == from['id'];
   int rank(Object? target) => target is Map && target['status'] == 'revoked'
       ? 2
       : vpnRevocationSettled(target)
@@ -476,8 +479,15 @@ Map<String, dynamic>? _deletionProgress(
   final targets = Map<String, dynamic>.from(into['targets'] as Map);
   var changed = false;
   for (final entry in (from['targets'] as Map).entries) {
-    if (rank(entry.value) > rank(targets[entry.key])) {
-      targets[entry.key as String] = entry.value;
+    final current = targets[entry.key], next = entry.value;
+    if (!same &&
+        (rank(next) < 2 ||
+            current is! Map ||
+            current['identity'] != (next as Map)['identity'])) {
+      continue;
+    }
+    if (rank(next) > rank(current)) {
+      targets[entry.key as String] = next;
       changed = true;
     }
   }
@@ -486,7 +496,14 @@ Map<String, dynamic>? _deletionProgress(
       file is Map &&
       file['status'] != 'deleted' &&
       fromFile is Map &&
-      fromFile['status'] == 'deleted';
+      fromFile['status'] == 'deleted' &&
+      (same ||
+          const [
+            'accountKey',
+            'fileId',
+            'registryId',
+            'folderId',
+          ].every((key) => file[key] == fromFile[key]));
   if (!changed && !fileDeleted) return null;
   return {...into, 'targets': targets, if (fileDeleted) 'file': fromFile};
 }
