@@ -257,15 +257,89 @@ extension ClientDeletion on VpnController {
   Future<void> _saveDeletionTargets(
     String userId,
     Map<String, Map<String, dynamic>> targetUpdates,
+  ) => _saveDeletionTargetsOf({userId: targetUpdates});
+
+  /// Target records of several removals, committed in one write.
+  Future<void> _saveDeletionTargetsOf(
+    Map<String, Map<String, Map<String, dynamic>>> updates,
   ) async {
-    final user = workspace.users.where((u) => u.id == userId).firstOrNull;
-    if (user?.deletion == null) return;
-    final deletion = user!.deletion!;
-    final nextTargets = {
-      ...deletion['targets'] as Map,
-      for (final e in targetUpdates.entries) e.key: e.value,
-    };
-    await _saveDeletion(userId, {...deletion, 'targets': nextTargets});
+    final changed = <String, Map<String, dynamic>>{};
+    for (final user in workspace.users) {
+      final targets = updates[user.id];
+      if (targets == null || !user.deleted || user.deletion == null) continue;
+      final deletion = {
+        ...user.deletion!,
+        'targets': {...user.deletion!['targets'] as Map, ...targets},
+      };
+      if (canonicalJson(user.deletion) != canonicalJson(deletion)) {
+        changed[user.id] = deletion;
+      }
+    }
+    if (changed.isEmpty) return;
+    await _write(
+      workspace.copy(
+        users: [
+          for (final u in workspace.users)
+            if (changed[u.id] case final deletion?)
+              VpnUser(
+                id: u.id,
+                login: u.login,
+                name: u.name,
+                baseTemplate: u.baseTemplate,
+                baseTemplateName: u.baseTemplateName,
+                enabled: false,
+                deletion: deletion,
+              )
+            else
+              u,
+        ],
+      ),
+    );
+    _notify();
+  }
+
+  /// Other removals of this device that still wait for a request on
+  /// [target] of the machine [identity]: one job revokes them together with
+  /// [user] (2026-11-30: removing several clients ran one job per client
+  /// and protocol on every server, one after another).
+  List<VpnUser> _revocationCompanions(
+    VpnUser user,
+    String target,
+    String identity,
+  ) => [
+    for (final other in pendingRevocations)
+      if (other.id != user.id &&
+          ownsDeletion(other) &&
+          (other.deletion!['targets'] as Map)[target] is Map)
+        if ((other.deletion!['targets'] as Map)[target] as Map case final record
+            when !vpnRevocationSettled(record) &&
+                record['request'] == null &&
+                (record['identity'] == null || record['identity'] == identity))
+          other,
+  ];
+
+  /// The job ID of a revocation of [users] on [target]. One removal keeps
+  /// the ID it always had, so a request started by an older app resumes.
+  String _revocationRequestId(String target, List<VpnUser> users) {
+    int generation(VpnUser u) =>
+        ((u.deletion!['targets'] as Map)[target] as Map)['generation']
+            as int? ??
+        0;
+    if (users.length == 1) {
+      return vlessRevision({
+        'deletion': users.single.deletion!['id'],
+        'target': target,
+        'generation': generation(users.single),
+      }).substring(0, 32);
+    }
+    final sorted = [...users]..sort((a, b) => a.id.compareTo(b.id));
+    return vlessRevision({
+      'target': target,
+      'deletions': [
+        for (final u in sorted)
+          {'deletion': u.deletion!['id'], 'generation': generation(u)},
+      ],
+    }).substring(0, 32);
   }
 
   Future<void> deleteUser(
@@ -459,6 +533,7 @@ extension ClientDeletion on VpnController {
         // and commit all request.json payloads in one atomic SQLite transaction before
         // apply requests are dispatched to remote runners.
         final phase1Updates = <String, Map<String, dynamic>>{};
+        final companionUpdates = <String, Map<String, Map<String, dynamic>>>{};
         var nextGroupIndex = 0;
         await Future.wait([
           for (var i = 0; i < 4 && i < groupList.length; i++)
@@ -529,11 +604,16 @@ extension ClientDeletion on VpnController {
                       _stateRequest(target, r.panelId),
                       token,
                     );
+                    final companions = _revocationCompanions(
+                      original,
+                      target,
+                      r.identity,
+                    );
                     final payload = _observedPayload(
                       target,
                       r.panelId,
                       _observations(state, target),
-                      revoke: original,
+                      revoke: [original, ...companions],
                     );
                     final plan = await _request(
                       r,
@@ -546,14 +626,22 @@ extension ClientDeletion on VpnController {
                     }
                     final request = _applyRequest(
                       target,
-                      vlessRevision({
-                        'deletion': deletionId,
-                        'target': target,
-                        'generation': record['generation'] ?? 0,
-                      }).substring(0, 32),
+                      _revocationRequestId(target, [original, ...companions]),
                       payload,
                       preview!['fingerprint'] as String,
                     );
+                    for (final other in companions) {
+                      (companionUpdates[other.id] ??= {})[target] = {
+                        ...Map<String, dynamic>.from(
+                          (other.deletion!['targets'] as Map)[target] as Map,
+                        ),
+                        'identity': r.identity,
+                        'status': 'waiting',
+                        'request': request.json,
+                        'error': null,
+                        'retryAt': 0,
+                      };
+                    }
                     record = {
                       ...record,
                       'identity': r.identity,
@@ -585,7 +673,11 @@ extension ClientDeletion on VpnController {
         ]);
 
         if (phase1Updates.isNotEmpty) {
-          await _saveDeletionTargets(original.id, phase1Updates);
+          // A shared request is stored in every removal it revokes at once.
+          await _saveDeletionTargetsOf({
+            original.id: phase1Updates,
+            ...companionUpdates,
+          });
         }
 
         // Phase 2 (Execution & Verification): Dispatch and monitor runner jobs
@@ -855,7 +947,7 @@ extension ClientDeletion on VpnController {
     String panel,
     List<Map<String, dynamic>>? observed, {
     Map<String, bool> enabled = const {},
-    VpnUser? revoke,
+    List<VpnUser> revoke = const [],
   }) {
     if (observed == null) throw const FormatException('vpn_failed');
     final owned =
@@ -876,7 +968,7 @@ extension ClientDeletion on VpnController {
       if (observationGone(resource) || spec['internal'] == true) continue;
       serving++;
       for (final c in resource['clients'] as List) {
-        if (c['id'] == revoke?.id) continue;
+        if (revoke.any((u) => u.id == c['id'])) continue;
         final client = <String, Object?>{
           'id': c['id'],
           'enabled': enabled[c['id']] ?? c['enabled'],
@@ -916,14 +1008,14 @@ extension ClientDeletion on VpnController {
       ],
       'users': [
         ...otherUsers,
-        if (revoke != null)
+        for (final u in revoke)
           {
-            'id': revoke.id,
+            'id': u.id,
             'enabled': false,
-            if (isTtTarget(target)) 'login': revoke.login,
+            if (isTtTarget(target)) 'login': u.login,
           },
       ],
-      if (revoke != null) 'revokedUsers': [revoke.id],
+      if (revoke.isNotEmpty) 'revokedUsers': [for (final u in revoke) u.id],
     };
   }
 }

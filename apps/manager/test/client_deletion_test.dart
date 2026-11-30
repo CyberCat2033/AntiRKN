@@ -942,4 +942,51 @@ void main() {
       );
     },
   );
+
+  test('removing several clients revokes them in one job per target', () async {
+    final store = f.MemoryVpn();
+    final one = f.Remote(store), two = f.Remote(store);
+    final c = f.controller(store, {'one': one, 'two': two});
+    addTearDown(c.dispose);
+    await f.setup(c);
+    await c.prepare();
+    await c.apply();
+    await c.reconcile();
+    final before = {one.submissions.length, two.submissions.length};
+    expect(before, {1});
+    await c.deleteUsers(c.workspace.users.toList(), awaitReconcile: true);
+    expect(c.error, isNull);
+    for (final remote in [one, two]) {
+      expect(remote.submissions, hasLength(2));
+      final revoked = remote.submissions.values.last['revokedUsers'] as List;
+      expect(revoked.toSet(), {f.alice, f.bob});
+    }
+    expect(c.workspace.users.every((u) => u.deletionComplete), true);
+    final requests = {
+      for (final u in c.workspace.users)
+        for (final t in (u.deletion!['targets'] as Map).values)
+          (t['request'] as Map)['id'],
+    };
+    expect(requests, hasLength(2));
+  });
+
+  test('a single removal keeps the job ID older apps gave it', () async {
+    final store = f.MemoryVpn();
+    final one = f.Remote(store);
+    final c = f.controller(store, {'one': one});
+    addTearDown(c.dispose);
+    await f.setup(c);
+    await c.prepare(serverIds: {'one'});
+    await c.apply();
+    await c.deleteUser(user(c));
+    final deletion = user(c).deletion!;
+    expect(
+      ((deletion['targets'] as Map)['one']['request'] as Map)['id'],
+      vlessRevision({
+        'deletion': deletion['id'],
+        'target': 'one',
+        'generation': 0,
+      }).substring(0, 32),
+    );
+  });
 }
