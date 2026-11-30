@@ -154,11 +154,33 @@ class RunnerController extends ChangeNotifier {
   @visibleForTesting
   Duration busyRetryDelay = const Duration(seconds: 10);
 
+  /// A confirmed install of [component] is not finished: it waits its turn,
+  /// is being sent, or its server job runs. Read from the journal, so it
+  /// holds after leaving the server page and after a restart.
+  bool installing(String component) {
+    if (queuedInstalls.contains(component) || _installing == component) {
+      return true;
+    }
+    final kind = selected?.terminal == false
+        ? selected!.kind
+        : pending?.json['kind'];
+    return component == 'panel'
+        ? kind == 'panel_install'
+        : kind == 'component_install' && activeComponent == component;
+  }
+
+  /// The install of [component] succeeded and its job is still the shown
+  /// one: until the server's software is read again, the inventory may not
+  /// list the component yet.
+  bool installSucceeded(String component) =>
+      component != 'panel' &&
+      selected?.kind == 'component_install' &&
+      selected?.status == 'succeeded' &&
+      activeComponent == component;
+
   Future<void> installOrUpdate(String component) async {
     // A repeated confirmation of the same install is not a second install.
-    if (queuedInstalls.contains(component) || _installing == component) {
-      return;
-    }
+    if (installing(component)) return;
     queuedInstalls.add(component);
     _notify();
     try {
