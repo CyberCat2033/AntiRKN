@@ -287,10 +287,14 @@ class UserPublicationView extends StatelessWidget {
   const UserPublicationView({
     required this.controller,
     required this.userId,
+    this.onSetUp,
     super.key,
   });
   final PublicationController controller;
   final String userId;
+
+  /// Opens the publication settings while none are set up.
+  final VoidCallback? onSetUp;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     // Includes batch progress: this client's state changes inside a batch.
@@ -299,6 +303,20 @@ class UserPublicationView extends StatelessWidget {
       final l = AppLocalizations.of(context),
           queue = controller.queues[userId],
           result = controller.results[userId];
+      if (controller.notConfigured) {
+        return AppNotice(
+          key: ValueKey('publication-not-configured-$userId'),
+          message: l.publicationNotConfigured,
+          margin: EdgeInsets.zero,
+          action: onSetUp == null
+              ? null
+              : TextButton(
+                  key: ValueKey('publication-set-up-$userId'),
+                  onPressed: onSetUp,
+                  child: Text(l.publicationEnable),
+                ),
+        );
+      }
       if (controller.settings == null) return const SizedBox.shrink();
       final savedHash = controller.savedProfileHashFor(userId);
       final serverUnverified =

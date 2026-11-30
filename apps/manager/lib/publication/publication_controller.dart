@@ -9,16 +9,37 @@ import 'package:flutter/foundation.dart';
 import '../sync/auto_sync_controller.dart';
 import '../vpn/vpn_controller.dart';
 
+/// Why a batch did not look at any client.
+enum PublicationSkip {
+  /// No Drive folder is set up, or publication is not enabled yet.
+  notConfigured,
+
+  /// Another edit or apply holds the workspace: a later run publishes.
+  deferred,
+}
+
 class PublicationBatchResult {
   final int uploaded;
   final int upToDate;
   final int failed;
 
+  /// Set when the batch ended before any client: zero counts are then not
+  /// a result to report as done.
+  final PublicationSkip? skipped;
+
   const PublicationBatchResult({
     this.uploaded = 0,
     this.upToDate = 0,
     this.failed = 0,
+    this.skipped,
   });
+
+  static const notConfigured = PublicationBatchResult(
+    skipped: PublicationSkip.notConfigured,
+  );
+  static const deferred = PublicationBatchResult(
+    skipped: PublicationSkip.deferred,
+  );
 
   int get total => uploaded + upToDate + failed;
 }
@@ -69,6 +90,14 @@ class PublicationController extends ChangeNotifier {
   SyncCancellation? _bindingCancel;
   Completer<void>? _bindingAbort;
   bool get editing => settingsEditing || bindingUserId != null;
+
+  /// Whether the settings were read at least once: before that their
+  /// absence says nothing.
+  bool settingsRead = false;
+
+  /// Read settings and no enabled folder: nothing is published until the
+  /// person sets publication up.
+  bool get notConfigured => settingsRead && settings?.enabled != true;
   bool _disposed = false, _suspended = false, _foreground = true;
   Future<PublicationBatchResult>? _running;
   SyncCancellation? _cancel;
@@ -399,6 +428,7 @@ class PublicationController extends ChangeNotifier {
       if (_disposed || generation != _reloadGeneration) return;
       settingsSource = source;
       settings = nextSettings;
+      settingsRead = true;
       queues
         ..clear()
         ..addAll(nextQueues);
@@ -653,22 +683,19 @@ class PublicationController extends ChangeNotifier {
     bool forceUpload = false,
   }) async {
     _resetSyncProgress(notify: false);
-    if (!authorized ||
-        needsAuthorization ||
-        settings?.enabled != true ||
-        !vpn.loaded) {
-      if (!authorized || needsAuthorization) {
-        accountError = GoogleAccountIssue.reauthorize;
-        error = PublicationIssue.unauthorized;
-        _notify();
-      }
+    if (!authorized || needsAuthorization) {
+      accountError = GoogleAccountIssue.reauthorize;
+      error = PublicationIssue.unauthorized;
+      _notify();
       return const PublicationBatchResult();
     }
+    if (settings?.enabled != true) return PublicationBatchResult.notConfigured;
+    if (!vpn.loaded) return PublicationBatchResult.deferred;
     if (vpn.serverSyncIssue != null) {
       return const PublicationBatchResult(failed: 1);
     }
     if (vpn.workspaceBusy || canPublish?.call() == false) {
-      return const PublicationBatchResult();
+      return PublicationBatchResult.deferred;
     }
     _cancel = SyncCancellation();
     error = null;
@@ -924,12 +951,12 @@ class PublicationController extends ChangeNotifier {
     bool force = true,
     bool forceUpload = false,
   }) async {
-    if (_disposed || editing) return const PublicationBatchResult();
+    if (_disposed || editing) return PublicationBatchResult.deferred;
     for (var i = 0; i < 20 && _suspended; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 100));
-      if (_disposed || editing) return const PublicationBatchResult();
+      if (_disposed || editing) return PublicationBatchResult.deferred;
     }
-    if (_suspended) return const PublicationBatchResult();
+    if (_suspended) return PublicationBatchResult.deferred;
     if (!authorized || needsAuthorization) {
       accountError = GoogleAccountIssue.reauthorize;
       error = PublicationIssue.unauthorized;
@@ -948,7 +975,7 @@ class PublicationController extends ChangeNotifier {
       ignoreForeground: true,
       forceUpload: forceUpload,
     );
-    return (await future) ?? const PublicationBatchResult();
+    return (await future) ?? PublicationBatchResult.deferred;
   }
 
   void foreground(bool value) {

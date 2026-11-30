@@ -597,6 +597,8 @@
     }
   },
   "vpnSyncServerUnverified": "Server check failed. Current profiles were not published; the previous verified links remain available.",
+  "vpnSyncAndPublishDeferred": "Upload postponed: the app is busy with another action. Try again later.",
+  "publicationNotConfigured": "Drive publication is not set up, so profiles are not uploaded.",
   "publicationPreviousVerified": "Current profile is unverified. The previous verified link remains available.",
   "vpnSyncAndPublishFailed": "Failed to fully sync with servers or publish to Drive.",
   "vpnNoUsers": "No clients yet",
@@ -1122,7 +1124,7 @@
   "publicationCheckPending": "This device has not checked the published file yet. The link stays the same; the file is checked and updated only if it differs.",
   "publicationChangeFile": "Change file / link",
   "publicationSaveClientFirst": "Save client changes before changing the link.",
-  "publicationBindSetupHelp": "First configure and enable publication in Settings → Drive.",
+  "publicationBindSetupHelp": "First set up and enable publication in Settings → Client profiles.",
   "publicationBindInvalid": "Choose an editable UTF-8 text file using a Google Drive link. Folders, Google Docs and another client’s files cannot be used.",
   "uiSyncOptions": "Sync options",
   "uiPairDevice": "Connect another device",

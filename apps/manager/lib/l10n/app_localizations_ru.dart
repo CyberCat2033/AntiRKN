@@ -1518,6 +1518,14 @@ class AppLocalizationsRu extends AppLocalizations {
       'Не удалось проверить сервер. Текущие профили не выгружены; прежние проверенные ссылки доступны.';
 
   @override
+  String get vpnSyncAndPublishDeferred =>
+      'Выгрузка отложена: приложение занято другим действием. Повторите позже.';
+
+  @override
+  String get publicationNotConfigured =>
+      'Публикация на Диск не настроена: профили не выгружаются.';
+
+  @override
   String get publicationPreviousVerified =>
       'Текущий профиль не проверен. Прежняя проверенная ссылка доступна.';
 
@@ -3090,7 +3098,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get publicationBindSetupHelp =>
-      'Сначала настройте и включите публикацию в Настройки → Drive.';
+      'Сначала настройте и включите публикацию в Настройки → Клиентские профили.';
 
   @override
   String get publicationBindInvalid =>

@@ -2726,6 +2726,18 @@ abstract class AppLocalizations {
   /// **'Server check failed. Current profiles were not published; the previous verified links remain available.'**
   String get vpnSyncServerUnverified;
 
+  /// No description provided for @vpnSyncAndPublishDeferred.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload postponed: the app is busy with another action. Try again later.'**
+  String get vpnSyncAndPublishDeferred;
+
+  /// No description provided for @publicationNotConfigured.
+  ///
+  /// In en, this message translates to:
+  /// **'Drive publication is not set up, so profiles are not uploaded.'**
+  String get publicationNotConfigured;
+
   /// No description provided for @publicationPreviousVerified.
   ///
   /// In en, this message translates to:
@@ -5417,7 +5429,7 @@ abstract class AppLocalizations {
   /// No description provided for @publicationBindSetupHelp.
   ///
   /// In en, this message translates to:
-  /// **'First configure and enable publication in Settings → Drive.'**
+  /// **'First set up and enable publication in Settings → Client profiles.'**
   String get publicationBindSetupHelp;
 
   /// No description provided for @publicationBindInvalid.

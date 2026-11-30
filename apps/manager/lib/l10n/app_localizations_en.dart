@@ -1514,6 +1514,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Server check failed. Current profiles were not published; the previous verified links remain available.';
 
   @override
+  String get vpnSyncAndPublishDeferred =>
+      'Upload postponed: the app is busy with another action. Try again later.';
+
+  @override
+  String get publicationNotConfigured =>
+      'Drive publication is not set up, so profiles are not uploaded.';
+
+  @override
   String get publicationPreviousVerified =>
       'Current profile is unverified. The previous verified link remains available.';
 
@@ -3083,7 +3091,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get publicationBindSetupHelp =>
-      'First configure and enable publication in Settings → Drive.';
+      'First set up and enable publication in Settings → Client profiles.';
 
   @override
   String get publicationBindInvalid =>
