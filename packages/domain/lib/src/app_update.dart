@@ -357,6 +357,15 @@ final class UpdateRejected extends UpdateDecision {
   final String code;
 }
 
+/// The mode an artifact kind has whatever the installation can do: a
+/// portable Windows build is replaced by hand. Null: the adapter of the
+/// installation decides. The one place of this rule, for the policy and
+/// the desktop adapter alike.
+AppUpdateInstallMode? appUpdateFixedMode(AppUpdateKind kind) =>
+    kind == AppUpdateKind.windowsPortable
+    ? AppUpdateInstallMode.downloadOnly
+    : null;
+
 /// The update policy: same app and channel, strictly newer than what is
 /// installed, never older than the newest manifest already seen (a replayed
 /// old manifest cannot move the client backwards), and an artifact that
@@ -379,9 +388,7 @@ UpdateDecision decideAppUpdate({
   final artifact = selectAppUpdateArtifact(payload, installed);
   final mode = artifact == null
       ? AppUpdateInstallMode.notifyOnly
-      : artifact.kind == AppUpdateKind.windowsPortable
-      ? AppUpdateInstallMode.downloadOnly
-      : AppUpdateInstallMode.automatic;
+      : appUpdateFixedMode(artifact.kind) ?? AppUpdateInstallMode.automatic;
   return UpdateOffered(
     payload: payload,
     artifact: artifact,

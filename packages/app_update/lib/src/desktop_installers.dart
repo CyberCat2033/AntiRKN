@@ -160,13 +160,12 @@ final class DesktopAppUpdateInstaller implements AppUpdateInstaller {
   @override
   Future<AppUpdateInstallMode> mode(AppUpdateArtifact artifact) async {
     if (artifact.kind != installKind) return AppUpdateInstallMode.notifyOnly;
+    if (appUpdateFixedMode(artifact.kind) case final fixed?) return fixed;
     switch (artifact.kind) {
       case AppUpdateKind.windowsInstaller:
         return windows
             ? AppUpdateInstallMode.automatic
             : AppUpdateInstallMode.notifyOnly;
-      case AppUpdateKind.windowsPortable:
-        return AppUpdateInstallMode.downloadOnly;
       case AppUpdateKind.linuxAppimage:
         return await _appImage() != null
             ? AppUpdateInstallMode.automatic
@@ -175,6 +174,7 @@ final class DesktopAppUpdateInstaller implements AppUpdateInstaller {
         return await _tarballReplaceable()
             ? AppUpdateInstallMode.automatic
             : AppUpdateInstallMode.notifyOnly;
+      case AppUpdateKind.windowsPortable: // Answered above.
       case AppUpdateKind.androidApk:
         return AppUpdateInstallMode.notifyOnly;
     }

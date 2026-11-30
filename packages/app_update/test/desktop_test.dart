@@ -574,8 +574,19 @@ void main() {
       expect(await installer.mode(a), AppUpdateInstallMode.downloadOnly);
       await expectLater(
         installer.install('/x', a, payload()),
-        throwsA(isA<AppUpdateFailure>()),
+        throwsA(
+          isA<AppUpdateFailure>().having(
+            (e) => e.code,
+            'code',
+            AppUpdateCode.installUnsupported,
+          ),
+        ),
       );
+      // The adapter and the policy share one rule, and the same kind on
+      // another installation does not borrow it.
+      expect(appUpdateFixedMode(a.kind), await installer.mode(a));
+      expect(appUpdateFixedMode(AppUpdateKind.windowsInstaller), isNull);
+      expect(appUpdateFixedMode(AppUpdateKind.linuxAppimage), isNull);
     });
   });
 }
