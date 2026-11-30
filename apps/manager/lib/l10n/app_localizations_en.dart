@@ -4262,6 +4262,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Not on the server yet. The app sends it by itself.';
 
   @override
+  String get vpnNotSent => 'Not sent to the server yet.';
+
+  @override
   String vpnMissingNotice(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

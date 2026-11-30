@@ -29,7 +29,14 @@ class VpnPlanView extends StatelessWidget {
   /// runs, that view's bar is the page's one indicator (UI-40).
   final String? jobServerId;
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    // Rebuilds on its own: a page that passes this view down as a widget
+    // does not necessarily rebuild when the controller's error changes.
+    listenable: controller,
+    builder: (context, _) => _content(context),
+  );
+
+  Widget _content(BuildContext context) {
     final c = controller, l = AppLocalizations.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

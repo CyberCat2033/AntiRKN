@@ -4270,6 +4270,9 @@ class AppLocalizationsRu extends AppLocalizations {
       'Пока нет на сервере. Приложение отправит само.';
 
   @override
+  String get vpnNotSent => 'Ещё не отправлено на сервер.';
+
+  @override
   String vpnMissingNotice(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

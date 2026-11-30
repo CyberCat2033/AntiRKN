@@ -1575,6 +1575,7 @@
   "uiOperationRunning": "In progress…",
   "uiOperationQueued": "Queued",
   "vpnMissingOnServer": "Not on the server yet. The app sends it by itself.",
+  "vpnNotSent": "Not sent to the server yet.",
   "vpnMissingNotice": "{count, plural, =1{1 connection from the app is not on this server yet. The app sends it by itself; if that did not work, send it again.} other{{count} connections from the app are not on this server yet. The app sends them by itself; if that did not work, send them again.}}",
   "@vpnMissingNotice": {
     "placeholders": {

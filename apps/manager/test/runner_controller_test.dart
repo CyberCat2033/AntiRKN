@@ -256,6 +256,50 @@ void main() {
   );
 
   test(
+    'ready after a dropped session verifies the kept panel access again',
+    () async {
+      remote.job = runnerJob('d' * 32, status: 'succeeded', progress: 10);
+      remote.discovery = {
+        'failed': false,
+        'cliAvailable': true,
+        'panels': [
+          {
+            'source': 'systemd',
+            'port': 2053,
+            'listen': '127.0.0.1',
+            'basePath': '/',
+            'tls': false,
+            'inbounds': <Object?>[],
+          },
+        ],
+      };
+      remote.recoveredAccess = {
+        'id': 'e' * 32,
+        'port': 2053,
+        'username': 'antirkn',
+        'password': 'A' * 43,
+        'panelVersion': '3.7.0',
+        'xrayVersion': '26.7.28',
+      };
+      await c.refresh(prepare: true);
+      expect(c.panelVerifiedAt, isNotNull);
+      // RU 2026-12-01: the session dropped during the SNI search. The access
+      // stays, the verification goes, and VPN work needs both.
+      c.disconnected();
+      expect(c.panelAccess?.id, 'e' * 32);
+      expect(c.panelVerifiedAt, isNull);
+      expect(c.panelLoginRequired, isFalse);
+      final checks = remote.panelChecks;
+      expect(await c.ensureReady(), isTrue);
+      expect(remote.panelChecks, checks + 1);
+      expect(c.panelVerifiedAt, isNotNull);
+      // Verified once: the next ready check costs no request.
+      expect(await c.ensureReady(), isTrue);
+      expect(remote.panelChecks, checks + 1);
+    },
+  );
+
+  test(
     'inspection, plan preview and dismissal have no server effect',
     () async {
       await c.refresh();

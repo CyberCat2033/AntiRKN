@@ -118,6 +118,15 @@ class RunnerController extends ChangeNotifier {
         installation?.upgradable == true ||
         (bundledRelease != null && installation?.release != bundledRelease)) {
       await refresh(prepare: true);
+    } else if (panelAccess != null &&
+        panelVerifiedAt == null &&
+        !panelLoginRequired) {
+      // A dropped session clears the verification but keeps the access
+      // ([disconnected]); nothing else verifies again, and VPN work refuses
+      // an unverified panel without a word (RU 2026-12-01: an inbound saved
+      // after the SSH session dropped during the SNI search never left the
+      // phone). A rejected login makes [panelLoginRequired] ask for it.
+      await verifyPanel();
     }
     return connected && installed && alive && error == null;
   }

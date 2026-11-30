@@ -528,6 +528,7 @@ class VpnController extends ChangeNotifier {
   Set<String>? _serverSyncIssueServers;
 
   void _setServerSyncIssue(String? issue, Set<String>? servers) {
+    if (issue != null) syncDiag('vpn_sync_issue code=$issue');
     _serverSyncIssue = issue;
     _serverSyncIssueServers = issue == null || servers == null
         ? null
@@ -592,9 +593,18 @@ class VpnController extends ChangeNotifier {
     return write;
   }
 
+  /// Codes and types only; what [error] or [serverSyncIssue] shows.
+  void _diagRunFailure(bool background, String code) {
+    // A code only: any other exception text could carry server data.
+    final safe = RegExp(r'^[a-z0-9_:.]{1,64}$').hasMatch(code) ? code : 'other';
+    if (!background) syncDiag('vpn_run fail code=$safe');
+    // A background failure is logged by [_setServerSyncIssue].
+  }
+
   Future<void> _run(
     Future<void> Function(CancellationToken) action, {
     bool background = false,
+    bool keepError = false,
   }) async {
     if (!background) await waitForBackgroundReconcile();
     if (_disposed) return;
@@ -609,8 +619,9 @@ class VpnController extends ChangeNotifier {
     final backgroundDone = background ? Completer<void>() : null;
     _backgroundReconcile = backgroundDone;
     busy = true;
-    // A background run must not erase an error the person has not seen yet.
-    if (!background) error = null;
+    // A background run must not erase an error the person has not seen yet,
+    // nor must a [keepError] run: one the app starts itself, not the person.
+    if (!background && !keepError) error = null;
     final token = CancellationToken();
     _token = token;
     if (!background) _notify();
@@ -623,12 +634,14 @@ class VpnController extends ChangeNotifier {
       }
       await action(token);
     } on SyncMergeFailure {
+      _diagRunFailure(background, 'sync_conflict');
       if (background) {
         serverSyncIssue = 'sync_conflict';
       } else {
         error = 'sync_conflict';
       }
     } on VaultFailure catch (e) {
+      _diagRunFailure(background, 'vault_${e.issue.name}');
       final issue = e.issue == VaultIssue.busy
           ? 'vpn_storage_conflict'
           : 'vpn_storage';
@@ -638,24 +651,28 @@ class VpnController extends ChangeNotifier {
         error = issue;
       }
     } on FormatException catch (e) {
+      _diagRunFailure(background, e.message);
       if (background) {
         serverSyncIssue = e.message;
       } else {
         error = e.message;
       }
-    } on SshFailure {
+    } on SshFailure catch (e) {
+      _diagRunFailure(background, 'ssh_${e.issue.name}');
       if (background) {
         serverSyncIssue = 'vpn_connection';
       } else {
         error = 'vpn_connection';
       }
-    } on RunnerFailure {
+    } on RunnerFailure catch (e) {
+      _diagRunFailure(background, 'runner_${e.issue.name}');
       if (background) {
         serverSyncIssue = 'vpn_runner';
       } else {
         error = 'vpn_runner';
       }
-    } catch (_) {
+    } catch (e) {
+      _diagRunFailure(background, 'other_${e.runtimeType}');
       if (background) {
         serverSyncIssue = 'vpn_failed';
       } else {
@@ -1372,7 +1389,13 @@ class VpnController extends ChangeNotifier {
     final issue = background ? serverSyncIssue : error;
     // A target whose job still runs refuses a new plan: try again later.
     if (background && serverIds == null) _applyWanted = issue == 'vpn_busy';
-    if (issue == null && plans.isNotEmpty) {
+    if (issue != null) {
+      syncDiag(
+        'vpn_apply skip=prepare_issue background=$background code=$issue',
+      );
+    } else if (plans.isEmpty) {
+      syncDiag('vpn_apply skip=no_plans background=$background');
+    } else {
       await apply(background: background);
     }
   }
@@ -1627,6 +1650,11 @@ class VpnController extends ChangeNotifier {
     final plansList = await _mapServersBounded(selected, (id) async {
       token.check();
       final connection = remote(id);
+      if (connection == null) {
+        syncDiag(
+          'vpn_prepare target=$id no_remote issue=${remoteIssue?.call(id)}',
+        );
+      }
       final previous = workspace.servers[id];
       if (observesOperation(id)) {
         if (!observedJobs.containsKey(id) && connection != null) {
@@ -1641,7 +1669,10 @@ class VpnController extends ChangeNotifier {
       final panelId = (isAwgTarget(id) || isTtTarget(id))
           ? workspace.resourceWorkspaceId(id)
           : connection?.panelId ?? previous?['panelId'] as String?;
-      if (panelId == null) throw const FormatException('vpn_panel_required');
+      if (panelId == null) {
+        syncDiag('vpn_prepare target=$id panel_missing');
+        throw const FormatException('vpn_panel_required');
+      }
       final payload = workspace.desired(id, panelId);
       if (connection == null || hasPendingRevocation(vpnServerId(id))) {
         return VpnPlan(
@@ -2323,8 +2354,10 @@ class VpnController extends ChangeNotifier {
     if (_disposed || !loaded || busy || _running(includeServiceMode: false)) {
       return;
     }
-    final now = DateTime.now();
-    for (final id in workspace.servers.keys.toList()) {
+    // A target with resources and no record yet (the first resource of a
+    // fresh server, saved while it could not be reached) is expected too.
+    final targets = {...workspace.servers.keys, ...workspace.serverIds};
+    for (final id in targets) {
       // A server in service mode, even on its way back, gets only its own
       // flows and never feeds the shared background issue.
       if (workspace.inServiceMode(id) ||
@@ -2334,23 +2367,42 @@ class VpnController extends ChangeNotifier {
       }
       final r = remote(id);
       if (r == null) continue;
+      if (neverSent(id)) {
+        // Nothing is sent blind: the server is read first, and only what
+        // that read lacks is sent (a pulled snapshot brings resources the
+        // server already has, without their observations).
+        // A send the person stopped is offered again, not repeated.
+        if (workspace.servers[id]?['paused'] == true ||
+            !_autoAttempt(id, 'read|${r.observationKey}')) {
+          continue;
+        }
+        String? readIssue;
+        await _run((token) async {
+          readIssue = (await _refreshTargets([id], token)).issues[id];
+        }, background: true);
+        if (_disposed) return;
+        if (workspace.servers[id]?['verifiedAt'] == null) {
+          _sendIssues[id] = readIssue ?? 'vpn_connection';
+          _notify();
+          continue;
+        }
+        // A check may start the moment the read ends; the target is read
+        // now, so the next pass sends it on the ordinary path.
+        if (busy) return;
+        if (missingOnServer(id) == 0 && unappliedDeletions(id) == 0) {
+          _sendIssues.remove(id);
+          continue;
+        }
+      }
       final panel = (isAwgTarget(id) || isTtTarget(id))
           ? workspace.resourceWorkspaceId(id)
           : r.panelId;
-      final key =
-          '${canonicalJson(workspace.desired(id, panel))}|${r.observationKey}';
-      final last = _autoSent[id];
-      if (last != null &&
-          last.key == key &&
-          (last.attempts >= 3 ||
-              now.difference(last.at) < const Duration(seconds: 45))) {
+      if (!_autoAttempt(
+        id,
+        '${canonicalJson(workspace.desired(id, panel))}|${r.observationKey}',
+      )) {
         continue;
       }
-      _autoSent[id] = (
-        key: key,
-        attempts: last?.key == key ? last!.attempts + 1 : 1,
-        at: now,
-      );
       // The background issue is shared by every server; an old refusal for
       // another target must neither block this send nor be blamed on it.
       final previous = serverSyncIssue,
@@ -2385,7 +2437,11 @@ class VpnController extends ChangeNotifier {
     // A server in service mode is not offered resources until it returns.
     if (workspace.inServiceMode(target)) return 0;
     final observed = _settledObservations(target);
-    if (observed == null) return 0;
+    if (observed == null) {
+      return neverSent(target)
+          ? _resourceIds(target, deleted: false).length
+          : 0;
+    }
     return _resourceIds(target, deleted: false)
         .where(
           (id) => !observed.any(
@@ -2395,6 +2451,43 @@ class VpnController extends ChangeNotifier {
           ),
         )
         .length;
+  }
+
+  /// Whether nothing was ever sent to [target] nor read from it on this
+  /// device: its state was never read, and no request is pending, authorized
+  /// or applied, and no job (this device's or another's) is still running.
+  /// Its resources are then "not sent yet", not "awaiting confirmation".
+  ///
+  /// A cloud snapshot drops the readback and the payloads of a settled
+  /// target but keeps its panel and last operation: that one was sent.
+  bool neverSent(String target) {
+    final record = workspace.servers[target];
+    return record?['verifiedAt'] == null &&
+        record?['panelId'] == null &&
+        record?['operation'] == null &&
+        record?['pending'] == null &&
+        record?['authorizedPayload'] == null &&
+        record?['appliedPayload'] == null &&
+        record?['error'] != 'vpn_identity' &&
+        currentJob(target)?.terminal != false;
+  }
+
+  /// Registers one automatic attempt for [target] unless the same [key] was
+  /// tried less than 45 seconds ago or three times already.
+  bool _autoAttempt(String target, String key) {
+    final now = DateTime.now(), last = _autoSent[target];
+    if (last != null &&
+        last.key == key &&
+        (last.attempts >= 3 ||
+            now.difference(last.at) < const Duration(seconds: 45))) {
+      return false;
+    }
+    _autoSent[target] = (
+      key: key,
+      attempts: last?.key == key ? last!.attempts + 1 : 1,
+      at: now,
+    );
+    return true;
   }
 
   /// Resources deleted in the app that the server still has, once its state
@@ -2893,9 +2986,13 @@ class VpnController extends ChangeNotifier {
     await _approveRestored([id]);
     await _reconcile(token);
   });
-  Future<void> refreshProfiles() => _run((token) async {
+
+  /// [keepError] for a refresh the app starts itself (a server renamed):
+  /// an error of the person's last action stays until they see it. A
+  /// caller that checks [error] afterwards (sync and publish) starts clean.
+  Future<void> refreshProfiles({bool keepError = false}) => _run((token) async {
     if (loaded) await _profiles();
-  });
+  }, keepError: keepError);
 
   /// Clients with access on [serverId]: every enabled client gets each
   /// client-facing protocol, so a server without one serves nobody (UI-75).

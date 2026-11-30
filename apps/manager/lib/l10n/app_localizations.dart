@@ -7424,6 +7424,12 @@ abstract class AppLocalizations {
   /// **'Not on the server yet. The app sends it by itself.'**
   String get vpnMissingOnServer;
 
+  /// No description provided for @vpnNotSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent to the server yet.'**
+  String get vpnNotSent;
+
   /// No description provided for @vpnMissingNotice.
   ///
   /// In en, this message translates to:
