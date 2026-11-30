@@ -1,6 +1,6 @@
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:antirkn_manager/update/app_update_settings_store.dart';
-import 'package:test/test.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 final class _MemorySettings implements SettingsStore {
   _MemorySettings([Map<String, String> initial = const {}])
