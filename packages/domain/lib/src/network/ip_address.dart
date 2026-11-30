@@ -89,8 +89,34 @@ final class IpAddress implements Comparable<IpAddress> {
     return true;
   }
 
-  /// Conservative endpoint suggestions: IANA special-purpose ranges remain
-  /// special even if some of their assignments are globally reachable.
+  /// The one TLS-scan target policy, shared with the native scanner
+  /// (`native/mihomo/scanner`): any globally reachable unicast address. An
+  /// IPv4-mapped IPv6 address is judged by its embedded IPv4. Unlike
+  /// [category], blocks the IANA special-purpose registries list as globally
+  /// reachable (192.31.196.0/24, 192.52.193.0/24, 192.175.48.0/24, most of
+  /// 2001::/23, 2620:4f:8000::/48) and 2002::/16, 4000::/3 are accepted.
+  /// Both sides read `schemas/fixtures/tls-scan-targets.json`.
+  bool get isGloballyReachableUnicast {
+    if (family == IpFamily.ipv6 &&
+        bytes.take(10).every((b) => b == 0) &&
+        bytes[10] == 255 &&
+        bytes[11] == 255) {
+      return IpAddress._(
+        IpFamily.ipv4,
+        bytes.sublist(12),
+      ).isGloballyReachableUnicast;
+    }
+    final blocks = family == IpFamily.ipv4 ? _v4NotGlobal : _v6NotGlobal;
+    for (final block in blocks) {
+      if (inSubnet(block.$1, block.$2)) return false;
+    }
+    return true;
+  }
+
+  /// Conservative classification for endpoint *suggestions* only: IANA
+  /// special-purpose ranges remain special even if some of their assignments
+  /// are globally reachable. TLS-scan targets use
+  /// [isGloballyReachableUnicast] instead.
   IpCategory get category {
     if (bytes.every((b) => b == 0)) return IpCategory.unspecified;
     final blocks = family == IpFamily.ipv4 ? _v4Blocks : _v6Blocks;
@@ -181,4 +207,39 @@ const _v6Blocks = [
   ('2001::', 23, IpCategory.special),
   ('2002::', 16, IpCategory.special),
   ('2620:4f:8000::', 48, IpCategory.special),
+];
+
+/// Not globally reachable (IANA special-purpose registries) or not unicast.
+const _v4NotGlobal = [
+  ('0.0.0.0', 8),
+  ('10.0.0.0', 8),
+  ('100.64.0.0', 10),
+  ('127.0.0.0', 8),
+  ('169.254.0.0', 16),
+  ('172.16.0.0', 12),
+  ('192.0.0.0', 24),
+  ('192.0.2.0', 24),
+  ('192.88.99.0', 24),
+  ('192.168.0.0', 16),
+  ('198.18.0.0', 15),
+  ('198.51.100.0', 24),
+  ('203.0.113.0', 24),
+  ('224.0.0.0', 4),
+  ('240.0.0.0', 4),
+];
+
+const _v6NotGlobal = [
+  ('::', 8),
+  ('64:ff9b::', 96),
+  ('64:ff9b:1::', 48),
+  ('100::', 64),
+  ('2001::', 32),
+  ('2001:2::', 48),
+  ('2001:10::', 28),
+  ('2001:db8::', 32),
+  ('3fff::', 20),
+  ('5f00::', 16),
+  ('fc00::', 7),
+  ('fe80::', 10),
+  ('ff00::', 8),
 ];

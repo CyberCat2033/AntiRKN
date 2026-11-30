@@ -97,10 +97,17 @@ type Config struct {
 var hostname = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 var wildcard = regexp.MustCompile(`^\*\.([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
-// Special-purpose ranges that are never a public REALITY target.
+// Ranges that are not globally reachable unicast (IANA special-purpose
+// registries). Must match IpAddress.isGloballyReachableUnicast in Dart; both
+// read schemas/fixtures/tls-scan-targets.json.
 var special = func() []netip.Prefix {
 	var out []netip.Prefix
-	for _, p := range []string{"100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "240.0.0.0/4", "2001:db8::/32", "64:ff9b::/96", "100::/64"} {
+	for _, p := range []string{
+		"0.0.0.0/8", "100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24", "198.18.0.0/15",
+		"198.51.100.0/24", "203.0.113.0/24", "240.0.0.0/4",
+		"::/8", "64:ff9b::/96", "64:ff9b:1::/48", "100::/64", "2001::/32", "2001:2::/48", "2001:10::/28",
+		"2001:db8::/32", "3fff::/20", "5f00::/16",
+	} {
 		out = append(out, netip.MustParsePrefix(p))
 	}
 	return out
@@ -118,6 +125,7 @@ func ValidSNI(name string) bool {
 }
 
 func public(ip netip.Addr) bool {
+	ip = ip.Unmap()
 	if !ip.IsGlobalUnicast() || ip.IsPrivate() {
 		return false
 	}
