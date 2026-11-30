@@ -34,6 +34,39 @@ void main() {
     await c.applyInstall();
   }
 
+  test('TLS certificates are kept for the next open, written on change only, '
+      'and a failed read keeps them', () async {
+    final inventory = {
+      'certificates': [
+        {'id': 'c1', 'domain': 'vpn.example.org', 'expiresAt': 1800000000},
+      ],
+      'candidates': <Object?>[],
+    };
+    remote.ttCertificates = inventory;
+    await c.ttRequest('tt_certificates', background: true);
+    expect(c.ttCertificates, inventory);
+    final written = store.value;
+    expect((jsonDecode(written!) as Map)['ttCertificates'], inventory);
+
+    await c.ttRequest('tt_certificates', background: true);
+    expect(store.value, same(written));
+
+    connected = false;
+    c.dispose();
+    c = create();
+    await c.restoreLocal();
+    expect(c.ttCertificates, inventory);
+
+    connected = true;
+    remote.ttCertificates = null;
+    await c.ttRequest('tt_certificates', background: true);
+    expect(c.ttCertificates, inventory);
+
+    identity = 'fixture|other';
+    await c.restoreLocal();
+    expect(c.ttCertificates, isNull);
+  });
+
   test(
     'reboot persists before submit and recovers lost reply without resending',
     () async {

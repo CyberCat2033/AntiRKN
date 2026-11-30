@@ -629,6 +629,7 @@ class RunnerController extends ChangeNotifier {
     activeComponent = null;
     aptPlan = null;
     aptCheckedAt = null;
+    ttCertificates = null;
     _identity = current;
     if (raw != null) {
       final json = decodeRunnerObject(raw);
@@ -649,6 +650,9 @@ class RunnerController extends ChangeNotifier {
         }
         if (json['panelDiscovery'] case final Map discovery) {
           panelDiscovery = Map<String, dynamic>.from(discovery);
+        }
+        if (json['ttCertificates'] case final Map certificates) {
+          ttCertificates = Map<String, dynamic>.from(certificates);
         }
         if (json['apt'] case {
           'plan': final Object plan,
@@ -730,6 +734,7 @@ class RunnerController extends ChangeNotifier {
       'egress': egress,
       'relay': relay,
       'panelDiscovery': panelDiscovery,
+      if (ttCertificates != null) 'ttCertificates': ttCertificates,
       'panelAccess': panelAccess?.toJson(),
       'panelVerifiedAt': panelVerifiedAt?.toUtc().toIso8601String(),
       if (aptPlan != null && aptCheckedAt != null)
@@ -1343,7 +1348,12 @@ class RunnerController extends ChangeNotifier {
     return uri;
   }
 
-  Map<String, dynamic>? ttDiscovery, ttCertificates;
+  Map<String, dynamic>? ttDiscovery;
+
+  /// The last certificate inventory read from the server, kept in the runner
+  /// journal so a card shows it at once and refreshes it in the background.
+  /// Public fields only: the runner never returns keys or PEM.
+  Map<String, dynamic>? ttCertificates;
 
   /// With [background] the read does not mark the runner [busy]: the
   /// card's own refresh must not disable its actions; an action waits for
@@ -1371,7 +1381,15 @@ class RunnerController extends ChangeNotifier {
       if (response.code != 'ok' || response.tt == null) return;
       result = response.tt;
       if (action == 'tt_discover') ttDiscovery = result;
-      if (action == 'tt_certificates') ttCertificates = result;
+      if (action == 'tt_certificates' &&
+          jsonEncode(result) != jsonEncode(ttCertificates)) {
+        ttCertificates = result;
+        // A journal that changed meanwhile (sync, another device's
+        // operation) keeps its version: the inventory is only a cache.
+        try {
+          await _save();
+        } catch (_) {}
+      }
     }, background: background);
     return result;
   }

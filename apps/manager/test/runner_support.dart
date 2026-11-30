@@ -51,6 +51,9 @@ class FakeRunnerTransport implements RunnerTransport {
   FakeRunnerTransport(this.store);
   final MemoryRunnerJournal store;
   bool installed = false;
+
+  /// The `tt_certificates` answer; null answers `tt_failed`.
+  Map<String, Object?>? ttCertificates;
   bool loseSubmitResponse = false;
   bool failStatus = false;
   bool submitWithoutPersistence = false;
@@ -243,6 +246,12 @@ class FakeRunnerTransport implements RunnerTransport {
               .map((e) => e.toJson())
               .toList();
           jobs = [RunnerJob.fromJson(json)];
+        }
+      case 'tt_certificates':
+        if (ttCertificates == null) {
+          code = 'tt_failed';
+        } else {
+          extra['tt'] = ttCertificates;
         }
       case 'cancel':
         cancellations++;
