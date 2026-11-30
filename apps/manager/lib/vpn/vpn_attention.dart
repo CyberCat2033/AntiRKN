@@ -196,7 +196,24 @@ extension VpnAttention on VpnController {
         } else if (canForceDelete(user)) {
           need(error ?? 'vpn_connection', VpnAttentionAction.forceDelete);
         }
-        targets.add(VpnTargetState(target, error ?? 'vpn_revocation_pending'));
+        // A submitted revocation job says so with its progress; the other
+        // targets of the server wait for it (one job per server).
+        final job = record['job'] is Map && error == null
+            ? RunnerJob.fromJson(
+                Map<String, dynamic>.from(record['job'] as Map),
+              )
+            : null;
+        targets.add(
+          job != null && !job.terminal
+              ? VpnTargetState(
+                  target,
+                  'vpn_revoking',
+                  progress: job.count > 0 && job.checkpoint > 0
+                      ? job.checkpoint / job.count
+                      : null,
+                )
+              : VpnTargetState(target, error ?? 'vpn_revocation_pending'),
+        );
       }
     }
     final held = removing.isNotEmpty || hasPendingRevocation(serverId);

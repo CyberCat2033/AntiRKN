@@ -896,4 +896,50 @@ void main() {
       expect(later.attention.first.action, VpnAttentionAction.forceDelete);
     },
   );
+
+  test(
+    'a running revocation is followed within a second, not by the 5 s timer',
+    () async {
+      final store = f.MemoryVpn();
+      final one = f.Remote(store);
+      final c = f.controller(store, {'one': one});
+      addTearDown(c.dispose);
+      await f.setup(c);
+      await c.prepare(serverIds: {'one'});
+      await c.apply();
+      await c.reconcile();
+      expect(c.error, isNull);
+      // The runner takes the revocation and is still applying it.
+      one.running = true;
+      await c.deleteUser(user(c));
+      final record = (user(c).deletion!['targets'] as Map)['one'] as Map;
+      expect(record['status'], 'running');
+      final state = c.attention
+          .singleWhere((a) => a.serverId == 'one')
+          .targets
+          .singleWhere((t) => t.target == 'one');
+      expect(state.code, 'vpn_revoking');
+      expect(state.progress, isNotNull);
+      // The job finishes on the server; the periodic timer of this
+      // controller never fires, so only the follow-up pass can see it.
+      for (final id in one.jobs.keys.toList()) {
+        one.jobs[id] = {
+          ...one.jobs[id]!,
+          'status': 'succeeded',
+          'checkpoint': one.jobs[id]!['count'],
+        };
+      }
+      final deadline = DateTime.now().add(const Duration(seconds: 3));
+      while (!vpnRevocationSettled(
+            (user(c).deletion!['targets'] as Map)['one'],
+          ) &&
+          DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      expect(
+        vpnRevocationSettled((user(c).deletion!['targets'] as Map)['one']),
+        true,
+      );
+    },
+  );
 }

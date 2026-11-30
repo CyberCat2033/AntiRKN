@@ -2955,6 +2955,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get vpnRevocationPending => 'Ожидает отзыва доступа';
 
   @override
+  String get vpnRevoking => 'Отзыв доступа';
+
+  @override
   String get vpnDeleteFilePending => 'Доступы отозваны. Ожидает удаления файла';
 
   @override

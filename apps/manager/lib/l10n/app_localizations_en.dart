@@ -2947,6 +2947,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get vpnRevocationPending => 'Waiting to revoke access';
 
   @override
+  String get vpnRevoking => 'Revoking access';
+
+  @override
   String get vpnDeleteFilePending =>
       'Access revoked. Waiting to delete the file';
 

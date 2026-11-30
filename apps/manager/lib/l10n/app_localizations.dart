@@ -5180,6 +5180,12 @@ abstract class AppLocalizations {
   /// **'Waiting to revoke access'**
   String get vpnRevocationPending;
 
+  /// No description provided for @vpnRevoking.
+  ///
+  /// In en, this message translates to:
+  /// **'Revoking access'**
+  String get vpnRevoking;
+
   /// No description provided for @vpnDeleteFilePending.
   ///
   /// In en, this message translates to:

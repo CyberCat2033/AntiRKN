@@ -15,6 +15,7 @@ String vpnMessage(AppLocalizations l, String code) => switch (code) {
   'vpn_observing' => l.operationObserving,
   'vpn_applying' => l.vpnApplying,
   'vpn_revocation_pending' => l.vpnRevocationPending,
+  'vpn_revoking' => l.vpnRevoking,
   'vpn_adoption_invalid' => l.vpnInvalid,
   'vpn_adoption_unsupported' => l.vpnAdoptUnsupported,
   'vpn_adoption_conflict' => l.vpnAdoptConflict,

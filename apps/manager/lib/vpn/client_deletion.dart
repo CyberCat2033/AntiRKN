@@ -49,6 +49,27 @@ extension ClientDeletion on VpnController {
   Iterable<VpnUser> get visibleDeletions =>
       pendingDeletions.where((u) => u.deletion?['hidden'] != true);
 
+  /// Whether the next deletion pass can move a revocation on: one of this
+  /// device's targets is reachable and not waiting out a retry delay. Such
+  /// passes follow each other after a second, like a running apply, instead
+  /// of every 5 s: each server runs one job at a time, so a removal from
+  /// three protocols takes several passes (2026-11-30: a removal from
+  /// VLESS, AmneziaWG and TrustTunnel on two servers took minutes).
+  bool get _hasDeletionReconcileWork {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    return pendingRevocations.any(
+      (user) =>
+          ownsDeletion(user) &&
+          (user.deletion!['targets'] as Map).entries.any((e) {
+            final record = e.value as Map;
+            return !vpnRevocationSettled(record) &&
+                !_restoredTargets.contains(e.key) &&
+                remote(e.key as String) != null &&
+                (record['retryAt'] as int? ?? 0) <= now;
+          }),
+    );
+  }
+
   bool canForceDelete(VpnUser user) =>
       user.deleted &&
       !user.deletionComplete &&
@@ -59,12 +80,15 @@ extension ClientDeletion on VpnController {
       );
 
   /// Hide the tombstone, never claim that an unreachable server revoked access.
-  Future<void> forceDeleteClient(String userId) => _run((token) async {
-    final user = workspace.users.singleWhere((u) => u.id == userId);
-    if (!canForceDelete(user)) throw const FormatException('vpn_conflict');
-    await _saveDeletion(userId, {...user.deletion!, 'hidden': true});
-    await _reconcileDeletions(token, only: userId, force: true);
-  });
+  Future<void> forceDeleteClient(String userId) async {
+    await _run((token) async {
+      final user = workspace.users.singleWhere((u) => u.id == userId);
+      if (!canForceDelete(user)) throw const FormatException('vpn_conflict');
+      await _saveDeletion(userId, {...user.deletion!, 'hidden': true});
+      await _reconcileDeletions(token, only: userId, force: true);
+    });
+    _scheduleReconcile();
+  }
 
   Future<void> _connectDeletionServers(
     CancellationToken token, {
@@ -336,6 +360,8 @@ extension ClientDeletion on VpnController {
     });
     if (!awaitReconcile && !_disposed) {
       unawaited(reconcile());
+    } else {
+      _scheduleReconcile();
     }
   }
 
@@ -351,41 +377,45 @@ extension ClientDeletion on VpnController {
 
   /// Another device may continue only after looking up every existing job ID.
   /// Running work stays with its executor; an offline server cannot be guessed.
-  Future<void> retryDeletion(String userId) => _run((token) async {
-    await _connectDeletionServers(token, only: userId, manual: true);
-    final user = workspace.users.singleWhere(
-      (u) => u.id == userId && u.deleted,
-    );
-    if (!ownsDeletion(user)) {
-      for (final e in (user.deletion!['targets'] as Map).entries) {
-        if (vpnRevocationSettled(e.value)) continue;
-        final r = remote(e.key as String);
-        if (r == null) throw const FormatException('vpn_connection');
-        if (e.value['identity'] != null && e.value['identity'] != r.identity) {
-          throw const FormatException('vpn_identity');
-        }
-        if (e.value['request'] case final Map request) {
-          final response = await _request(
-            r,
-            RunnerRequest.status(request['id'] as String, 0),
-            token,
-            allowMissing: true,
-          );
-          if (response.code != 'missing' &&
-              (response.jobs.length != 1 ||
-                  response.jobs.single.id != request['id'] ||
-                  !response.jobs.single.terminal)) {
-            throw const FormatException('vpn_busy');
+  Future<void> retryDeletion(String userId) async {
+    await _run((token) async {
+      await _connectDeletionServers(token, only: userId, manual: true);
+      final user = workspace.users.singleWhere(
+        (u) => u.id == userId && u.deleted,
+      );
+      if (!ownsDeletion(user)) {
+        for (final e in (user.deletion!['targets'] as Map).entries) {
+          if (vpnRevocationSettled(e.value)) continue;
+          final r = remote(e.key as String);
+          if (r == null) throw const FormatException('vpn_connection');
+          if (e.value['identity'] != null &&
+              e.value['identity'] != r.identity) {
+            throw const FormatException('vpn_identity');
+          }
+          if (e.value['request'] case final Map request) {
+            final response = await _request(
+              r,
+              RunnerRequest.status(request['id'] as String, 0),
+              token,
+              allowMissing: true,
+            );
+            if (response.code != 'missing' &&
+                (response.jobs.length != 1 ||
+                    response.jobs.single.id != request['id'] ||
+                    !response.jobs.single.terminal)) {
+              throw const FormatException('vpn_busy');
+            }
           }
         }
+        await _saveDeletion(userId, {...user.deletion!, 'executor': _deviceId});
       }
-      await _saveDeletion(userId, {...user.deletion!, 'executor': _deviceId});
-    }
-    await _approveRestored(
-      (user.deletion!['targets'] as Map).keys.cast<String>(),
-    );
-    await _reconcileDeletions(token, only: userId, force: true);
-  });
+      await _approveRestored(
+        (user.deletion!['targets'] as Map).keys.cast<String>(),
+      );
+      await _reconcileDeletions(token, only: userId, force: true);
+    });
+    _scheduleReconcile();
+  }
 
   Future<void> _reconcileDeletions(
     CancellationToken token, {

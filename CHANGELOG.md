@@ -8,6 +8,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Removing a client finishes much sooner. While access is being revoked, the app checks the servers every second instead of every 5 seconds, so the next protocol on a server starts as soon as the previous one is done. Server changes now show "Revoking access" with progress for the protocol being changed; the protocols still in line keep "Waiting to revoke access".
 - The Service history sheet on Server About is redesigned: a status card with the last check time and a Check button on top, then recent failures with short names and a repeat count, or an empty state. Report preview moves to the bottom and stands out only when the service has failed.
 
 ## [0.1.6] - 2026-11-30

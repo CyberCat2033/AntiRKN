@@ -1076,6 +1076,7 @@
   "vpnDeleteExplanation": "The client will leave the list. Access on unavailable servers will be revoked after reconnecting. The name and login can be used again.",
   "vpnDeleteFile": "Also move the configuration file to Google Drive trash",
   "vpnRevocationPending": "Waiting to revoke access",
+  "vpnRevoking": "Revoking access",
   "vpnDeleteFilePending": "Access revoked. Waiting to delete the file",
   "vpnAccessRevoked": "Access revoked",
   "vpnRevocationFailed": "Revocation is incomplete. Check the server and retry.",

@@ -1711,7 +1711,7 @@ class VpnController extends ChangeNotifier {
   void _scheduleReconcile() {
     if (_disposed ||
         _reconcileRetry?.isActive == true ||
-        !_hasServerReconcileWork) {
+        !_hasServerReconcileWork && !_hasDeletionReconcileWork) {
       return;
     }
     _reconcileRetry = Timer(const Duration(seconds: 1), () {
