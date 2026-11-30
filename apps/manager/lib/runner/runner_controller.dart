@@ -611,7 +611,10 @@ class RunnerController extends ChangeNotifier {
               .deviceId
         : null;
     final raw = await store?.readRunnerJournal(serverId);
-    _journalSource = raw;
+    final keepCertificateInventory =
+        current == _identity &&
+        ttCertificates != null &&
+        jsonEncode(ttCertificates) != jsonEncode(_savedTtCertificates);
     operation = null;
     selected = null;
     dismissedJobId = null;
@@ -629,7 +632,7 @@ class RunnerController extends ChangeNotifier {
     activeComponent = null;
     aptPlan = null;
     aptCheckedAt = null;
-    ttCertificates = null;
+    if (!keepCertificateInventory) ttCertificates = null;
     _identity = current;
     if (raw != null) {
       final json = decodeRunnerObject(raw);
@@ -651,7 +654,8 @@ class RunnerController extends ChangeNotifier {
         if (json['panelDiscovery'] case final Map discovery) {
           panelDiscovery = Map<String, dynamic>.from(discovery);
         }
-        if (json['ttCertificates'] case final Map certificates) {
+        if (json['ttCertificates'] case final Map certificates
+            when !keepCertificateInventory) {
           ttCertificates = Map<String, dynamic>.from(certificates);
         }
         if (json['apt'] case {
@@ -699,10 +703,11 @@ class RunnerController extends ChangeNotifier {
         }
       }
     }
+    _journalSource = raw;
     _loaded = true;
   }
 
-  Future<void> _save() async {
+  Future<void> _save({Map<String, dynamic>? certificateInventory}) async {
     if (store == null) throw const RunnerFailure(RunnerIssue.storage);
     final previous = _journalSource == null
         ? null
@@ -719,6 +724,7 @@ class RunnerController extends ChangeNotifier {
         expectedRevision: pending!.json['fingerprint'] as String?,
       );
     }
+    final certificates = certificateInventory ?? ttCertificates;
     final source = jsonEncode({
       'version': 1,
       'identity': _identity,
@@ -734,7 +740,7 @@ class RunnerController extends ChangeNotifier {
       'egress': egress,
       'relay': relay,
       'panelDiscovery': panelDiscovery,
-      if (ttCertificates != null) 'ttCertificates': ttCertificates,
+      'ttCertificates': ?certificates,
       'panelAccess': panelAccess?.toJson(),
       'panelVerifiedAt': panelVerifiedAt?.toUtc().toIso8601String(),
       if (aptPlan != null && aptCheckedAt != null)
@@ -1352,8 +1358,16 @@ class RunnerController extends ChangeNotifier {
 
   /// The last certificate inventory read from the server, kept in the runner
   /// journal so a card shows it at once and refreshes it in the background.
+  /// A failed cache write still leaves the observed inventory available.
   /// Public fields only: the runner never returns keys or PEM.
   Map<String, dynamic>? ttCertificates;
+
+  Object? get _savedTtCertificates {
+    final source = _journalSource;
+    if (source == null) return null;
+    final journal = decodeRunnerObject(source);
+    return journal['identity'] == _identity ? journal['ttCertificates'] : null;
+  }
 
   /// With [background] the read does not mark the runner [busy]: the
   /// card's own refresh must not disable its actions; an action waits for
@@ -1366,6 +1380,7 @@ class RunnerController extends ChangeNotifier {
   }) async {
     Map<String, dynamic>? result;
     await _run((remote, token) async {
+      final current = _identity;
       final response = await remote.request(
         RunnerRequest.fromJson({
           'version': 1,
@@ -1382,13 +1397,21 @@ class RunnerController extends ChangeNotifier {
       result = response.tt;
       if (action == 'tt_discover') ttDiscovery = result;
       if (action == 'tt_certificates' &&
-          jsonEncode(result) != jsonEncode(ttCertificates)) {
-        ttCertificates = result;
-        // A journal that changed meanwhile (sync, another device's
-        // operation) keeps its version: the inventory is only a cache.
+          identity() == current &&
+          _identity == current) {
         try {
-          await _save();
+          if (store != null &&
+              jsonEncode(result) != jsonEncode(_savedTtCertificates)) {
+            await _save(certificateInventory: result);
+          }
+        } on SyncMergeFailure {
+          // Reload the concurrent journal before the next write.
+          _loaded = false;
         } catch (_) {}
+        token.check();
+        if (identity() == current && _identity == current) {
+          ttCertificates = result;
+        }
       }
     }, background: background);
     return result;

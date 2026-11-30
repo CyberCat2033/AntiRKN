@@ -7,7 +7,32 @@ import 'package:antirkn_manager/runner/runner_panel.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'runner_support.dart';
 
+class _ConditionalJournal extends MemoryRunnerJournal
+    implements ConditionalRunnerJournalStore, WorkspaceIdentityStore {
+  @override
+  Future<WorkspaceIdentity> readWorkspaceIdentity() async =>
+      WorkspaceIdentity(workspaceId: 'a' * 32, deviceId: 'b' * 32);
+
+  @override
+  Future<void> writeRunnerJournalIfUnchanged(
+    String serverId,
+    String source, {
+    required String? expectedSource,
+  }) async {
+    if (value != expectedSource) {
+      throw const SyncMergeFailure(SyncMergeIssue.changed);
+    }
+    await writeRunnerJournal(serverId, source);
+  }
+}
+
 void main() {
+  const inventory = {
+    'certificates': [
+      {'id': 'c1', 'domain': 'vpn.example.org', 'expiresAt': 1800000000},
+    ],
+    'candidates': <Object?>[],
+  };
   late MemoryRunnerJournal store;
   late FakeRunnerTransport remote;
   late RunnerController c;
@@ -36,12 +61,6 @@ void main() {
 
   test('TLS certificates are kept for the next open, written on change only, '
       'and a failed read keeps them', () async {
-    final inventory = {
-      'certificates': [
-        {'id': 'c1', 'domain': 'vpn.example.org', 'expiresAt': 1800000000},
-      ],
-      'candidates': <Object?>[],
-    };
     remote.ttCertificates = inventory;
     await c.ttRequest('tt_certificates', background: true);
     expect(c.ttCertificates, inventory);
@@ -65,6 +84,86 @@ void main() {
     identity = 'fixture|other';
     await c.restoreLocal();
     expect(c.ttCertificates, isNull);
+
+    remote.ttCertificates = inventory;
+    await c.ttRequest('tt_certificates', background: true);
+    final replacement = jsonDecode(store.value!) as Map;
+    expect(replacement['identity'], identity);
+    expect(replacement['ttCertificates'], inventory);
+
+    c.dispose();
+    c = create();
+    await c.restoreLocal();
+    expect(c.ttCertificates, inventory);
+  });
+
+  test('an identical TLS inventory is written after a failed save', () async {
+    remote.ttCertificates = inventory;
+    store.failWrite = true;
+    await c.ttRequest('tt_certificates', background: true);
+    expect(c.ttCertificates, inventory);
+    expect(store.value, isNull);
+
+    store.failWrite = false;
+    await c.ttRequest('tt_certificates', background: true);
+    expect(store.value, isNotNull);
+
+    c.dispose();
+    c = create();
+    await c.restoreLocal();
+    expect(c.ttCertificates, inventory);
+  });
+
+  test('TLS cache retry preserves a concurrent job', () async {
+    store = _ConditionalJournal();
+    remote = FakeRunnerTransport(store);
+    c.dispose();
+    c = create();
+    await c.restoreLocal();
+
+    final id = 'd' * 32;
+    final request = RunnerRequest.fromJson({
+      'version': 1,
+      'action': 'submit',
+      'id': id,
+      'kind': 'diagnostic',
+      'count': 10,
+      'interval': 2,
+    });
+    final operation = ServerOperation(
+      operationId: id,
+      executorDeviceId: 'c' * 32,
+    );
+    final job = runnerJob(id);
+    final before = jsonEncode({
+      'version': 1,
+      'identity': identity,
+      'pending': request.json,
+      'selected': job.toJson(),
+      'cursor': job.sequence,
+      'operation': operation.toJson(),
+    });
+    store.value = before;
+    remote.ttCertificates = inventory;
+
+    await c.ttRequest('tt_certificates', background: true);
+    expect(c.ttCertificates, inventory);
+    expect(store.value, before);
+
+    remote.ttCertificates = null;
+    await c.ttRequest('tt_certificates', background: true);
+    expect(c.ttCertificates, inventory);
+
+    remote.ttCertificates = inventory;
+    await c.ttRequest('tt_certificates', background: true);
+
+    final journal = jsonDecode(store.value!) as Map;
+    expect(c.observesOperation, isTrue);
+    expect(journal['ttCertificates'], inventory);
+    expect(journal['pending'], request.json);
+    expect(journal['selected'], job.toJson());
+    expect(journal['cursor'], job.sequence);
+    expect(journal['operation'], operation.toJson());
   });
 
   test(
