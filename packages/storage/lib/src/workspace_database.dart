@@ -1242,7 +1242,20 @@ final class WorkspaceDatabase
           boundIntent,
         );
 
-  Future<void> close() async {
+  /// How long closing a worker isolate may take in all (its reply and its
+  /// exit) before it is killed.
+  @visibleForTesting
+  static Duration workerCloseBudget = const Duration(seconds: 10);
+
+  /// The isolate that owns the SQLite connection of [openIsolated].
+  @visibleForTesting
+  Isolate? get debugWorkerIsolate => _worker?._isolate;
+
+  /// Repeated calls join the first.
+  Future<void> close() => _closing ??= _close();
+  Future<void>? _closing;
+
+  Future<void> _close() async {
     if (_closed) return;
     if (_dbWorker case final worker?) {
       _closed = true;

@@ -80,11 +80,10 @@ final class _VpnWriteWorker {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
-    if (!terminated) _commands.send(null);
     try {
-      await _exited.future.timeout(const Duration(seconds: 10));
-    } on TimeoutException {
-      _isolate.kill(priority: Isolate.immediate);
+      await _stopWorker(_isolate, _exited, _replies, () async {
+        if (!terminated) _commands.send(null);
+      });
     } finally {
       _exit.close();
     }

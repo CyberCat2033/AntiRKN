@@ -10,6 +10,64 @@ import 'fixtures/journal_data.dart';
 import 'fixtures/server_session.dart';
 
 void main() {
+  group('closing the database isolate', () {
+    setUp(
+      () => WorkspaceDatabase.workerCloseBudget = const Duration(
+        milliseconds: 300,
+      ),
+    );
+    tearDown(
+      () => WorkspaceDatabase.workerCloseBudget = const Duration(seconds: 10),
+    );
+
+    Future<(WorkspaceDatabase, String)> opened() async {
+      final temp = await Directory.systemTemp.createTemp('isolated-close-');
+      addTearDown(() => temp.delete(recursive: true));
+      final path = '${temp.path}/workspace.sqlite';
+      final db = await WorkspaceDatabase.openIsolated(
+        path,
+        key: SecretKeyData(List.filled(32, 72)),
+      );
+      await (await db.openServer(
+        db.newServerId(),
+      )).saveProfile(fixtureServer());
+      return (db, path);
+    }
+
+    test('a worker that never answers is stopped within the budget', () async {
+      final (db, path) = await opened();
+      // A stalled isolate takes neither the stop command nor a request.
+      db.debugWorkerIsolate!.pause();
+      // The request still waiting fails instead of hanging.
+      final waiting = expectLater(
+        db.listServers(),
+        throwsA(isA<VaultFailure>()),
+      );
+      final clock = Stopwatch()..start();
+      final closing = db.close();
+      // A repeated close joins the first.
+      expect(identical(db.close(), closing), isTrue);
+      await closing.timeout(const Duration(seconds: 5));
+      expect(clock.elapsed, lessThan(const Duration(seconds: 3)));
+      await waiting.timeout(const Duration(seconds: 1));
+      // The file opens again with what was committed before.
+      final reopened = await WorkspaceDatabase.openIsolated(
+        path,
+        key: SecretKeyData(List.filled(32, 72)),
+      );
+      addTearDown(reopened.close);
+      expect(await reopened.listServers(), hasLength(1));
+    });
+
+    test('an answering worker closes at once and only once', () async {
+      final (db, _) = await opened();
+      final clock = Stopwatch()..start();
+      await Future.wait([db.close(), db.close()]);
+      expect(clock.elapsed, lessThan(const Duration(milliseconds: 300)));
+      await expectLater(db.listServers(), throwsA(isA<Object>()));
+    });
+  });
+
   test('server vault session preserves lock and revision behavior', () async {
     final temp = await Directory.systemTemp.createTemp('isolated-session-');
     addTearDown(() => temp.delete(recursive: true));

@@ -137,20 +137,55 @@ final class _DbWorkerClient {
     throw const VaultFailure(VaultIssue.unavailable);
   }
 
-  Future<void> close() async {
-    if (_closed) return;
+  /// Repeated calls join the first.
+  Future<void> close() => _closing ??= _close();
+  Future<void>? _closing;
+
+  Future<void> _close() async {
+    _closed = true;
     try {
-      await request<void>('close');
+      await _stopWorker(_isolate, _exited, _replies, () async {
+        if (_exited.isCompleted) return;
+        final response = ReceivePort();
+        try {
+          _commands.send(('close', const <Object?>[], response.sendPort));
+        } catch (_) {
+          response.close();
+          rethrow;
+        }
+        await _replies.next(response);
+      });
     } finally {
-      _closed = true;
-      try {
-        await _exited.future.timeout(const Duration(seconds: 10));
-      } on TimeoutException {
-        _isolate.kill(priority: Isolate.immediate);
-      }
       _exit.close();
       _changes.close();
     }
+  }
+}
+
+/// One budget for closing a worker isolate, covering both the reply to its
+/// stop command and its exit. Past it the isolate is killed and every reply
+/// still awaited fails as unavailable; the owner then closes its ports. An
+/// interrupted SQLite transaction is rolled back by the next open.
+Future<void> _stopWorker(
+  Isolate isolate,
+  Completer<void> exited,
+  _WorkerReplies replies,
+  Future<void> Function() stop,
+) async {
+  Future<void> stopped() async {
+    try {
+      await stop();
+    } catch (_) {
+      // An exit fails the awaited reply; the exit itself is what counts.
+    }
+    await exited.future;
+  }
+
+  try {
+    await stopped().timeout(WorkspaceDatabase.workerCloseBudget);
+  } on TimeoutException {
+    isolate.kill(priority: Isolate.immediate);
+    replies.exited();
   }
 }
 
