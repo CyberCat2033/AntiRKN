@@ -729,7 +729,7 @@ class _UsersPageState extends State<UsersPage> {
     final traffic = widget.traffic;
     final sort = count > 1 ? _sortMenu(l) : null;
     if (traffic == null && sort == null && !onlyFailed) return null;
-    final period = trafficMonthName(l, month, now);
+    final period = trafficMonthName(l, month, now, inText: true);
     final caption = traffic == null
         ? const SizedBox.shrink()
         : ListenableBuilder(

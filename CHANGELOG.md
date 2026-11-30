@@ -20,6 +20,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Around midnight UTC at the turn of a month, the "Traffic for …" line above the client list names the same month as the figures and their order (the server counts months in UTC).
 - Saving the profile of one client no longer fails on VPN data first stored by an early version without a profile list.
 - If another device uploaded while this one was downloading the synced data, the newer data is no longer recorded under the older cloud version: the app lists the version again after each download and receives the newer one instead.
 - Choosing which version to keep after devices diverged no longer returns a client deletion that one version had already finished on a server to "waiting": the confirmed revocation is kept whichever version is chosen.

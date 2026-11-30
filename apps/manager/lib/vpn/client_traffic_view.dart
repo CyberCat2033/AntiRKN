@@ -15,14 +15,22 @@ String _protocolName(String protocol) => switch (protocol) {
   _ => 'TrustTunnel',
 };
 
-/// "November", or "December 2025" outside the current year.
-String trafficMonthName(AppLocalizations l, String month, DateTime now) {
+/// "November", or "December 2025" outside the current year. With [inText]
+/// the name keeps the case it has inside a phrase ("Трафик за ноябрь").
+String trafficMonthName(
+  AppLocalizations l,
+  String month,
+  DateTime now, {
+  bool inText = false,
+}) {
   final year = int.parse(month.substring(0, 4));
   final name = DateFormat.LLLL(
     l.localeName,
   ).format(DateTime(year, int.parse(month.substring(5))));
   final label = name.isEmpty
       ? month
+      : inText
+      ? name
       : name[0].toUpperCase() + name.substring(1);
   return year == now.toUtc().year ? label : '$label $year';
 }

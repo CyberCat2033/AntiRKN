@@ -83,7 +83,7 @@ void main() {
       tester,
       locale: 'ru',
       now: DateTime.utc(2026, 12, 31, 22),
-      label: 'Трафик за Декабрь',
+      label: 'Трафик за декабрь',
       gibThisMonth: 3,
     );
   });
@@ -103,7 +103,7 @@ void main() {
       tester,
       locale: 'ru',
       now: DateTime.utc(2027, 1, 1, 0, 30),
-      label: 'Трафик за Январь',
+      label: 'Трафик за январь',
       gibThisMonth: 7,
     );
   });
