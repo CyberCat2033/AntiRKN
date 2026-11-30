@@ -2,6 +2,7 @@ import 'package:antirkn_design_system/antirkn_design_system.dart';
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../app_strings.dart';
 import '../l10n/app_localizations.dart';
 import 'auto_sync_controller.dart';
 
@@ -334,7 +335,7 @@ class _SyncStatusTile extends StatelessWidget {
         style: problem ? TextStyle(color: colors.error) : null,
       ),
       subtitle: phase == AutoSyncPhase.synced && syncedAt != null
-          ? Text(syncTimeLabel(context, syncedAt))
+          ? Text(l.formatRecentDateTime(syncedAt))
           : null,
       action: FilledButton.tonal(
         key: const ValueKey('google-sync-now'),
@@ -350,19 +351,6 @@ class _SyncStatusTile extends StatelessWidget {
       ),
     );
   }
-}
-
-/// "Today, 22:24" for today, otherwise the date and time.
-String syncTimeLabel(BuildContext context, DateTime value) {
-  final l = AppLocalizations.of(context);
-  final locale = l.localeName;
-  final local = value.toLocal(), now = DateTime.now();
-  final time = DateFormat.Hm(locale).format(local);
-  return local.year == now.year &&
-          local.month == now.month &&
-          local.day == now.day
-      ? l.uiSyncedToday(time)
-      : DateFormat.yMd(locale).add_Hm().format(local);
 }
 
 /// The paused exchange and the way out: choosing one of the two versions.

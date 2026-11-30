@@ -8300,11 +8300,11 @@ abstract class AppLocalizations {
   /// **'Sync now'**
   String get uiSyncNow;
 
-  /// No description provided for @uiSyncedToday.
+  /// No description provided for @todayAt.
   ///
   /// In en, this message translates to:
   /// **'Today, {time}'**
-  String uiSyncedToday(String time);
+  String todayAt(String time);
 
   /// No description provided for @uiPairDeviceNote.
   ///
