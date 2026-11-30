@@ -811,6 +811,54 @@ class AppAnimatedSize extends StatelessWidget {
   }
 }
 
+/// A box at the head of a scroll view whose height may change, such as
+/// content a selection mode collapses. Once it is scrolled past the top, the
+/// scroll offset absorbs each change, so the rows below stay where they are
+/// instead of jumping under the pointer.
+class AppAnchoredSliver extends SingleChildRenderObjectWidget {
+  const AppAnchoredSliver({required Widget super.child, super.key});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderAnchoredSliver();
+}
+
+class _RenderAnchoredSliver extends RenderSliverToBoxAdapter {
+  double? _extent;
+
+  @override
+  void performLayout() {
+    final box = child;
+    if (box == null) {
+      _extent = null;
+      super.performLayout();
+      return;
+    }
+    box.layout(constraints.asBoxConstraints(), parentUsesSize: true);
+    final extent = constraints.axis == Axis.vertical
+        ? box.size.height
+        : box.size.width;
+    final previous = _extent;
+    _extent = extent;
+    // A shrink scrolled past the top is absorbed, never above the start. A
+    // growth is absorbed only while the box is wholly above the view: what
+    // appears in a box still in view, such as a progress banner, is seen.
+    // Slivers growing in reverse (before a viewport's centre) are left as is.
+    final offset = constraints.scrollOffset;
+    if (previous != null &&
+        constraints.growthDirection == GrowthDirection.forward &&
+        offset > 0 &&
+        (extent < previous || offset >= previous)) {
+      final correction = math.max(extent - previous, -offset);
+      if (correction != 0) {
+        geometry = SliverGeometry(scrollOffsetCorrection: correction);
+        return;
+      }
+    }
+    super.performLayout();
+  }
+}
+
 abstract final class AppTheme {
   static ColorScheme _completeDynamicScheme(
     ColorScheme scheme,

@@ -818,189 +818,213 @@ class _UsersPageState extends State<UsersPage> {
     final listBar = selection.active || allUsers.isEmpty
         ? null
         : _listBar(l, allUsers.length, onlyFailed, month, now);
-    Widget column(bool fab) => Column(
-      children: [
-        _header(context, c, l, ids, addInHeader: !fab && !selection.active),
-        Expanded(
-          child: Stack(
-            children: [
-              DragSelectList(
-                selection: selection,
-                ids: [
-                  for (final u in [
-                    ...enabledUsers,
-                    if (showDisabled) ...disabledUsers,
-                  ])
-                    u.id,
-                ],
-                enabled: c.canMutate,
-                builder: (scroll, item) => CustomScrollView(
-                  controller: scroll,
-                  key: const PageStorageKey('vpn-users'),
-                  slivers: [
-                    SliverPadding(
-                      padding: AppLayout.screenPadding(context).copyWith(
-                        top: 0,
-                        // The last row scrolls clear of the floating button.
-                        bottom: fab ? 96 : null,
-                      ),
-                      sliver: SliverMainAxisGroup(
-                        slivers: [
-                          SliverList.list(
-                            children: [
-                              // One progress banner at a time: the page's
-                              // check and publication cover server work.
-                              _unlessSyncing(
-                                (showProgress) => ServerOperationsBanner(
-                                  controller: c,
-                                  serverName: serverName,
-                                  onOpenServer: widget.onOpenServer,
-                                  showProgress: showProgress,
-                                ),
-                              ),
-                              CatalogNormalContent(
-                                selection: selection,
-                                child: ClientsStatusCard(
-                                  vpn: c,
-                                  publications: publications,
-                                  hasAccess: protocols.isNotEmpty,
-                                  syncing: _syncing,
-                                  motion: motion,
-                                  onShowFailed: () =>
-                                      setState(() => _onlyFailed = true),
-                                ),
-                              ),
-                              if (showSearch)
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                    bottom: AppLayout.smallGap,
-                                  ),
-                                  child: AppSearchField(
-                                    key: const ValueKey('clients-search'),
-                                    controller: _search,
-                                    hintText: l.clientsSearch,
-                                    clearTooltip: l.clientsSearchClear,
-                                    onChanged: (value) =>
-                                        setState(() => _query = value),
-                                  ),
-                                ),
-                              ?listBar,
-                              _unlessSyncing(
-                                (showProgress) => VpnPlanView(
-                                  controller: c,
-                                  serverName: serverName,
-                                  // One bar: the operations banner's, if any.
-                                  showProgress:
-                                      showProgress &&
-                                      !ServerOperationsBanner.showsProgress(c),
-                                ),
-                              ),
-                              if (total == 0)
-                                AppEmptyState(
-                                  title: l.vpnNoUsers,
-                                  icon: Icons.people_outline,
-                                  message: l.uiClientsEmptyHelp,
-                                )
-                              else if (allUsers.isEmpty && query.isNotEmpty)
-                                AppEmptyState(
-                                  key: const ValueKey('clients-not-found'),
-                                  title: l.clientsNotFound,
-                                  icon: Icons.search_off,
-                                  message: l.clientsNotFoundHelp(_query.trim()),
-                                  action: TextButton(
-                                    onPressed: _clearSearch,
-                                    child: Text(l.clientsSearchClear),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          // A lazy sliver: only the rows in view are built,
-                          // so a long list does not stall the first frame
-                          // (UI-31).
-                          if (allUsers.isNotEmpty)
-                            AppAnimatedCollection.sliver(
-                              motion: motion,
-                              items: {
-                                for (var i = 0; i < enabledUsers.length; i++)
-                                  enabledUsers[i].id: item(
-                                    enabledUsers[i].id,
-                                    _row(
-                                      c,
-                                      enabledUsers[i],
-                                      i == 0,
-                                      wide,
-                                      month,
+    // The floating button's layout, kept while selecting: dropping its
+    // clearance at the end of the list would move the rows.
+    Widget column(bool fabLayout) {
+      final fab = fabLayout && !selection.active;
+      return Column(
+        children: [
+          _header(
+            context,
+            c,
+            l,
+            ids,
+            addInHeader: !fabLayout && !selection.active,
+          ),
+          Expanded(
+            child: Stack(
+              children: [
+                DragSelectList(
+                  selection: selection,
+                  ids: [
+                    for (final u in [
+                      ...enabledUsers,
+                      if (showDisabled) ...disabledUsers,
+                    ])
+                      u.id,
+                  ],
+                  enabled: c.canMutate,
+                  builder: (scroll, item) => CustomScrollView(
+                    controller: scroll,
+                    key: const PageStorageKey('vpn-users'),
+                    slivers: [
+                      SliverPadding(
+                        padding: AppLayout.screenPadding(context).copyWith(
+                          top: 0,
+                          // The last row scrolls clear of the floating button.
+                          bottom: fabLayout ? 96 : null,
+                        ),
+                        sliver: SliverMainAxisGroup(
+                          slivers: [
+                            // Selection collapses the head of the list; the
+                            // rows in view stay where they are.
+                            AppAnchoredSliver(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  // One progress banner at a time: the page's
+                                  // check and publication cover server work.
+                                  _unlessSyncing(
+                                    (showProgress) => ServerOperationsBanner(
+                                      controller: c,
+                                      serverName: serverName,
+                                      onOpenServer: widget.onOpenServer,
+                                      showProgress: showProgress,
                                     ),
                                   ),
-                                if (disabledUsers.isNotEmpty &&
-                                    enabledUsers.isNotEmpty)
-                                  '__disabled_header__': _DisabledHeader(
-                                    count: disabledUsers.length,
-                                    open: showDisabled,
-                                    motion: motion,
-                                    onTap: () => setState(
-                                      () => _disabledOpen = !_disabledOpen,
+                                  CatalogNormalContent(
+                                    selection: selection,
+                                    child: ClientsStatusCard(
+                                      vpn: c,
+                                      publications: publications,
+                                      hasAccess: protocols.isNotEmpty,
+                                      syncing: _syncing,
+                                      motion: motion,
+                                      onShowFailed: () =>
+                                          setState(() => _onlyFailed = true),
                                     ),
                                   ),
-                                if (showDisabled)
-                                  for (var i = 0; i < disabledUsers.length; i++)
-                                    disabledUsers[i].id: item(
-                                      disabledUsers[i].id,
+                                  if (showSearch)
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: AppLayout.smallGap,
+                                      ),
+                                      child: AppSearchField(
+                                        key: const ValueKey('clients-search'),
+                                        controller: _search,
+                                        hintText: l.clientsSearch,
+                                        clearTooltip: l.clientsSearchClear,
+                                        onChanged: (value) =>
+                                            setState(() => _query = value),
+                                      ),
+                                    ),
+                                  ?listBar,
+                                  _unlessSyncing(
+                                    (showProgress) => VpnPlanView(
+                                      controller: c,
+                                      serverName: serverName,
+                                      // One bar: the operations banner's, if any.
+                                      showProgress:
+                                          showProgress &&
+                                          !ServerOperationsBanner.showsProgress(
+                                            c,
+                                          ),
+                                    ),
+                                  ),
+                                  if (total == 0)
+                                    AppEmptyState(
+                                      title: l.vpnNoUsers,
+                                      icon: Icons.people_outline,
+                                      message: l.uiClientsEmptyHelp,
+                                    )
+                                  else if (allUsers.isEmpty && query.isNotEmpty)
+                                    AppEmptyState(
+                                      key: const ValueKey('clients-not-found'),
+                                      title: l.clientsNotFound,
+                                      icon: Icons.search_off,
+                                      message: l.clientsNotFoundHelp(
+                                        _query.trim(),
+                                      ),
+                                      action: TextButton(
+                                        onPressed: _clearSearch,
+                                        child: Text(l.clientsSearchClear),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            // A lazy sliver: only the rows in view are built,
+                            // so a long list does not stall the first frame
+                            // (UI-31).
+                            if (allUsers.isNotEmpty)
+                              AppAnimatedCollection.sliver(
+                                motion: motion,
+                                items: {
+                                  for (var i = 0; i < enabledUsers.length; i++)
+                                    enabledUsers[i].id: item(
+                                      enabledUsers[i].id,
                                       _row(
                                         c,
-                                        disabledUsers[i],
-                                        i == 0 && enabledUsers.isEmpty,
+                                        enabledUsers[i],
+                                        i == 0,
                                         wide,
                                         month,
                                       ),
                                     ),
-                              },
-                            ),
-                          if (allUsers.isNotEmpty && protocols.isNotEmpty)
-                            SliverToBoxAdapter(
-                              child: Padding(
-                                padding: const EdgeInsetsDirectional.only(
-                                  start: 16,
-                                  top: AppLayout.gap,
-                                ),
-                                child: Text(
-                                  l.uiClientsAccessVia(protocols.join(' · ')),
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
+                                  if (disabledUsers.isNotEmpty &&
+                                      enabledUsers.isNotEmpty)
+                                    '__disabled_header__': _DisabledHeader(
+                                      count: disabledUsers.length,
+                                      open: showDisabled,
+                                      motion: motion,
+                                      onTap: () => setState(
+                                        () => _disabledOpen = !_disabledOpen,
+                                      ),
+                                    ),
+                                  if (showDisabled)
+                                    for (
+                                      var i = 0;
+                                      i < disabledUsers.length;
+                                      i++
+                                    )
+                                      disabledUsers[i].id: item(
+                                        disabledUsers[i].id,
+                                        _row(
+                                          c,
+                                          disabledUsers[i],
+                                          i == 0 && enabledUsers.isEmpty,
+                                          wide,
+                                          month,
+                                        ),
+                                      ),
+                                },
+                              ),
+                            if (allUsers.isNotEmpty && protocols.isNotEmpty)
+                              SliverToBoxAdapter(
+                                child: Padding(
+                                  padding: const EdgeInsetsDirectional.only(
+                                    start: 16,
+                                    top: AppLayout.gap,
+                                  ),
+                                  child: Text(
+                                    l.uiClientsAccessVia(protocols.join(' · ')),
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              if (fab)
-                PositionedDirectional(
-                  end: AppLayout.gap,
-                  bottom: AppLayout.gap,
-                  child: AppSpotlightTarget(
-                    id: GuideTargets.addClient,
-                    child: FloatingActionButton.extended(
-                      key: const ValueKey('vpn-user-add'),
-                      onPressed: !c.canMutate || _syncing
-                          ? null
-                          : () => _add(context),
-                      icon: const Icon(Icons.add),
-                      label: Text(l.vpnAddUser),
-                    ),
+                    ],
                   ),
                 ),
-            ],
+                if (fab)
+                  PositionedDirectional(
+                    end: AppLayout.gap,
+                    bottom: AppLayout.gap,
+                    child: AppSpotlightTarget(
+                      id: GuideTargets.addClient,
+                      child: FloatingActionButton.extended(
+                        key: const ValueKey('vpn-user-add'),
+                        onPressed: !c.canMutate || _syncing
+                            ? null
+                            : () => _add(context),
+                        icon: const Icon(Icons.add),
+                        label: Text(l.vpnAddUser),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
-        ),
-      ],
-    );
+        ],
+      );
+    }
+
     final page = LayoutBuilder(
-      builder: (context, box) =>
-          column(!selection.active && !_addInHeader(context, box.maxWidth)),
+      builder: (context, box) => column(!_addInHeader(context, box.maxWidth)),
     );
     if (!wide) return page;
     return AppListDetail(
