@@ -50,7 +50,7 @@ class Api:
             self.get_calls+=1
             return copy.deepcopy(next((r for r in self.rows if r['id']==int(path.split('/')[-1])),None))
         if path.endswith('/status'):return dict(xray=dict(state='running'))
-        if path.endswith('/restartXrayService'):return None
+        if path.endswith('/restartXrayService'):self.restarts=getattr(self,'restarts',0)+1;return None
         if '/del/' in path:self.rows=[r for r in self.rows if r['id']!=int(path.split('/')[-1])]
         elif path.endswith('/add'):
             row=copy.deepcopy(data);row['id']=max([r['id'] for r in self.rows],default=0)+1;row['tag']='inbound-'+str(row['port'])
@@ -63,7 +63,8 @@ class Api:
         if self.crash:self.crash=False;raise OSError('response lost')
         return None
 
-class VlessTests(unittest.TestCase):
+class VlessCase(unittest.TestCase):
+    """A store, a fake panel and the submit/finish helpers; no tests."""
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.store=Store(Path(self.temp.name));self.api=Api()
         self.patches=[patch('vless.panel_for',return_value=self.api),patch('vless.material',return_value=dict(privateKey='A'*43,publicKey='B'*43,shortId='0123456789abcdef')),patch('vless.secret',side_effect=lambda label:hashlib.sha256(label.encode()).digest()),patch('vless.command',return_value=b''),patch('vless.safe_file')]
@@ -81,6 +82,8 @@ class VlessTests(unittest.TestCase):
             self.store.tick()
             if self.job(req)['status'] in ('succeeded','failed','partially_applied','cancelled'):break
         return self.job(req)
+
+class VlessTests(VlessCase):
     def test_competing_prepared_revision_cannot_overwrite_first_devices_apply(self):
         first_payload = payload()
         other_payload = payload()
@@ -836,6 +839,69 @@ class VlessTests(unittest.TestCase):
             self.assertEqual(sum(1 for c in reads.call_args_list if c.args[0] == key), 1)
         finally:
             self.patches[1].start(); self.patches[2].start()
+
+
+class XrayRestartTests(VlessCase):
+    """A client-only change is served by the running Xray without a restart
+    only when its API shows exactly the wanted clients."""
+    def live(self, tag):
+        from vless import _wanted_clients
+        row = next(r for r in self.api.rows if r.get('tag') == tag)
+        return _wanted_clients(row)
+
+    def revoke(self, number=2):
+        changed = payload()
+        changed['users'][0]['enabled'] = False
+        changed['revokedUsers'] = ['c'*32]
+        return self.finish(self.submit(changed, number))
+
+    def provisioned(self):
+        self.assertEqual(self.finish(self.submit())['status'], 'succeeded')
+        self.api.restarts = 0
+
+    def test_matching_live_clients_skip_the_restart(self):
+        self.provisioned()
+        with patch('vless._api_address', return_value='127.0.0.1:62789'), \
+                patch('vless._live_clients', side_effect=lambda address, tag: self.live(tag)) as live:
+            self.assertEqual(self.revoke()['status'], 'succeeded')
+        self.assertEqual(self.api.restarts, 0)
+        self.assertEqual(live.call_count, 2)
+        self.assertTrue(all(not r['clients'][0]['enabled'] for r in state(self.store, 'b'*32)))
+
+    def test_a_revoked_client_still_served_restarts(self):
+        self.provisioned()
+        stale = {('stale@x', 'f'*36, '')}
+        with patch('vless._api_address', return_value='127.0.0.1:62789'), \
+                patch('vless._live_clients', side_effect=lambda address, tag: self.live(tag) | stale):
+            self.assertEqual(self.revoke()['status'], 'succeeded')
+        self.assertEqual(self.api.restarts, 1)
+
+    def test_an_api_without_answer_restarts(self):
+        self.provisioned()
+        for address, answer in (('127.0.0.1:62789', None), (None, set())):
+            with patch('vless._api_address', return_value=address), \
+                    patch('vless._live_clients', return_value=answer):
+                self.api.restarts = 0
+                # Each round changes Bob's access, so there is something to serve.
+                p = payload()
+                p['users'][1]['enabled'] = address is None
+                self.assertEqual(self.finish(self.submit(p, 3 if address else 4))['status'], 'succeeded')
+            self.assertEqual(self.api.restarts, 1)
+
+    def test_an_inbound_change_restarts_even_when_clients_match(self):
+        self.provisioned()
+        moved = payload()
+        moved['resources'][0]['port'] += 100
+        with patch('vless._api_address', return_value='127.0.0.1:62789'), \
+                patch('vless._live_clients', side_effect=lambda address, tag: self.live(tag)):
+            self.assertEqual(self.finish(self.submit(moved, 5))['status'], 'succeeded')
+        self.assertEqual(self.api.restarts, 1)
+
+    def test_a_new_inbound_restarts(self):
+        with patch('vless._api_address', return_value='127.0.0.1:62789'), \
+                patch('vless._live_clients', side_effect=lambda address, tag: self.live(tag)):
+            self.assertEqual(self.finish(self.submit())['status'], 'succeeded')
+        self.assertEqual(self.api.restarts, 1)
 
 
 class RealityMaterialTests(unittest.TestCase):

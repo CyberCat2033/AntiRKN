@@ -346,10 +346,23 @@ def _check_traffic_ledger(ctx, checked):
     if any(protocol == 'awg' for protocol, _, _ in checked):
         # Only on the VM that built the interface: a restored snapshot's
         # ledger also holds what was counted before its boot.
-        awg = {c['id']: c for c in ctx.rpc(dict(version=1, action='awg_state', id=WORKSPACE))['awgState'][0]['clients']}
+        def counters():
+            clients = ctx.rpc(dict(version=1, action='awg_state', id=WORKSPACE))['awgState'][0]['clients']
+            return {c['id']: (c['tx'], c['rx']) for c in clients if c.get('rx') is not None}
+        # An AmneziaWG passive keepalive leaves 5-15 s (randomized) after a
+        # client's last packet and moves the counters between two reads
+        # (2026-11-30: 2 of 13 runs failed so). Compare only a ledger read
+        # while the counters stood still.
+        for attempt in range(4):
+            before = counters()
+            second = _traffic(ctx)
+            after = counters()
+            if before == after:
+                break
+            time.sleep(5)
         ledger = {u['id']: u for u in second.get(('awg', AWG_RES_ID), {}).get('users', [])}
-        ctx.check(all(uid in ledger and (ledger[uid]['down'], ledger[uid]['up']) == (c['tx'], c['rx'])
-                      for uid, c in awg.items() if c.get('rx') is not None), 'traffic_awg_ledger_matches_counters')
+        ctx.check(before == after and all(uid in ledger and (ledger[uid]['down'], ledger[uid]['up']) == value
+                                          for uid, value in after.items()), 'traffic_awg_ledger_matches_counters')
     ctx.check(all(u['down'] >= v['down'] and u['up'] >= v['up']
                   for k in first for u, v in zip(second.get(k, {}).get('users', []), first[k]['users'])),
               'traffic_totals_monotonic')
@@ -999,6 +1012,51 @@ def reality_target(ctx, vm, mutation=None):
                   'end_is_idempotent')
 
 
+# ---------------------------------------------------------------- vless_hot_clients
+
+def vless_hot_clients(ctx, vm, mutation=None):
+    """A client-only VLESS change reaches the running Xray without a restart.
+
+    One job revokes Bob and adds Carol on every managed VLESS inbound: Xray
+    keeps its PID, Bob's old profile stops passing traffic at once, Carol's
+    new one and Alice's keep or gain access.
+    """
+    disk = _ensure_protocols_disk(ctx, vm)
+    meta = _load_meta()
+    vm.start(lib.new_overlay('vless-hot-clients', disk))
+    before, _, _, _ = _fetch_live_workspace(ctx, meta)
+    alice, bob = VLESS_USERS
+    carol = dict(id='9' * 32, login='carol', enabled=True)
+    ca_crt, mihomo = lib.BASE / 'protocols-tls/ca.crt', lib.fixture('mihomo')
+
+    def traffic(workspace, user_id, label, negative=False):
+        work_dir = ctx.run_dir / ('mihomo-' + ctx.name) / label
+        return lib.check_proxy_traffic(workspace, user_id, VLESS_RAW_ID, ca_crt, mihomo, work_dir,
+                                       timeout=6.0 if negative else 10.0,
+                                       retries=0 if negative else POSITIVE_RETRIES)
+
+    with lib.EchoFixtures(lib.BASE / 'protocols-tls'):
+        ctx.check(all(traffic(before, bob['id'], 'bob-before')), 'bob_passes_before')
+        pid = _xray_pid()
+        payload = dict(version=1, workspaceId=WORKSPACE, panelId=PANEL_ID, resources=meta['vless_specs'],
+                       users=[alice, dict(bob, enabled=False), dict(id=carol['id'], enabled=True)],
+                       revokedUsers=[bob['id']])
+        plan = ctx.rpc(dict(version=1, action='vless_plan', id=PANEL_ID, payload=json.dumps(payload)))
+        ctx.check(plan.get('code') == 'ok', 'vless_plan_ok')
+        job = ctx.rpc.run_job(dict(version=1, action='submit', id=secrets.token_hex(16), kind='vless_apply',
+                                   count=len(payload['resources']) + 2, interval=1, payload=json.dumps(payload),
+                                   fingerprint=plan['vlessPlan']['fingerprint']))
+        ctx.check(job['status'] == 'succeeded', 'revoke_and_add_applied')
+        ctx.check(_xray_pid() == pid, 'xray_not_restarted')
+        observed = ctx.rpc(dict(version=1, action='vless_state', id=PANEL_ID))['vlessState']
+        ctx.check(len(observed) == 3 and all(r['confirmed'] for r in observed), 'vless_state_confirmed')
+        after = dict(before, users=COMPILER_USERS + [dict(carol, name='Client 2')],
+                     servers=dict(before['servers'], fixture=dict(observed=observed)))
+        ctx.check(not any(traffic(before, bob['id'], 'bob-after', negative=True)), 'revoked_client_refused')
+        ctx.check(all(traffic(after, alice['id'], 'alice-after')), 'kept_client_passes')
+        ctx.check(all(traffic(after, carol['id'], 'carol-after')), 'added_client_passes')
+
+
 # ---------------------------------------------------------------- xray_cold_start
 
 def _cold_attempt(mihomo, ca_crt, config_path, port, work_dir, timeout):
@@ -1192,10 +1250,12 @@ SCENARIOS = {
                    mutations={'disable_tt_unit_before_reboot': 'post_reboot_tt_confirmed'}),
     'tt_metrics_upgrade': dict(run=tt_metrics_upgrade, timeout=600, mutations={}),
     'reality_target': dict(run=reality_target, timeout=600, mutations={}),
+    'vless_hot_clients': dict(run=vless_hot_clients, timeout=600, mutations={}),
     'tt_certificate_takeover': dict(run=tt_certificate_takeover, timeout=600,
                                     mutations={'foreign_certificate_unit': 'certificate_job_takes_over_older_runner_unit'}),
     # Measurement only (--only xray_cold_start), not part of the default order.
     'xray_cold_start': dict(run=xray_cold_start, timeout=1500, mutations={}),
 }
 ORDER = ['runner_upgrade', 'runner_incidents', 'protocols', 'inbound_isolation', 'tt_metrics_upgrade', 'tt_certificate_takeover', 'reality_target',
+         'vless_hot_clients',
          'upgrade_rollback', 'reboot']

@@ -775,6 +775,89 @@ def unconfirmed_reason(row):
     return 'changed'
 
 
+def _skeleton(row):
+    """A row without its clients: what a client change leaves as it was."""
+    value = normal(row)
+    if isinstance(value.get('settings'), dict):
+        value['settings'].pop('clients', None)
+    return canonical(value)
+
+
+def _api_address():
+    """host:port of the running Xray's API inbound, from the config 3x-ui
+    generated for it, or None when it cannot be read."""
+    path = PANEL / 'bin/config.json'
+    try:
+        safe_file(path, 16777216)
+        config = json.loads(path.read_text())
+        tag = config['api']['tag']
+        for inbound in config.get('inbounds') or []:
+            if isinstance(inbound, dict) and tag and inbound.get('tag') == tag:
+                port = inbound.get('port')
+                if type(port) is int and (inbound.get('listen') or '127.0.0.1') == '127.0.0.1':
+                    return '127.0.0.1:%d' % port
+    except (OSError, ValueError, KeyError, TypeError, PanelError):
+        pass
+    return None
+
+
+def _live_clients(address, tag):
+    """(email, id, flow) of every user the running Xray serves on inbound
+    tag, or None when its API does not answer. Kept in memory only: the
+    reply carries client UUIDs."""
+    if not isinstance(tag, str) or not tag:
+        return None
+    try:
+        reply = json.loads(command([str(PANEL / 'bin/xray-linux-amd64'), 'api', 'inbounduser',
+                                    '-server=' + address, '-timeout=3', '-tag=' + tag], timeout=10).decode())
+        return {(u['email'], u['account']['id'], u['account'].get('flow') or '')
+                for u in reply.get('users') or []}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, PanelError, subprocess.SubprocessError):
+        return None
+
+
+def _wanted_clients(row):
+    try:
+        return {(c['email'], c['id'], c.get('flow') or '')
+                for c in normal(row)['settings']['clients'] if c.get('enable', True)}
+    except (KeyError, TypeError):
+        return None
+
+
+def needs_restart(store, p, rows, job_id):
+    """Whether Xray must restart to serve what this job wrote.
+
+    3x-ui applies a client change to the running Xray through its API, and
+    a restart costs every VLESS user the connection (REALITY inbounds take
+    10-15 s to pass traffic again). It is skipped only when every inbound of
+    the job differs from its state before the job in clients alone, and the
+    running Xray serves exactly the enabled clients of each such inbound.
+    Anything else, or an API that does not answer, restarts as before."""
+    if any('adoption' in r for r in p['resources']):
+        return True
+    backup = store.directory / ('vless-backup-' + job_id + '.json')
+    try:
+        safe_file(backup, 16777216)
+        before_rows = json.loads(backup.read_text()).get('rows', [])
+    except (OSError, ValueError, AttributeError, PanelError):
+        return True
+    address = None
+    for r in p['resources']:
+        before = locate(before_rows, p['workspaceId'], r['id'])
+        after = locate(rows, p['workspaceId'], r['id'])
+        if before is None and after is None:
+            continue
+        if before is None or after is None or _skeleton(before) != _skeleton(after):
+            return True
+        if canonical(normal(before)) == canonical(normal(after)) or not after.get('enable'):
+            continue  # Untouched, or an inbound the running Xray does not serve.
+        address = address or _api_address()
+        wanted = _wanted_clients(after)
+        if address is None or wanted is None or _live_clients(address, after.get('tag')) != wanted:
+            return True
+    return False
+
+
 class VlessApply:
     def __init__(self, store, req):
         self.store, self.req = store, req
@@ -857,7 +940,8 @@ class VlessApply:
                 self.store.checkpoint(job_id, checkpoint + 1, 'vless_applying', self.req['count'])
             return
         else:
-            restart(api)
+            if needs_restart(self.store, p, api.call('/panel/api/inbounds/list'), job_id):
+                restart(api)
             for r in state(self.store, p['panelId'], pending_job=job_id, api=api):
                 if r['workspaceId'] == p['workspaceId'] and not r['confirmed']: raise VlessError('vless_conflict')
             code = 'vless_checking'
