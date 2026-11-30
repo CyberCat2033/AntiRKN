@@ -20,6 +20,13 @@ import javax.net.ssl.SNIHostName
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 
+/**
+ * A complete status line (up to LF) that is 200 with or without a reason phrase.
+ * Same grammar as `httpStatusLineAccepted` in socket_ip_probe_transport.dart; both
+ * follow test/fixtures/http_status_line_cases.json.
+ */
+private val HTTP_STATUS_LINE = Regex("^HTTP/1\\.[01] 200( [^\\r\\n]*)?\\r?\\n")
+
 /** Only per-socket binding; never changes the process route or bypasses a VPN. */
 class IpDiagnosticsBridge(private val activity: Activity, messenger: BinaryMessenger) {
     private val channel = MethodChannel(messenger, "org.antirkn/ip_diagnostics")
@@ -103,7 +110,7 @@ class IpDiagnosticsBridge(private val activity: Activity, messenger: BinaryMesse
                                 if (value < 0) break
                                 text.append(value.toChar())
                                 if (value == 10) {
-                                    valid = if (mode == "http") text.startsWith("HTTP/1.1 200 ") || text.startsWith("HTTP/1.0 200 ")
+                                    valid = if (mode == "http") HTTP_STATUS_LINE.containsMatchIn(text)
                                         else Regex("(^|\\n)SSH-(2\\.0|1\\.99)-[^\\r\\n]+\\r?\\n").containsMatchIn(text)
                                     if (valid || mode == "http") break
                                 }

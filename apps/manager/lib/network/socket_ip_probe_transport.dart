@@ -21,6 +21,17 @@ String normalizeRouteTables(List<String> tables) => tables
     )
     .join('|');
 
+/// The HTTP control answers when a complete status line (up to LF) is 200
+/// with or without a reason phrase. A line cut off by EOF or the size limit,
+/// 204 and anything else do not. Android (`IpDiagnosticsBridge.kt`) uses the
+/// same grammar; both are checked against
+/// `test/fixtures/http_status_line_cases.json`.
+@visibleForTesting
+bool httpStatusLineAccepted(String received) =>
+    _httpStatusLine.hasMatch(received);
+
+final _httpStatusLine = RegExp(r'^HTTP/1\.[01] 200( [^\r\n]*)?\r?\n');
+
 /// Desktop sockets use the current OS route; route changes invalidate a run.
 class SocketIpProbeTransport implements IpProbeTransport {
   final _sockets = <Socket>{};
@@ -251,7 +262,7 @@ class SocketIpProbeTransport implements IpProbeTransport {
             final text = latin1.decode(bytes);
             final valid = target.kind == IpProbeKind.ssh
                 ? RegExp(r'(^|\n)SSH-(2\.0|1\.99)-[^\r\n]+\r?\n').hasMatch(text)
-                : RegExp(r'^HTTP/1\.[01] 200[ \r\n]').hasMatch(text);
+                : httpStatusLineAccepted(text);
             if (!done.isCompleted &&
                 (valid ||
                     bytes.length >= 8192 ||

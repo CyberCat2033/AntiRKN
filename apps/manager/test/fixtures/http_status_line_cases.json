@@ -1,0 +1,16 @@
+[
+  {"name": "200 with reason", "bytes": "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n", "expected": true},
+  {"name": "200 without reason, CRLF", "bytes": "HTTP/1.1 200\r\n", "expected": true},
+  {"name": "200 with empty reason", "bytes": "HTTP/1.0 200 \n", "expected": true},
+  {"name": "200 bare LF", "bytes": "HTTP/1.0 200 OK\n", "expected": true},
+  {"name": "204", "bytes": "HTTP/1.1 204 No Content\r\n", "expected": false},
+  {"name": "2000", "bytes": "HTTP/1.1 2000 OK\r\n", "expected": false},
+  {"name": "200 without LF", "bytes": "HTTP/1.1 200 OK", "expected": false},
+  {"name": "200 and CR only", "bytes": "HTTP/1.1 200 OK\r", "expected": false},
+  {"name": "200 with stray CR", "bytes": "HTTP/1.1 200 O\rK\r\n", "expected": false},
+  {"name": "404", "bytes": "HTTP/1.1 404 Not Found\r\n", "expected": false},
+  {"name": "HTTP/2", "bytes": "HTTP/2 200\r\n", "expected": false},
+  {"name": "leading junk", "bytes": "\r\nHTTP/1.1 200 OK\r\n", "expected": false},
+  {"name": "SSH banner", "bytes": "SSH-2.0-OpenSSH_9.6\r\n", "expected": false},
+  {"name": "empty", "bytes": "", "expected": false}
+]

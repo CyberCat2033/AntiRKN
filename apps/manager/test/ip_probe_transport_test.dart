@@ -73,6 +73,117 @@ void main() {
       startsWith('GET /0 HTTP/1.0\r\nHost: localhost'),
     );
   });
+  group('HTTP status line', () {
+    final cases =
+        (jsonDecode(
+                  File(
+                    'test/fixtures/http_status_line_cases.json',
+                  ).readAsStringSync(),
+                )
+                as List)
+            .cast<Map<String, dynamic>>();
+    for (final c in cases) {
+      test('${c['name']}: grammar', () {
+        expect(httpStatusLineAccepted(c['bytes'] as String), c['expected']);
+      });
+      test('${c['name']}: over a socket', () async {
+        server.listen((s) async {
+          connections.add(s);
+          s.add(latin1.encode(c['bytes'] as String));
+          await s.flush();
+          await s.close(); // EOF ends whatever was not a full line.
+        });
+        expect(
+          (await probe(IpProbeKind.http)).status,
+          c['expected'] == true
+              ? IpProbeStatus.reachable
+              : IpProbeStatus.protocolError,
+        );
+      });
+    }
+    Future<IpProbeStatus> chunked(List<String> parts, {bool close = false}) {
+      server.listen((s) async {
+        connections.add(s);
+        for (final part in parts) {
+          s.add(latin1.encode(part));
+          await s.flush();
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        if (close) await s.close();
+      });
+      return probe(
+        IpProbeKind.http,
+        timeout: const Duration(milliseconds: 500),
+      ).then((r) => r.status);
+    }
+
+    test('a status split across packets is read whole', () async {
+      expect(
+        await chunked(['HTT', 'P/1.1 2', '00 O', 'K\r', '\n']),
+        IpProbeStatus.reachable,
+      );
+    });
+    test('a split exactly before LF waits for it', () async {
+      expect(
+        await chunked(['HTTP/1.1 200 OK\r', '\n']),
+        IpProbeStatus.reachable,
+      );
+    });
+    test('a split before LF still rejects 204', () async {
+      expect(
+        await chunked(['HTTP/1.1 204 No Content\r', '\n']),
+        IpProbeStatus.protocolError,
+      );
+    });
+    test('EOF before LF is a protocol error, not accepted', () async {
+      expect(
+        await chunked(['HTTP/1.1 200 OK'], close: true),
+        IpProbeStatus.protocolError,
+      );
+    });
+    test('a status line is not accepted before its LF arrives', () async {
+      // The service stays silent after "200 OK": a deadline, not success.
+      expect(await chunked(['HTTP/1.1 200 OK']), IpProbeStatus.timeout);
+    });
+    test('the size limit ends a line that never finishes', () async {
+      expect(
+        await chunked(['HTTP/1.1 200 ${'A' * 9000}']),
+        IpProbeStatus.protocolError,
+      );
+    });
+    test('a line ending inside the limit is accepted', () async {
+      expect(
+        await chunked(['HTTP/1.1 200 ${'A' * 8000}\r\n']),
+        IpProbeStatus.reachable,
+      );
+    });
+    test('an SSH banner is not an HTTP answer', () async {
+      expect(
+        await chunked(['SSH-2.0-TestServer\r\n']),
+        IpProbeStatus.protocolError,
+      );
+    });
+    test('SSH banner still works split across packets', () async {
+      server.listen((s) async {
+        connections.add(s);
+        s.add(ascii.encode('SSH-2.0-Te'));
+        await s.flush();
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        s.add(ascii.encode('st\r\n'));
+      });
+      expect((await probe(IpProbeKind.ssh)).status, IpProbeStatus.reachable);
+    });
+    test('a silent service is a timeout', () async {
+      server.listen(connections.add);
+      expect(
+        (await probe(
+          IpProbeKind.http,
+          timeout: const Duration(milliseconds: 40),
+        )).status,
+        IpProbeStatus.timeout,
+      );
+    });
+  });
   test('wrong banner is a protocol result, not a timeout', () async {
     server.listen((s) async {
       connections.add(s);
