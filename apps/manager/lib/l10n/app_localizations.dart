@@ -8735,7 +8735,7 @@ abstract class AppLocalizations {
   /// No description provided for @uiAboutHelp.
   ///
   /// In en, this message translates to:
-  /// **'Purpose, licenses, source code'**
+  /// **'Version, licenses, source code'**
   String get uiAboutHelp;
 
   /// No description provided for @aboutPurposeTitle.
@@ -8797,6 +8797,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Opens in the browser'**
   String get aboutOpensBrowser;
+
+  /// No description provided for @aboutVersionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Version'**
+  String get aboutVersionTitle;
+
+  /// No description provided for @aboutApp.
+  ///
+  /// In en, this message translates to:
+  /// **'App'**
+  String get aboutApp;
+
+  /// No description provided for @aboutAppVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'{version} · build {build}'**
+  String aboutAppVersion(String version, int build);
+
+  /// No description provided for @aboutVersionUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Version unknown'**
+  String get aboutVersionUnknown;
+
+  /// No description provided for @aboutPlatform.
+  ///
+  /// In en, this message translates to:
+  /// **'Platform'**
+  String get aboutPlatform;
+
+  /// No description provided for @aboutRunner.
+  ///
+  /// In en, this message translates to:
+  /// **'Server runner'**
+  String get aboutRunner;
+
+  /// No description provided for @aboutRunnerHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Bundled with the app, installed on servers on connect'**
+  String get aboutRunnerHelp;
+
+  /// No description provided for @aboutMihomo.
+  ///
+  /// In en, this message translates to:
+  /// **'Mihomo core'**
+  String get aboutMihomo;
+
+  /// No description provided for @aboutCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy details'**
+  String get aboutCopy;
+
+  /// No description provided for @aboutCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Details copied'**
+  String get aboutCopied;
+
+  /// No description provided for @aboutInstallAppImage.
+  ///
+  /// In en, this message translates to:
+  /// **'AppImage'**
+  String get aboutInstallAppImage;
+
+  /// No description provided for @aboutInstallTarball.
+  ///
+  /// In en, this message translates to:
+  /// **'archive'**
+  String get aboutInstallTarball;
+
+  /// No description provided for @aboutInstallWindowsInstaller.
+  ///
+  /// In en, this message translates to:
+  /// **'installer'**
+  String get aboutInstallWindowsInstaller;
+
+  /// No description provided for @aboutInstallWindowsPortable.
+  ///
+  /// In en, this message translates to:
+  /// **'portable'**
+  String get aboutInstallWindowsPortable;
 
   /// No description provided for @licensesVersion.
   ///

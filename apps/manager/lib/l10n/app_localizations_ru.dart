@@ -5077,7 +5077,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get uiAbout => 'О приложении';
 
   @override
-  String get uiAboutHelp => 'Назначение, лицензии, исходный код';
+  String get uiAboutHelp => 'Версия, лицензии, исходный код';
 
   @override
   String get aboutPurposeTitle => 'Назначение';
@@ -5110,6 +5110,51 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get aboutOpensBrowser => 'Откроется в браузере';
+
+  @override
+  String get aboutVersionTitle => 'Версия';
+
+  @override
+  String get aboutApp => 'Приложение';
+
+  @override
+  String aboutAppVersion(String version, int build) {
+    return '$version · сборка $build';
+  }
+
+  @override
+  String get aboutVersionUnknown => 'Версия неизвестна';
+
+  @override
+  String get aboutPlatform => 'Платформа';
+
+  @override
+  String get aboutRunner => 'Серверный runner';
+
+  @override
+  String get aboutRunnerHelp =>
+      'Встроен в приложение, ставится на серверы при подключении';
+
+  @override
+  String get aboutMihomo => 'Ядро Mihomo';
+
+  @override
+  String get aboutCopy => 'Скопировать сведения';
+
+  @override
+  String get aboutCopied => 'Сведения скопированы';
+
+  @override
+  String get aboutInstallAppImage => 'AppImage';
+
+  @override
+  String get aboutInstallTarball => 'архив';
+
+  @override
+  String get aboutInstallWindowsInstaller => 'установщик';
+
+  @override
+  String get aboutInstallWindowsPortable => 'портативная';
 
   @override
   String licensesVersion(String version) {

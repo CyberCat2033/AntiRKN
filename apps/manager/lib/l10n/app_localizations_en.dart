@@ -5060,7 +5060,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get uiAbout => 'About';
 
   @override
-  String get uiAboutHelp => 'Purpose, licenses, source code';
+  String get uiAboutHelp => 'Version, licenses, source code';
 
   @override
   String get aboutPurposeTitle => 'Purpose';
@@ -5093,6 +5093,51 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aboutOpensBrowser => 'Opens in the browser';
+
+  @override
+  String get aboutVersionTitle => 'Version';
+
+  @override
+  String get aboutApp => 'App';
+
+  @override
+  String aboutAppVersion(String version, int build) {
+    return '$version · build $build';
+  }
+
+  @override
+  String get aboutVersionUnknown => 'Version unknown';
+
+  @override
+  String get aboutPlatform => 'Platform';
+
+  @override
+  String get aboutRunner => 'Server runner';
+
+  @override
+  String get aboutRunnerHelp =>
+      'Bundled with the app, installed on servers on connect';
+
+  @override
+  String get aboutMihomo => 'Mihomo core';
+
+  @override
+  String get aboutCopy => 'Copy details';
+
+  @override
+  String get aboutCopied => 'Details copied';
+
+  @override
+  String get aboutInstallAppImage => 'AppImage';
+
+  @override
+  String get aboutInstallTarball => 'archive';
+
+  @override
+  String get aboutInstallWindowsInstaller => 'installer';
+
+  @override
+  String get aboutInstallWindowsPortable => 'portable';
 
   @override
   String licensesVersion(String version) {
