@@ -18,7 +18,7 @@ import 'package:flutter/services.dart';
 
 import 'l10n/app_localizations.dart';
 import 'licenses_page.dart';
-import 'update/app_update_controller.dart';
+import 'update/app_update_platform.dart' show readInstalledApp;
 
 const appLicenseAsset = 'assets/legal/LICENSE';
 final appRepository = Uri.parse('https://github.com/CyberCat2033/AntiRKN');
@@ -66,7 +66,7 @@ class AppBuildInfo {
     this.dartVersion,
   });
 
-  /// The running process: the installed app from the update scope and the
+  /// The running process: the installed app from the platform and the
   /// OS and CPU the Dart VM reports.
   factory AppBuildInfo.current(InstalledApp? installed) => AppBuildInfo(
     installed: installed,
@@ -143,17 +143,19 @@ class AppBuildInfo {
 
 /// Settings → About: version, purpose of the app, licenses and source code.
 class AboutSettings extends StatelessWidget {
-  const AboutSettings({required this.motion, this.info, super.key});
+  const AboutSettings({required this.motion, this.installedApp, super.key});
   final MotionPreference motion;
-
-  /// Overrides [AppBuildInfo.current] in tests.
-  final AppBuildInfo? info;
+  final Future<InstalledApp?>? installedApp;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => FutureBuilder<InstalledApp?>(
+    future: installedApp ?? readInstalledApp(),
+    builder: (context, snapshot) =>
+        _buildContent(context, AppBuildInfo.current(snapshot.data)),
+  );
+
+  Widget _buildContent(BuildContext context, AppBuildInfo build) {
     final l = AppLocalizations.of(context);
-    final installed = AppUpdateScope.of(context)?.installed;
-    final build = info ?? AppBuildInfo.current(installed);
     final version = build.installed?.version;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -110,8 +110,13 @@ final class AppUpdateUnavailable implements Exception {
 String appUpdateUnavailableCode(Object error) =>
     error is AppUpdateUnavailable ? error.code : error.runtimeType.toString();
 
-/// What is installed here, or null where updates are not supported.
-Future<InstalledApp?> readInstalledApp() async {
+final _installedApp = _readInstalledApp();
+
+/// Platform metadata for the running build, shared by About and the updater.
+/// Returns null on unsupported platforms.
+Future<InstalledApp?> readInstalledApp() => _installedApp;
+
+Future<InstalledApp?> _readInstalledApp() async {
   if (Platform.isAndroid) {
     final info = await _channel.invokeMapMethod<String, Object?>('info');
     final versionCode = (info?['versionCode'] as num?)?.toInt() ?? 0;
@@ -156,6 +161,7 @@ Future<InstalledApp?> readInstalledApp() async {
 Future<AppUpdateController> createAppUpdateController(
   SettingsStore settings, {
   Future<void> Function()? prepareExit,
+  Future<InstalledApp?>? installedApp,
 }) async {
   final updateSettings = AppUpdateSettingsStore(settings);
 
@@ -164,7 +170,7 @@ Future<AppUpdateController> createAppUpdateController(
   }
 
   try {
-    final installed = await readInstalledApp();
+    final installed = await (installedApp ?? readInstalledApp());
     if (installed == null) {
       syncDiag('app_update unavailable reason=unsupported_platform');
       return AppUpdateController(settings: updateSettings, openUrl: open);

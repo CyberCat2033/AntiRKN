@@ -5,10 +5,23 @@ import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:antirkn_manager/about_settings.dart';
 import 'package:antirkn_manager/l10n/app_localizations.dart';
 import 'package:antirkn_manager/licenses_page.dart';
+import 'package:antirkn_manager/update/app_update_controller.dart';
+import 'package:antirkn_manager/update/app_update_platform.dart'
+    show createAppUpdateController, readInstalledApp;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'app_update_test.dart' show Settings;
+
+Widget _aboutPage(Widget child) => MaterialApp(
+  locale: const Locale('en'),
+  theme: AppTheme.create(Brightness.light),
+  supportedLocales: AppLocalizations.supportedLocales,
+  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  home: Scaffold(body: SingleChildScrollView(child: child)),
+);
 
 void main() {
   test('the bundled license is the repository LICENSE', () {
@@ -36,18 +49,132 @@ void main() {
     );
   });
 
-  testWidgets('About opens the licenses page', (tester) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        locale: const Locale('en'),
-        supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        home: const Scaffold(
-          body: SingleChildScrollView(
-            child: AboutSettings(motion: MotionPreference.off),
+  testWidgets(
+    'About shows the installed build when update setup fails',
+    (tester) async {
+      final messenger = tester.binding.defaultBinaryMessenger;
+      const assets = 'flutter/assets';
+      var versionReads = 0;
+      rootBundle.evict('version.json');
+      messenger.setMockMessageHandler(assets, (message) async {
+        if (const StringCodec().decodeMessage(message) != 'version.json') {
+          return messenger.delegate.send(assets, message);
+        }
+        versionReads++;
+        return const StringCodec().encodeMessage(
+          '{"version":"0.1.6","build_number":"7"}',
+        );
+      });
+      addTearDown(() {
+        messenger.setMockMessageHandler(assets, null);
+        rootBundle.evict('version.json');
+      });
+
+      const paths = MethodChannel('plugins.flutter.io/path_provider');
+      var cacheRequests = 0;
+      messenger.setMockMethodCallHandler(paths, (call) async {
+        expect(call.method, 'getTemporaryDirectory');
+        if (++cacheRequests == 1) {
+          throw PlatformException(code: 'cache-unavailable');
+        }
+        return Directory.systemTemp.path;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
+
+      String? copied;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+
+      final settings = Settings();
+      final updates = (await tester.runAsync(
+        () => createAppUpdateController(settings),
+      ))!;
+      addTearDown(updates.dispose);
+      expect(updates.state, isA<AppUpdateUnavailable>());
+      expect(cacheRequests, 1);
+      expect(versionReads, 1);
+      rootBundle.evict('version.json');
+
+      await tester.pumpWidget(
+        _aboutPage(
+          AppUpdateScope(
+            controller: updates,
+            child: const AboutSettings(motion: MotionPreference.off),
           ),
         ),
-      ),
+      );
+      // The platform read started outside the widget test's fake clock.
+      final installed = await tester.runAsync(readInstalledApp);
+      await tester.pumpAndSettle();
+      expect(find.text('0.1.6 · build 7'), findsOneWidget);
+
+      final info = AppBuildInfo.current(installed);
+      expect(find.textContaining('v${info.runnerVersion}'), findsOneWidget);
+      expect(find.text(info.mihomoVersion), findsOneWidget);
+      expect(find.textContaining(info.runnerRelease), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('about-copy')));
+      await tester.pump();
+      expect(copied, contains('AntiRKN 0.1.6 · build 7'));
+      expect(
+        copied,
+        contains(
+          'Server runner: v${info.runnerVersion} (${info.runnerRelease})',
+        ),
+      );
+      expect(copied, contains('Update channel: stable'));
+      expect(find.text('Details copied'), findsOneWidget);
+
+      final available = (await tester.runAsync(
+        () => createAppUpdateController(settings),
+      ))!;
+      addTearDown(available.dispose);
+      expect(available.state, isA<AppUpdateIdle>());
+      expect(available.installed, same(info.installed));
+      expect(cacheRequests, 2);
+      expect(versionReads, 1);
+    },
+    skip: !Platform.isLinux,
+  );
+
+  for (final (reason, loadInstalled)
+      in <(String, Future<InstalledApp?> Function())>[
+        ('the version read fails', () async => throw const FormatException()),
+        ('the platform is unsupported', () async => null),
+      ]) {
+    testWidgets('About shows an unknown version when $reason', (tester) async {
+      final installedApp = loadInstalled();
+      final updates = await createAppUpdateController(
+        Settings(),
+        installedApp: installedApp,
+      );
+      addTearDown(updates.dispose);
+      expect(updates.state, isA<AppUpdateUnavailable>());
+
+      await tester.pumpWidget(
+        _aboutPage(
+          AboutSettings(
+            motion: MotionPreference.off,
+            installedApp: installedApp,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Version unknown'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('About opens the licenses page', (tester) async {
+    await tester.pumpWidget(
+      _aboutPage(const AboutSettings(motion: MotionPreference.off)),
     );
     expect(find.textContaining('not a VPN service'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const ValueKey('about-licenses')));
@@ -59,19 +186,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('About shows the build and copies it for a bug report', (
-    tester,
-  ) async {
-    String? copied;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        if (call.method == 'Clipboard.setData') {
-          copied = (call.arguments as Map)['text'] as String;
-        }
-        return null;
-      },
-    );
+  test('the build report includes platform and diagnostic details', () {
     const info = AppBuildInfo(
       installed: InstalledApp(
         platform: AppUpdatePlatform.linux,
@@ -89,37 +204,15 @@ void main() {
       flutterVersion: '3.41.2',
       dartVersion: '3.11.0',
     );
-    await tester.pumpWidget(
-      MaterialApp(
-        locale: const Locale('en'),
-        supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        home: const Scaffold(
-          body: SingleChildScrollView(
-            child: AboutSettings(motion: MotionPreference.off, info: info),
-          ),
-        ),
-      ),
-    );
-    expect(find.text('0.1.6 · build 7'), findsOneWidget);
-    expect(find.text('Linux x64 · AppImage'), findsOneWidget);
-    expect(find.textContaining('v90'), findsOneWidget);
-    expect(find.text('1.19.34'), findsOneWidget);
-    // The release hash is for support only, not the main view.
-    expect(find.textContaining('abc123'), findsNothing);
-
-    await tester.tap(find.byKey(const ValueKey('about-copy')));
-    await tester.pump();
-    expect(copied, contains('AntiRKN 0.1.6 · build 7'));
-    expect(copied, contains('Server runner: v90 (abc123)'));
-    expect(copied, contains('OS: Ubuntu 24.04'));
-    expect(copied, contains('Commit: abcdef012345'));
-    expect(copied, contains('Update channel: stable'));
-    expect(copied, contains('Flutter: 3.41.2'));
-    expect(copied, contains('Dart: 3.11.0'));
-    // Technical values stay off the screen.
-    expect(find.textContaining('abcdef012345'), findsNothing);
-    expect(find.text('Details copied'), findsOneWidget);
+    final report = info.report(lookupAppLocalizations(const Locale('en')));
+    expect(report, contains('AntiRKN 0.1.6 · build 7'));
+    expect(report, contains('Platform: Linux x64 · AppImage'));
+    expect(report, contains('Server runner: v90 (abc123)'));
+    expect(report, contains('OS: Ubuntu 24.04'));
+    expect(report, contains('Commit: abcdef012345'));
+    expect(report, contains('Update channel: stable'));
+    expect(report, contains('Flutter: 3.41.2'));
+    expect(report, contains('Dart: 3.11.0'));
   });
 
   test('the current build carries the bundled runner and Mihomo', () {
