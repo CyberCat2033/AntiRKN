@@ -105,7 +105,7 @@ abstract interface class PublicationRemoteStore {
 const publicationProfileLimit = 4 * 1024 * 1024;
 
 /// The snapshot is meaningful only while its local stamp and profile head are
-/// still current. Ancestors prove causality; wall-clock timestamps never do.
+/// still current.
 final class PublicationDraft {
   PublicationDraft({
     required this.workspaceId,
@@ -116,11 +116,9 @@ final class PublicationDraft {
     required this.hash,
     required this.stamp,
     required this.bytes,
-    required Set<String> ancestors,
-  }) : ancestors = Set.unmodifiable(ancestors);
+  });
   final String workspaceId, deviceId, userId, name, headId, hash, stamp;
   final Uint8List bytes;
-  final Set<String> ancestors;
   @override
   String toString() => 'PublicationDraft(<private>)';
 }

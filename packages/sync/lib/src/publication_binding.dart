@@ -398,10 +398,8 @@ extension PublicationBinding on PublicationCoordinator {
     }
     final snapshot = await _snapshot(fileId);
     file = snapshot.$1;
-    final head = file.properties['antirknHead'];
     if (file.properties['antirknUser'] != entry['owner'] ||
-        file.properties['antirknWorkspace'] != draft.workspaceId ||
-        head != draft.headId && !draft.ancestors.contains(head)) {
+        file.properties['antirknWorkspace'] != draft.workspaceId) {
       throw const PublicationFailure(PublicationIssue.conflict);
     }
     if (intent['access'] == 'link') {

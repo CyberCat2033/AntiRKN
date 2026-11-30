@@ -503,7 +503,6 @@ void main() {
           stamp: 'stamp-1',
           bytes: Uint8List.fromList(profileBytes),
           deviceId: 'dev-1',
-          ancestors: const <String>{},
         );
 
         await vpnStore.writeVpn(
@@ -596,7 +595,6 @@ void main() {
           stamp: 'stamp-1',
           bytes: Uint8List.fromList(u1Bytes),
           deviceId: 'dev-1',
-          ancestors: const <String>{},
         );
 
         await vpnStore.writeVpn(

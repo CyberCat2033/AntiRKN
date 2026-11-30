@@ -105,7 +105,6 @@ Future<PublicationDraft> _draft(
   String device,
   String head,
   String yaml,
-  Set<String> ancestors,
 ) async {
   final bytes = Uint8List.fromList(utf8.encode(yaml));
   return PublicationDraft(
@@ -119,7 +118,6 @@ Future<PublicationDraft> _draft(
     )).bytes.map((v) => v.toRadixString(16).padLeft(2, '0')).join(),
     stamp: head,
     bytes: bytes,
-    ancestors: ancestors,
   );
 }
 
@@ -159,24 +157,18 @@ Future<void> main() async {
     final user = '1' * 32, head = '2' * 32;
     const one =
         'mode: rule\nproxies: []\nrules: ["MATCH,DIRECT"]\n# synthetic one\n';
-    final a = _Repository(
-      await _draft(user, '3' * 32, head, one, {}),
-      settings,
-    );
-    final b = _Repository(
-      await _draft(user, '4' * 32, head, one, {}),
-      settings,
-    );
+    final a = _Repository(await _draft(user, '3' * 32, head, one), settings);
+    final b = _Repository(await _draft(user, '4' * 32, head, one), settings);
     final ca = PublicationCoordinator(repository: a, remote: remote),
         cb = PublicationCoordinator(repository: b, remote: remote);
     final both = await Future.wait([
-      ca.publish(user, force: true),
-      cb.publish(user, force: true),
+      ca.publish(user, retryNow: true),
+      cb.publish(user, retryNow: true),
     ]);
     // A transient permission propagation race can require an ordinary retry.
     for (final pair in [(ca, a), (cb, b)]) {
       if (jsonDecode(pair.$2.queues[user]!)['status'] != 'published') {
-        await pair.$1.publish(user, force: true);
+        await pair.$1.publish(user, retryNow: true);
       }
     }
     check(
@@ -193,7 +185,7 @@ Future<void> main() async {
     await PublicationCoordinator(
       repository: b,
       remote: remote,
-    ).publish(user, force: true);
+    ).publish(user, retryNow: true);
     check(
       'receiver_no_repeat_upload',
       http.counts['POST'] == posts && http.counts['PUT'] == puts,
@@ -203,9 +195,8 @@ Future<void> main() async {
       '3' * 32,
       '5' * 32,
       one.replaceFirst('one', 'two'),
-      {head},
     );
-    final updated = await ca.publish(user, force: true);
+    final updated = await ca.publish(user, retryNow: true);
     check('update_published', updated?['status'] == 'published');
     final next = jsonDecode(a.docs['result/$user']!) as Map<String, dynamic>;
     check(
@@ -216,13 +207,13 @@ Future<void> main() async {
     check('previous_url_downloads_new_yaml_without_auth', true);
     check(
       'stale_device_blocked',
-      (await cb.publish(user, force: true))?['issue'] == 'conflict',
+      (await cb.publish(user, retryNow: true))?['issue'] == 'conflict',
     );
     await remote.verifyPublicLink(first['url'] as String, a.draft.bytes);
     check('stale_device_did_not_overwrite', true);
     final privateUser = '6' * 32;
     final p = _Repository(
-      await _draft(privateUser, '3' * 32, '7' * 32, one, {}),
+      await _draft(privateUser, '3' * 32, '7' * 32, one),
       canonicalJson(
         PublicationSettings(
           accountKey: tokens.accountKey,
@@ -237,7 +228,7 @@ Future<void> main() async {
       (await PublicationCoordinator(
             repository: p,
             remote: remote,
-          ).publish(privateUser, force: true))?['status'] ==
+          ).publish(privateUser, retryNow: true))?['status'] ==
           'published',
     );
     final privateResult =

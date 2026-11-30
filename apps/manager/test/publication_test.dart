@@ -341,7 +341,6 @@ void main() {
         hash: saved['hash'] as String,
         stamp: 'stamp-alice',
         bytes: Uint8List.fromList(utf8.encode(saved['yaml'] as String)),
-        ancestors: {},
       );
       repo.docs['settings'] = canonicalJson(
         const PublicationSettings(
@@ -417,7 +416,6 @@ void main() {
       hash: profile['hash'] as String,
       stamp: 'stamp-${user.id}',
       bytes: Uint8List.fromList(utf8.encode(profile['yaml'] as String)),
-      ancestors: {},
     );
     repo.docs['settings'] = canonicalJson(
       const PublicationSettings(
@@ -505,7 +503,6 @@ void main() {
         hash: profile['hash'] as String,
         stamp: 'stamp-$i',
         bytes: Uint8List.fromList(utf8.encode(profile['yaml'] as String)),
-        ancestors: {},
       );
     }
     repo.docs['settings'] = canonicalJson(
@@ -565,7 +562,6 @@ void main() {
       hash: profile['hash'] as String,
       stamp: 'stamp-${user.id}',
       bytes: Uint8List.fromList(utf8.encode(profile['yaml'] as String)),
-      ancestors: {},
     );
     repo.docs['settings'] = canonicalJson(
       const PublicationSettings(
@@ -671,7 +667,6 @@ void main() {
           hash: profile['hash'] as String,
           stamp: 'stamp-$id',
           bytes: Uint8List.fromList(utf8.encode(profile['yaml'] as String)),
-          ancestors: {},
         );
       }
       await c.configure(PublicationAccess.private);
@@ -895,7 +890,6 @@ void main() {
         hash: savedHash,
         stamp: 'retained-profile',
         bytes: Uint8List.fromList(utf8.encode(savedYaml)),
-        ancestors: {'h' * 64},
       );
       remote.folders['folder'] = const PublicationFile(
         id: 'folder',
@@ -1103,7 +1097,6 @@ void main() {
         hash: savedHash,
         stamp: 'stamp-1',
         bytes: Uint8List.fromList(utf8.encode(savedYaml)),
-        ancestors: {},
       );
       repo.draft = draft;
       c.settings = const PublicationSettings(
@@ -1220,7 +1213,6 @@ void main() {
         hash: savedHash,
         stamp: 'stamp-1',
         bytes: Uint8List.fromList(utf8.encode(savedYaml)),
-        ancestors: {},
       );
       repo.draft = draft;
       final settings = const PublicationSettings(
@@ -1311,7 +1303,6 @@ void main() {
         hash: savedHash,
         stamp: 'stamp-1',
         bytes: Uint8List.fromList(utf8.encode(savedYaml)),
-        ancestors: {},
       );
       repo.draft = draft;
       final settings = const PublicationSettings(
@@ -1480,7 +1471,6 @@ void main() {
         hash: aliceSaved['hash'] as String,
         stamp: 'stamp-alice',
         bytes: Uint8List.fromList(utf8.encode(aliceSaved['yaml'] as String)),
-        ancestors: {},
       );
       final bobDraft = PublicationDraft(
         workspaceId: vpn.workspace.id,
@@ -1491,7 +1481,6 @@ void main() {
         hash: bobSaved['hash'] as String,
         stamp: 'stamp-bob',
         bytes: Uint8List.fromList(utf8.encode(bobSaved['yaml'] as String)),
-        ancestors: {},
       );
 
       repo.drafts[fixtures.alice] = aliceDraft;
@@ -1594,7 +1583,6 @@ void main() {
         hash: aliceSaved['hash'] as String,
         stamp: 'stamp-alice',
         bytes: Uint8List.fromList(utf8.encode(aliceSaved['yaml'] as String)),
-        ancestors: {},
       );
       repo.drafts[fixtures.bob] = PublicationDraft(
         workspaceId: vpn.workspace.id,
@@ -1605,7 +1593,6 @@ void main() {
         hash: bobSaved['hash'] as String,
         stamp: 'stamp-bob',
         bytes: Uint8List.fromList(utf8.encode(bobSaved['yaml'] as String)),
-        ancestors: {},
       );
 
       final settings = const PublicationSettings(
@@ -1707,7 +1694,6 @@ void main() {
         hash: aliceSaved['hash'] as String,
         stamp: 'stamp-alice',
         bytes: Uint8List.fromList(utf8.encode(aliceSaved['yaml'] as String)),
-        ancestors: {},
       );
       repo.drafts[fixtures.bob] = PublicationDraft(
         workspaceId: vpn.workspace.id,
@@ -1718,7 +1704,6 @@ void main() {
         hash: bobSaved['hash'] as String,
         stamp: 'stamp-bob',
         bytes: Uint8List.fromList(utf8.encode(bobSaved['yaml'] as String)),
-        ancestors: {},
       );
 
       final settings = const PublicationSettings(
@@ -1892,7 +1877,6 @@ void main() {
         hash: aliceSaved['hash'] as String,
         stamp: 'stamp-1',
         bytes: Uint8List.fromList(utf8.encode(aliceSaved['yaml'] as String)),
-        ancestors: {},
       );
       repo.drafts[fixtures.bob] = PublicationDraft(
         workspaceId: vpn.workspace.id,
@@ -1903,7 +1887,6 @@ void main() {
         hash: bobSaved['hash'] as String,
         stamp: 'stamp-1',
         bytes: Uint8List.fromList(utf8.encode(bobSaved['yaml'] as String)),
-        ancestors: {},
       );
 
       final settings = const PublicationSettings(
@@ -2065,7 +2048,6 @@ void main() {
         hash: aliceSaved['hash'] as String,
         stamp: 'stamp-1',
         bytes: Uint8List.fromList(utf8.encode(aliceSaved['yaml'] as String)),
-        ancestors: {},
       );
       repo.drafts[fixtures.bob] = PublicationDraft(
         workspaceId: vpn.workspace.id,
@@ -2076,7 +2058,6 @@ void main() {
         hash: bobSaved['hash'] as String,
         stamp: 'stamp-1',
         bytes: Uint8List.fromList(utf8.encode(bobSaved['yaml'] as String)),
-        ancestors: {},
       );
 
       final settings = const PublicationSettings(
@@ -2178,7 +2159,6 @@ void main() {
           hash: saved['hash'] as String,
           stamp: 'stamp-$uid',
           bytes: Uint8List.fromList(utf8.encode(saved['yaml'] as String)),
-          ancestors: {},
         );
       }
 
@@ -2359,7 +2339,6 @@ void main() {
           hash: profile['hash'] as String,
           stamp: 'stamp-${user.id}',
           bytes: Uint8List.fromList(utf8.encode(profile['yaml'] as String)),
-          ancestors: {},
         );
         remote.folders['main-folder'] = PublicationFile(
           id: 'main-folder',

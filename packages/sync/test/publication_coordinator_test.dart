@@ -14,7 +14,6 @@ Future<String> hash(Uint8List b) async => (await Sha256().hash(
 )).bytes.map((v) => v.toRadixString(16).padLeft(2, '0')).join();
 Future<PublicationDraft> draft(
   String head, {
-  Set<String> ancestors = const {},
   String? content,
   String device = 'cccccccccccccccccccccccccccccccc',
   String? user,
@@ -29,7 +28,6 @@ Future<PublicationDraft> draft(
     hash: await hash(b),
     stamp: head,
     bytes: b,
-    ancestors: {head, ...ancestors},
   );
 }
 
@@ -391,8 +389,9 @@ PublicationCoordinator coordinator(Repository repo, Remote remote) =>
 Future<Map<String, dynamic>> publish(
   Repository repo,
   Remote remote, {
-  bool force = true,
-}) async => (await coordinator(repo, remote).publish(user, force: force))!;
+  bool retryNow = true,
+}) async =>
+    (await coordinator(repo, remote).publish(user, retryNow: retryNow))!;
 
 void main() {
   test(
@@ -505,7 +504,7 @@ void main() {
       final repo = Repository(await draft('head-1')), remote = Remote();
       await publish(repo, remote);
       final prior = repo.documents['result/$user'];
-      repo.current = await draft('head-2', ancestors: {'head-1'});
+      repo.current = await draft('head-2');
       remote.loseUpdate = true;
       expect((await publish(repo, remote))['issue'], 'network');
       expect(repo.documents['result/$user'], prior);
@@ -518,36 +517,17 @@ void main() {
       );
     },
   );
-  test('stalled old writer cannot overwrite a newer causal profile', () async {
-    final old = Repository(await draft('head-1')), remote = Remote();
-    await publish(old, remote);
-    old.current = await draft('head-2', ancestors: {'head-1'});
-    final newer = Repository(
-      await draft('head-3', ancestors: {'head-1', 'head-2'}),
+  test('another device\'s journal head on Drive is not a conflict: heads are '
+      'per device and restart after a pull', () async {
+    final repo = Repository(await draft('head-1')), remote = Remote();
+    await publish(repo, remote);
+    repo.current = await draft('head-2', device: 'd' * 32);
+    expect(
+      (await publish(repo, remote, retryNow: false))['status'],
+      'published',
     );
-    remote.pauseContent = utf8.decode(old.current!.bytes);
-    final stale = publish(old, remote, force: false);
-    await remote.paused.future;
-    expect((await publish(newer, remote))['status'], 'published');
-    remote.release.complete();
-    expect((await stale)['issue'], 'conflict');
-    expect(remote.blobs[remote.profileId]!.properties['antirknHead'], 'head-3');
-    expect(remote.updatedProfiles, 1);
+    expect(remote.blobs[remote.profileId]!.properties['antirknHead'], 'head-2');
   });
-  test(
-    'force publish overrides remote conflict when local draft is not a descendant of remote head',
-    () async {
-      final repo = Repository(await draft('head-1')), remote = Remote();
-      await publish(repo, remote);
-      repo.current = await draft('head-2', ancestors: {'unrelated-base'});
-      expect((await publish(repo, remote, force: false))['issue'], 'conflict');
-      expect((await publish(repo, remote, force: true))['status'], 'published');
-      expect(
-        remote.blobs[remote.profileId]!.properties['antirknHead'],
-        'head-2',
-      );
-    },
-  );
   test(
     'forceUpload overrides up-to-date hash and re-uploads profile bytes',
     () async {
@@ -557,12 +537,12 @@ void main() {
       await coordinator(
         repo,
         remote,
-      ).publish(user, force: true, forceUpload: false);
+      ).publish(user, retryNow: true, forceUpload: false);
       expect(remote.updatedProfiles, 0);
       await coordinator(
         repo,
         remote,
-      ).publish(user, force: true, forceUpload: true);
+      ).publish(user, retryNow: true, forceUpload: true);
       expect(remote.updatedProfiles, 1);
     },
   );
@@ -576,7 +556,7 @@ void main() {
       final file = remote.blobs[oldProfileId]!;
       file.content = bytes('external edit');
       file.version++;
-      repo.current = await draft('head-2', ancestors: {'head-1'});
+      repo.current = await draft('head-2');
       expect((await publish(repo, remote))['issue'], 'readback');
       expect(repo.documents['result/$user'], prior);
       expect(remote.updatedProfiles, 0);
@@ -600,7 +580,7 @@ void main() {
       final file = remote.blobs[oldProfileId]!;
       file.content = bytes('external edit on disk');
       file.version++;
-      final draft2 = await draft('head-2', ancestors: {'head-1'});
+      final draft2 = await draft('head-2');
       repo.current = draft2;
       // Normal publish is aborted due to readback mismatch
       expect((await publish(repo, remote))['issue'], 'readback');
@@ -610,7 +590,7 @@ void main() {
       final forced = await coordinator(
         repo,
         remote,
-      ).publish(user, force: true, forceUpload: true);
+      ).publish(user, retryNow: true, forceUpload: true);
       expect(forced?['status'], 'published');
       expect(forced?['issue'], isNull);
       expect(remote.updatedProfiles, 1);
@@ -684,7 +664,7 @@ void main() {
       expect(initialDoc['permissionId'], 'anyoneWithLink');
 
       // Update to head-2
-      repo.current = await draft('head-2', ancestors: {'head-1'});
+      repo.current = await draft('head-2');
       final updateResult = await publish(repo, remote);
       expect(updateResult['status'], 'published');
       expect(remote.createdProfiles, 1);
@@ -727,7 +707,7 @@ void main() {
           access: PublicationAccess.link,
         ).toJson(),
       );
-      repo.current = await draft('head-2', ancestors: {'head-1'});
+      repo.current = await draft('head-2');
       final linkResult = await publish(repo, remote);
       expect(linkResult['status'], 'published');
       expect(remote.enableLinkCalls, 1);
@@ -758,16 +738,8 @@ void main() {
       final batchCoord = coordinator(repo, remote);
       final registryDownloadsBefore = remote.registryDownloadCalls;
 
-      repo.drafts[user1] = await draft(
-        'head-2',
-        user: user1,
-        ancestors: {'head-1'},
-      );
-      repo.drafts[user2] = await draft(
-        'head-2',
-        user: user2,
-        ancestors: {'head-1'},
-      );
+      repo.drafts[user1] = await draft('head-2', user: user1);
+      repo.drafts[user2] = await draft('head-2', user: user2);
 
       final res1 = await batchCoord.publish(user1);
       expect(res1?['status'], 'published');
@@ -792,7 +764,7 @@ void main() {
       final profileDownloadsBeforeUpdate = remote.profileDownloadCalls;
 
       // Update to head-2 using the same coordinator
-      repo.current = await draft('head-2', ancestors: {'head-1'});
+      repo.current = await draft('head-2');
       final updateResult = await coord.publish(user);
       expect(updateResult?['status'], 'published');
       expect(remote.updatedProfiles, 1);
@@ -889,7 +861,7 @@ void main() {
       final forced = await coordinator(
         stale,
         remote,
-      ).publish(user, force: true, forceUpload: true);
+      ).publish(user, retryNow: true, forceUpload: true);
       expect(forced?['status'], 'published');
       expect(remote.blobs[remote.profileId]!.content, stale.current!.bytes);
       expect(tag(remote), 'snap:5');
@@ -970,7 +942,7 @@ void main() {
         (await coordinator(
           unbound,
           remote,
-        ).publish(user, force: true))?['status'],
+        ).publish(user, retryNow: true))?['status'],
         'published',
       );
       expect(tag(remote), 'none');
@@ -995,16 +967,25 @@ void main() {
       final remote = Remote();
       final repo = await device('one', deviceA);
       final coord = coordinator(repo, remote);
-      expect((await coord.publish(user, force: true))?['status'], 'published');
+      expect(
+        (await coord.publish(user, retryNow: true))?['status'],
+        'published',
+      );
       expect(repo.baselineReads, 1);
       repo
         ..current = await draft('two', device: deviceA)
         ..snapshot = 'snap:6';
-      expect((await coord.publish(user, force: true))?['status'], 'published');
+      expect(
+        (await coord.publish(user, retryNow: true))?['status'],
+        'published',
+      );
       expect(repo.baselineReads, 2);
       expect(tag(remote), 'snap:6');
       // An unchanged profile reuses it.
-      expect((await coord.publish(user, force: true))?['status'], 'published');
+      expect(
+        (await coord.publish(user, retryNow: true))?['status'],
+        'published',
+      );
       expect(repo.baselineReads, 2);
     });
     test('a new profile is created with its tag', () async {
@@ -1053,7 +1034,10 @@ void main() {
         ).toJson(),
       );
       final coord = coordinator(repo, remote);
-      expect((await coord.publish(user, force: true))?['status'], 'published');
+      expect(
+        (await coord.publish(user, retryNow: true))?['status'],
+        'published',
+      );
       remote.calls.clear();
       return (repo, remote, coord);
     }
@@ -1061,13 +1045,19 @@ void main() {
     test('unchanged profile with force reads the profile only: the registry '
         'entry is already known to this coordinator', () async {
       final (_, remote, coord) = await warm();
-      expect((await coord.publish(user, force: true))?['status'], 'published');
+      expect(
+        (await coord.publish(user, retryNow: true))?['status'],
+        'published',
+      );
       expect(remote.calls, ['getFile:profile']);
     });
     test('a new coordinator checks the registry once', () async {
       final (repo, remote, _) = await warm();
       final coord = coordinator(repo, remote);
-      expect((await coord.publish(user, force: true))?['status'], 'published');
+      expect(
+        (await coord.publish(user, retryNow: true))?['status'],
+        'published',
+      );
       expect(remote.calls, [
         'getFile:folder',
         'getFile:registry',
@@ -1076,13 +1066,19 @@ void main() {
         'getFile:profile',
       ]);
       remote.calls.clear();
-      expect((await coord.publish(user, force: true))?['status'], 'published');
+      expect(
+        (await coord.publish(user, retryNow: true))?['status'],
+        'published',
+      );
       expect(remote.calls, ['getFile:profile']);
     });
     test('changed existing profile adds only the conditional write', () async {
       final (repo, remote, coord) = await warm();
-      repo.current = await draft('head-2', ancestors: {'head-1'});
-      expect((await coord.publish(user, force: true))?['status'], 'published');
+      repo.current = await draft('head-2');
+      expect(
+        (await coord.publish(user, retryNow: true))?['status'],
+        'published',
+      );
       expect(remote.calls, ['getFile:profile', 'updateFile:profile']);
     });
     test('a changed profile whose etag this device did not record is written '
@@ -1099,8 +1095,11 @@ void main() {
         ...result,
         'etag': '"stale"',
       });
-      repo.current = await draft('head-2', ancestors: {'head-1'});
-      expect((await coord.publish(user, force: true))?['status'], 'published');
+      repo.current = await draft('head-2');
+      expect(
+        (await coord.publish(user, retryNow: true))?['status'],
+        'published',
+      );
       expect(remote.calls, [
         'checkPrivate',
         'getFile:profile',
@@ -1118,8 +1117,11 @@ void main() {
         final file = remote.blobs[remote.profileId]!;
         file.content = bytes('external edit');
         file.version++;
-        repo.current = await draft('head-2', ancestors: {'head-1'});
-        expect((await coord.publish(user, force: true))?['issue'], 'readback');
+        repo.current = await draft('head-2');
+        expect(
+          (await coord.publish(user, retryNow: true))?['issue'],
+          'readback',
+        );
         expect(remote.calls, ['getFile:profile']);
         expect(remote.updatedProfiles, 0);
       },
@@ -1133,14 +1135,20 @@ void main() {
         ...result,
         'etag': '"stale"',
       });
-      expect((await coord.publish(user, force: true))?['status'], 'published');
+      expect(
+        (await coord.publish(user, retryNow: true))?['status'],
+        'published',
+      );
       expect(remote.calls, ['getFile:profile']);
     });
     test('first publication with a link reads the created file back once and '
         'verifies the public bytes', () async {
       final (repo, remote, coord) = await warm();
       repo.drafts[user2] = await draft('head-1', user: user2);
-      expect((await coord.publish(user2, force: true))?['status'], 'published');
+      expect(
+        (await coord.publish(user2, retryNow: true))?['status'],
+        'published',
+      );
       expect(remote.calls, [
         'getFile:registry',
         'generateFileId',
@@ -1162,7 +1170,10 @@ void main() {
       );
       remote.latency = const Duration(milliseconds: 2);
       repo.drafts[user2] = await draft('head-1', user: user2);
-      expect((await coord.publish(user2, force: true))?['status'], 'published');
+      expect(
+        (await coord.publish(user2, retryNow: true))?['status'],
+        'published',
+      );
       expect(remote.calls, [
         'getFile:registry',
         'generateFileId',
@@ -1180,7 +1191,7 @@ void main() {
     test('a publicly shared file still fails the private policy', () async {
       final (_, remote, coord) = await warm(access: PublicationAccess.private);
       remote.shared.add(remote.profileId);
-      expect((await coord.publish(user, force: true))?['issue'], 'conflict');
+      expect((await coord.publish(user, retryNow: true))?['issue'], 'conflict');
       expect(remote.calls.where((c) => c.startsWith('update')), isEmpty);
     });
     test('parallel workers share one registry read', () async {
@@ -1191,13 +1202,16 @@ void main() {
       }
       final coord = coordinator(repo, remote);
       for (final id in users) {
-        expect((await coord.publish(id, force: true))?['status'], 'published');
+        expect(
+          (await coord.publish(id, retryNow: true))?['status'],
+          'published',
+        );
       }
       remote
         ..calls.clear()
         ..latency = const Duration(milliseconds: 5);
       final results = await Future.wait([
-        for (final id in users) coord.publish(id, force: true),
+        for (final id in users) coord.publish(id, retryNow: true),
       ]);
       expect(results.map((r) => r?['status']), everyElement('published'));
       expect(remote.calls.where((c) => c == 'getFile:registry'), isEmpty);
@@ -1207,7 +1221,7 @@ void main() {
       remote.calls.clear();
       final next = coordinator(repo, remote);
       await Future.wait([
-        for (final id in users) next.publish(id, force: true),
+        for (final id in users) next.publish(id, retryNow: true),
       ]);
       expect(remote.calls.where((c) => c == 'download:registry'), hasLength(1));
       expect(remote.calls.where((c) => c == 'getFile:profile'), hasLength(4));
@@ -1221,7 +1235,7 @@ void main() {
       final coord = coordinator(repo, remote);
       remote.latency = const Duration(milliseconds: 2);
       final results = await Future.wait([
-        for (final id in users) coord.publish(id, force: true),
+        for (final id in users) coord.publish(id, retryNow: true),
       ]);
       expect(results.map((r) => r?['status']), everyElement('published'));
       final registry = remote.blobs.values.singleWhere(
@@ -1238,10 +1252,16 @@ void main() {
       final repo = Repository(await draft('head-1')),
           remote = UntrustedWriteRemote();
       final coord = coordinator(repo, remote);
-      expect((await coord.publish(user, force: true))?['status'], 'published');
+      expect(
+        (await coord.publish(user, retryNow: true))?['status'],
+        'published',
+      );
       remote.calls.clear();
       repo.drafts[user2] = await draft('head-1', user: user2);
-      expect((await coord.publish(user2, force: true))?['status'], 'published');
+      expect(
+        (await coord.publish(user2, retryNow: true))?['status'],
+        'published',
+      );
       final afterWrite = remote.calls.indexOf('updateFile:registry');
       expect(remote.calls.sublist(afterWrite + 1, afterWrite + 4), [
         'getFile:registry',

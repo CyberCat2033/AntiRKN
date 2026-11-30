@@ -738,7 +738,6 @@ class PublicationController extends ChangeNotifier {
                 // the coordinator's stored retry time.
                 publishQueue = await coordinator.publish(
                   user.id,
-                  force: true,
                   retryNow: force || forceUpload,
                   forceUpload: forceUpload,
                   cancellation: _cancel,
@@ -1165,7 +1164,7 @@ class PublicationController extends ChangeNotifier {
             cancel.check();
             final queue = await coordinator.publish(
               targetId,
-              force: true,
+              retryNow: true,
               cancellation: cancel,
             );
             if (queue != null) queues[targetId] = queue;

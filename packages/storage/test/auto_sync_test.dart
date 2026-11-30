@@ -283,8 +283,8 @@ void main() {
       await _upload(await session(first));
       await saveProfile('second current profile');
       expect(
-        (await first.readPublicationDraft(userId))!.ancestors,
-        contains(firstHead),
+        (await first.readPublicationDraft(userId))!.headId,
+        isNot(firstHead),
       );
       await _upload(await session(first));
       await saveProfile('third current profile');

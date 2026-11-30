@@ -112,7 +112,7 @@ void main() {
     },
   );
   test(
-    'draft follows causal profile heads and input edits invalidate pending effects',
+    'draft follows the profile head and input edits invalidate pending effects',
     () async {
       final one = (await db.readPublicationDraft(user))!;
       await db.writePublicationDocument(
@@ -123,7 +123,6 @@ void main() {
       await db.checkPublicationDraft(one);
       await profile('mode: global\n# newer-profile-fixture');
       final two = (await db.readPublicationDraft(user))!;
-      expect(two.ancestors, contains(one.headId));
       expect(two.headId, isNot(one.headId));
       await expectLater(
         db.checkPublicationDraft(one),
@@ -144,7 +143,7 @@ void main() {
     },
   );
   test(
-    'a profile draft excludes another client\'s long change history',
+    'another client\'s edits leave a profile draft\'s head unchanged',
     () async {
       final otherId = '2' * 32;
       final original = (await db.readPublicationDraft(user))!;
@@ -175,9 +174,7 @@ void main() {
       final current = (await db.readPublicationDraft(user))!;
       final other = (await db.readPublicationDraft(otherId))!;
       expect(current.headId, original.headId);
-      expect(current.ancestors, original.ancestors);
-      expect(current.ancestors, isNot(contains(other.headId)));
-      expect(other.ancestors.length, greaterThan(20));
+      expect(other.headId, isNot(original.headId));
     },
   );
   test(

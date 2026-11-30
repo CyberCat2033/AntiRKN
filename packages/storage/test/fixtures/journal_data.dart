@@ -201,10 +201,6 @@ Future<void> createV1(String path, {int vpnVersion = 3}) async {
 const legacyWorkspaceId = 'edba5518a6fbbce7d7fd3867994abf9b';
 const legacyDeviceId = 'd8c5d047ff04de3a79aacc1bf8ab2521';
 const legacyProfileHead = '818207ec11f95db0ab080951cbba0297';
-const legacyProfileAncestors = {
-  '818207ec11f95db0ab080951cbba0297',
-  '97440036b3fd17957c8f7bad2105b758',
-};
 
 /// Writes the schema v6 database of `workspace-v6-legacy.sql` to [path].
 /// [fixtures] is the directory holding the dump, relative to the package

@@ -57,7 +57,6 @@ class Controller extends PublicationController {
         hash: 'hash',
         stamp: 'stamp',
         bytes: Uint8List.fromList(utf8.encode('new: profile')),
-        ancestors: {},
       ),
       settingsSource: '',
       intentSource: null,

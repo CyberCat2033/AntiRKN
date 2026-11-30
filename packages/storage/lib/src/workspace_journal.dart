@@ -97,11 +97,10 @@ List<_EntityKey> _changedEntities(_Entities before, _Entities after) =>
 /// are the installation identity, a change counter (`sequence`, which tells
 /// whether anything changed since the last upload) and, per entity, its head:
 /// the id of its current version, its revision and whether it is deleted.
-/// A deleted entity is never written again under the same id, and
-/// publication fences a profile by its head and accepts a Drive file written
-/// at one of the head's ancestors (`sync_history`: change id and the ids it
-/// replaced). Recording happens inside the data transaction; a missing or
-/// resurrected head fails the whole write.
+/// A deleted entity is never written again under the same id. Recording
+/// happens inside the data transaction; a missing or resurrected head fails
+/// the whole write. `sync_history` (change id and the ids it replaced) is no
+/// longer read: publication tells a newer Drive profile by its sync version.
 final class _LocalChangeJournal {
   _LocalChangeJournal(this.db, this.encrypt, this.decrypt);
   final Database db;
@@ -439,29 +438,6 @@ final class _LocalChangeJournal {
             [kind.name, entityId],
           ).firstOrNull?['change_id']
           as String?;
-
-  /// [headId] and the versions it replaced that are still recorded. Older
-  /// ones are dropped by [compact] after an upload.
-  Set<String> ancestors(String headId) {
-    final ancestors = <String>{};
-    final waiting = <String>[headId];
-    while (waiting.isNotEmpty) {
-      final id = waiting.removeLast();
-      if (!ancestors.add(id)) continue;
-      final row = db.select(
-        'SELECT parents FROM sync_history WHERE change_id=?',
-        [id],
-      ).firstOrNull;
-      if (row == null) {
-        if (id == headId) throw const SyncMergeFailure(SyncMergeIssue.changed);
-        continue;
-      }
-      waiting.addAll(
-        (jsonDecode(row['parents'] as String) as List).cast<String>(),
-      );
-    }
-    return ancestors;
-  }
 
   /// Keeps the history of current heads only. Caller holds a transaction.
   void compact() => db.execute(

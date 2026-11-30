@@ -556,7 +556,6 @@ void main() {
           hash: profile['hash'] as String,
           stamp: 'stamp-$id',
           bytes: Uint8List.fromList(utf8.encode(profile['yaml'] as String)),
-          ancestors: {},
         );
       }
       await c.configure(PublicationAccess.private);

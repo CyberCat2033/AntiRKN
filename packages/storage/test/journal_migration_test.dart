@@ -156,7 +156,6 @@ void main() {
         // Publication guards keep their heads across the migration.
         final draft = (await db.readPublicationDraft(fixtureUserId))!;
         expect(draft.headId, legacyProfileHead);
-        expect(draft.ancestors, containsAll(legacyProfileAncestors));
         await db.checkPublicationDraft(draft);
         // A deleted server keeps its tombstone.
         await expectLater(

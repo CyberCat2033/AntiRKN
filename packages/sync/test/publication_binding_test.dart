@@ -87,9 +87,15 @@ void main() {
     remote.blobs['legacy'] = f.Blob(f.bytes('external'), {});
     await accept(repo, remote, 'legacy');
     final coord = f.coordinator(repo, remote);
-    expect((await coord.publish(f.user, force: true))?['status'], 'published');
+    expect(
+      (await coord.publish(f.user, retryNow: true))?['status'],
+      'published',
+    );
     remote.calls.clear();
-    expect((await coord.publish(f.user, force: true))?['status'], 'published');
+    expect(
+      (await coord.publish(f.user, retryNow: true))?['status'],
+      'published',
+    );
     // The entry is taken from this coordinator's registry; the fence
     // checks the registry before the profile and before the result.
     expect(remote.calls, [
@@ -98,8 +104,11 @@ void main() {
       'getFile:registry',
     ]);
     remote.calls.clear();
-    repo.current = await f.draft('two', ancestors: {'one'});
-    expect((await coord.publish(f.user, force: true))?['status'], 'published');
+    repo.current = await f.draft('two');
+    expect(
+      (await coord.publish(f.user, retryNow: true))?['status'],
+      'published',
+    );
     expect(remote.calls, [
       'getFile:registry',
       'getFile:profile',
@@ -223,7 +232,7 @@ void main() {
       expect(remote.blobs[old]!.content, oldBytes);
       expect(remote.shared, contains(old));
       expect(remote.blobs[old]!.properties['antirknUser'], 'retired:${f.user}');
-      repo.current = await f.draft('two', ancestors: {'one'});
+      repo.current = await f.draft('two');
       expect((await f.publish(repo, remote))['status'], 'published');
       expect(
         jsonDecode(repo.documents['result/${f.user}']!)['url'],
@@ -245,20 +254,20 @@ void main() {
         await coord.inspectBinding(f.user, PublicationTarget('legacy')),
       );
       expect(
-        (await coord.publish(f.user, force: true))?['status'],
+        (await coord.publish(f.user, retryNow: true))?['status'],
         'published',
       );
 
       final before = remote.registryDownloadCalls;
       expect(
-        (await coord.publish(f.user, force: true))?['status'],
+        (await coord.publish(f.user, retryNow: true))?['status'],
         'published',
       );
       expect(remote.registryDownloadCalls, before);
 
-      repo.current = await f.draft('two', ancestors: {'one'});
+      repo.current = await f.draft('two');
       remote.pauseContent = utf8.decode(repo.current!.bytes);
-      final pending = coord.publish(f.user, force: true);
+      final pending = coord.publish(f.user, retryNow: true);
       await remote.paused.future;
       final registry = remote.blobs.entries
           .singleWhere(
@@ -333,7 +342,7 @@ void main() {
       expect((await f.publish(repo, remote))['issue'], 'linkUnavailable');
       expect(repo.documents['result/${f.user}'], prior);
       remote.linkBroken = false;
-      repo.current = await f.draft('two', ancestors: {'one'});
+      repo.current = await f.draft('two');
       expect((await f.publish(repo, remote))['status'], 'published');
       expect(remote.blobs['legacy']!.content, repo.current!.bytes);
       expect(remote.updatedProfiles, 2);
@@ -355,7 +364,6 @@ void main() {
           hash: original.hash,
           stamp: original.stamp,
           bytes: original.bytes,
-          ancestors: original.ancestors,
         ),
       );
       final remote = f.Remote()
@@ -365,10 +373,10 @@ void main() {
       final results = await Future.wait([
         f
             .coordinator(first, remote)
-            .publish(first.current!.userId, force: true),
+            .publish(first.current!.userId, retryNow: true),
         f
             .coordinator(second, remote)
-            .publish(second.current!.userId, force: true),
+            .publish(second.current!.userId, retryNow: true),
       ]);
       expect(results.where((r) => r?['status'] == 'published'), hasLength(1));
       expect(results.where((r) => r?['issue'] == 'conflict'), hasLength(1));
@@ -402,13 +410,11 @@ void main() {
       final old = f.Repository(await f.draft('one')), remote = f.Remote();
       await f.publish(old, remote);
       final oldId = remote.profileId;
-      old.current = await f.draft('two', ancestors: {'one'});
+      old.current = await f.draft('two');
       remote.pauseContent = utf8.decode(old.current!.bytes);
       final running = f.publish(old, remote);
       await remote.paused.future;
-      final newer = f.Repository(
-        await f.draft('three', ancestors: {'one', 'two'}),
-      );
+      final newer = f.Repository(await f.draft('three'));
       remote.blobs['legacy'] = f.Blob(f.bytes('external'), {});
       await accept(newer, remote, 'legacy');
       expect((await f.publish(newer, remote))['status'], 'published');
@@ -479,7 +485,7 @@ void main() {
       final reviewed = await inspect(repo, remote, publishedId);
       expect(reviewed.file.id, publishedId);
       await f.coordinator(repo, remote).acceptBinding(reviewed);
-      repo.current = await f.draft('two', ancestors: {'one'});
+      repo.current = await f.draft('two');
       expect((await f.publish(repo, remote))['status'], 'published');
       expect(remote.blobs[publishedId]!.properties['antirknHead'], 'two');
     },

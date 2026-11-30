@@ -726,24 +726,6 @@ final class WorkspaceDatabase
           }
           final headId = _journal.head(ChangeEntityKind.profile, userId);
           if (headId == null) return null;
-          final ancestors = _journal.ancestors(headId);
-          final previous = _db.select('SELECT * FROM documents WHERE id=?', [
-            'publication/result/$userId',
-          ]).firstOrNull;
-          if (previous != null) {
-            final result =
-                jsonDecode(
-                      await _decrypt(
-                        'publication/result/$userId',
-                        previous['revision'] as int,
-                        previous['payload'] as Uint8List,
-                      ),
-                    )
-                    as Map;
-            if (result['head'] case final String publishedHead) {
-              ancestors.add(publishedHead);
-            }
-          }
           final bytes = Uint8List.fromList(
             utf8.encode(profile['yaml'] as String),
           );
@@ -762,7 +744,6 @@ final class WorkspaceDatabase
             headId: headId,
             hash: hash,
             bytes: bytes,
-            ancestors: ancestors,
             stamp: _publicationInputStamp(),
           );
         });

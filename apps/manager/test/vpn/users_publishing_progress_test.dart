@@ -299,7 +299,6 @@ void main() {
         hash: profileAlice['hash'] as String,
         stamp: 'stamp-${f.alice}',
         bytes: Uint8List.fromList(utf8.encode(profileAlice['yaml'] as String)),
-        ancestors: {},
       );
       final profileBob = vpn.workspace.profiles[f.bob]!;
       repo.drafts[f.bob] = PublicationDraft(
@@ -311,7 +310,6 @@ void main() {
         hash: profileBob['hash'] as String,
         stamp: 'stamp-${f.bob}',
         bytes: Uint8List.fromList(utf8.encode(profileBob['yaml'] as String)),
-        ancestors: {},
       );
 
       remote.folders['test-folder'] = PublicationFile(
@@ -417,7 +415,6 @@ void main() {
         hash: profileAlice['hash'] as String,
         stamp: 'stamp-${f.alice}',
         bytes: Uint8List.fromList(utf8.encode(profileAlice['yaml'] as String)),
-        ancestors: {},
       );
       remote.folders['test-folder'] = PublicationFile(
         id: 'test-folder',
@@ -501,7 +498,6 @@ void main() {
       hash: profileAlice['hash'] as String,
       stamp: 'stamp-${f.alice}',
       bytes: Uint8List.fromList(utf8.encode(profileAlice['yaml'] as String)),
-      ancestors: {},
     );
     remote.folders['test-folder'] = PublicationFile(
       id: 'test-folder',
