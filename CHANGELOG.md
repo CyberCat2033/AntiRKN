@@ -6,6 +6,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-11-30
+
 ### Added
 
 - AntiRKN ships a default base config, so client profiles are built without choosing a YAML file first. Settings → Client profiles can reset your own file to it; the README links the file for download and editing. In it, AmneziaWG nodes are a hidden reserve matched by the app's name prefix, and an empty group rejects connections instead of sending them direct.
