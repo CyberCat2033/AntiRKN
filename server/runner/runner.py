@@ -535,7 +535,8 @@ class Store:
         action = req['action']
         if action not in ('status', 'list', 'cancel'):
             _load_errors()
-        if action in ('egress_state', 'egress_plan', 'egress_check', 'egress_access_plan', 'egress_access_read'):
+        if action in ('egress_state', 'egress_plan', 'egress_check', 'egress_access_plan', 'egress_access_read',
+                      'egress_access_link'):
             import client_egress as egress
             if action == 'egress_check' and self.db.execute("SELECT 1 FROM jobs WHERE status IN ('planned','running')").fetchone():
                 return self.response('busy')
@@ -543,6 +544,7 @@ class Store:
                 import egress_access
                 if action == 'egress_access_plan': result = egress_access.plan(self, req)
                 elif action == 'egress_access_read': result = egress_access.result(self, req['id'])
+                elif action == 'egress_access_link': result = egress_access.current_link(self, req)
                 elif action == 'egress_state': result = egress.public()
                 elif action == 'egress_plan': result = egress.plan(self, req)
                 else: result = egress.check(self, req['id'])

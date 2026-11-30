@@ -81,6 +81,10 @@ class RunnerController extends ChangeNotifier {
   }
   final String serverId;
   final Future<bool> Function()? connectForAction;
+
+  /// An edit of this server's panel inbounds succeeded: a client exit of
+  /// another server issued from one of them may need the new link.
+  void Function()? onInboundsChanged;
   Completer<void>? _idle;
   bool actionPending = false;
 
@@ -1103,11 +1107,17 @@ class RunnerController extends ChangeNotifier {
     });
   });
 
+  /// [origin] names the catalog inbound the link was issued from
+  /// (`server`, `panelId`, `inboundId`), so later edits of it can follow.
+  /// With [wait], true only once the job succeeded and [egress] is read
+  /// again; a failed job leaves its last event code in [responseCode].
   Future<bool> applyEgress({
     required bool enabled,
     required String uri,
     int socksPort = 0,
     String? observedHash,
+    Map<String, Object?>? origin,
+    bool wait = false,
   }) async {
     final expected = observedHash ?? egress?['observedHash'];
     var success = false;
@@ -1123,6 +1133,7 @@ class RunnerController extends ChangeNotifier {
           'uri': uri,
           'socksPort': socksPort,
           'observedHash': expected ?? egress!['observedHash'],
+          'origin': ?origin,
         };
         success = await _submitEgress(
           remote,
@@ -1131,6 +1142,36 @@ class RunnerController extends ChangeNotifier {
           'egress_apply',
           'egress_plan',
         );
+        if (!success || !wait) return;
+        success = false;
+        final id = selected!.id;
+        final deadline = DateTime.now().add(const Duration(seconds: 180));
+        while (DateTime.now().isBefore(deadline)) {
+          token.check();
+          await _readJob(remote, token, id);
+          if (selected?.id != id || selected!.terminal) break;
+          await Future<void>.delayed(const Duration(milliseconds: 750));
+        }
+        final job = selected?.id == id ? selected : null;
+        if (job?.status != 'succeeded') {
+          const progress = {
+            'egress_preparing',
+            'egress_applying',
+            'egress_checking',
+          };
+          responseCode =
+              job?.events
+                  .map((e) => e.code)
+                  .lastWhere(
+                    (c) => c.startsWith('egress_') && !progress.contains(c),
+                    orElse: () => 'egress_failed',
+                  ) ??
+              'egress_failed';
+          return;
+        }
+        await _readEgress(remote, token);
+        await _save();
+        success = true;
       });
     });
     return success;
@@ -1292,6 +1333,46 @@ class RunnerController extends ChangeNotifier {
         if (result.code == 'panel_auth_failed') panelLoginRequired = true;
         if (result.code == 'ok' && result.relay?['uri'] is String) {
           uri = namedShareLink(result.relay!['uri'] as String, label);
+        }
+      });
+    });
+    return uri;
+  }
+
+  /// The link of the service client issued to [source] on [inboundId], for
+  /// the inbound as it is now, without a name. Read-only: Xray keeps its
+  /// connections. null with [responseCode] `missing` when no such client is
+  /// in the inbound any more.
+  Future<String?> egressAccessLink({
+    required String source,
+    required int inboundId,
+    required String endpoint,
+    required int externalPort,
+  }) async {
+    String? uri;
+    await requestAction(() async {
+      if (panelAccess == null || panelLoginRequired) return;
+      await _run((remote, token) async {
+        final result = await remote.request(
+          RunnerRequest.fromJson({
+            'version': 1,
+            'action': 'egress_access_link',
+            'payload': jsonEncode({
+              'panelId': panelAccess!.id,
+              'source': source,
+              'inboundId': inboundId,
+              'endpoint': endpoint,
+              'externalPort': externalPort,
+            }),
+          }),
+          token,
+          sudoPassword: password(),
+        );
+        token.check();
+        responseCode = result.code;
+        if (result.code == 'panel_auth_failed') panelLoginRequired = true;
+        if (result.code == 'ok' && result.egress?['uri'] is String) {
+          uri = result.egress!['uri'] as String;
         }
       });
     });
@@ -2990,6 +3071,7 @@ class RunnerController extends ChangeNotifier {
     eventsTruncated =
         job.events.isNotEmpty &&
         job.events.first.sequence > requestedCursor + 1;
+    var inboundsChanged = false;
     if (job.status == 'succeeded' &&
         const {
           'panel_install',
@@ -3008,6 +3090,7 @@ class RunnerController extends ChangeNotifier {
         (selected?.id != job.id || selected?.status != 'succeeded')) {
       _softwareRefreshPending = true;
       if (job.kind == 'tt_certificate') _certificatesRefreshPending = true;
+      if (job.kind == 'inbound_update') inboundsChanged = true;
       // Another device's upgrade too: the next check reads what is left.
       if (job.kind == 'apt_upgrade') {
         aptPlan = null;
@@ -3019,6 +3102,7 @@ class RunnerController extends ChangeNotifier {
     if (pending?.id == id) pending = null;
     jobs = [selected!, ...jobs.where((j) => j.id != id)];
     await _save();
+    if (inboundsChanged) onInboundsChanged?.call();
     if (_systemUpdate && job.kind == 'apt_update' && job.terminal) {
       _systemUpdate = false;
       if (job.status == 'succeeded') {

@@ -4099,6 +4099,26 @@ class AppLocalizationsRu extends AppLocalizations {
       'Автоматическое восстановление не завершено. Требуется проверка настроек сервера.';
 
   @override
+  String get egressFollowStale =>
+      'Inbound, через который идёт выход, изменили, а выход не удалось обновить автоматически.';
+
+  @override
+  String get egressFollowUpdate => 'Обновить выход';
+
+  @override
+  String get egressFollowUnreachable =>
+      'Не удалось подключиться к серверу выхода или к серверу с inbound.';
+
+  @override
+  String get egressFollowMissing =>
+      'Inbound, через который шёл выход, не найден. Настройте выход заново.';
+
+  @override
+  String egressFollowBehind(String server) {
+    return 'Выход в интернет сервера $server идёт через inbound этого сервера и не обновлён после его изменения.';
+  }
+
+  @override
   String get egressFailed =>
       'Не удалось выполнить настройку выхода. Подробности доступны в истории операции.';
 

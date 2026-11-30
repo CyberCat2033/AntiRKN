@@ -180,6 +180,23 @@ def plan(store, req):
     return dict(fingerprint=prepare(store, req)['fingerprint'])
 
 
+def current_link(store, req):
+    """The link of an issued service client for the inbound as it is now.
+
+    Read-only: a later edit of the inbound (port, SNI, REALITY keys,
+    transport) changes the link while the client keeps its UUID, and the
+    server that exits through it needs the new one. ``missing`` when the
+    client was never issued for this source or is gone from the inbound."""
+    p = decode(req)
+    saved = record(vless.digest([p['panelId'], p['inboundId'], p['source']]))
+    if saved is None: raise EgressError('missing')
+    row = vless.panel_for(store, p['panelId']).call('/panel/api/inbounds/get/%d' % p['inboundId'])
+    if not row or row.get('protocol') != 'vless' or row.get('enable') is not True or \
+            saved['client']['id'] not in {c.get('id') for c in clients_for(row)}:
+        raise EgressError('missing')
+    return dict(uri=link(row, saved['client'], p['endpoint'], p['externalPort']).split('#', 1)[0])
+
+
 class AccessApply:
     def __init__(self, store, req):
         self.store, self.req = store, req

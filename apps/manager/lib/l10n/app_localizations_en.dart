@@ -4090,6 +4090,26 @@ class AppLocalizationsEn extends AppLocalizations {
       'Automatic recovery is incomplete. Review the server settings.';
 
   @override
+  String get egressFollowStale =>
+      'The inbound this exit goes through has changed, and the exit could not be updated automatically.';
+
+  @override
+  String get egressFollowUpdate => 'Update exit';
+
+  @override
+  String get egressFollowUnreachable =>
+      'Could not connect to the exit server or to the server with the inbound.';
+
+  @override
+  String get egressFollowMissing =>
+      'The inbound this exit went through is gone. Set up the exit again.';
+
+  @override
+  String egressFollowBehind(String server) {
+    return 'Internet egress of $server goes through an inbound of this server and was not updated after it changed.';
+  }
+
+  @override
   String get egressFailed =>
       'Could not configure egress. See the operation history for details.';
 

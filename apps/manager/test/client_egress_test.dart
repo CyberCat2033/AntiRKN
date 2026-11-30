@@ -157,6 +157,73 @@ void main() {
     },
   );
 
+  testWidgets('saving the same exit again keeps the inbound it follows', (
+    tester,
+  ) async {
+    await ready();
+    const link =
+        'vless://11111111-2222-4333-8444-555555555555@203.0.113.7:443?type=tcp&security=tls';
+    final origin = {'server': 'source', 'panelId': 'b' * 32, 'inboundId': 5};
+    Future<Map> applyWith(String? text) async {
+      // The fake's earlier apply never ends: start from an idle server.
+      c
+        ..pending = null
+        ..selected = null
+        ..jobs = [];
+      final before = remote.requests
+          .where((r) => r.json['action'] == 'egress_plan')
+          .length;
+      c.egress = {
+        'enabled': true,
+        'name': 'Source · exit',
+        'uri': '$link#Source',
+        'origin': origin,
+        'socksPort': 1080,
+        'observedHash': 'f' * 64,
+      };
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => ClientEgressForm(controller: c),
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      if (text != null) {
+        await tester.enterText(
+          find.byKey(const ValueKey('client-egress-uri')),
+          text,
+        );
+      }
+      await tester.tap(find.byKey(const ValueKey('client-egress-apply')));
+      await tester.pumpAndSettle();
+      final plans = remote.requests
+          .where((r) => r.json['action'] == 'egress_plan')
+          .toList();
+      expect(plans, hasLength(before + 1));
+      return jsonDecode(plans.last.json['payload'] as String) as Map;
+    }
+
+    expect((await applyWith(null))['origin'], origin);
+    // Another pasted link is not that inbound any more.
+    expect(
+      (await applyWith(link.replaceFirst(':443', ':8443')))['origin'],
+      isNull,
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
   for (final locale in ['ru', 'en']) {
     testWidgets(
       'egress form fits narrow screen, validates and cancels without effects $locale',

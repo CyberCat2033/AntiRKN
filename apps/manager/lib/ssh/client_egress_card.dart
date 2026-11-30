@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:antirkn_design_system/antirkn_design_system.dart';
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:flutter/material.dart';
@@ -9,6 +11,7 @@ import '../runner/egress_strings.dart';
 import '../runner/runner_controller.dart';
 import '../runner/runner_panel.dart';
 import '../vpn/vpn_controller.dart';
+import 'egress_follower.dart';
 import 'server_catalog_controller.dart';
 
 class ClientEgressCard extends StatefulWidget {
@@ -80,17 +83,41 @@ class _ClientEgressCardState extends State<ClientEgressCard> {
     }
   }
 
+  /// Brings the exit to the current link of the inbound it was issued
+  /// from, asking for panel logins as needed.
+  Future<void> follow() async {
+    final follower = widget.catalog?.egressFollower;
+    if (follower == null) return;
+    setState(() => issue = null);
+    // A failure stays in the follower's note, with its reason.
+    await follower.follow(
+      widget.controller.serverId,
+      login: (runner) async => mounted && await showPanelLogin(context, runner),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.controller,
+    listenable: Listenable.merge([
+      widget.controller,
+      widget.catalog?.egressFollower,
+    ]),
     builder: (context, _) {
       final c = widget.controller, l = AppLocalizations.of(context);
       final info = c.egress;
       final enabled = info?['enabled'] == true;
       final job = c.jobs.where((j) => j.kind == 'egress_apply').firstOrNull;
+      final follower = widget.catalog?.egressFollower;
+      final following = follower?.running(c.serverId) == true;
+      // Only an exit issued from a catalog inbound can fall behind it.
+      final stale =
+          enabled &&
+          info?['origin'] is Map &&
+          follower?.stale.containsKey(c.serverId) == true;
       final busy =
           opening ||
           dialogOpen ||
+          following ||
           c.busy ||
           c.actionPending ||
           job?.terminal == false;
@@ -131,6 +158,9 @@ class _ClientEgressCardState extends State<ClientEgressCard> {
                               enabled: false,
                               uri: '',
                             );
+                            if (ok) {
+                              unawaited(follower?.clear(c.serverId));
+                            }
                             if (!ok && mounted) {
                               setState(
                                 () => issue = c.responseCode ?? 'egress_failed',
@@ -167,6 +197,19 @@ class _ClientEgressCardState extends State<ClientEgressCard> {
                 const Padding(
                   padding: EdgeInsets.only(top: 8),
                   child: AppProgressBar(),
+                ),
+              if (stale)
+                AppNotice(
+                  key: const ValueKey('client-egress-stale'),
+                  title: l.egressFollowStale,
+                  message: egressIssue(l, follower!.stale[c.serverId]!),
+                  icon: Icons.sync_problem_outlined,
+                  margin: const EdgeInsets.only(top: 8),
+                  action: FilledButton.tonal(
+                    key: const ValueKey('client-egress-follow'),
+                    onPressed: busy ? null : follow,
+                    child: Text(l.egressFollowUpdate),
+                  ),
                 ),
               if (failure != null)
                 AppNotice(
@@ -248,19 +291,8 @@ class _ClientEgressFormState extends State<ClientEgressForm> {
     super.dispose();
   }
 
-  VlessInbound? inboundResource(Map row) {
-    final vpn = widget.vpn;
-    return vpn?.workspace.inbounds
-        .where(
-          (r) =>
-              r.serverId == target &&
-              !r.deleted &&
-              ((r.spec['adoption'] as Map?)?['sourceId'] == '${row['id']}' ||
-                  row['name'] ==
-                      'AntiRKN:${vpn.workspace.resourceWorkspaceId(r.serverId)}:${r.id}'),
-        )
-        .firstOrNull;
-  }
+  VlessInbound? inboundResource(Map row) =>
+      egressInboundResource(widget.vpn, target, row);
 
   String inboundLabel(Map row) {
     final resource = inboundResource(row);
@@ -312,6 +344,15 @@ class _ClientEgressFormState extends State<ClientEgressForm> {
     });
     try {
       var link = uri.text.trim();
+      // The same link saved again (a new SOCKS port, or only a look) keeps
+      // following its inbound; another pasted link does not.
+      final saved = widget.controller.egress;
+      Map<String, Object?>? origin =
+          saved?['origin'] is Map &&
+              EgressFollower.withoutName(link) ==
+                  EgressFollower.withoutName(saved?['uri'] as String? ?? '')
+          ? Map<String, Object?>.from(saved!['origin'] as Map)
+          : null;
       final port = int.tryParse(socks.text.trim());
       if (port == null || port != 0 && (port < 1024 || port > 65535)) {
         setState(() => issue = 'egress_port_busy');
@@ -346,6 +387,11 @@ class _ClientEgressFormState extends State<ClientEgressForm> {
             '${widget.catalog!.serverDisplayName(target!)} · ${inboundLabel(inbounds.firstWhere((r) => r['id'] == inbound))}';
         link = namedShareLink(issued, label);
         uri.text = link;
+        origin = {
+          'server': target,
+          'panelId': remote.panelAccess!.id,
+          'inboundId': inbound,
+        };
       }
       if (!validEgressLink(link)) {
         setState(() => issue = 'egress_invalid');
@@ -356,9 +402,13 @@ class _ClientEgressFormState extends State<ClientEgressForm> {
         uri: link,
         socksPort: port,
         observedHash: observedHash,
+        origin: origin,
       );
       if (!mounted) return;
       if (ok || widget.controller.pending?.json['kind'] == 'egress_apply') {
+        unawaited(
+          widget.catalog?.egressFollower?.clear(widget.controller.serverId),
+        );
         Navigator.pop(context);
       } else {
         setState(
@@ -503,6 +553,73 @@ class _ClientEgressFormState extends State<ClientEgressForm> {
     );
   }
 }
+
+/// Notes on the server with the inbound: exits of other servers through
+/// one of its inbounds that are still on its earlier settings, each with
+/// the update.
+class EgressBehindNotices extends StatelessWidget {
+  const EgressBehindNotices({
+    required this.catalog,
+    required this.serverId,
+    super.key,
+  });
+  final ServerCatalogController catalog;
+  final String serverId;
+
+  @override
+  Widget build(BuildContext context) {
+    final follower = catalog.egressFollower;
+    if (follower == null) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: follower,
+      builder: (context, _) {
+        final l = AppLocalizations.of(context);
+        final exits = follower.behindOn(serverId).toList();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final exitId in exits)
+              AppNotice(
+                key: ValueKey('egress-behind-$exitId'),
+                title: l.egressFollowBehind(catalog.serverDisplayName(exitId)),
+                message: egressIssue(l, follower.stale[exitId]!),
+                icon: Icons.sync_problem_outlined,
+                action: FilledButton.tonal(
+                  key: ValueKey('egress-behind-follow-$exitId'),
+                  onPressed: follower.running(exitId)
+                      ? null
+                      : () => follower.follow(
+                          exitId,
+                          login: (runner) async =>
+                              context.mounted &&
+                              await showPanelLogin(context, runner),
+                        ),
+                  child: Text(l.egressFollowUpdate),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// The workspace inbound behind panel [row] of [serverId], if the app
+/// manages or adopted it.
+VlessInbound? egressInboundResource(
+  VpnController? vpn,
+  String? serverId,
+  Map row,
+) => vpn?.workspace.inbounds
+    .where(
+      (r) =>
+          r.serverId == serverId &&
+          !r.deleted &&
+          ((r.spec['adoption'] as Map?)?['sourceId'] == '${row['id']}' ||
+              row['name'] ==
+                  'AntiRKN:${vpn.workspace.resourceWorkspaceId(r.serverId)}:${r.id}'),
+    )
+    .firstOrNull;
 
 ({String host, int port}) clientEgressDestination({
   required Map row,
