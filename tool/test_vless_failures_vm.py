@@ -11,21 +11,16 @@ results={}
 def check(value,name):
     if not value:raise AssertionError(name)
     results[name]=True;print('PASS',name,flush=True)
-def job(request):return rpc(dict(version=1,action='status',id=request['id'],cursor=0))['jobs'][0]
-def wait(request):
-    for _ in range(180):
-        result=job(request)
-        if result['status'] in ('succeeded','failed','partially_applied','cancelled'):return result
-        time.sleep(.25)
-    raise AssertionError('job_timeout')
+def job(request):return rpc.status(request['id'])['jobs'][0]
+def wait(request):return rpc.wait_job(request['id'], timeout=45, interval=.25)
 def request(p):
     plan=preview(p)
     check(plan['code']=='ok','preflight_before_failure')
     return dict(version=1,action='submit',id=secrets.token_hex(16),kind='vless_apply',count=len(p['resources'])+2,interval=1,payload=json.dumps(p),fingerprint=plan['vlessPlan']['fingerprint'])
 
-API_PREFIX='''import json,sys
+API_PREFIX=f'''import json,sys
 from pathlib import Path
-sys.path.insert(0,'/usr/local/lib/antirkn-runner/v5')
+sys.path.insert(0,{rpc.runner_dir!r})
 from runner import Store
 from vless import panel_for
 store=Store(Path('/var/lib/antirkn-runner'))

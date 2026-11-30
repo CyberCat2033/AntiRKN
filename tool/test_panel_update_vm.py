@@ -3,14 +3,14 @@
 import json
 import os
 from pathlib import Path
-import re
 import secrets
 import subprocess
 import sys
 import tarfile
 import time
-from test_panel_vm import remote, python, bundle_strings, ROOT
+from test_panel_vm import remote, python, bundle_strings, ROOT, rpc
 from runner_vm import ssh_command
+from vm_regression_lib import bundle_from_git
 
 PANEL_ID = '10000000000000000000000000000001'
 RESULTS = {}
@@ -22,17 +22,8 @@ def check(value, name):
     print('PASS', name, flush=True)
 
 
-def rpc(req, version='v9'):
-    return json.loads(remote('/usr/bin/python3 -I /usr/local/lib/antirkn-runner/'+version+'/runner.py rpc', json.dumps(req).encode(),check=False).stdout)
-
-
 def wait(req):
-    deadline = time.monotonic() + 240
-    while time.monotonic() < deadline:
-        job = rpc(dict(version=1, action='status', id=req['id'], cursor=0))['jobs'][0]
-        if job['status'] not in ('running','planned'): return job
-        time.sleep(.5)
-    raise AssertionError('job_timeout')
+    return rpc.wait_job(req['id'], timeout=240, interval=.5)
 
 
 def cache(req, update=False):
@@ -43,7 +34,7 @@ def cache(req, update=False):
 
 
 def panel(code):
-    return python("import sys,json\nfrom pathlib import Path\nsys.path.insert(0,'/usr/local/lib/antirkn-runner/v9')\nfrom runner import Store\nfrom vless import panel_for\ns=Store(Path('/var/lib/antirkn-runner'))\na=panel_for(s,'"+PANEL_ID+"')\n"+code)
+    return python(f"import sys,json\nfrom pathlib import Path\nsys.path.insert(0,{rpc.runner_dir!r})\nfrom runner import Store\nfrom vless import panel_for\ns=Store(Path('/var/lib/antirkn-runner'))\na=panel_for(s,'"+PANEL_ID+"')\n"+code)
 
 
 def run():
@@ -68,11 +59,10 @@ for name in ['/etc/systemd/system/x-ui.service','/etc/systemd/system/antirkn-x-u
         p=inspect(src)
         return json.loads(python(src['runnerInstaller'],json.dumps(dict(fingerprint=p['fingerprint'],bundle=json.loads(src['runnerBundle']))).encode()).stdout)
     if inspect(sources)['state']=='missing':
-        text=subprocess.check_output(['git','show','HEAD:packages/ssh_transport/lib/src/runner_bundle.g.dart'],cwd=ROOT,text=True)
-        old={n:re.search(r'const '+n+r" =\s*r'''(.*?)''';",text,re.S)[1] for n in ('runnerBundle','runnerInspector','runnerInstaller')}
+        old = bundle_from_git('da532c5')  # Runner v7, before panel updates.
         check(install(old)['active'],'old_v7_started')
         check(inspect(sources)['upgradable'],'v7_predecessor_verified')
-        check(install(sources)['active'],'v7_to_v9_upgrade')
+        check(install(sources)['active'],f'v7_to_{rpc.version}_upgrade')
     discovery=rpc(dict(version=1,action='panel_discover'))
     if not discovery.get('panelAccess'):
         p=json.loads(python(sources['runnerPanelInspector'],b'{"port":0}').stdout)['panelPlan']
@@ -121,9 +111,9 @@ if not a.call('/panel/api/inbounds/list'): a.call('/panel/api/inbounds/add',w)
     remote('systemctl stop antirkn-runner')
     check(rpc(req)['code']=='ok','update_accepted')
     # Worker checkpoint survives a process exit after replacing only the panel binary.
-    result=python('''import sys,json
+    result=python(f'''import sys,json
 from pathlib import Path
-sys.path.insert(0,'/usr/local/lib/antirkn-runner/v9')
+sys.path.insert(0,{rpc.runner_dir!r})
 from runner import Store
 import panel_update as u
 s=Store(Path('/var/lib/antirkn-runner'))
@@ -137,7 +127,7 @@ s.tick()
 print(s.db.execute('SELECT status FROM jobs WHERE id=?',('''+repr(req['id'])+''',)).fetchone()[0])
 ''')
     check(result.stdout.strip()==b'partially_applied','interrupted_update_is_partial')
-    job=rpc(dict(version=1,action='status',id=req['id'],cursor=0))['jobs'][0]
+    job = rpc.status(req['id'])['jobs'][0]
     check(job['checkpoint']==4,'switch_checkpoint_retained')
     check(rpc(dict(version=1,action='resume',id=req['id']))['code']=='ok','resume_same_job')
     remote('systemctl start antirkn-runner')
@@ -161,6 +151,6 @@ print(s.db.execute('SELECT status FROM jobs WHERE id=?',('''+repr(req['id'])+'''
     check(getplan()['state']=='current','no_repeat_or_downgrade')
     check(remote('test -s /var/lib/antirkn-runner/panel-update-'+req['id']+'/backup/x-ui.db').returncode==0,'database_backup_retained')
     check(before['password'] not in json.dumps(job),'no_password_in_events')
-    (ROOT/'docs/evidence'/('panel-update-external-ubuntu.json' if '--external' in sys.argv else 'panel-update-ubuntu.json')).write_text(json.dumps(dict(results=RESULTS,panel='3.7.0 -> 3.8.0',xray='26.7.28 (compatible core retained)',runner='v7 -> v9'),indent=2)+'\n')
+    (ROOT/'docs/evidence'/('panel-update-external-ubuntu.json' if '--external' in sys.argv else 'panel-update-ubuntu.json')).write_text(json.dumps(dict(results=RESULTS,panel='3.7.0 -> 3.8.0',xray='26.7.28 (compatible core retained)',runner=f'v7 -> {rpc.version}'),indent=2)+'\n')
 
 if __name__=='__main__':run()

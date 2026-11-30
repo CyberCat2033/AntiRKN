@@ -2,10 +2,9 @@
 """Known v1/v2/v3 -> current runner upgrade and interrupted-bootstrap repair on a disposable VM."""
 import json
 import os
-import re
-import subprocess
 import time
 from test_panel_vm import ROOT, remote, python, rpc, bundle_strings
+from vm_regression_lib import Rpc, bundle_from_git
 
 
 def main():
@@ -15,10 +14,9 @@ def main():
         results[name] = True
         print('PASS', name, flush=True)
     version = os.environ.get('ANTIRKN_PREDECESSOR', 'v2')
-    commit = {'v1':'9f7c846', 'v2':'5f057bc', 'v3':'bbf67ed'}[version]
-    source = subprocess.check_output(['git', 'show', commit + ':packages/ssh_transport/lib/src/runner_bundle.g.dart'], cwd=ROOT, text=True)
-    old = {name: re.search(r'const ' + name + r" =\s*r'''(.*?)''';", source, re.S).group(1)
-           for name in ('runnerBundle', 'runnerInspector', 'runnerInstaller')}
+    commit = {'v1': '622eb55', 'v2': '87cd9d7', 'v3': 'd75ca5f'}[version]
+    old = bundle_from_git(commit)
+    old_rpc = Rpc(old['version'])
     new = bundle_strings()
     material_before = remote('sha256sum /etc/antirkn-runner/panel.key', check=False).stdout
     remote('systemctl stop antirkn-runner', check=False)
@@ -32,7 +30,8 @@ def main():
             json.dumps(dict(fingerprint=preview['fingerprint'],bundle=json.loads(sources['runnerBundle']))).encode(),check=check)
     check(json.loads(install(old, inspect(old)).stdout)['active'], 'previous_release_installed')
     req = dict(version=1, action='submit', id='f' * 32, kind='diagnostic', count=1, interval=1)
-    remote('/usr/bin/python3 -I /usr/local/lib/antirkn-runner/' + version + '/runner.py rpc', json.dumps(req).encode())
+    if old_rpc(req)['code'] != 'ok':
+        raise AssertionError('previous_job_submit_refused')
     time.sleep(2)
     preview = inspect(new)
     check(preview['upgradable'], 'known_predecessor_recognized')
@@ -47,14 +46,14 @@ def main():
     partial = inspect(new)
     check(partial['state'] == 'partial', 'partial_bootstrap_identified')
     check(json.loads(install(new, partial).stdout)['active'], 'partial_bootstrap_repaired_by_plan')
-    job = rpc(dict(version=1,action='status',id=req['id'],cursor=0))['jobs'][0]
+    job = rpc.status(req['id'])['jobs'][0]
     check(job['status'] == 'succeeded' and job['checkpoint'] == 1, 'previous_job_and_events_preserved')
     pid = remote('systemctl show antirkn-runner -p MainPID --value').stdout
     check(json.loads(install(new, inspect(new)).stdout)['active'], 'repeat_install_confirmed')
     check(pid == remote('systemctl show antirkn-runner -p MainPID --value').stdout, 'repeat_does_not_restart_worker')
     if material_before:
         check(material_before == remote('sha256sum /etc/antirkn-runner/panel.key').stdout, 'panel_root_material_preserved')
-    (ROOT / ('docs/evidence/components-runner-upgrade-' + version + '.json')).write_text(json.dumps({'from':version,'to':'v5','release':json.loads(new['runnerBundle'])['release'],'results':results},indent=2)+'\n')
+    (ROOT / ('docs/evidence/components-runner-upgrade-' + version + '.json')).write_text(json.dumps({'from':version,'to':rpc.version,'release':json.loads(new['runnerBundle'])['release'],'results':results},indent=2)+'\n')
 
 
 if __name__ == '__main__': main()

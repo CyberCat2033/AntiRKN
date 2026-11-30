@@ -20,7 +20,7 @@ import urllib.request
 ROOT=Path(__file__).resolve().parent.parent
 DIRECTORY=ROOT/'artifacts/tt-test'
 os.environ['ANTIRKN_VM_DIRECTORY']=str(DIRECTORY)
-from test_panel_vm import remote,python,bundle_strings
+from test_panel_vm import remote,python,bundle_strings,rpc
 from test_vless_vm import socks,free_port
 
 results={}
@@ -29,20 +29,8 @@ def check(value,name):
     results[name]=True;print('PASS',name,flush=True)
 
 
-def rpc(req):
-    return json.loads(remote('/usr/bin/python3 -I /usr/local/lib/antirkn-runner/v12/runner.py rpc',json.dumps(req).encode(),check=False).stdout)
-
-
 def wait(req):
-    response=rpc(req)
-    if response['code']!='ok':raise AssertionError(response['code'])
-    for _ in range(900):
-        response=rpc(dict(version=1,action='status',id=req['id'],cursor=0))
-        if response['code']=='busy':time.sleep(.25);continue
-        job=response['jobs'][0]
-        if job['status'] not in ('planned','running'):return job
-        time.sleep(.25)
-    raise AssertionError('TT fixture timeout')
+    return rpc.run_job(req, timeout=225, interval=.25)
 
 
 def apply(action,kind,p,count,id=None):
@@ -87,7 +75,7 @@ pathlib.Path('/etc/systemd/system/antirkn-runner.service').unlink(missing_ok=Tru
         result=python(sources['runnerInstaller'],json.dumps(dict(fingerprint=preview['fingerprint'],bundle=json.loads(sources['runnerBundle']))).encode())
         check(json.loads(result.stdout)['active'],'runner_installed')
     if upgrading:
-        (ROOT/'docs/evidence/tt-upgrade.json').write_text(json.dumps(dict(fromRelease=predecessor,toRelease=release,fromVersion=11,toVersion=12,result='PASS'),indent=2)+'\n')
+        (ROOT/'docs/evidence/tt-upgrade.json').write_text(json.dumps(dict(fromRelease=predecessor,toRelease=release,fromVersion=11,toVersion=int(rpc.version[1:]),result='PASS'),indent=2)+'\n')
     data=(ROOT/'packages/ssh_transport/lib/src/runner_bundle.g.dart').read_text()
     inspector=re.search(r"const runnerComponentInspector =\s*r'''(.*?)''';",data,re.S).group(1)
     component=json.loads(python(inspector,json.dumps(dict(component='trusttunnel')).encode()).stdout)['componentPlan']
@@ -204,9 +192,8 @@ else:raise AssertionError('SOCKS fixture failed to listen')
 
 
 def external_fixture():
-    python(r"""from pathlib import Path
-import sys,subprocess,shutil,os
-sys.path.insert(0,'/usr/local/lib/antirkn-runner/v12')
+    python(f'import sys;sys.path.insert(0,{rpc.runner_dir!r})\n' + r"""from pathlib import Path
+import subprocess,shutil,os
 from tt_common import toml_read,toml_bytes
 p=Path('/opt/trusttunnel-fixture');p.mkdir(mode=0o700,exist_ok=True)
 subprocess.run(['systemctl','stop','trusttunnel-fixture'],check=False,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
@@ -230,7 +217,7 @@ subprocess.run(['systemctl','daemon-reload'],check=True);subprocess.run(['system
     apply('tt_external_plan','tt_external_edit',p,3)
     check(remote('sha256sum /opt/trusttunnel-fixture/users.toml').stdout==before,'external_credentials_preserved')
     check(remote('stat -c "%u:%g:%a" /opt/trusttunnel-fixture/vpn.toml /opt/trusttunnel-fixture/hosts.toml').stdout==metadata,'installation_owner_group_and_modes_preserved')
-    check(python("import sys;sys.path.insert(0,'/usr/local/lib/antirkn-runner/v12');from tt_common import read,toml_loads;toml_read=lambda p:toml_loads(read(p,1000).decode());assert toml_read('/opt/trusttunnel-fixture/vpn.toml')['custom']=={'keep':['one','two']};assert toml_read('/opt/trusttunnel-fixture/hosts.toml')['main_hosts'][0]['keep']=='yes'").returncode==0,'external_unknown_fields_preserved')
+    check(python(f"import sys;sys.path.insert(0,{rpc.runner_dir!r});from tt_common import read,toml_loads;toml_read=lambda p:toml_loads(read(p,1000).decode());assert toml_read('/opt/trusttunnel-fixture/vpn.toml')['custom']=={'keep':['one','two']};assert toml_read('/opt/trusttunnel-fixture/hosts.toml')['main_hosts'][0]['keep']=='yes'").returncode==0,'external_unknown_fields_preserved')
     stale=rpc(dict(version=1,action='tt_external_plan',payload=json.dumps(p)))
     check(stale['code']=='tt_conflict','external_stale_plan_rejected')
 
@@ -239,11 +226,11 @@ def renew_fixture():
     unit='antirkn-tt@'+'b'*32+'.service'
     before=remote('systemctl show '+unit+' --property=MainPID --value').stdout
     old=observed()[0]['certificate']['fingerprint']
-    python("""from pathlib import Path
+    python(f"""from pathlib import Path
 import subprocess,sys
 p=Path('/etc/tt-fixture')
 subprocess.run(['openssl','x509','-req','-in',str(p/'request.pem'),'-CA',str(p/'ca.crt'),'-CAkey',str(p/'ca.key'),'-CAcreateserial','-days','6','-extfile',str(p/'ext.cnf'),'-out',str(p/'certificate.pem')],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-sys.path.insert(0,'/usr/local/lib/antirkn-runner/v12')
+sys.path.insert(0,{rpc.runner_dir!r})
 from tt_certificates import watch
 watch()
 """)
@@ -251,9 +238,9 @@ watch()
     check(new['confirmed'] and new['certificate']['fingerprint']!=old,'renewed_certificate_served')
     check(remote('systemctl show '+unit+' --property=MainPID --value').stdout!=before,'certificate_change_restarts_service')
     before=remote('systemctl show '+unit+' --property=MainPID --value').stdout
-    python("""from pathlib import Path
+    python(f"""from pathlib import Path
 import sys
-sys.path.insert(0,'/usr/local/lib/antirkn-runner/v12')
+sys.path.insert(0,{rpc.runner_dir!r})
 from tt_certificates import watch,record
 p=Path('/etc/tt-fixture/private.pem');old=p.read_bytes()
 try:
@@ -265,8 +252,7 @@ watch()
 
 def main():
     if '--diagnose-existing' in sys.argv:
-        print(python("""import sys,traceback
-sys.path.insert(0,'/usr/local/lib/antirkn-runner/v12')
+        print(python(f'import sys;sys.path.insert(0,{rpc.runner_dir!r})\n' + """import traceback
 import tt_external as ext
 print('Candidates',ext.candidates())
 for unit in ext.candidates():
@@ -281,8 +267,7 @@ for unit in ext.candidates():
     if '--diagnose-socks' in sys.argv:
         print(remote('journalctl -u tt-socks-fixture -n 15 --no-pager').stdout.decode());return
     if '--diagnose' in sys.argv:
-        r=python("""import sys,sqlite3,json,traceback,subprocess
-sys.path.insert(0,'/usr/local/lib/antirkn-runner/v12')
+        r=python(f'import sys;sys.path.insert(0,{rpc.runner_dir!r})\n' + """import sqlite3,json,traceback,subprocess
 import tt,tt_external
 from runner import Store
 s=Store('/var/lib/antirkn-runner');row=s.db.execute("SELECT * FROM jobs WHERE request LIKE '%tt_%' ORDER BY created DESC LIMIT 1").fetchone()
@@ -307,7 +292,7 @@ print(log)
     mihomo=bootstrap()
     if '--external-only' in sys.argv:
         external_fixture()
-        (ROOT/'docs/evidence/tt-existing.json').write_text(json.dumps(dict(ownerUid=1000,runnerVersion=12,results=results),indent=2)+'\n')
+        (ROOT/'docs/evidence/tt-existing.json').write_text(json.dumps(dict(ownerUid=1000,runnerVersion=int(rpc.version[1:]),results=results),indent=2)+'\n')
         return
     if '--existing-only' in sys.argv:
         external_fixture();renew_fixture();return

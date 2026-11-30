@@ -27,13 +27,9 @@ def main():
         check(rpc(request)['code'] == 'ok', f'admit_{sequence}')
         return request
     def job(req):
-        return rpc(dict(version=1, action='status', id=req['id'], cursor=0))['jobs'][0]
+        return rpc.status(req['id'])['jobs'][0]
     def wait(req):
-        for _ in range(600):
-            value = job(req)
-            if value['status'] not in ('running', 'planned'): return value
-            time.sleep(1)
-        raise AssertionError('job_timeout')
+        return rpc.wait_job(req['id'], timeout=600)
     def reset_panel():
         remote('systemctl stop x-ui antirkn-x-ui-bootstrap', check=False)
         remote('systemctl disable x-ui', check=False)
@@ -41,7 +37,7 @@ def main():
         remote('systemctl daemon-reload')
     def tick_source(req, extra=''):
         return f"""import sys,json,os
-sys.path.insert(0,'/usr/local/lib/antirkn-runner/v5')
+sys.path.insert(0,{rpc.runner_dir!r})
 from runner import Store
 from panel import PanelInstaller
 s=Store('/var/lib/antirkn-runner')

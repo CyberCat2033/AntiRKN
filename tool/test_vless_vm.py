@@ -56,10 +56,7 @@ def apply(p,name):
     req=dict(version=1,action='submit',id=secrets.token_hex(16),kind='vless_apply',count=len(p['resources'])+2,interval=1,
         payload=json.dumps(p,ensure_ascii=False),fingerprint=plan['vlessPlan']['fingerprint'])
     check(rpc(req)['code']=='ok',name+'_submit')
-    for _ in range(120):
-        job=rpc(dict(version=1,action='status',id=req['id'],cursor=0))['jobs'][0]
-        if job['status'] in ('succeeded','failed','partially_applied','cancelled'):break
-        time.sleep(.25)
+    job = rpc.wait_job(req['id'], timeout=30, interval=.25)
     check(job['status']=='succeeded',name+'_succeeded')
     check(rpc(req)['jobs'][0]['sequence']==job['sequence'],name+'_replay_no_effect')
     state=rpc(dict(version=1,action='vless_state',id=PANEL_ID))['vlessState']
@@ -110,9 +107,8 @@ def fixtures():
         remote('umask 077; cat > /etc/antirkn-test-tls/'+name,data=(FIXTURE/name).read_bytes())
     # The panel's default routing blocks RFC1918 destinations. Through its
     # supported API, allow only the two local test echo ports on this VM.
-    python('''import sys,json,urllib.request,urllib.parse
+    python(f'import sys;sys.path.insert(0,{rpc.runner_dir!r})\n' + '''import json,urllib.request,urllib.parse
 from pathlib import Path
-sys.path.insert(0,'/usr/local/lib/antirkn-runner/v5')
 from runner import Store
 from vless import panel_for
 store=Store(Path('/var/lib/antirkn-runner'))

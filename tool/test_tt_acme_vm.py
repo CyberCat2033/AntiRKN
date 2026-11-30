@@ -73,8 +73,8 @@ subprocess.run(['update-ca-certificates'],check=True,stdout=subprocess.DEVNULL,s
     try:
         # Only the test invocation substitutes the ACME authority. Production
         # sources and certificate verification remain unchanged.
-        code="""import sys,json,time
-sys.path.insert(0,'/usr/local/lib/antirkn-runner/v11')
+        code=f"""import sys,json,time
+sys.path.insert(0,{rpc.runner_dir!r})
 from runner import Store
 import tt_certificates as cert
 from unittest.mock import patch
@@ -99,8 +99,8 @@ print(json.dumps(dict(status=job['status'],event=job['events'][-1]['code'])))
     remote('systemctl stop antirkn-tt-certificates.timer antirkn-tt-certificates.service')
     old=observed()[0]['certificate']['fingerprint'];unit='antirkn-tt@'+'b'*32+'.service'
     before=remote('systemctl show '+unit+' --property=MainPID --value').stdout
-    renew="""import sys,json
-sys.path.insert(0,'/usr/local/lib/antirkn-runner/v11')
+    renew=f"""import sys,json
+sys.path.insert(0,{rpc.runner_dir!r})
 import tt_certificates as cert
 from unittest.mock import patch
 cid=json.load(sys.stdin)['id'];r=cert.record(cid);original=cert.run

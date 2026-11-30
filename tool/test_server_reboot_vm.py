@@ -14,24 +14,15 @@ def main():
     assert rpc(req)['code'] == 'ok'
     assert rpc(req)['code'] == 'ok'
     print('PASS durable submit/replay; waiting for fixture reboot', flush=True)
-    deadline = time.monotonic()+180
-    job = None
-    while time.monotonic() < deadline:
-        time.sleep(3)
-        try:
-            response = rpc(dict(version=1, action='status', id=req['id'], cursor=0))
-            job = response['jobs'][0]
-            if job['status'] not in ('planned', 'running'): break
-        except (ValueError, KeyError, IndexError):
-            pass
-    assert job and job['status'] == 'succeeded', job
+    job = rpc.wait_job(req['id'], timeout=180, interval=3)
+    assert job['status'] == 'succeeded', job
     new_boot = remote('cat /proc/sys/kernel/random/boot_id').stdout
     assert new_boot != boot
     assert rpc(req)['jobs'][0]['status'] == 'succeeded'
     time.sleep(8)
     assert remote('cat /proc/sys/kernel/random/boot_id').stdout == new_boot
     assert remote('systemctl is-active antirkn-runner x-ui').stdout.decode().split() == ['active', 'active']
-    evidence = dict(fixture='isolated Ubuntu VM', runner='v25',
+    evidence = dict(fixture='isolated Ubuntu VM', runner=rpc.version,
                     rebootConfirmed=True, replayBeforeAndAfterBoot=True,
                     noSecondReboot=True, runnerAndPanelActiveAfterBoot=True)
     (ROOT/'docs/evidence/server-reboot-vm.json').write_text(json.dumps(evidence, indent=2)+'\n')

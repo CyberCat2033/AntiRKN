@@ -46,15 +46,15 @@ def main():
         req=dict(version=1,action='submit',id=secrets.token_hex(16),kind='awg_external_edit',count=3,interval=1,payload=json.dumps(p),fingerprint=response['awgExternal']['fingerprint'])
         job=wait(req);check(job['status']=='succeeded',row['source']+'_edit')
         check(rpc(req)['jobs'][0]['sequence']==job['sequence'],row['source']+'_repeat')
-        verified=python('''import sys,json
-sys.path.insert(0,'/usr/local/lib/antirkn-runner/v10')
+        verified=python(f'''import sys,json
+sys.path.insert(0,{rpc.runner_dir!r})
 from awg_external import read_resource,parse
 from pathlib import Path
 p=json.loads(sys.stdin.read());b=json.loads((Path('/var/lib/antirkn-runner')/('awg-external-'+p['id']+'.json')).read_text())
 _,raw,_,_,_=read_resource(p['rid'])
 before=parse(b['before'].encode())[0];after=parse(raw)[0]
 keys=['PrivateKey','HeaderProtectionKey']
-print(json.dumps({'keys':all(before.get(k)==after.get(k) for k in keys),'peers':b['before'].split('[Peer]',1)[1]==raw.decode().split('[Peer]',1)[1]}))
+print(json.dumps({{'keys':all(before.get(k)==after.get(k) for k in keys),'peers':b['before'].split('[Peer]',1)[1]==raw.decode().split('[Peer]',1)[1]}}))
 ''',json.dumps(dict(id=req['id'],rid=row['id'])).encode())
         kept=json.loads(verified.stdout);check(kept['keys'] and kept['peers'],row['source']+'_keys_and_peers_preserved')
         conflict=rpc(dict(version=1,action='awg_external_plan',payload=json.dumps(p)));check(conflict['code']=='awg_conflict',row['source']+'_stale_plan_rejected')

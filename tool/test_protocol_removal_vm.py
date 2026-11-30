@@ -8,8 +8,7 @@ import json
 import os
 from pathlib import Path
 import secrets
-import time
-from test_panel_vm import python, remote, bundle_strings, ROOT
+from test_panel_vm import python, bundle_strings, ROOT, rpc
 
 assert Path(os.environ.get('ANTIRKN_VM_DIRECTORY', '')).resolve() == Path('/tmp/antirkn-removal-vm')
 bundle = bundle_strings()
@@ -33,9 +32,6 @@ subprocess.run(['systemctl','daemon-reload'],check=True)
     installed = json.loads(python(bundle['runnerInstaller'], json.dumps({'fingerprint':info['fingerprint'],'bundle':json.loads(bundle['runnerBundle'])}).encode()).stdout)
     assert installed['active']
 
-def rpc(request):
-    return json.loads(remote('/usr/bin/python3 -I /usr/local/lib/antirkn-runner/v19/runner.py rpc', json.dumps(request).encode()).stdout)
-
 results = {}
 for active in (False, True):
     python("""from pathlib import Path
@@ -54,12 +50,7 @@ subprocess.run(['systemctl','daemon-reload'],check=True)
     job_id = secrets.token_hex(16)
     request = dict(version=1,action='submit',id=job_id,kind='protocol_remove',count=4,interval=1,protocol='amneziawg',fingerprint=plan['fingerprint'])
     assert rpc(request)['code'] == 'ok'
-    for _ in range(120):
-        response = rpc(dict(version=1,action='status',id=job_id,cursor=0))
-        if response['code'] == 'busy': time.sleep(.2); continue
-        job = response['jobs'][0]
-        if job['status'] not in ('planned','running'): break
-        time.sleep(.25)
+    job = rpc.wait_job(job_id, timeout=30, interval=.25)
     assert job['status'] == 'succeeded', [event['code'] for event in job['events']]
     assert rpc(request)['jobs'][0]['id'] == job_id
     python("""from pathlib import Path

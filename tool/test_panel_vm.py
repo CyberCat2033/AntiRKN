@@ -2,40 +2,18 @@
 """Integration checks on the disposable local Ubuntu VM; no owner VPS access."""
 import json
 import os
-from pathlib import Path
-import re
-import shlex
 import subprocess
 import sys
-import time
 
-from runner_vm import DIRECTORY, ssh_command
+from runner_vm import ssh_command
+from vm_regression_lib import ROOT, Rpc, current_bundle, python, remote
 
-ROOT = Path(__file__).resolve().parent.parent
-
-
-def remote(command, data=None, timeout=180, check=True):
-    result = subprocess.run(ssh_command() + [command], input=data,
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
-    if check and result.returncode:
-        raise RuntimeError('fixture command failed: ' + result.stderr.decode(errors='replace')[-1000:])
-    return result
-
-
-def python(source, data=None, **kwargs):
-    return remote('/usr/bin/python3 -I -c ' + shlex.quote(source), data=data, **kwargs)
+BUNDLE = current_bundle()
+rpc = Rpc(BUNDLE['version'])
 
 
 def bundle_strings():
-    source = (ROOT / 'packages/ssh_transport/lib/src/runner_bundle.g.dart').read_text()
-    return {name: re.search(r'const ' + name + r" =\s*r'''(.*?)''';", source, re.S).group(1)
-        for name in ('runnerBundle', 'runnerInspector', 'runnerInstaller', 'runnerPanelInspector')}
-
-
-def rpc(request):
-    result = remote('/usr/bin/python3 -I /usr/local/lib/antirkn-runner/v5/runner.py rpc',
-                    json.dumps(request).encode(), check=False)
-    return json.loads(result.stdout)
+    return BUNDLE
 
 
 def main():
@@ -73,16 +51,10 @@ def main():
     request = dict(version=1, action='submit', id=job_id, kind='panel_install', count=6, interval=1,
                    port=2053, fingerprint=preview['fingerprint'])
     check(rpc(request)['code'] == 'ok', 'panel_submit')
-    last = None
-    for _ in range(1200):
-        job = rpc(dict(version=1, action='status', id=job_id, cursor=0))['jobs'][0]
+    def report(job):
         status = (job['status'], job['checkpoint'])
-        if status != last:
-            print('job', status, [e['code'] for e in job['events']][-3:], flush=True)
-            last = status
-        if job['status'] not in ('planned', 'running'):
-            break
-        time.sleep(1)
+        print('job', status, [e['code'] for e in job['events']][-3:], flush=True)
+    job = rpc.wait_job(job_id, on_progress=report)
     check(job['status'] == 'succeeded', 'panel_installed')
     check(rpc(request)['jobs'][0]['sequence'] == job['sequence'], 'repeat_same_id_no_effect')
     # This response is deliberately never printed or written to evidence.

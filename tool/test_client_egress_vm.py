@@ -25,9 +25,9 @@ import uuid
 ROOT = Path(__file__).resolve().parent.parent
 DIRECTORY = ROOT / 'artifacts/client-egress-test'
 os.environ['ANTIRKN_VM_DIRECTORY'] = str(DIRECTORY)
-from test_panel_vm import python, remote, bundle_strings
+from test_panel_vm import python, remote, bundle_strings, rpc
 
-PREFIX = "import sys,json;sys.path.insert(0,'/usr/local/lib/antirkn-runner/v46');"
+PREFIX = f"import sys,json;sys.path.insert(0,{rpc.runner_dir!r});"
 RESULTS = {}
 COUNTS = {'tcp': 0, 'udp': 0}
 
@@ -40,11 +40,12 @@ def check(ok, label):
 
 def deploy():
     bundle = json.loads(bundle_strings()['runnerBundle'])
-    python("""import sys,json,base64,pathlib,subprocess
+    python(f"""import sys,json,base64,pathlib,subprocess
 assert pathlib.Path('/etc/hostname').read_text().strip()=='antirkn-runner-fixture'
 bundle=json.load(sys.stdin)
 subprocess.run(['systemctl','stop','antirkn-runner'],check=True)
-base=pathlib.Path('/usr/local/lib/antirkn-runner/v46')
+base=pathlib.Path({rpc.runner_dir!r})
+base.mkdir(exist_ok=True)
 for name,raw in bundle['files'].items():
  path=pathlib.Path('/etc/systemd/system/antirkn-runner.service') if name=='antirkn-runner.service' else base/name
  path.write_bytes(base64.b64decode(raw));path.chmod(0o644)
@@ -54,25 +55,15 @@ subprocess.run(['systemctl','start','antirkn-runner'],check=True)
 """, json.dumps(bundle).encode())
 
 
-def rpc(req):
-    result = remote('/usr/bin/python3 -I /usr/local/lib/antirkn-runner/v46/runner.py rpc', json.dumps(req).encode(), check=False)
-    return json.loads(result.stdout)
-
-
 def apply(payload, action='egress_plan', kind='egress_apply'):
     planned = rpc(dict(version=1, action=action, payload=json.dumps(payload)))
     check(planned['code'] == 'ok', 'plan_' + kind + '_' + planned['code'])
     req = dict(version=1, action='submit', id=secrets.token_hex(16), kind=kind, count=3, interval=1,
                payload=json.dumps(payload), fingerprint=planned['egress']['fingerprint'])
     check(rpc(req)['code'] == 'ok', 'submit_' + kind)
-    deadline = time.monotonic() + 120
-    while time.monotonic() < deadline:
-        status = rpc(dict(version=1, action='status', id=req['id'], cursor=0))['jobs'][0]
-        if status['status'] not in ('running', 'planned'):
-            check(status['status'] == 'succeeded', kind + '_' + status['status'] + '_' + status['events'][-1]['code'])
-            return req
-        time.sleep(.3)
-    raise AssertionError('egress job timeout')
+    job = rpc.wait_job(req['id'], timeout=120, interval=.3)
+    check(job['status'] == 'succeeded', kind + '_' + job['status'] + '_' + job['events'][-1]['code'])
+    return req
 
 
 def port():

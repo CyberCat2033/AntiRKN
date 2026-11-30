@@ -25,14 +25,12 @@ import threading
 import time
 import urllib.request
 
+import runner_vm
+from runner_vm import IMAGE_URL, IMAGE_SHA256, ssh_command
+
 ROOT = Path(__file__).resolve().parent.parent
 BASE = Path(os.environ.get('ANTIRKN_REGRESSION_DIRECTORY', str(ROOT / 'artifacts/regression-vm')))
 SSH_PORT = int(os.environ.get('ANTIRKN_REGRESSION_SSH_PORT', '2232'))
-# runner_vm reads its directory at import time.
-os.environ['ANTIRKN_VM_DIRECTORY'] = str(BASE)
-BASE.mkdir(mode=0o700, parents=True, exist_ok=True)
-BASE.chmod(0o700)
-from runner_vm import ssh_command, IMAGE_URL, IMAGE_SHA256  # noqa: E402
 
 BUNDLE_FILE = 'packages/ssh_transport/lib/src/runner_bundle.g.dart'
 # Host ports of the loopback forwards used by the client-side traffic checks.
@@ -134,41 +132,68 @@ class Rpc:
 
     def __init__(self, version):
         self.version = version
-        self.command = '/usr/bin/python3 -I /usr/local/lib/antirkn-runner/%s/runner.py rpc' % version
+        self.runner_dir = '/usr/local/lib/antirkn-runner/' + version
+        self.command = '/usr/bin/python3 -I ' + self.runner_dir + '/runner.py rpc'
 
     def __call__(self, request, timeout=120):
         result = remote(self.command, json.dumps(request).encode(), timeout=timeout, check=False)
         try:
-            return json.loads(result.stdout)
+            response = json.loads(result.stdout)
+            if isinstance(response, dict):
+                return response
         except ValueError:
-            return dict(code='rpc_unparsable')
+            pass
+        return dict(code='rpc_unparsable')
 
-    def status(self, job_id):
-        for _ in range(30):
-            response = self(dict(version=1, action='status', id=job_id, cursor=0))
-            if response.get('code') == 'busy':
-                time.sleep(.5)
-                continue
-            return response
+    def _status_responses(self, job_id, timeout, interval):
+        deadline = time.monotonic() + timeout
+        request = dict(version=1, action='status', id=job_id, cursor=0)
+        while (remaining := deadline - time.monotonic()) > 0:
+            try:
+                response = self(request, timeout=min(120, remaining))
+            except subprocess.TimeoutExpired:
+                response = dict(code='rpc_timeout')
+            yield response
+            remaining = deadline - time.monotonic()
+            if remaining > 0:
+                time.sleep(min(interval, remaining))
+
+    def status(self, job_id, timeout=15):
+        """Read a job snapshot, retrying runner lock contention."""
+        response = dict(code='busy', jobs=[])
+        for response in self._status_responses(job_id, timeout, .5):
+            if response.get('code') != 'busy':
+                break
         return response
 
-    def wait_job(self, job_id, timeout=1200, interval=1.0):
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            response = self.status(job_id)
-            if response.get('jobs'):
-                job = response['jobs'][0]
-                if job['status'] not in ('planned', 'running'):
-                    return job
-            time.sleep(interval)
-        raise TimeoutError('job ' + job_id[:8])
+    def wait_job(self, job_id, timeout=1200, interval=1.0, on_progress=None):
+        """Wait for a terminal job, reporting changes in state or checkpoint."""
+        state = 'unknown'
+        last_poll = 'no response'
+        previous = None
+        for response in self._status_responses(job_id, timeout, interval):
+            code = response.get('code', 'rpc_unparsable')
+            jobs = response.get('jobs')
+            if code != 'ok' or not jobs:
+                last_poll = 'empty' if code == 'ok' else code
+                continue
+            job = jobs[0]
+            state = job['status']
+            last_poll = 'ok'
+            progress = (state, job.get('checkpoint'))
+            if on_progress is not None and progress != previous:
+                on_progress(job)
+                previous = progress
+            if state not in ('planned', 'running'):
+                return job
+        raise TimeoutError(f'job {job_id} timed out (last state: {state}, last poll: {last_poll})')
 
-    def run_job(self, request, timeout=1200):
+    def run_job(self, request, timeout=1200, interval=1.0):
         """Submit and wait. Returns the finished job (status may be failed)."""
         response = self(request)
         if response.get('code') != 'ok':
             raise RuntimeError('submit refused: ' + str(response.get('code')))
-        return self.wait_job(request['id'], timeout)
+        return self.wait_job(request['id'], timeout=timeout, interval=interval)
 
 
 def codes(job):
@@ -204,6 +229,11 @@ def boot_id():
 
 # ---------------------------------------------------------------- VM lifecycle
 
+def _prepare_base():
+    BASE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    BASE.chmod(0o700)
+
+
 def sha256_file(path):
     with open(path, 'rb') as stream:
         return hashlib.file_digest(stream, 'sha256').hexdigest()
@@ -215,6 +245,7 @@ def ensure_image(fetch=False):
         return image
     if not fetch:
         raise RuntimeError('Missing or invalid Ubuntu image in %s. Run: python3 tool/vm_regression.py --fetch' % image)
+    _prepare_base()
     part = BASE / 'ubuntu.download'
     urllib.request.urlretrieve(IMAGE_URL, part)
     if sha256_file(part) != IMAGE_SHA256:
@@ -236,6 +267,9 @@ class Vm:
     """One QEMU VM from runner_vm.py on a given disk; stop() is a clean poweroff."""
 
     def __init__(self):
+        _prepare_base()
+        # Standalone scripts retain the fixture selected by runner_vm at import.
+        runner_vm.DIRECTORY = BASE
         self.process = None
 
     def start(self, disk, timeout=600):
@@ -404,7 +438,7 @@ def fixture(name, fetch=False):
     """Pinned archive from the cache; fetched once (digest-verified), never at
     test time afterwards. Pins come from the same generated files as the runner."""
     import runpy
-    CACHE.mkdir(mode=0o700, exist_ok=True)
+    CACHE.mkdir(mode=0o700, parents=True, exist_ok=True)
     components = json.loads((ROOT / 'schemas/component-releases.json').read_text())
     runner = ROOT / 'server/runner'
     if name == 'panel':

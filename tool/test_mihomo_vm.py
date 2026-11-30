@@ -12,27 +12,16 @@ import time
 ROOT=Path(__file__).resolve().parent.parent
 DIRECTORY=Path('/tmp/antirkn-mihomo-vm')
 os.environ['ANTIRKN_VM_DIRECTORY']=str(DIRECTORY)
-from test_panel_vm import remote, python, bundle_strings
-VERSION='v25'
+from test_panel_vm import remote, python, bundle_strings, rpc
+VERSION = rpc.version
 WORKSPACE='b'*32
 PANEL_ID='10000000000000000000000000000001'
 
-def rpc(req):
-    result=remote(f'/usr/bin/python3 -I /usr/local/lib/antirkn-runner/{VERSION}/runner.py rpc',json.dumps(req).encode(),check=False)
-    return json.loads(result.stdout)
-
 def wait(req):
-    response=rpc(req)
-    if response['code']!='ok':raise AssertionError(response['code'])
-    for _ in range(1200):
-        response=rpc(dict(version=1,action='status',id=req['id'],cursor=0))
-        if response['code']=='busy':time.sleep(.5);continue
-        job=response['jobs'][0]
-        if job['status'] not in ('planned','running'):
-            if job['status']!='succeeded':raise AssertionError((job['status'],[e['code'] for e in job['events']]))
-            return job
-        time.sleep(.5)
-    raise AssertionError('fixture timeout')
+    job = rpc.run_job(req, timeout=600, interval=.5)
+    if job['status'] != 'succeeded':
+        raise AssertionError((job['status'], [event['code'] for event in job['events']]))
+    return job
 
 def install():
     if not (DIRECTORY/'ready').exists():raise AssertionError('isolated VM not ready')
@@ -149,7 +138,7 @@ def vless_tests():
     import test_vless_vm as v
     panel=json.loads((DIRECTORY/'panel-access.json').read_text())['id']
     v.PANEL_ID=panel;v.WORKSPACE=WORKSPACE;v.HOST_BASE=37443;v.FIXTURE=DIRECTORY/'tls';v.rpc=rpc
-    v.python=lambda source,*args,**kw:python(source.replace('/v5','/'+VERSION).replace('10000000000000000000000000000001',panel).replace("'Origin':api.base","'Origin':api.origin"),*args,**kw)
+    v.python=lambda source,*args,**kw:python(source.replace('10000000000000000000000000000001',panel).replace("'Origin':api.base","'Origin':api.origin"),*args,**kw)
     close=v.fixtures()
     try:
         resources=[v.public_spec(1),v.public_spec(2,'xhttp'),v.public_spec(3,'xhttp','tls','packet-up'),v.public_spec(4,'xhttp','tls','stream-up'),v.public_spec(5,'xhttp','tls','stream-one')]

@@ -3,7 +3,6 @@
 import hashlib
 import json
 import re
-import time
 from pathlib import Path
 from test_panel_vm import ROOT, remote, python, rpc
 
@@ -18,10 +17,9 @@ def main():
     expected=json.loads((ROOT/'schemas/component-test-releases.json').read_text())['amneziawgOld']['sha256']
     check(hashlib.sha256(archive).hexdigest()==expected,'previous_source_checksum')
     remote('cat > /var/lib/antirkn-runner/awg-old.tar.gz',archive)
-    python(r'''
-import sys,json,os,subprocess,hashlib,shutil
+    python(f'import sys;sys.path.insert(0,{rpc.runner_dir!r})\n' + r'''
+import json,os,subprocess,hashlib,shutil
 from pathlib import Path
-sys.path.insert(0,'/usr/local/lib/antirkn-runner/v5')
 from components import extract,encode,installed
 from panel import atomic_file
 job=Path('/var/lib/antirkn-runner/component-'+('3'*32))
@@ -62,15 +60,10 @@ atomic_file(config,('[Interface]\nPrivateKey = '+key+'\nAddress = 10.77.0.1/24\n
     for name in ('source','tools','go'):
         remote('cp '+old+'/'+name+'.archive '+new+'/'+name+'.archive')
     check(rpc(req)['code']=='ok','awg_update_submitted')
-    previous=None
-    for _ in range(1200):
-        job=rpc(dict(version=1,action='status',id=req['id'],cursor=0))['jobs'][0]
-        state=(job['status'],job['checkpoint'])
-        if state!=previous:
-            print('AWG update',state,job['events'][-1]['code'],flush=True)
-            previous=state
-        if job['status'] not in ('planned','running'): break
-        time.sleep(1)
+    def report(job):
+        state = (job['status'], job['checkpoint'])
+        print('AWG update', state, job['events'][-1]['code'], flush=True)
+    job = rpc.wait_job(req['id'], on_progress=report)
     check(job['status']=='succeeded','awg_update_succeeded')
     check(before==remote('sha256sum /etc/antirkn-components/amneziawg/awgtest.conf').stdout,'awg_config_key_and_address_preserved')
     check(b'3.1.20260828' in remote('/usr/local/bin/amneziawg-go --version').stdout,'real_updated_awg_version')

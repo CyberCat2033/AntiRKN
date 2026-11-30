@@ -4,19 +4,16 @@ import copy
 import hashlib
 import json
 import os
-import re
-import subprocess
 import time
 from test_panel_vm import ROOT, remote, python, rpc, bundle_strings
 from test_vless_vm import check, results, MIHOMO, fixtures, public_spec, payload, apply, network, PANEL_ID
+from vm_regression_lib import bundle_from_git
 
 
 def main():
     if not os.environ.get('ANTIRKN_VM_DIRECTORY', '').endswith('/server-workflow-test'):
         raise SystemExit('This destructive fixture requires the dedicated server-workflow-test VM')
-    source = subprocess.check_output(['git', 'show', 'a82a834:packages/ssh_transport/lib/src/runner_bundle.g.dart'], cwd=ROOT, text=True)
-    old = {name: re.search(r'const ' + name + r" =\s*r'''(.*?)''';", source, re.S).group(1)
-           for name in ('runnerBundle', 'runnerInspector', 'runnerInstaller')}
+    old = bundle_from_git('19fcc58')  # Runner v4, before the new workflow.
     new = bundle_strings()
     key_before = remote('sha256sum /etc/antirkn-runner/panel.key').stdout
     remote('systemctl stop antirkn-runner')
@@ -30,7 +27,7 @@ def main():
     check(install(old, inspect(old))['active'], 'v4_with_existing_panel')
     plan = inspect(new)
     check(plan['upgradable'], 'v4_known_predecessor')
-    check(install(new, plan)['active'], 'v5_upgrade')
+    check(install(new, plan)['active'], f'{rpc.version}_upgrade')
     check(key_before == remote('sha256sum /etc/antirkn-runner/panel.key').stdout, 'panel_keys_preserved')
     time.sleep(2)
     discovery = rpc(dict(version=1, action='panel_discover'))
@@ -70,7 +67,7 @@ def main():
         network(rotated, resources, 0)
         discovery = rpc(dict(version=1, action='panel_discover'))['panelDiscovery']
         check(len(discovery['panels'][0]['inbounds']) == 5, 'existing_inbounds_discovered')
-        (ROOT / 'docs/evidence/server-workflow-ubuntu.json').write_text(json.dumps(dict(results=results, runner='v4 -> v5', panel='3.7.0', xray='26.7.28', mihomo='1.19.30', mihomoSha256=hashlib.sha256(MIHOMO.read_bytes()).hexdigest()), indent=2) + '\n')
+        (ROOT / 'docs/evidence/server-workflow-ubuntu.json').write_text(json.dumps(dict(results=results, runner=f'v4 -> {rpc.version}', panel='3.7.0', xray='26.7.28', mihomo='1.19.30', mihomoSha256=hashlib.sha256(MIHOMO.read_bytes()).hexdigest()), indent=2) + '\n')
     finally:
         close()
 

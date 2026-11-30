@@ -23,23 +23,17 @@ def main():
     if not runner_plan['active']:
         python(sources['runnerInstaller'], json.dumps(dict(fingerprint=runner_plan['fingerprint'],bundle=json.loads(sources['runnerBundle']))).encode())
     def wait(request):
-        previous = None
-        retries = 0
-        for _ in range(1800):
-            job = rpc(dict(version=1,action='status',id=request['id'],cursor=0))['jobs'][0]
-            current = (job['status'],job['checkpoint'])
-            if current != previous:
-                print(request['component'], current, job['events'][-1]['code'], flush=True)
-                previous = current
-            if job['status']=='failed' and job['events'][-1]['code']=='component_download_failed' and retries < 2:
-                retries += 1
-                check(rpc(dict(version=1,action='resume',id=request['id']))['code']=='ok',request['component']+'_network_retry_same_id')
-                continue
-            if job['status'] not in ('planned','running'):
+        def report(job):
+            current = (job['status'], job['checkpoint'])
+            print(request['component'], current, job['events'][-1]['code'], flush=True)
+
+        deadline = time.monotonic() + 1800
+        for retries in range(3):
+            job = rpc.wait_job(request['id'], timeout=deadline - time.monotonic(), on_progress=report)
+            if retries == 2 or job['status'] != 'failed' or job['events'][-1]['code'] != 'component_download_failed':
                 check(job['status']=='succeeded',request['component']+'_succeeded')
                 return job
-            time.sleep(1)
-        raise AssertionError('component_timeout')
+            check(rpc(dict(version=1,action='resume',id=request['id']))['code']=='ok',request['component']+'_network_retry_same_id')
     import sys
     for index, component in ([] if '--update-only' in sys.argv else enumerate(('trusttunnel','amneziawg'))):
         preview = plan(component)
@@ -68,10 +62,9 @@ def main():
     data = open('/tmp/antirkn-tt-old.tar.gz','rb').read()
     check('sha256:'+hashlib.sha256(data).hexdigest()==asset['digest'],'older_upstream_checksum')
     remote('cat > /var/lib/antirkn-runner/old-tt.tar.gz',data)
-    python('''
-import sys,json,os,hashlib
+    python(f'import sys;sys.path.insert(0,{rpc.runner_dir!r})\n' + '''
+import json,os,hashlib
 from pathlib import Path
-sys.path.insert(0,'/usr/local/lib/antirkn-runner/v5')
 from components import extract,encode,installed
 from panel import atomic_file
 base=Path('/usr/local/lib/antirkn-components/trusttunnel')

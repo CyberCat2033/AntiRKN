@@ -17,10 +17,9 @@ def main():
     directory='/var/lib/antirkn-runner/component-'+('6'*32)
     remote('mkdir -m 700 -p '+directory)
     remote('cat > '+directory+'/endpoint.archive',Path('/tmp/antirkn-tt.tar.gz').read_bytes())
-    outcome=python(r'''
-import sys,json,os
+    outcome=python(f'import sys;sys.path.insert(0,{rpc.runner_dir!r})\n' + r'''
+import json,os
 from pathlib import Path
-sys.path.insert(0,'/usr/local/lib/antirkn-runner/v5')
 from components import component_plan,ComponentInstaller,installed
 from runner import Store
 base=Path('/usr/local/lib/antirkn-components/trusttunnel')
@@ -61,21 +60,18 @@ store.close()
         except Exception: pass
         time.sleep(1)
     check(remote('cat /proc/sys/kernel/random/boot_id').stdout!=old_boot,'real_reboot')
-    job=rpc(dict(version=1,action='status',id='6'*32,cursor=0))['jobs'][0]
+    job_id = '6' * 32
+    job = rpc.status(job_id)['jobs'][0]
     check(job['status']=='partially_applied','partial_result_survives_reboot')
-    check(rpc(dict(version=1,action='resume',id='6'*32))['code']=='ok','explicit_resume_same_id')
-    for _ in range(60):
-        job=rpc(dict(version=1,action='status',id='6'*32,cursor=0))['jobs'][0]
-        if job['status'] not in ('planned','running'): break
-        time.sleep(1)
+    check(rpc(dict(version=1,action='resume',id=job_id))['code']=='ok','explicit_resume_same_id')
+    job = rpc.wait_job(job_id, timeout=60)
     check(job['status']=='succeeded' and job['checkpoint']==6,'effect_reconciled_and_finished')
     check(before==remote('sha256sum /etc/antirkn-components/trusttunnel/*').stdout,'recovery_preserves_configs_and_keys')
     check(len({e['sequence'] for e in job['events']})==len(job['events']),'events_remain_monotonic')
     check(remote('systemctl is-active --quiet antirkn-trusttunnel').returncode==0,'service_active_after_recovery')
-    check(json.loads(python(r'''
-import sys,json
+    check(json.loads(python(f'import sys;sys.path.insert(0,{rpc.runner_dir!r})\n' + r'''
+import json
 from pathlib import Path
-sys.path.insert(0,'/usr/local/lib/antirkn-runner/v5')
 from components import component_plan
 path=Path('/etc/systemd/system/antirkn-trusttunnel.service')
 original=path.read_bytes()

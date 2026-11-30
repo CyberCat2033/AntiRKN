@@ -8,9 +8,9 @@ from pathlib import Path
 import re
 import secrets
 import subprocess
-import time
-from test_panel_vm import remote, python, bundle_strings, ROOT
+from test_panel_vm import remote, python, bundle_strings, ROOT, rpc
 from runner_vm import ssh_command
+from vm_regression_lib import bundle_from_git
 
 RESULTS = {}
 PANEL_ID = '10000000000000000000000000000001'
@@ -22,28 +22,14 @@ def check(value, name):
     print('PASS', name, flush=True)
 
 
-def rpc(request):
-    result = remote('/usr/bin/python3 -I /usr/local/lib/antirkn-runner/v7/runner.py rpc', json.dumps(request).encode(), check=False)
-    return json.loads(result.stdout)
-
-
 def finish(req, timeout=300):
     response = rpc(req)
     check(response['code'] == 'ok', req['kind'] + '_accepted')
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        status = rpc(dict(version=1, action='status', id=req['id'], cursor=0))
-        if status['code'] != 'ok' or not status['jobs']:
-            time.sleep(.5)
-            continue
-        job = status['jobs'][0]
-        if job['status'] not in ('planned', 'running'): return job
-        time.sleep(.5)
-    raise AssertionError('job_timeout')
+    return rpc.wait_job(req['id'], timeout=timeout, interval=.5)
 
 
 def panel_code(code, data=None):
-    return python("import sys,json\nfrom pathlib import Path\nsys.path.insert(0,'/usr/local/lib/antirkn-runner/v7')\nfrom runner import Store\nfrom vless import panel_for\ns=Store(Path('/var/lib/antirkn-runner'))\na=panel_for(s,'" + PANEL_ID + "')\n" + code, data)
+    return python(f"import sys,json\nfrom pathlib import Path\nsys.path.insert(0,{rpc.runner_dir!r})\nfrom runner import Store\nfrom vless import panel_for\ns=Store(Path('/var/lib/antirkn-runner'))\na=panel_for(s,{PANEL_ID!r})\n" + code, data)
 
 
 def run():
@@ -55,16 +41,15 @@ def run():
         p = inspect(s)
         return json.loads(python(s['runnerInstaller'], json.dumps(dict(fingerprint=p['fingerprint'], bundle=json.loads(s['runnerBundle']))).encode()).stdout)
     if inspect(sources)['state'] == 'missing':
-        source = subprocess.check_output(['git', 'show', '6fa6ae2cd553a007afa50ab5dc84b02a74434d5b:packages/ssh_transport/lib/src/runner_bundle.g.dart'], cwd=ROOT, text=True)
-        old = {n: re.search(r'const ' + n + r" =\s*r'''(.*?)''';", source, re.S)[1] for n in ('runnerBundle','runnerInspector','runnerInstaller')}
+        old = bundle_from_git('42f5bb1')  # Runner v5, before the server UI changes.
         check(install(old)['active'], 'old_v5_started')
         check(inspect(sources)['upgradable'], 'v5_predecessor_verified')
-        check(install(sources)['active'], 'v5_to_v7_upgrade')
+        check(install(sources)['active'], f'v5_to_{rpc.version}_upgrade')
     elif inspect(sources)['upgradable']:
-        check(install(sources)['active'], 'verified_predecessor_to_v7_upgrade')
+        check(install(sources)['active'], f'verified_predecessor_to_{rpc.version}_upgrade')
     elif inspect(sources)['release'] != json.loads(sources['runnerBundle'])['release']:
         raise AssertionError('Fixture runner differs: start a fresh VM or explicitly update this test fixture')
-    else: check(inspect(sources)['active'], 'v7_running')
+    else: check(inspect(sources)['active'], f'{rpc.version}_running')
     discovery = rpc(dict(version=1, action='panel_discover'))
     if not discovery.get('panelAccess'):
         preview = json.loads(python(sources['runnerPanelInspector'], b'{"port":0}').stdout)['panelPlan']
@@ -137,6 +122,6 @@ Path('/etc/apt/sources.list.d/antirkn-fixture.list').write_text('deb [trusted=ye
     check(remote("dpkg-query -W -f='${Version}' antirkn-test-upgrade").stdout==b'2.0','apt_version_verified')
     check(remote('cat /etc/antirkn-apt-fixture.conf').stdout==b'owner-local-setting\n','apt_local_config_preserved')
     check(rpc(dict(version=1,action='apt_plan'))['aptPlan']['packages']==[],'apt_no_remaining_updates')
-    (ROOT/'docs/evidence/server-ui-ubuntu.json').write_text(json.dumps(dict(results=RESULTS,panel='3.7.0',xray='26.7.28',runner='v7',apt='Ubuntu file repository; real dpkg 1.0 -> 2.0'),indent=2)+'\n')
+    (ROOT/'docs/evidence/server-ui-ubuntu.json').write_text(json.dumps(dict(results=RESULTS,panel='3.7.0',xray='26.7.28',runner=rpc.version,apt='Ubuntu file repository; real dpkg 1.0 -> 2.0'),indent=2)+'\n')
 
 if __name__=='__main__':run()

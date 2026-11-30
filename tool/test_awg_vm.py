@@ -7,27 +7,11 @@ from pathlib import Path
 import re
 import secrets
 import sys
-import time
-from test_panel_vm import ROOT, remote, python, bundle_strings
-
-
-def rpc(req):
-    r = remote('/usr/bin/python3 -I /usr/local/lib/antirkn-runner/v10/runner.py rpc', json.dumps(req).encode(), check=False)
-    return json.loads(r.stdout)
+from test_panel_vm import ROOT, remote, python, bundle_strings, rpc
 
 
 def wait(req):
-    response = rpc(req)
-    if response['code'] != 'ok': raise AssertionError(response['code'])
-    for _ in range(900):
-        result = rpc(dict(version=1,action='status',id=req['id'],cursor=0))
-        if result['code']=='busy':
-            time.sleep(.5); continue
-        if not result['jobs']: raise AssertionError(result['code'])
-        job = result['jobs'][0]
-        if job['status'] not in ('planned','running'): return job
-        time.sleep(.5)
-    raise AssertionError('AWG job timeout')
+    return rpc.run_job(req, timeout=450, interval=.5)
 
 
 def bootstrap():
@@ -56,7 +40,7 @@ subprocess.run(['systemctl','daemon-reload'],check=True)
     # The existing-installation test adds a real Docker AWG next to ours.
     # Component discovery then correctly refuses a new installation, while
     # the already owned installation remains usable by managed interfaces.
-    present = python("import sys;sys.path.insert(0,'/usr/local/lib/antirkn-runner/v10');from awg import prerequisites;prerequisites()", check=False)
+    present = python(f"import sys;sys.path.insert(0,{rpc.runner_dir!r});from awg import prerequisites;prerequisites()", check=False)
     if present.returncode == 0:
         return
     source=(ROOT/'packages/ssh_transport/lib/src/runner_bundle.g.dart').read_text()

@@ -143,7 +143,7 @@ def successful_tls_update():
 if __name__=='__main__':
     PANEL=json.loads((m.DIRECTORY/'panel-access.json').read_text())['id'];CA=m.DIRECTORY/'tls/ca.crt'
     v.PANEL_ID=PANEL;v.WORKSPACE=m.WORKSPACE;v.HOST_BASE=37443;v.FIXTURE=m.DIRECTORY/'tls';v.rpc=m.rpc
-    v.python=lambda source,*a,**kw:python(source.replace('/v5','/'+m.VERSION).replace('10000000000000000000000000000001',PANEL).replace("'Origin':api.base","'Origin':api.origin"),*a,**kw)
+    v.python=lambda source,*a,**kw:python(source.replace('10000000000000000000000000000001',PANEL).replace("'Origin':api.base","'Origin':api.origin"),*a,**kw)
     close=v.fixtures()
     try:
         if sys.argv[1:]==['success']:

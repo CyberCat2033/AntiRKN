@@ -9,7 +9,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import secrets
 import shlex
 import subprocess
@@ -17,17 +16,16 @@ import tempfile
 import time
 import uuid
 
-ROOT = Path(__file__).resolve().parents[1]
+from vm_regression_lib import ROOT, Rpc, current_bundle
+
 VM = Path(os.environ['ANTIRKN_VM_DIRECTORY']).resolve()
 if VM.parent != Path('/tmp') or not VM.name.startswith('antirkn-ssh-fix-vm-') or not (VM / 'ready').exists():
     raise SystemExit('This suite requires its own disposable SSH-fix VM')
 OLD_PORT = int((VM / 'port').read_text())
 NEW_PORT = int((VM / 'new_port').read_text())
 PASSWORD = secrets.token_urlsafe(30)
-RPC = '/usr/bin/python3 -I /usr/local/lib/antirkn-runner/v21/runner.py rpc'
-SOURCE = (ROOT / 'packages/ssh_transport/lib/src/runner_bundle.g.dart').read_text()
-BUNDLE = {key: re.search(r'const ' + key + r"\s*=\s*r'''(.*?)''';", SOURCE, re.S).group(1)
-          for key in ('runnerBundle', 'runnerInspector', 'runnerInstaller')}
+BUNDLE = current_bundle()
+RUNNER = Rpc(BUNDLE['version'])
 RESULTS = {}
 
 
@@ -74,9 +72,9 @@ def python_remote(source, data=b'', **kwargs):
 def rpc(action, *, user='root', **fields):
     port = OLD_PORT if user == 'root' else NEW_PORT
     payload = json.dumps(dict(version=1, action=action, **fields)).encode()
-    command = RPC
+    command = RUNNER.command
     if user != 'root':
-        command = 'sudo -k -S -p "" -- ' + RPC
+        command = 'sudo -k -S -p "" -- ' + command
         payload = (PASSWORD + '\n').encode() + payload
     result = remote(command, payload, user=user, port=port)
     return json.loads(result.stdout)
@@ -126,7 +124,7 @@ def main():
     expected = json.loads(BUNDLE['runnerBundle'])
     if before.get('release') != expected['release']:
         reply = python_remote(BUNDLE['runnerInstaller'], json.dumps(dict(fingerprint=before['fingerprint'], bundle=expected)).encode())
-        check(json.loads(reply.stdout).get('active'), 'runner_v21_installed')
+        check(json.loads(reply.stdout).get('active'), f'runner_{RUNNER.version}_installed')
     # Earlier config and a Match branch must not override the final root policy.
     python_remote("from pathlib import Path\np=Path('/etc/ssh/sshd_config.d/10-audit-existing.conf');p.write_text('Port 22\\nPermitRootLogin yes\\n')\np=Path('/etc/ssh/sshd_config');s=p.read_text();p.write_text(s+'\\nMatch User root\\n PermitRootLogin yes\\n')")
     remote('sshd -t && systemctl reload-or-restart ssh.service')
@@ -150,7 +148,7 @@ def main():
     check_rollback(job, 'audittimeout')
 
     job = start_job('auditreload')
-    inject = "import sys,json\nsys.path.insert(0,'/usr/local/lib/antirkn-runner/v21')\nimport ssh_harden as h\nfrom runner import Store\nreal=h.reload_ssh_service\nstate=[True]\ndef fail_once(active=False):\n if state.pop() if state else False: raise OSError('fixture')\n return real(active)\nh.reload_ssh_service=fail_once\ns=Store('/var/lib/antirkn-runner')\nprint(json.dumps(s.request(json.loads(sys.stdin.read()))))\ns.close()"
+    inject = f"import sys,json\nsys.path.insert(0,{RUNNER.runner_dir!r})\nimport ssh_harden as h\nfrom runner import Store\nreal=h.reload_ssh_service\nstate=[True]\ndef fail_once(active=False):\n if state.pop() if state else False: raise OSError('fixture')\n return real(active)\nh.reload_ssh_service=fail_once\ns=Store('/var/lib/antirkn-runner')\nprint(json.dumps(s.request(json.loads(sys.stdin.read()))))\ns.close()"
     reply = json.loads(python_remote(inject, json.dumps(dict(version=1, action='ssh_harden_confirm', id=job)).encode()).stdout)
     check(reply['code'] == 'ssh_harden_failed', 'final_reload_failure_reported')
     check_rollback(job, 'auditreload')
