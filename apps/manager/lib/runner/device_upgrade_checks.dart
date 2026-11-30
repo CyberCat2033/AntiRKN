@@ -7,6 +7,7 @@ import '../vpn/adopt_resource.dart';
 import '../vpn/connection_checks.dart';
 import '../vpn/external_connection_check.dart';
 import '../vpn/vpn_controller.dart';
+import 'idempotent_retry.dart';
 import 'runner_controller.dart';
 
 /// The device network as the server stores it: a fixed-size digest. The raw
@@ -377,23 +378,17 @@ class DeviceUpgradeChecks {
   Future<void> close() async {
     final until = DateTime.now().add(closeWait);
     for (final lease in leases) {
-      while (true) {
-        final cleanup = CancellationToken();
-        final limit = Timer(const Duration(seconds: 20), cleanup.cancel);
-        String? code;
-        try {
+      await retryIdempotent<RunnerResponse>(
+        attempt: (cleanup) async {
           await runner.reconnected(cleanup);
-          code = (await request('probe_end', lease, null, cleanup)).code;
-        } catch (_) {
-        } finally {
-          limit.cancel();
-        }
-        final again =
-            code == null ||
-            const {'probe_busy', 'xray_check_busy'}.contains(code);
-        if (!again || !DateTime.now().isBefore(until)) break;
-        await Future<void>.delayed(closeRetry);
-      }
+          return request('probe_end', lease, null, cleanup);
+        },
+        transient: (response) =>
+            const {'probe_busy', 'xray_check_busy'}.contains(response.code),
+        attemptLimit: const Duration(seconds: 20),
+        pause: closeRetry,
+        until: until,
+      );
     }
     vpn.upgradeBusy = false;
     if (_entered) await vpn.leaveConnectionTraffic?.call();

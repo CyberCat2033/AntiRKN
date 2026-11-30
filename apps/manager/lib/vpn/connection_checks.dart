@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:antirkn_profile_compiler/antirkn_profile_compiler.dart';
 import 'package:flutter/foundation.dart';
+import '../runner/idempotent_retry.dart';
 import 'vpn_controller.dart';
 
 typedef ConnectionTarget = ({String target, String resource});
@@ -361,45 +362,39 @@ class ConnectionChecks extends ChangeNotifier {
     String lease,
     String target,
   ) async {
-    final until = DateTime.now().add(leaseEndWindow);
     VpnRemote? current = connection;
-    while (true) {
-      final cleanup = CancellationToken();
-      final deadline = Timer(const Duration(seconds: 15), cleanup.cancel);
-      try {
+    final response = await retryIdempotent<RunnerResponse>(
+      attempt: (cleanup) async {
         final remote = current;
-        if (remote != null) {
-          final response = await remote.transport.request(
-            RunnerRequest.fromJson({
-              'version': 1,
-              'action': 'probe_end',
-              'id': lease,
-            }),
-            cleanup,
-            sudoPassword: remote.password,
-          );
-          if (response.code != 'probe_busy') {
-            if (response.connectionProbe?['closed'] != true) {
-              return 'cleanup_pending';
-            }
-            if (response.connectionProbe?['stable'] != true) return 'changed';
-            return null;
-          }
+        if (remote == null) return null;
+        return remote.transport.request(
+          RunnerRequest.fromJson({
+            'version': 1,
+            'action': 'probe_end',
+            'id': lease,
+          }),
+          cleanup,
+          sudoPassword: remote.password,
+        );
+      },
+      transient: (response) => response.code == 'probe_busy',
+      attemptLimit: const Duration(seconds: 15),
+      pause: leaseEndPause,
+      until: DateTime.now().add(leaseEndWindow),
+      stopped: () => _disposed,
+      beforeRetry: () async {
+        try {
+          await owner.ensureConnected(target);
+        } finally {
+          current = owner.remote(target);
         }
-      } catch (_) {
-        // The connection dropped (the device's VPN or network changed).
-      } finally {
-        deadline.cancel();
-      }
-      if (_disposed || !DateTime.now().isBefore(until)) {
-        return 'cleanup_pending';
-      }
-      await Future<void>.delayed(leaseEndPause);
-      try {
-        await owner.ensureConnected(target);
-      } catch (_) {}
-      current = owner.remote(target);
+      },
+    );
+    if (response == null || response.connectionProbe?['closed'] != true) {
+      return 'cleanup_pending';
     }
+    if (response.connectionProbe?['stable'] != true) return 'changed';
+    return null;
   }
 
   /// FR-SNI: traffic from this device, including a 100 KB transfer, through a
