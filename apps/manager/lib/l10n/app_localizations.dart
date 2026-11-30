@@ -9685,6 +9685,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not save the report'**
   String get incidentSaveFailed;
+
+  /// No description provided for @githubIssueReportProblem.
+  ///
+  /// In en, this message translates to:
+  /// **'Report a problem'**
+  String get githubIssueReportProblem;
+
+  /// No description provided for @githubIssueCopyAndOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy summary and open GitHub'**
+  String get githubIssueCopyAndOpen;
+
+  /// No description provided for @githubIssuePublicNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'The issue will be public. Paste the summary into the GitHub form and review it before posting.'**
+  String get githubIssuePublicNotice;
+
+  /// No description provided for @githubIssueSummaryCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Summary copied. Paste it into the GitHub form.'**
+  String get githubIssueSummaryCopied;
+
+  /// No description provided for @githubIssueCopyFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not copy the summary.'**
+  String get githubIssueCopyFailed;
+
+  /// No description provided for @githubIssueBrowserFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Summary copied. Open AntiRKN Issues in your browser to paste it.'**
+  String get githubIssueBrowserFailed;
+
+  /// No description provided for @githubIssueAppTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'[Bug] AntiRKN app'**
+  String get githubIssueAppTitle;
+
+  /// No description provided for @githubIssueRunnerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'[Bug] Runner service'**
+  String get githubIssueRunnerTitle;
+
+  /// No description provided for @githubIssueTemplate.
+  ///
+  /// In en, this message translates to:
+  /// **'## What happened?\n\n## What were you doing before the failure?\n\n## AntiRKN summary\n\nPaste the copied summary.'**
+  String get githubIssueTemplate;
 }
 
 class _AppLocalizationsDelegate

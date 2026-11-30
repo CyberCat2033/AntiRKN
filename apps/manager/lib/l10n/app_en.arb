@@ -2030,5 +2030,14 @@
   "incidentPreviewInfo": "The JSON file will contain the data shown below.",
   "incidentSave": "Save file",
   "incidentSaved": "Report saved",
-  "incidentSaveFailed": "Could not save the report"
+  "incidentSaveFailed": "Could not save the report",
+  "githubIssueReportProblem": "Report a problem",
+  "githubIssueCopyAndOpen": "Copy summary and open GitHub",
+  "githubIssuePublicNotice": "The issue will be public. Paste the summary into the GitHub form and review it before posting.",
+  "githubIssueSummaryCopied": "Summary copied. Paste it into the GitHub form.",
+  "githubIssueCopyFailed": "Could not copy the summary.",
+  "githubIssueBrowserFailed": "Summary copied. Open AntiRKN Issues in your browser to paste it.",
+  "githubIssueAppTitle": "[Bug] AntiRKN app",
+  "githubIssueRunnerTitle": "[Bug] Runner service",
+  "githubIssueTemplate": "## What happened?\n\n## What were you doing before the failure?\n\n## AntiRKN summary\n\nPaste the copied summary."
 }

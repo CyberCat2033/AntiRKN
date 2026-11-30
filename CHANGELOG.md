@@ -8,6 +8,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- The service report preview and Settings → About can copy a short diagnostic summary and open a new GitHub issue in the browser.
 - Server About now shows runner failures retained across automatic restarts. If SSH is lost, the service status is shown as unknown. A preview lets you save a JSON report locally.
 
 ### Changed

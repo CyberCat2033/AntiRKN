@@ -5640,4 +5640,35 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get incidentSaveFailed => 'Не удалось сохранить отчёт';
+
+  @override
+  String get githubIssueReportProblem => 'Сообщить о проблеме';
+
+  @override
+  String get githubIssueCopyAndOpen => 'Скопировать сводку и открыть GitHub';
+
+  @override
+  String get githubIssuePublicNotice =>
+      'Issue будет публичным. Вставьте сводку в форму GitHub и проверьте её перед публикацией.';
+
+  @override
+  String get githubIssueSummaryCopied =>
+      'Сводка скопирована. Вставьте её в форму GitHub.';
+
+  @override
+  String get githubIssueCopyFailed => 'Не удалось скопировать сводку.';
+
+  @override
+  String get githubIssueBrowserFailed =>
+      'Сводка скопирована. Откройте Issues AntiRKN в браузере, чтобы её вставить.';
+
+  @override
+  String get githubIssueAppTitle => '[Баг] Приложение AntiRKN';
+
+  @override
+  String get githubIssueRunnerTitle => '[Баг] Служба runner';
+
+  @override
+  String get githubIssueTemplate =>
+      '## Что произошло?\n\n## Что вы делали перед сбоем?\n\n## Сводка из AntiRKN\n\nВставьте скопированную сводку.';
 }

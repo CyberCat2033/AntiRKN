@@ -6,6 +6,7 @@ import 'package:antirkn_storage/antirkn_storage.dart';
 import 'package:flutter/material.dart';
 
 import '../app_strings.dart';
+import '../github_feedback.dart';
 import '../l10n/app_localizations.dart';
 import '../update/app_update_controller.dart';
 import 'ssh_controller.dart';
@@ -135,19 +136,26 @@ class _IncidentDetails extends StatelessWidget {
               if (snapshot != null || controller.error != null)
                 FilledButton.tonal(
                   onPressed: () {
-                    final export =
-                        (snapshot?.report ??
-                                const RunnerIncidentReport.unobserved())
-                            .export(
-                              observedAt: snapshot?.at ?? DateTime.now(),
-                              stale: snapshot != null && stale,
-                              sshConnected: controller.incidentSshConnected,
-                              appVersion: version,
-                            );
+                    final captured =
+                        report ?? const RunnerIncidentReport.unobserved();
+                    final sshConnected = controller.incidentSshConnected;
+                    final export = captured.export(
+                      observedAt: snapshot?.at ?? DateTime.now(),
+                      stale: snapshot != null && stale,
+                      sshConnected: sshConnected,
+                      appVersion: version,
+                    );
+                    final summary = githubIssueSummary(
+                      appVersion: version,
+                      runner: captured,
+                      sshConnected: sshConnected,
+                      runnerStateCurrent: !stale,
+                      latestFailure: _groupEvents(captured.events).firstOrNull,
+                    );
                     showAppAdaptiveDetails(
                       context,
                       title: l.incidentPreview,
-                      builder: (_) => _ReportPreview(export),
+                      builder: (_) => _ReportPreview(export, summary),
                     );
                   },
                   child: Text(l.incidentPreview),
@@ -206,9 +214,10 @@ Iterable<({RunnerIncident event, int count})> _groupEvents(
 }
 
 class _ReportPreview extends StatefulWidget {
-  const _ReportPreview(this.report);
+  const _ReportPreview(this.report, this.summary);
 
   final String report;
+  final String summary;
 
   @override
   State<_ReportPreview> createState() => _ReportPreviewState();
@@ -241,6 +250,11 @@ class _ReportPreviewState extends State<_ReportPreview> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        GitHubIssueAction(
+          kind: GitHubIssueKind.runner,
+          summary: widget.summary,
+        ),
+        const SizedBox(height: AppLayout.gap),
         Text(l.incidentPreviewInfo),
         const SizedBox(height: AppLayout.gap),
         SelectableText(

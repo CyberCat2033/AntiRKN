@@ -55,4 +55,31 @@ void main() {
     expect(find.byType(LicensesPage), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('About prepares an app issue without a server connection', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: const Scaffold(
+          body: SingleChildScrollView(
+            child: AboutSettings(motion: MotionPreference.off),
+          ),
+        ),
+      ),
+    );
+
+    final entry = find.byKey(const ValueKey('about-feedback'));
+    await tester.ensureVisible(entry);
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('feedback-github')), findsOneWidget);
+    final summary = tester.widget<SelectableText>(find.byType(SelectableText));
+    expect(summary.data, contains('"platform"'));
+    expect(summary.data, isNot(contains('runnerState')));
+    expect(summary.data, isNot(contains('sshConnected')));
+  });
 }

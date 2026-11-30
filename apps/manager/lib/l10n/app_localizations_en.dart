@@ -5620,4 +5620,35 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get incidentSaveFailed => 'Could not save the report';
+
+  @override
+  String get githubIssueReportProblem => 'Report a problem';
+
+  @override
+  String get githubIssueCopyAndOpen => 'Copy summary and open GitHub';
+
+  @override
+  String get githubIssuePublicNotice =>
+      'The issue will be public. Paste the summary into the GitHub form and review it before posting.';
+
+  @override
+  String get githubIssueSummaryCopied =>
+      'Summary copied. Paste it into the GitHub form.';
+
+  @override
+  String get githubIssueCopyFailed => 'Could not copy the summary.';
+
+  @override
+  String get githubIssueBrowserFailed =>
+      'Summary copied. Open AntiRKN Issues in your browser to paste it.';
+
+  @override
+  String get githubIssueAppTitle => '[Bug] AntiRKN app';
+
+  @override
+  String get githubIssueRunnerTitle => '[Bug] Runner service';
+
+  @override
+  String get githubIssueTemplate =>
+      '## What happened?\n\n## What were you doing before the failure?\n\n## AntiRKN summary\n\nPaste the copied summary.';
 }

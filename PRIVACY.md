@@ -25,7 +25,7 @@ The app connects only to:
 
 There is no analytics or telemetry.
 
-The managed server retains up to 30 service failures in a private journal. The manager reads this history over SSH. An optional, user-initiated JSON export includes timestamps, application and runner versions, SSH availability, service state and allowed failure codes. The device's file picker lets you choose where to save it and you decide whether to share it.
+The managed server retains up to 30 service failures in a private journal. The manager reads this history over SSH. An optional, user-initiated JSON export includes timestamps, application and runner versions, SSH availability, service state and allowed failure codes. The device's file picker lets you choose where to save it and you decide whether to share it. The feedback action copies a short summary to the clipboard and opens a GitHub issue form with a standard title and prompts in the browser. You decide which details to paste and publish in the public issue.
 
 ## Your choices and deletion
 

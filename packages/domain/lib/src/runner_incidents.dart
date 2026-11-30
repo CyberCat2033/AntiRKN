@@ -61,6 +61,9 @@ final class RunnerIncidentReport {
   /// Newest recorded first, even if the server clock changed.
   final List<RunnerIncident> events;
 
+  static String? validatedAppVersion(String? value) =>
+      value != null && _appVersion.hasMatch(value) ? value : null;
+
   /// Only explicitly typed fields cross the export boundary.
   String export({
     required DateTime observedAt,
@@ -70,8 +73,7 @@ final class RunnerIncidentReport {
   }) {
     final payload = <String, Object?>{
       'formatVersion': 1,
-      if (appVersion != null && _appVersion.hasMatch(appVersion))
-        'appVersion': appVersion,
+      'appVersion': ?validatedAppVersion(appVersion),
       'observedAt': observedAt.toUtc().toIso8601String(),
       'stale': stale,
       'sshConnected': sshConnected,

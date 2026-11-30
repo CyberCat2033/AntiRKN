@@ -5,6 +5,7 @@ import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:antirkn_manager/l10n/app_localizations.dart';
 import 'package:antirkn_manager/ssh/runner_incidents_view.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'runner_support.dart';
@@ -143,6 +144,59 @@ void main() {
           expect(report.data, contains('"sshConnected": false'));
           expect(report.data, contains('"stale": true'));
           expect(report.data, isNot(contains('private.example')));
+          if (width == 390.0) {
+            final messenger = TestDefaultBinaryMessengerBinding
+                .instance
+                .defaultBinaryMessenger;
+            const launcher = MethodChannel('plugins.flutter.io/url_launcher');
+            final actions = <String>[];
+            String? summary;
+            Uri? opened;
+            messenger.setMockMethodCallHandler(SystemChannels.platform, (
+              call,
+            ) async {
+              if (call.method == 'Clipboard.setData') {
+                actions.add('copy');
+                summary = call.arguments['text'] as String;
+              }
+              return null;
+            });
+            messenger.setMockMethodCallHandler(launcher, (call) async {
+              expect(call.method, 'launch');
+              actions.add('open');
+              opened = Uri.parse(call.arguments['url'] as String);
+              return true;
+            });
+            addTearDown(() {
+              messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+              messenger.setMockMethodCallHandler(launcher, null);
+            });
+            final github = find.byKey(const ValueKey('feedback-github'));
+            await tester.ensureVisible(github);
+            await tester.tap(github);
+            await tester.pumpAndSettle();
+
+            expect(actions, ['copy', 'open']);
+            expect(summary, contains('"sshConnected": false'));
+            expect(summary, contains('"occurrences": 1'));
+            expect(summary, contains('"signal": "KILL"'));
+            expect(summary, isNot(contains('private.example')));
+            expect(summary, isNot(contains('runnerState')));
+            expect(summary, isNot(contains('2023-11-14')));
+            expect(opened?.scheme, 'https');
+            expect(opened?.host, 'github.com');
+            expect(opened?.path, '/CyberCat2033/AntiRKN/issues/new');
+            expect(
+              opened?.queryParameters.keys,
+              unorderedEquals(['title', 'body']),
+            );
+            expect(opened?.queryParameters['title'], '[Bug] Runner service');
+            expect(
+              opened?.queryParameters['body'],
+              contains('Paste the copied summary.'),
+            );
+            expect(opened.toString(), isNot(contains('KILL')));
+          }
           expect(tester.takeException(), isNull);
         } finally {
           await tester.pumpWidget(const SizedBox.shrink());

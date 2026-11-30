@@ -1957,5 +1957,14 @@
   "incidentPreviewInfo": "Эти данные будут сохранены в JSON-файле.",
   "incidentSave": "Сохранить файл",
   "incidentSaved": "Отчёт сохранён",
-  "incidentSaveFailed": "Не удалось сохранить отчёт"
+  "incidentSaveFailed": "Не удалось сохранить отчёт",
+  "githubIssueReportProblem": "Сообщить о проблеме",
+  "githubIssueCopyAndOpen": "Скопировать сводку и открыть GitHub",
+  "githubIssuePublicNotice": "Issue будет публичным. Вставьте сводку в форму GitHub и проверьте её перед публикацией.",
+  "githubIssueSummaryCopied": "Сводка скопирована. Вставьте её в форму GitHub.",
+  "githubIssueCopyFailed": "Не удалось скопировать сводку.",
+  "githubIssueBrowserFailed": "Сводка скопирована. Откройте Issues AntiRKN в браузере, чтобы её вставить.",
+  "githubIssueAppTitle": "[Баг] Приложение AntiRKN",
+  "githubIssueRunnerTitle": "[Баг] Служба runner",
+  "githubIssueTemplate": "## Что произошло?\n\n## Что вы делали перед сбоем?\n\n## Сводка из AntiRKN\n\nВставьте скопированную сводку."
 }
