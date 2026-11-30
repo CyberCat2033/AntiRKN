@@ -6050,15 +6050,23 @@ class AppLocalizationsEn extends AppLocalizations {
       'Tap the button and enter the 3x-ui panel\'s login and password.';
 
   @override
-  String get onboardingPanelLoginBody =>
-      'Enter the panel\'s login and password.';
+  String get onboardingPanelUserBody => 'Enter the 3x-ui panel\'s login.';
+
+  @override
+  String get onboardingPanelPasswordBody => 'Enter the panel\'s password.';
+
+  @override
+  String get onboardingPanelConnectBody => 'Tap Connect.';
+
+  @override
+  String get onboardingPanelSigningInTitle => 'Signing in to the panel…';
 
   @override
   String get onboardingInboundAddTitle => 'Add an inbound';
 
   @override
   String get onboardingInboundAddBody =>
-      'Its default values are already chosen.';
+      'Tap “Add inbound”: its default values are already chosen.';
 
   @override
   String get onboardingInboundSaveTitle => 'Save the inbound';
@@ -6087,7 +6095,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingSettingsBackTitle => 'Back to the settings menu';
 
   @override
-  String get onboardingSettingsBackBody => 'Tap Back.';
+  String get onboardingServerBackTitle => 'Back to the server page';
+
+  @override
+  String get onboardingBackBody => 'Tap Back.';
 
   @override
   String get onboardingPublicationAuthorizeTitle =>

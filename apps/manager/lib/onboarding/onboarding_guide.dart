@@ -154,7 +154,9 @@ class OnboardingGuide {
       focus: switch (step.kind) {
         GuideKind.field || GuideKind.tap => AppSpotlightFocus.target,
         GuideKind.done => AppSpotlightFocus.card,
-        GuideKind.wait || GuideKind.note => AppSpotlightFocus.keep,
+        GuideKind.decide ||
+        GuideKind.wait ||
+        GuideKind.note => AppSpotlightFocus.keep,
       },
       onDismiss: controller.pause,
     );
@@ -270,7 +272,22 @@ class OnboardingGuide {
       l.onboardingPanelLoginTitle,
       l.onboardingPanelLoginOpenBody,
     ),
-    'panelLogin' => (l.onboardingPanelLoginTitle, l.onboardingPanelLoginBody),
+    'panelSigningIn' => (
+      l.onboardingPanelSigningInTitle,
+      l.onboardingConnectingBody,
+    ),
+    GuideTargets.panelUser => (
+      l.onboardingPanelLoginTitle,
+      l.onboardingPanelUserBody,
+    ),
+    GuideTargets.panelPassword => (
+      l.onboardingPanelLoginTitle,
+      l.onboardingPanelPasswordBody,
+    ),
+    GuideTargets.panelConnect => (
+      l.onboardingPanelLoginTitle,
+      l.onboardingPanelConnectBody,
+    ),
     'inboundAdd' => (l.onboardingInboundAddTitle, l.onboardingInboundAddBody),
     'inboundSave' => (
       l.onboardingInboundSaveTitle,
@@ -285,10 +302,8 @@ class OnboardingGuide {
       l.onboardingPublicationTitle,
       l.onboardingPublicationOpenBody,
     ),
-    'settingsBack' => (
-      l.onboardingSettingsBackTitle,
-      l.onboardingSettingsBackBody,
-    ),
+    'settingsBack' => (l.onboardingSettingsBackTitle, l.onboardingBackBody),
+    'serverBack' => (l.onboardingServerBackTitle, l.onboardingBackBody),
     'publicationAuthorize' => (
       l.onboardingPublicationAuthorizeTitle,
       l.onboardingPublicationAuthorizeBody,

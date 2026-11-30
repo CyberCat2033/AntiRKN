@@ -6073,13 +6073,23 @@ class AppLocalizationsRu extends AppLocalizations {
       'Нажмите на кнопку и введите логин и пароль панели 3x-ui.';
 
   @override
-  String get onboardingPanelLoginBody => 'Введите логин и пароль панели.';
+  String get onboardingPanelUserBody => 'Введите логин панели 3x-ui.';
+
+  @override
+  String get onboardingPanelPasswordBody => 'Введите пароль панели.';
+
+  @override
+  String get onboardingPanelConnectBody => 'Нажмите «Подключиться».';
+
+  @override
+  String get onboardingPanelSigningInTitle => 'Входим в панель…';
 
   @override
   String get onboardingInboundAddTitle => 'Добавьте inbound';
 
   @override
-  String get onboardingInboundAddBody => 'Значения по умолчанию уже подобраны.';
+  String get onboardingInboundAddBody =>
+      'Нажмите «Добавить inbound»: значения по умолчанию уже подобраны.';
 
   @override
   String get onboardingInboundSaveTitle => 'Сохраните inbound';
@@ -6108,7 +6118,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get onboardingSettingsBackTitle => 'Вернитесь в меню настроек';
 
   @override
-  String get onboardingSettingsBackBody => 'Нажмите «Назад».';
+  String get onboardingServerBackTitle => 'Вернитесь на страницу сервера';
+
+  @override
+  String get onboardingBackBody => 'Нажмите «Назад».';
 
   @override
   String get onboardingPublicationAuthorizeTitle =>

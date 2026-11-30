@@ -40,13 +40,10 @@ Future<bool> showPanelLogin(
         context: context,
         builder: (context) => AppFormDialog(
           title: Text(AppLocalizations.of(context).panelConnectTitle),
-          content: AppSpotlightTarget(
-            id: 'panel-login',
-            child: PanelLoginView(
-              controller: controller,
-              port: selectedPort,
-              onConnected: () => Navigator.pop(context, true),
-            ),
+          content: PanelLoginView(
+            controller: controller,
+            port: selectedPort,
+            onConnected: () => Navigator.pop(context, true),
           ),
           actions: [
             TextButton(
@@ -124,31 +121,40 @@ class _PanelLoginViewState extends State<PanelLoginView> {
         children: [
           Text(l.panelLoginOnce),
           const SizedBox(height: AppLayout.smallGap),
-          TextField(
-            key: const ValueKey('panel-login-username'),
-            controller: username,
-            enabled: !c.busy,
-            autocorrect: false,
-            enableSuggestions: false,
-            decoration: InputDecoration(labelText: l.panelUsername),
+          AppSpotlightTarget(
+            id: 'panel-login-username',
+            child: TextField(
+              key: const ValueKey('panel-login-username'),
+              controller: username,
+              enabled: !c.busy,
+              textInputAction: TextInputAction.next,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: InputDecoration(labelText: l.panelUsername),
+            ),
           ),
           const SizedBox(height: AppLayout.smallGap),
-          TextField(
-            key: const ValueKey('panel-login-password'),
-            controller: password,
-            enabled: !c.busy,
-            obscureText: !revealed,
-            autocorrect: false,
-            enableSuggestions: false,
-            onSubmitted: (_) {
-              if (!c.busy) connect();
-            },
-            decoration: InputDecoration(
-              labelText: l.componentsPassword,
-              suffixIcon: IconButton(
-                tooltip: revealed ? l.hidePassword : l.showPassword,
-                onPressed: () => setState(() => revealed = !revealed),
-                icon: Icon(revealed ? Icons.visibility_off : Icons.visibility),
+          AppSpotlightTarget(
+            id: 'panel-login-password',
+            child: TextField(
+              key: const ValueKey('panel-login-password'),
+              controller: password,
+              enabled: !c.busy,
+              obscureText: !revealed,
+              autocorrect: false,
+              enableSuggestions: false,
+              onSubmitted: (_) {
+                if (!c.busy) connect();
+              },
+              decoration: InputDecoration(
+                labelText: l.componentsPassword,
+                suffixIcon: IconButton(
+                  tooltip: revealed ? l.hidePassword : l.showPassword,
+                  onPressed: () => setState(() => revealed = !revealed),
+                  icon: Icon(
+                    revealed ? Icons.visibility_off : Icons.visibility,
+                  ),
+                ),
               ),
             ),
           ),
@@ -161,10 +167,13 @@ class _PanelLoginViewState extends State<PanelLoginView> {
             ),
           Align(
             alignment: AlignmentDirectional.centerStart,
-            child: FilledButton(
-              key: const ValueKey('panel-login-connect'),
-              onPressed: c.connected && !c.busy ? connect : null,
-              child: Text(l.sshConnect),
+            child: AppSpotlightTarget(
+              id: 'panel-login-connect',
+              child: FilledButton(
+                key: const ValueKey('panel-login-connect'),
+                onPressed: c.connected && !c.busy ? connect : null,
+                child: Text(l.sshConnect),
+              ),
             ),
           ),
         ],

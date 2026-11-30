@@ -335,4 +335,69 @@ void main() {
     expect(labels(), containsAll(['Guide', 'Title', 'Message', 'Next']));
     semantics.dispose();
   });
+
+  testWidgets('the pieces of one rail destination are highlighted together', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(1000, 700)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final spotlight = AppSpotlightController();
+    addTearDown(spotlight.dispose);
+    final selected = <int>[];
+    spotlight.source = (_) => const AppSpotlightRequest(
+      target: 'section-1',
+      focus: AppSpotlightFocus.target,
+      card: AppCoachCard(
+        semanticsLabel: 'Guide',
+        title: 'Open Clients',
+        message: 'Message',
+        actions: [],
+      ),
+    );
+    Widget part(int i, Widget child) =>
+        AppSpotlightTarget(id: 'section-$i', part: true, child: child);
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) =>
+            AppSpotlight(controller: spotlight, child: child!),
+        home: Scaffold(
+          body: Row(
+            children: [
+              NavigationRail(
+                selectedIndex: 0,
+                labelType: NavigationRailLabelType.all,
+                onDestinationSelected: selected.add,
+                destinations: [
+                  for (var i = 0; i < 3; i++)
+                    NavigationRailDestination(
+                      icon: part(i, Icon(Icons.circle, key: ValueKey('i$i'))),
+                      label: part(i, Text('Section $i')),
+                    ),
+                ],
+              ),
+              const Expanded(child: SizedBox()),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('i1')).hitTestable(), findsOneWidget);
+    expect(find.text('Section 1').hitTestable(), findsOneWidget);
+    expect(find.byKey(const ValueKey('i0')).hitTestable(), findsNothing);
+    expect(find.text('Section 2').hitTestable(), findsNothing);
+    final card = tester.getRect(find.byKey(_card));
+    final hole = tester
+        .getRect(find.byKey(const ValueKey('i1')))
+        .expandToInclude(tester.getRect(find.text('Section 1')));
+    expect(card.overlaps(hole), isFalse);
+    // Focus is on the destination itself: the keyboard opens it.
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(selected, [1]);
+    await tester.tap(find.text('Section 1'));
+    expect(selected, [1, 1]);
+  });
 }

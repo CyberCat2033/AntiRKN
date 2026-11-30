@@ -629,27 +629,33 @@ class _ServerDetailViewState extends State<ServerDetailView> {
               )
             else
               AppPageHeader(
-                leading: IconButton(
-                  key: const ValueKey('server-list-back'),
-                  tooltip: l.uiBack,
-                  onPressed: c.vaultSaving || c.picking
-                      ? null
-                      : index == 0 || (index == 1 && requiresConnection)
-                      ? widget.onBack
-                      : () {
-                          if (_cancelDiagnostics()) return;
-                          final selection = index >= _firstProtocolPage
-                              ? widget
-                                    .sections[index - _firstProtocolPage]
-                                    .selection
-                              : null;
-                          if (selection?.active == true) {
-                            selection!.exit();
-                          } else {
-                            open(0);
-                          }
-                        },
-                  icon: const Icon(Icons.arrow_back),
+                leading: AppSpotlightTarget(
+                  // The guide leads back to the overview, not to the list.
+                  id: index == 0 || (index == 1 && requiresConnection)
+                      ? 'server-list-back'
+                      : 'server-back',
+                  child: IconButton(
+                    key: const ValueKey('server-list-back'),
+                    tooltip: l.uiBack,
+                    onPressed: c.vaultSaving || c.picking
+                        ? null
+                        : index == 0 || (index == 1 && requiresConnection)
+                        ? widget.onBack
+                        : () {
+                            if (_cancelDiagnostics()) return;
+                            final selection = index >= _firstProtocolPage
+                                ? widget
+                                      .sections[index - _firstProtocolPage]
+                                      .selection
+                                : null;
+                            if (selection?.active == true) {
+                              selection!.exit();
+                            } else {
+                              open(0);
+                            }
+                          },
+                    icon: const Icon(Icons.arrow_back),
+                  ),
                 ),
                 title: Text(titles[index]),
                 actions: [

@@ -23,6 +23,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The first-run guide's "Open Servers / Clients / Settings" steps outline the section to tap, not the whole navigation bar or rail; keyboard focus lands on that section.
+- The first-run guide no longer leaves server steps (connect, sudo, host key, VLESS) without a highlight when you are in another section or on another page of the server: it points at Servers or at Back first. On a settings page other than Sync, the account step points at Back.
+- The guide walks the 3x-ui panel sign-in field by field (login, password, Connect) instead of outlining the whole dialog. On the changed host key card nothing is focused in advance, so Enter does not trust the new key.
 - Opening Updates no longer shows "Checking connections before updating…" on the 3x-ui / Xray card. The app was only reading the update plan; the check now appears only after you tap Update.
 - Entering or leaving selection mode on a scrolled list of clients or servers no longer shifts the rows: the content the mode hides above the list collapses out of view, and the clients list keeps its end spacing.
 
