@@ -41,6 +41,8 @@ import 'network/network_controller.dart';
 import 'network/network_workbench.dart';
 import 'network/sample_inventory_reader.dart';
 import 'template_controller.dart';
+import 'ssh/client_egress_card.dart';
+import 'ssh/egress_follower.dart';
 import 'ssh/ssh_controller.dart';
 import 'ssh/server_catalog.dart';
 import 'ssh/server_catalog_controller.dart';
@@ -1009,6 +1011,27 @@ class _ManagerShellState extends State<ManagerShell>
         read: vpn.readTraffic,
         store: widget.settings,
       );
+      if (_catalog case final catalog?) {
+        final vpn = _vpn!;
+        final follower = EgressFollower(
+          servers: () => catalog.servers.map((s) => s.id),
+          connect: (id) async => await catalog.connectForAction(id)
+              ? catalog.sessionFor(id)?.runner
+              : null,
+          cachedEgress: catalog.cachedEgress,
+          destination: (id, row) => clientEgressDestination(
+            row: row,
+            resource: egressInboundResource(vpn, id, row),
+            sshHost: catalog.sessionFor(id)?.host.text.trim() ?? '',
+          ),
+          store: widget.settings,
+        );
+        catalog
+          ..egressFollower = follower
+          ..onInboundsChanged = (id) => unawaited(follower.inboundsChanged(id));
+        vpn.onInboundsApplied = (id) => unawaited(follower.inboundsChanged(id));
+        unawaited(follower.load());
+      }
       if (widget.settings case final settings? when _catalog != null) {
         final catalog = _catalog!, vpn = _vpn!;
         _cacheRefresh = RestoredCacheRefresh(
@@ -1298,6 +1321,7 @@ class _ManagerShellState extends State<ManagerShell>
     widget.autoSync?.apply = (_) async => false;
     _catalog?.removeListener(_catalogChanged);
     _catalog?.removeListener(_shellChanged);
+    _catalog?.egressFollower?.dispose();
     _catalog?.dispose();
     _publications?.dispose();
     _cacheRefresh?.dispose();

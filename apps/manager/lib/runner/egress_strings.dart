@@ -13,5 +13,7 @@ String egressIssue(AppLocalizations l, String code) => switch (code) {
   'egress_network' => l.egressNetwork,
   'egress_probe_failed' => l.egressProbeFailed,
   'egress_rollback_failed' => l.egressRollbackFailed,
+  'egress_follow_unreachable' => l.egressFollowUnreachable,
+  'egress_follow_missing' => l.egressFollowMissing,
   _ => l.egressFailed,
 };

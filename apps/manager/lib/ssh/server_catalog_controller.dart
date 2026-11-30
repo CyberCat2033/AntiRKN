@@ -1,6 +1,8 @@
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:flutter/foundation.dart';
 
+import 'egress_follower.dart';
+
 import '../network/address_availability.dart';
 import '../network/ip_diagnostics_controller.dart';
 import '../network/network_controller.dart';
@@ -32,6 +34,25 @@ class ServerCatalogController extends ChangeNotifier {
   /// Wired to the VPN layer: the session of a server was closed (and the
   /// server deleted, when [deleted]); its disposed runner must be let go.
   void Function(String serverId, {required bool deleted})? onSessionClosed;
+
+  /// Wired to [egressFollower]: an inbound edit on a server succeeded.
+  void Function(String serverId)? onInboundsChanged;
+
+  /// Keeps exits issued from catalog inbounds on their current link.
+  EgressFollower? egressFollower;
+
+  /// The client exit of [id] as last read on this device: the open
+  /// session's, else its runner journal's. Never connects.
+  Future<Map<String, dynamic>?> cachedEgress(String id) async {
+    final live = _sessions[id]?.runner.egress;
+    if (live != null) return live;
+    final journal = repository is RunnerJournalStore
+        ? await (repository as RunnerJournalStore).readRunnerJournal(id)
+        : null;
+    if (journal == null) return null;
+    final egress = decodeRunnerObject(journal)['egress'];
+    return egress is Map ? Map<String, dynamic>.from(egress) : null;
+  }
 
   void _close(String id, {bool deleted = false}) {
     final session = _sessions.remove(id);
@@ -291,6 +312,7 @@ class ServerCatalogController extends ChangeNotifier {
     );
     session.onServerReplaced = (identity) =>
         onServerReplaced?.call(id, identity);
+    session.runner.onInboundsChanged = () => onInboundsChanged?.call(id);
     _sessions[id] = session;
     session.addListener(_sessionChanged);
     return session;

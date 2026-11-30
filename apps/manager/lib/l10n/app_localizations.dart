@@ -7142,6 +7142,36 @@ abstract class AppLocalizations {
   /// **'Automatic recovery is incomplete. Review the server settings.'**
   String get egressRollbackFailed;
 
+  /// No description provided for @egressFollowStale.
+  ///
+  /// In en, this message translates to:
+  /// **'The inbound this exit goes through has changed, and the exit could not be updated automatically.'**
+  String get egressFollowStale;
+
+  /// No description provided for @egressFollowUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'Update exit'**
+  String get egressFollowUpdate;
+
+  /// No description provided for @egressFollowUnreachable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not connect to the exit server or to the server with the inbound.'**
+  String get egressFollowUnreachable;
+
+  /// No description provided for @egressFollowMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The inbound this exit went through is gone. Set up the exit again.'**
+  String get egressFollowMissing;
+
+  /// No description provided for @egressFollowBehind.
+  ///
+  /// In en, this message translates to:
+  /// **'Internet egress of {server} goes through an inbound of this server and was not updated after it changed.'**
+  String egressFollowBehind(String server);
+
   /// No description provided for @egressFailed.
   ///
   /// In en, this message translates to:

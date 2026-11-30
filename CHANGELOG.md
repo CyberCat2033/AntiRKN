@@ -13,6 +13,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Internet egress through another server's inbound now follows edits of that inbound. After a port, SNI, REALITY key or transport change, the app updates the egress of every server that goes through it and checks that the server took the new settings. If that cannot be done without asking (a server offline, a panel login needed, the probe on the exit failed), the server's Internet egress card and the inbound list of the server with the inbound show a note with the reason and an Update exit button. A service account removed from the inbound is issued again only from that button, since it restarts Xray there. Egress set up before this version or from a pasted link is not followed: set it up again by choosing the server. Needs runner v95 on both servers.
 - Opening Updates no longer shows "Checking connections before updating…" on the 3x-ui / Xray card. The app was only reading the update plan; the check now appears only after you tap Update.
 - Entering or leaving selection mode on a scrolled list of clients or servers no longer shifts the rows: the content the mode hides above the list collapses out of view, and the clients list keeps its end spacing.
 

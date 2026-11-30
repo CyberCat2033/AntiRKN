@@ -419,6 +419,10 @@ class VpnController extends ChangeNotifier {
   /// true: connected, false: connection failed, null: another action is busy.
   final Future<bool?> Function(String serverId)? connectForDeletion;
   final Future<bool> Function(String serverId)? connectForAction;
+
+  /// A VLESS apply on [serverId] succeeded: a client exit of another server
+  /// issued from one of its inbounds may need the new link.
+  void Function(String serverId)? onInboundsApplied;
   final Map<String, Future<bool>> _inFlightConnections = {};
   Future<bool> ensureConnected(String target) {
     if (remote(target) != null) return Future.value(true);
@@ -2126,6 +2130,9 @@ class VpnController extends ChangeNotifier {
               'appliedPayload': request.json['payload'],
               'paused': false,
             };
+            if (!isAwgTarget(id) && !isTtTarget(id)) {
+              onInboundsApplied?.call(vpnServerId(id));
+            }
           } else {
             record = {...record, 'paused': true, 'error': 'vpn_${job.status}'};
           }

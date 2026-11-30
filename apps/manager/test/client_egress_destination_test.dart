@@ -5,6 +5,7 @@ import 'package:antirkn_design_system/antirkn_design_system.dart';
 import 'package:antirkn_manager/l10n/app_localizations.dart';
 import 'package:antirkn_manager/runner/runner_controller.dart';
 import 'package:antirkn_manager/ssh/client_egress_card.dart';
+import 'package:antirkn_manager/ssh/egress_follower.dart';
 import 'package:antirkn_manager/ssh/server_catalog_controller.dart';
 import 'package:antirkn_manager/ssh/ssh_controller.dart';
 import 'package:flutter/material.dart';
@@ -73,7 +74,113 @@ class _Catalog extends ServerCatalogController {
   Future<bool> connectForAction(String id) => session.runner.ensureReady();
 }
 
+class _Settings implements SettingsStore {
+  final values = <String, String>{};
+  @override
+  Future<String?> readSetting(String key) async => values[key];
+  @override
+  Future<void> writeSetting(String key, String value) async =>
+      values[key] = value;
+}
+
 void main() {
+  testWidgets('an exit behind its inbound offers the update', (tester) async {
+    final catalog = ServerCatalogController(
+      repository: _Repository(),
+      connector: ssh.FakeConnector(),
+      picker: ssh.FakeKeyPicker(),
+      reader: TestInventoryReader(() async => testInventory()),
+    );
+    var attempts = 0;
+    final follower = EgressFollower(
+      servers: () => const ['exit', 'source'],
+      connect: (_) async {
+        attempts++;
+        return null;
+      },
+      cachedEgress: (_) async => null,
+      destination: (_, _) => (host: '', port: 0),
+      store: _Settings()
+        ..values['egressFollowStale'] =
+            '{"exit":{"code":"egress_follow_unreachable","server":"source"}}',
+      pollDelay: Duration.zero,
+    );
+    await follower.load();
+    catalog.egressFollower = follower;
+    final exit =
+        RunnerController(
+            serverId: 'exit',
+            transport: () => null,
+            identity: () => null,
+            password: () => null,
+            accessFailure: (_) {},
+          )
+          ..egress = {
+            'enabled': true,
+            'name': 'Source · exit',
+            'origin': {'server': 'source', 'panelId': 'a' * 32, 'inboundId': 5},
+            'observedHash': 'f' * 64,
+          };
+    Future<void> show() => tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('ru'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ClientEgressCard(controller: exit, catalog: catalog),
+          ),
+        ),
+      ),
+    );
+    await show();
+    expect(find.byKey(const ValueKey('client-egress-stale')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('client-egress-follow')));
+    await tester.pumpAndSettle();
+    expect(attempts, 1);
+    // Still behind: the notice stays and says why.
+    expect(find.byKey(const ValueKey('client-egress-stale')), findsOneWidget);
+    expect(
+      find.text(
+        lookupAppLocalizations(const Locale('ru')).egressFollowUnreachable,
+      ),
+      findsOneWidget,
+    );
+
+    // The server with the inbound offers the same update.
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('ru'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Column(
+            children: [
+              EgressBehindNotices(catalog: catalog, serverId: 'source'),
+              EgressBehindNotices(catalog: catalog, serverId: 'exit'),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(find.byKey(const ValueKey('egress-behind-exit')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('egress-behind-follow-exit')));
+    await tester.pumpAndSettle();
+    expect(attempts, 2);
+    expect(find.byKey(const ValueKey('egress-behind-exit')), findsOneWidget);
+
+    // An exit from a pasted link has no inbound to fall behind.
+    exit.egress = {...exit.egress!}..remove('origin');
+    await show();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('client-egress-stale')), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    exit.dispose();
+    follower.dispose();
+    catalog.dispose();
+  });
+
   testWidgets(
     'About Server egress uses hidden inbound addresses and standard choice sheets',
     (tester) async {
