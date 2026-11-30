@@ -42,6 +42,24 @@ class ComponentTests(unittest.TestCase):
             self.store.tick()
         self.assertEqual(self.status()['status'], 'failed')
         self.assertFalse((self.root/('component-'+request()['id'])).exists())
+    def test_unit_edited_outside_the_runner_is_a_conflict(self):
+        # An install or update would overwrite the unit: someone else's edit stops it.
+        units, programs = self.root / 'units', self.root / 'bin'
+        units.mkdir()
+        programs.mkdir()
+        record = dict(component='trusttunnel', version=components.RELEASES['trusttunnel']['version'],
+                      toolsVersion=None, release=components.release_hash('trusttunnel'), files={})
+        unit = units / components.unit_name('trusttunnel')
+        unit.write_bytes(components.unit_source('trusttunnel'))
+        with patch('components.UNITS', units), patch('components.BIN', programs), \
+                patch('components.external_paths', return_value=[]), \
+                patch('components.installed', return_value=record), \
+                patch('components.active_units', return_value=[]), \
+                patch('components.config_snapshot', return_value={}), \
+                patch('components.shutil.which', return_value=None):
+            self.assertEqual(components.component_plan('trusttunnel')['state'], 'current')
+            unit.write_bytes(components.unit_source('trusttunnel') + b'\n# external edit\n')
+            self.assertEqual(components.component_plan('trusttunnel')['state'], 'conflict')
     def test_failed_download_resumes_same_job(self):
         self.store.request(request())
         with patch.object(ComponentInstaller,'step',side_effect=ComponentError('component_download_failed')):

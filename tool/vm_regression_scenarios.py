@@ -167,10 +167,24 @@ def _fetch_live_workspace(ctx, meta):
     return ws, vless_obs, tt_obs, awg_obs
 
 
-def _component_plan(version, component):
+def _component_plan(version, component, choice=''):
     out = python(f"import sys, json; sys.path.insert(0, '/usr/local/lib/antirkn-runner/{version}'); "
-                 f"from components import component_plan; print(json.dumps(component_plan({component!r})))").stdout
+                 f"from components import component_plan; print(json.dumps(component_plan({component!r}, {choice!r})))").stdout
     return json.loads(out)
+
+
+def _stage_awg_build(job_id, source):
+    """Everything an AmneziaWG install job would download, already in its
+    work directory (the runner reuses an archive whose digest matches), plus
+    the Go module cache, so the job builds offline."""
+    directory = '/var/lib/antirkn-runner/component-' + job_id
+    remote('mkdir -m 700 -p ' + directory + '/go-path/pkg')
+    upload(source, directory + '/source.archive', mode='600')
+    upload(lib.fixture('awg-tools'), directory + '/tools.archive', mode='600')
+    upload(lib.fixture('awg-go'), directory + '/go.archive', mode='600')
+    upload(lib.fixture('awg-gomod'), directory + '/awg-gomod.tar.gz', mode='600')
+    remote('umask 077 && tar -xzf %s/awg-gomod.tar.gz -C %s/go-path/pkg && rm -f %s/awg-gomod.tar.gz'
+           % (directory, directory, directory))
 
 
 def _xray_version():
@@ -501,14 +515,7 @@ def protocols(ctx, vm, mutation=None):
     awg_comp_plan = _component_plan(current['version'], 'amneziawg')
     ctx.check(awg_comp_plan['state'] == 'missing' and awg_comp_plan['supported'], 'awg_component_plan_missing')
     awg_comp_id = secrets.token_hex(16)
-    awg_comp_dir = '/var/lib/antirkn-runner/component-' + awg_comp_id
-    remote('mkdir -m 700 -p ' + awg_comp_dir + '/go-path/pkg')
-    upload(lib.fixture('awg-source'), awg_comp_dir + '/source.archive', mode='600')
-    upload(lib.fixture('awg-tools'), awg_comp_dir + '/tools.archive', mode='600')
-    upload(lib.fixture('awg-go'), awg_comp_dir + '/go.archive', mode='600')
-    upload(lib.fixture('awg-gomod'), awg_comp_dir + '/awg-gomod.tar.gz', mode='600')
-    remote('umask 077 && tar -xzf %s/awg-gomod.tar.gz -C %s/go-path/pkg && rm -f %s/awg-gomod.tar.gz'
-           % (awg_comp_dir, awg_comp_dir, awg_comp_dir))
+    _stage_awg_build(awg_comp_id, lib.fixture('awg-source'))
     awg_comp_job = ctx.rpc.run_job(dict(version=1, action='submit', id=awg_comp_id, kind='component_install',
                                         component='amneziawg', payload='', count=6, interval=1,
                                         fingerprint=awg_comp_plan['fingerprint']), timeout=600)
@@ -1185,6 +1192,258 @@ def tt_component_update(ctx, vm, mutation=None):
         ctx.check(_tt_probe(_tt_spec()) == ['404', '405'], 'updated_probe_sees_web_server')
 
 
+# ------------------------------------------------- tt/awg_update_rollback
+
+COMPONENTS = '/usr/local/lib/antirkn-components/'
+
+
+def _installed_record(component):
+    """The manifest of the version the component's `current` pointer names."""
+    out = remote('cat %s%s/current/manifest.json' % (COMPONENTS, component), check=False).stdout
+    try:
+        return json.loads(out)
+    except ValueError:
+        return {}
+
+
+def _choice(version, url, data, commit=None):
+    """A newer upstream release as the app sends it after choosing a version."""
+    import hashlib
+    value = dict(version=version, archive=dict(url=url, bytes=len(data), sha256=hashlib.sha256(data).hexdigest()))
+    if commit:
+        value['commit'] = commit
+    return json.dumps(value)
+
+
+def _tar_gz(files):
+    """{path: (bytes, mode)} as a .tar.gz built on the host."""
+    import io
+    import tarfile
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode='w:gz') as archive:
+        for path, (data, mode) in files.items():
+            info = tarfile.TarInfo(path)
+            info.size, info.mode, info.mtime = len(data), mode, 0
+            archive.addfile(info, io.BytesIO(data))
+    return buffer.getvalue()
+
+
+def _tt_release(version, body):
+    """A TrustTunnel release archive whose endpoint reports `version` and
+    otherwise runs the shell `body` (the versions folder of the pin stays)."""
+    script = ('#!/bin/sh\nif [ "$1" = --version ]; then echo "trusttunnel_endpoint %s"; exit 0; fi\n%s\n'
+              % (version, body)).encode()
+    data = _tar_gz({'trusttunnel-v%s-linux-x86_64/trusttunnel_endpoint' % version: (script, 0o755)})
+    url = ('https://github.com/TrustTunnel/TrustTunnel/releases/download/v%s/trusttunnel-v%s-linux-x86_64.tar.gz'
+           % (version, version))
+    return _choice(version, url, data), data
+
+
+def _awg_release(version, commit, broken):
+    """The pinned amneziawg-go source as another upstream commit; `broken`
+    makes the daemon exit before it creates the interface (--version works)."""
+    import io
+    import tarfile
+    pinned = json.loads((lib.ROOT / 'schemas/component-releases.json').read_text())['amneziawg']['commit']
+    files = {}
+    with tarfile.open(str(lib.fixture('awg-source'))) as archive:
+        for member in archive.getmembers():
+            if not member.isfile():
+                continue
+            data = archive.extractfile(member).read()
+            path = member.name.replace('amneziawg-go-' + pinned, 'amneziawg-go-' + commit, 1)
+            if broken and path.endswith('/main.go') and path.count('/') == 1:
+                patched = data.replace(b'\n\twarning()\n', b'\n\tos.Exit(1)\n\twarning()\n', 1)
+                assert patched != data, 'main.go layout changed'
+                data = patched
+            files[path] = (data, member.mode)
+    data = _tar_gz(files)
+    return _choice(version, 'https://codeload.github.com/amnezia-vpn/amneziawg-go/tar.gz/' + commit, data, commit), data
+
+
+def _install_choice(ctx, component, choice, stage, timeout=600):
+    """A component_install of the chosen release, its archives already in
+    the job's directory; returns (job, job id)."""
+    plan = _component_plan(ctx.bundle['version'], component, choice)
+    job_id = secrets.token_hex(16)
+    stage(job_id)
+    job = ctx.rpc.run_job(dict(version=1, action='submit', id=job_id, kind='component_install', component=component,
+                               payload=choice, count=6, interval=1, fingerprint=plan['fingerprint']), timeout=timeout)
+    return job, job_id
+
+
+def _confirmed_workspace(ctx, meta, protocol, wait=20):
+    """The live workspace once the protocol's only resource is confirmed
+    again (a restarted service binds a moment later); None if it never is."""
+    for _ in range(wait):
+        ws, _, tt_obs, awg_obs = _fetch_live_workspace(ctx, meta)
+        observed = tt_obs if protocol == 'tt' else awg_obs
+        if len(observed) == 1 and observed[0]['confirmed']:
+            return ws
+        time.sleep(1)
+    return None
+
+
+def _rolled_back(job):
+    """Failed at the step-5 check and returned to the previous version."""
+    events = lib.codes(job)
+    return (job['status'] == 'failed' and 'upgrade_rolled_back' in events
+            and ('component_check_failed' in events or 'upgrade_connectivity_failed' in events))
+
+
+def tt_update_rollback(ctx, vm, mutation=None):
+    """A chosen TrustTunnel release whose endpoint never serves: the
+    installer's own check after the switch fails, the previous version is
+    back and carries traffic, and the update stays offered. The same while
+    the server reboots between the switch and that check."""
+    disk = _ensure_protocols_disk(ctx, vm)
+    meta = _load_meta()
+    vm.start(lib.new_overlay('tt-update-rollback', disk))
+    pinned = _installed_record('trusttunnel')
+    ctx.check(pinned.get('version') == json.loads((lib.ROOT / 'schemas/component-releases.json').read_text())
+              ['trusttunnel']['version'], 'pinned_version_installed')
+    choice, data = _tt_release('1.3.2', 'exit 1')
+
+    def stage(job_id):
+        directory = '/var/lib/antirkn-runner/component-' + job_id
+        remote('mkdir -m 700 -p ' + directory)
+        upload(data, directory + '/endpoint.archive', mode='600')
+
+    def tt_config():
+        return remote('sha256sum /etc/antirkn-components/trusttunnel/*/* | sort', check=False).stdout
+
+    def all_pass(tag):
+        ws = _confirmed_workspace(ctx, meta, 'tt')
+        return ws is not None and all(all(_check_traffic(ctx, ws, TT_RES_ID, tag, user_index=i)) for i in (0, 1))
+
+    with lib.EchoFixtures(lib.BASE / 'protocols-tls'):
+        ctx.check(all_pass('tt-before'), 'tt_passes_before')
+        plan = _component_plan(ctx.bundle['version'], 'trusttunnel', choice)
+        ctx.check(plan['state'] == 'update' and plan['version'] == '1.3.2'
+                  and plan['activeUnits'] == ['antirkn-tt@%s.service' % TT_RES_ID], 'broken_update_offered')
+        config = tt_config()
+
+        # (a) Broken release: rolled back by the job itself.
+        job, job_id = _install_choice(ctx, 'trusttunnel', choice, stage)
+        ctx.check(_rolled_back(job), 'broken_update_rolled_back')
+        ctx.check(_installed_record('trusttunnel') == pinned and pinned['version'] in _tt_endpoint_version(),
+                  'previous_version_restored')
+        ctx.check(bool(config) and tt_config() == config,
+                  'configuration_unchanged_by_rollback')
+        ctx.check(active('antirkn-tt@' + TT_RES_ID), 'endpoint_active_after_rollback')
+        ctx.check(all_pass('tt-after-rollback'), 'tt_passes_after_rollback')
+        plan = _component_plan(ctx.bundle['version'], 'trusttunnel', choice)
+        ctx.check(plan['state'] == 'update' and plan['installedVersion'] == pinned['version'],
+                  'update_still_offered_after_rollback')
+        ctx.check(_component_plan(ctx.bundle['version'], 'trusttunnel')['state'] == 'current', 'pin_current_after_rollback')
+
+        # (b) Reboot after the switch, before the check: the job resumes and rolls back.
+        remote('systemctl stop antirkn-runner')
+        job_id = secrets.token_hex(16)
+        stage(job_id)
+        reached = json.loads(python('\n'.join([
+            'import json, sys',
+            'sys.path.insert(0, %r)' % ('/usr/local/lib/antirkn-runner/' + ctx.bundle['version']),
+            'from components import component_plan',
+            'from runner import Store, STATE',
+            'choice = %r' % choice,
+            'store = Store(STATE)',
+            'req = dict(version=1, action="submit", kind="component_install", component="trusttunnel", id=%r,' % job_id,
+            '           count=6, interval=1, payload=choice, fingerprint=component_plan("trusttunnel", choice)["fingerprint"])',
+            'assert store.request(req)["code"] == "ok"',
+            'for _ in range(40):',
+            '    if store.db.execute("SELECT checkpoint FROM jobs WHERE id=?", (req["id"],)).fetchone()[0] >= 5: break',
+            '    store.tick()',
+            'row = store.db.execute("SELECT checkpoint, status FROM jobs WHERE id=?", (req["id"],)).fetchone()',
+            'print(json.dumps(dict(checkpoint=row[0], status=row[1])))',
+            'store.close()',
+        ])).stdout)
+        ctx.check(reached == dict(checkpoint=5, status='running')
+                  and _installed_record('trusttunnel').get('version') == '1.3.2', 'switched_before_reboot')
+        if mutation == 'break_previous_version':
+            # After the plan checked its files: the version to return to does not start either.
+            remote("printf '#!/bin/sh\\nexit 1\\n' > /root/endpoint && chmod 755 /root/endpoint && "
+                   "mv /root/endpoint %strusttunnel/versions/%s/trusttunnel_endpoint" % (COMPONENTS, pinned['release']))
+        previous_boot = lib.boot_id()
+        try:
+            remote('systemctl reboot', check=False, timeout=15)
+        except subprocess.TimeoutExpired:
+            pass
+        vm.wait_boot(previous_boot, timeout=240)
+        job = ctx.rpc.wait_job(job_id, timeout=240)
+        ctx.check(_rolled_back(job) and 'recovered' in lib.codes(job), 'reboot_resumes_and_rolls_back')
+        ctx.check(_installed_record('trusttunnel') == pinned, 'previous_version_restored_after_reboot')
+        ctx.check(all_pass('tt-after-reboot'), 'tt_passes_after_reboot_rollback')
+
+
+def awg_update_rollback(ctx, vm, mutation=None):
+    """A chosen AmneziaWG release whose daemon never starts is rolled back
+    by the installer's own check; a working one then updates with real
+    traffic for both clients, the same keys and addresses, and both cases
+    keep the configuration. Each release is built from source on the VM."""
+    disk = _ensure_protocols_disk(ctx, vm)
+    meta = _load_meta()
+    vm.start(lib.new_overlay('awg-update-rollback', disk))
+    pinned = _installed_record('amneziawg')
+    ctx.check(pinned.get('version') == json.loads((lib.ROOT / 'schemas/component-releases.json').read_text())
+              ['amneziawg']['version'], 'pinned_version_installed')
+    units = [line.split()[0] for line in remote("systemctl list-units --state=active --no-legend "
+                                                "'antirkn-awg@*.service'").stdout.decode().splitlines() if line.strip()]
+    ctx.check(len(units) == 1, 'one_interface_active')
+    unit = units[0]
+
+    def stage_with(data):
+        return lambda job_id: _stage_awg_build(job_id, data)
+
+    def all_pass(tag, timeout=10.0, retries=POSITIVE_RETRIES):
+        ws = _confirmed_workspace(ctx, meta, 'awg')
+        return ws is not None and all(all(_check_traffic(ctx, ws, AWG_RES_ID, tag, user_index=i,
+                                                         timeout=timeout, retries=retries)) for i in (0, 1))
+
+    def awg_config():
+        return remote('sha256sum /etc/antirkn-components/amneziawg/*.conf | sort', check=False).stdout
+
+    with lib.EchoFixtures(lib.BASE / 'protocols-tls'):
+        ctx.check(all_pass('awg-before'), 'awg_passes_before')
+        config = awg_config()
+        keys_before = ctx.rpc(dict(version=1, action='awg_state', id=WORKSPACE))['awgState']
+
+        # (a) Broken release: rolled back by the job itself.
+        choice, data = _awg_release('3.1.20260901', '1' * 40, broken=True)
+        plan = _component_plan(ctx.bundle['version'], 'amneziawg', choice)
+        ctx.check(plan['state'] == 'update' and plan['activeUnits'] == [unit], 'broken_update_offered')
+        job, _ = _install_choice(ctx, 'amneziawg', choice, stage_with(data), timeout=900)
+        ctx.check(_rolled_back(job), 'broken_update_rolled_back')
+        ctx.check(_installed_record('amneziawg') == pinned
+                  and pinned['version'] in remote('/usr/local/bin/amneziawg-go --version', check=False).stdout.decode(),
+                  'previous_version_restored')
+        ctx.check(bool(config) and awg_config() == config, 'configuration_unchanged_by_rollback')
+        ctx.check(active(unit), 'interface_active_after_rollback')
+        ctx.check(all_pass('awg-after-rollback'), 'awg_passes_after_rollback')
+        ctx.check(_component_plan(ctx.bundle['version'], 'amneziawg', choice)['state'] == 'update',
+                  'update_still_offered_after_rollback')
+
+        # (b) Working release: updated, same clients, real traffic.
+        choice, data = _awg_release('3.1.20260902', '2' * 40, broken=False)
+        job, _ = _install_choice(ctx, 'amneziawg', choice, stage_with(data), timeout=900)
+        ctx.check(job['status'] == 'succeeded', 'good_update_succeeded')
+        record = _installed_record('amneziawg')
+        ctx.check(record.get('version') == '3.1.20260902' and '3.1.20260902' in remote(
+            '/usr/local/bin/amneziawg-go --version', check=False).stdout.decode(), 'updated_version_running')
+        ctx.check(remote('test -d %samneziawg/versions/%s' % (COMPONENTS, pinned['release']), check=False).returncode == 0,
+                  'previous_version_kept_for_rollback')
+        ctx.check(awg_config() == config, 'configuration_unchanged_by_update')
+        state = ctx.rpc(dict(version=1, action='awg_state', id=WORKSPACE))['awgState']
+        ctx.check([c['privateKey'] for c in state[0]['clients']] == [c['privateKey'] for c in keys_before[0]['clients']]
+                  and state[0]['confirmed'], 'clients_kept_by_update')
+        if mutation == 'drop_awg_port_after_update':
+            remote('iptables -I INPUT 1 -p udp --dport %d -j DROP' % meta['awg_spec']['port'])
+        ctx.check(all_pass('awg-after-update', timeout=6.0 if mutation else 10.0,
+                           retries=0 if mutation else POSITIVE_RETRIES), 'awg_passes_after_update')
+        ctx.check(_component_plan(ctx.bundle['version'], 'amneziawg', choice)['state'] == 'current',
+                  'chosen_version_current_after_update')
+
+
 # ---------------------------------------------------------------- xray_cold_start
 
 def _cold_attempt(mihomo, ca_crt, config_path, port, work_dir, timeout):
@@ -1380,11 +1639,15 @@ SCENARIOS = {
     'reality_target': dict(run=reality_target, timeout=600, mutations={}),
     'vless_hot_clients': dict(run=vless_hot_clients, timeout=600, mutations={}),
     'tt_component_update': dict(run=tt_component_update, timeout=900, mutations={}),
+    'tt_update_rollback': dict(run=tt_update_rollback, timeout=900,
+                               mutations={'break_previous_version': 'reboot_resumes_and_rolls_back'}),
+    'awg_update_rollback': dict(run=awg_update_rollback, timeout=1800,
+                                mutations={'drop_awg_port_after_update': 'awg_passes_after_update'}),
     'tt_certificate_takeover': dict(run=tt_certificate_takeover, timeout=600,
                                     mutations={'foreign_certificate_unit': 'certificate_job_takes_over_older_runner_unit'}),
     # Measurement only (--only xray_cold_start), not part of the default order.
     'xray_cold_start': dict(run=xray_cold_start, timeout=1500, mutations={}),
 }
 ORDER = ['runner_upgrade', 'runner_incidents', 'protocols', 'inbound_isolation', 'tt_metrics_upgrade', 'tt_certificate_takeover', 'reality_target',
-         'vless_hot_clients', 'tt_component_update',
+         'vless_hot_clients', 'tt_component_update', 'tt_update_rollback', 'awg_update_rollback',
          'upgrade_rollback', 'reboot']

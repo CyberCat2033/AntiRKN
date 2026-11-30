@@ -342,10 +342,10 @@ def component_plan(component, payload=None):
     # Never downgrade or cross an unknown generation with a generic updater.
     if state == 'update':
         try:
-            installed, target = version_key(record['version']), version_key(release['version'])
+            have, want = version_key(record['version']), version_key(release['version'])
         except (KeyError, TypeError, ValueError):
-            installed = target = None
-        if installed is None or installed[0] != target[0] or installed > target:
+            have = want = None
+        if have is None or have[0] != want[0] or have > want:
             state = 'incompatible'
     if state == 'update' and component == 'amneziawg' and (
             not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', record.get('toolsVersion') or '')

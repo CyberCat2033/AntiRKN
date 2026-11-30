@@ -72,6 +72,9 @@ def prepare():
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(QuietHandler, directory=str(seed)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     with socket.socket() as sock:
+        # After an in-guest reboot the previous VM's SSH connections may stay
+        # in TIME_WAIT on this port; QEMU's own listener reuses it as well.
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         sock.bind(('127.0.0.1', int(os.environ.get('ANTIRKN_VM_SSH_PORT', '0'))))
         port = sock.getsockname()[1]
     (DIRECTORY / 'port').write_text(str(port))
