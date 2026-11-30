@@ -338,8 +338,8 @@ class EgressApply:
             info['phase'] = 'applied'
             save(info)
         with self.store.db:
-            self.store.db.execute('UPDATE jobs SET checkpoint=? WHERE id=?', (checkpoint + 1, self.req['id']))
-            self.store.event(self.req['id'], ('egress_preparing', 'egress_applying', 'egress_checking')[checkpoint], checkpoint + 1, 3)
+            code = ('egress_preparing', 'egress_applying', 'egress_checking')[checkpoint]
+            self.store.checkpoint(self.req['id'], checkpoint + 1, code, 3)
 
 
 def check(store, panel_id):

@@ -303,8 +303,7 @@ class ExternalTtEdit:
                         c=p['changes'];certificates.verify_service(r['unit'],c['listen'],c['port'],c['domain'],backup['certificate']['fingerprint'])
                     code='tt_checking'
             with db:
-                db.execute('UPDATE jobs SET checkpoint=? WHERE id=?',(checkpoint+1,req['id']))
-                self.store.event(req['id'],code,checkpoint+1,req['count'])
+                self.store.checkpoint(req['id'], checkpoint + 1, code, req['count'])
 
     def recover(self,checkpoint):
         """Put the inspected configuration, certificate links and service state

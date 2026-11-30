@@ -359,8 +359,7 @@ class ComponentInstaller:
 
     def checkpoint(self, number, code):
         with self.store.db:
-            self.store.db.execute('UPDATE jobs SET checkpoint=? WHERE id=?', (number, self.request['id']))
-            self.store.event(self.request['id'], code, number, STEPS)
+            self.store.checkpoint(self.request['id'], number, code, STEPS)
 
     def cancelled(self):
         return bool(self.store.db.execute('SELECT cancel FROM jobs WHERE id=?', (self.request['id'],)).fetchone()[0])

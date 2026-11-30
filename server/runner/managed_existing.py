@@ -135,8 +135,7 @@ def apply(store, req, p, r, old, protocol, checkpoint):
         with store.db:
             store.db.execute('INSERT INTO ' + TABLES[protocol] + ' VALUES (?,?) '
                              'ON CONFLICT(id) DO UPDATE SET data=excluded.data', (r['id'], canonical(record)))
-            store.db.execute('UPDATE jobs SET checkpoint=? WHERE id=?', (checkpoint + 1, req['id']))
-            store.event(req['id'], protocol + '_applying', checkpoint + 1, req['count'])
+            store.checkpoint(req['id'], checkpoint + 1, protocol + '_applying', req['count'])
         return
     a = adapter(protocol)
     path = store.directory / ('adopt-' + req['id'] + '-' + r['id'] + '.json')
@@ -182,8 +181,7 @@ def apply(store, req, p, r, old, protocol, checkpoint):
     with store.db:
         store.db.execute('INSERT INTO ' + TABLES[protocol] + ' VALUES (?,?) '
                          'ON CONFLICT(id) DO UPDATE SET data=excluded.data', (r['id'], canonical(data)))
-        store.db.execute('UPDATE jobs SET checkpoint=? WHERE id=?', (checkpoint + 1, req['id']))
-        store.event(req['id'], protocol + '_applying', checkpoint + 1, req['count'])
+        store.checkpoint(req['id'], checkpoint + 1, protocol + '_applying', req['count'])
 
 
 def restore(store, req, p, r, old, protocol):

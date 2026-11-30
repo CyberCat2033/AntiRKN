@@ -490,6 +490,11 @@ class Store:
         self.db.execute('INSERT INTO events VALUES (?,?,?)', (job_id, sequence, json.dumps(event)))
         self.db.execute('DELETE FROM events WHERE id=? AND sequence<=?', (job_id, sequence - SCHEMA['maxEvents']))
 
+    def checkpoint(self, job_id, number, code, total, progress=None):
+        """Write the checkpoint and its event in the caller's transaction."""
+        self.db.execute('UPDATE jobs SET checkpoint=? WHERE id=?', (number, job_id))
+        self.event(job_id, code, number if progress is None else progress, total)
+
     def job(self, row, cursor=0):
         req = json.loads(row['request'])
         events = [json.loads(r[0]) for r in self.db.execute('SELECT event FROM events WHERE id=? AND sequence>? ORDER BY sequence', (row['id'], cursor))]
@@ -1290,8 +1295,7 @@ class Store:
         # Checkpoint + event + terminal state commit atomically. Re-reading the
         # probes after a crash before this commit is harmless.
         with self.db:
-            self.db.execute('UPDATE jobs SET checkpoint=? WHERE id=?', (progress, job_id))
-            self.event(job_id, 'sample', progress, req['count'])
+            self.checkpoint(job_id, progress, 'sample', req['count'])
             if progress == req['count']:
                 self.db.execute("UPDATE jobs SET status='succeeded' WHERE id=?", (job_id,))
                 self.event(job_id, 'succeeded', progress, req['count'])

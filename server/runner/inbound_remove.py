@@ -104,5 +104,5 @@ class InboundRemove:
                 if any(e['inboundId'] in ids for e in p['removals']):
                     raise VlessError('vless_conflict')
         with self.store.db:
-            self.store.db.execute('UPDATE jobs SET checkpoint=? WHERE id=?', (checkpoint + 1, self.req['id']))
-            self.store.event(self.req['id'], ('vless_preparing', 'vless_applying', 'vless_checking')[checkpoint], checkpoint + 1, 3)
+            code = ('vless_preparing', 'vless_applying', 'vless_checking')[checkpoint]
+            self.store.checkpoint(self.req['id'], checkpoint + 1, code, 3)

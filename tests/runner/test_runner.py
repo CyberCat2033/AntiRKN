@@ -337,20 +337,61 @@ class RunnerTests(unittest.TestCase):
 
     def test_restart_resumes_checkpoint_and_events(self):
         req = submit()
+        status = dict(version=1, action='status', id=req['id'], cursor=0)
         self.store.request(req)
         self.store.tick()
-        checkpoint = self.store.request(req)['jobs'][0]['checkpoint']
+        before = self.store.request(status)['jobs'][0]
+        self.assertEqual(before['checkpoint'], 1)
         self.store.close()
         self.store = Store(self.directory)
         self.store.recover()
-        self.store.tick(); self.store.tick()
-        result = self.store.request(req)['jobs'][0]
+        self.store.tick()
+        self.store.tick()
+        result = self.store.request(status)['jobs'][0]
         self.assertEqual(result['status'], 'succeeded')
         self.assertEqual(result['checkpoint'], 3)
-        self.assertIn('recovered', [e['code'] for e in result['events']])
-        self.assertEqual(checkpoint, 1)
+        samples = [(e['progress'], e['total']) for e in result['events'] if e['code'] == 'sample']
+        self.assertEqual(samples, [(1, 3), (2, 3), (3, 3)])
         sequences = [e['sequence'] for e in result['events']]
         self.assertEqual(sequences, list(range(1, result['sequence'] + 1)))
+        resumed = self.store.request({**status, 'cursor': before['sequence']})['jobs'][0]
+        self.assertEqual(resumed['sequence'], result['sequence'])
+        self.assertEqual(
+            [(e['code'], e['progress'], e['total']) for e in resumed['events']],
+            [('recovered', 1, 3), ('sample', 2, 3), ('sample', 3, 3), ('succeeded', 3, 3)],
+        )
+
+    def test_checkpoint_can_report_different_progress(self):
+        req = submit()
+        before = self.store.request(req)['jobs'][0]
+        with self.store.db:
+            self.store.checkpoint(req['id'], 1, 'sample', req['count'], progress=0)
+            self.assertTrue(self.store.db.in_transaction)
+
+        status = dict(version=1, action='status', id=req['id'], cursor=before['sequence'])
+        result = self.store.request(status)['jobs'][0]
+        self.assertEqual(result['checkpoint'], 1)
+        self.assertEqual(result['sequence'], before['sequence'] + 1)
+        self.assertEqual(
+            [(e['code'], e['progress'], e['total']) for e in result['events']],
+            [('sample', 0, 3)],
+        )
+
+    def test_failed_event_write_rolls_back_checkpoint_and_resource(self):
+        req = submit()
+        status = dict(version=1, action='status', id=req['id'], cursor=0)
+        self.store.request(req)
+        self.store.tick()
+        before = self.store.request(status)['jobs'][0]
+        self.store.db.execute("CREATE TRIGGER fail_event BEFORE INSERT ON events "
+                              "BEGIN SELECT RAISE(ABORT, 'fixture disk failure'); END")
+
+        with self.assertRaisesRegex(sqlite3.IntegrityError, 'fixture disk failure'), self.store.db:
+            self.store.db.execute('INSERT INTO vless_resources VALUES (?,?)', ('fixture', '{}'))
+            self.store.checkpoint(req['id'], 2, 'sample', req['count'])
+
+        self.assertEqual(self.store.request(status)['jobs'][0], before)
+        self.assertIsNone(self.store.db.execute('SELECT id FROM vless_resources').fetchone())
 
     def test_failed_event_write_rolls_back_submission(self):
         self.store.db.execute("CREATE TRIGGER fail_event BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'fixture disk failure'); END")

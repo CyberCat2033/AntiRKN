@@ -42,8 +42,7 @@ def poll(store,req):
         with store.db:
             current=store.db.execute('SELECT checkpoint FROM jobs WHERE id=?',(req['id'],)).fetchone()[0]
             if current==0:
-                store.db.execute('UPDATE jobs SET checkpoint=1 WHERE id=?',(req['id'],))
-                store.event(req['id'],'server_reboot_waiting',1,2)
+                store.checkpoint(req['id'], 1, 'server_reboot_waiting', 2)
     return False
 
 def execute(store,key):

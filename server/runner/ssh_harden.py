@@ -578,8 +578,7 @@ class SshHardenJob:
 
     def advance(self, checkpoint, code):
         with self.store.db:
-            self.store.db.execute('UPDATE jobs SET checkpoint=? WHERE id=?', (checkpoint, self.job_id))
-            self.store.event(self.job_id, code, checkpoint, 7)
+            self.store.checkpoint(self.job_id, checkpoint, code, 7)
 
     def tick(self):
         with harden_lock():

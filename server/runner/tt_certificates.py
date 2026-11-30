@@ -616,8 +616,7 @@ class CertificateJob:
             if p.get('remove'):
                 code = self.remove(checkpoint)
                 with self.store.db:
-                    self.store.db.execute('UPDATE jobs SET checkpoint=? WHERE id=?', (checkpoint+1, self.req['id']))
-                    self.store.event(self.req['id'], code, checkpoint+1, self.req['count'])
+                    self.store.checkpoint(self.req['id'], checkpoint + 1, code, self.req['count'])
                 return
             if checkpoint == 0:
                 preview = plan(self.req, self.store)
@@ -656,8 +655,7 @@ class CertificateJob:
                         raise TtError('tt_certificate_invalid')
                     code = 'tt_checking'
             with self.store.db:
-                self.store.db.execute('UPDATE jobs SET checkpoint=? WHERE id=?', (checkpoint+1, self.req['id']))
-                self.store.event(self.req['id'], code, checkpoint+1, self.req['count'])
+                self.store.checkpoint(self.req['id'], checkpoint + 1, code, self.req['count'])
 
 
 def watch():

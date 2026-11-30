@@ -389,5 +389,4 @@ class RelayApply:
                             raise RelayError('relay_conflict')
                     restart_xray(api)
         with self.store.db:
-            self.store.db.execute('UPDATE jobs SET checkpoint=? WHERE id=?', (checkpoint + 1, self.req['id']))
-            self.store.event(self.req['id'], EVENTS[checkpoint], checkpoint + 1, 3)
+            self.store.checkpoint(self.req['id'], checkpoint + 1, EVENTS[checkpoint], 3)

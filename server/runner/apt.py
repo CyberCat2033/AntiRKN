@@ -327,8 +327,9 @@ class AptJob:
     def advance(self, checkpoint):
         req = self.request
         with self.store.db:
-            self.store.db.execute('UPDATE jobs SET checkpoint=? WHERE id=?', (checkpoint + 1, req['id']))
-            self.store.event(req['id'], 'apt_reboot_required' if checkpoint == 1 and Path('/var/run/reboot-required').exists() else 'apt_checked', checkpoint + 1, 2)
+            code = ('apt_reboot_required' if checkpoint == 1 and Path('/var/run/reboot-required').exists()
+                    else 'apt_checked')
+            self.store.checkpoint(req['id'], checkpoint + 1, code, 2)
 
     def started(self):
         """Whether apt-get of the apply run really started (its marker says

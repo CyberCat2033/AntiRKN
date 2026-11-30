@@ -854,8 +854,7 @@ class VlessApply:
                 clients=[dict(id=u['id'], uuid=client_id(p['workspaceId'],r['id'],u['id']),enabled=u['enabled']) for u in p['users'] if not r.get('internal', False)])
             with db:
                 db.execute('INSERT INTO vless_resources VALUES (?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data', (r['id'], canonical(data)))
-                db.execute('UPDATE jobs SET checkpoint=? WHERE id=?',(checkpoint+1,job_id))
-                self.store.event(job_id,'vless_applying',checkpoint+1,self.req['count'])
+                self.store.checkpoint(job_id, checkpoint + 1, 'vless_applying', self.req['count'])
             return
         else:
             restart(api)
@@ -863,8 +862,7 @@ class VlessApply:
                 if r['workspaceId'] == p['workspaceId'] and not r['confirmed']: raise VlessError('vless_conflict')
             code = 'vless_checking'
         with db:
-            db.execute('UPDATE jobs SET checkpoint=? WHERE id=?',(checkpoint+1,job_id))
-            self.store.event(job_id,code,checkpoint+1,self.req['count'])
+            self.store.checkpoint(job_id, checkpoint + 1, code, self.req['count'])
 
     def resumable(self, r, wanted, current):
         """current is this job's own unfinished write: on 3x-ui 3.9+ one

@@ -176,5 +176,4 @@ class ObservedInboundEdit:
             if not subset(normal(wanted(original, p['patch'])), normal(current)): raise VlessError('vless_conflict')
             code = 'vless_checking'
         with self.store.db:
-            self.store.db.execute('UPDATE jobs SET checkpoint=? WHERE id=?', (checkpoint + 1, req['id']))
-            self.store.event(req['id'], code, checkpoint + 1, 3)
+            self.store.checkpoint(req['id'], checkpoint + 1, code, 3)

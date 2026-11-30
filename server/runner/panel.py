@@ -375,8 +375,7 @@ class PanelInstaller:
 
     def checkpoint(self, number, code):
         with self.store.db:
-            self.store.db.execute('UPDATE jobs SET checkpoint=? WHERE id=?', (number, self.request['id']))
-            self.store.event(self.request['id'], code, number, STEPS)
+            self.store.checkpoint(self.request['id'], number, code, STEPS)
 
     def assert_owned(self):
         if not self.owns():

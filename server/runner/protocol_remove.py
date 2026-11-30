@@ -386,5 +386,4 @@ class ProtocolRemoval:
             else:
                 raise RemovalError()
         with self.store.db:
-            self.store.db.execute('UPDATE jobs SET checkpoint=? WHERE id=?', (checkpoint+1, self.request['id']))
-            self.store.event(self.request['id'], 'running', checkpoint+1, 4)
+            self.store.checkpoint(self.request['id'], checkpoint + 1, 'running', 4)

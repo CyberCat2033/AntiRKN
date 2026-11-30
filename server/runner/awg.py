@@ -601,16 +601,14 @@ class AwgApply:
                         raise AwgError('awg_failed')
             with db:
                 db.execute('INSERT INTO awg_resources VALUES (?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data', (r['id'], canonical(wanted)))
-                db.execute('UPDATE jobs SET checkpoint=? WHERE id=?', (checkpoint + 1, req['id']))
-                self.store.event(req['id'], 'awg_applying', checkpoint + 1, req['count'])
+                self.store.checkpoint(req['id'], checkpoint + 1, 'awg_applying', req['count'])
             return
         else:
             if any(not r['confirmed'] or r['revision'] != digest(p) for r in state(self.store, p['workspaceId'], pending_job=req['id'])):
                 raise AwgError('awg_conflict')
             code = 'awg_checking'
         with db:
-            db.execute('UPDATE jobs SET checkpoint=? WHERE id=?', (checkpoint + 1, req['id']))
-            self.store.event(req['id'], code, checkpoint + 1, req['count'])
+            self.store.checkpoint(req['id'], checkpoint + 1, code, req['count'])
 
     @staticmethod
     def peers_only(previous, conf_path, config, before, after):

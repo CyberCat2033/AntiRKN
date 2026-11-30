@@ -329,15 +329,13 @@ class TtApply:
                     if not confirmed(wanted): raise TtError('tt_failed')
                 with db:
                     db.execute('INSERT INTO tt_resources VALUES (?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data',(r['id'],canonical(wanted)))
-                    db.execute('UPDATE jobs SET checkpoint=? WHERE id=?',(checkpoint+1,req['id']))
-                    self.store.event(req['id'],'tt_applying',checkpoint+1,req['count'])
+                    self.store.checkpoint(req['id'], checkpoint + 1, 'tt_applying', req['count'])
                 return
             else:
                 if any(not r['confirmed'] or r['revision'] != digest(p) for r in state(self.store,p['workspaceId'],pending_job=req['id'])): raise TtError('tt_conflict')
                 code='tt_checking'
             with db:
-                db.execute('UPDATE jobs SET checkpoint=? WHERE id=?',(checkpoint+1,req['id']))
-                self.store.event(req['id'],code,checkpoint+1,req['count'])
+                self.store.checkpoint(req['id'], checkpoint + 1, code, req['count'])
 
     def recover(self, checkpoint):
         """After a failed resource step, put that endpoint back as recorded

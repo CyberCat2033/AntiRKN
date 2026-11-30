@@ -1853,8 +1853,7 @@ class ComponentUpgradeJob:
             'upgrade_checked',
         ]
         with self.store.db:
-            self.store.db.execute('UPDATE jobs SET checkpoint=? WHERE id=?', (checkpoint + 1, self.request['id']))
-            self.store.event(self.request['id'], done_codes[checkpoint], checkpoint + 1, 6)
+            self.store.checkpoint(self.request['id'], checkpoint + 1, done_codes[checkpoint], 6)
             if checkpoint == 5:
                 waiting = 'upgrade_awaiting_checks' if upgrade_checks().checked(self.payload) else 'upgrade_awaiting_confirmation'
                 self.store.event(self.request['id'], waiting, 6, 6)
