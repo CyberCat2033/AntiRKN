@@ -446,14 +446,6 @@ class RunnerController extends ChangeNotifier {
   bool get installed =>
       installation?.state == 'installed' &&
       installation?.release == transport()?.bundledRelease;
-  bool get canInstall =>
-      connected &&
-      !busy &&
-      installation?.supported == true &&
-      installation?.state != 'conflict' &&
-      (installation?.upgradable == true ||
-          installation?.release == null ||
-          installation?.release == transport()?.bundledRelease);
   bool get canStart =>
       installed &&
       alive &&
@@ -1651,20 +1643,6 @@ class RunnerController extends ChangeNotifier {
     });
   });
 
-  Future<void> installPanelCli() => _run((remote, token) async {
-    final result = await remote.request(
-      RunnerRequest.panelCli(),
-      token,
-      sudoPassword: password(),
-    );
-    token.check();
-    if (result.code != 'ok' || result.panelDiscovery == null) {
-      throw const RunnerFailure(RunnerIssue.installFailed);
-    }
-    panelDiscovery = result.panelDiscovery;
-    await _save();
-  });
-
   Future<void> discoverPanel() => _run(_discoverPanel);
 
   Future<void> _discoverPanel(
@@ -1735,17 +1713,6 @@ class RunnerController extends ChangeNotifier {
     _notify();
   }
 
-  void changePanelPort(String value) {
-    if (busy) return;
-    final port = int.tryParse(value);
-    panelPort = port != null && port >= 1024 && port <= 65535 ? port : null;
-    panelPlan = null;
-    panelUpdatePlan = null;
-    componentPlan = null;
-    componentRunnerPlan = null;
-    _notify();
-  }
-
   void dismissComponents() {
     if (busy) return;
     choosingPanel = false;
@@ -1796,14 +1763,6 @@ class RunnerController extends ChangeNotifier {
       if (job.kind == 'component_install') activeComponent = null;
       await _save();
     });
-  }
-
-  void dismissApt() {
-    if (busy) return;
-    _systemUpdate = false;
-    aptPlan = null;
-    choosingAptUpdate = false;
-    _notify();
   }
 
   Future<void> prepareApt({required bool upgrade}) {
@@ -2788,12 +2747,6 @@ class RunnerController extends ChangeNotifier {
       return;
     }
     resumePlan = selected!.id;
-    _notify();
-  }
-
-  void dismissResume() {
-    if (busy) return;
-    resumePlan = null;
     _notify();
   }
 
