@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../runner/panel_login_view.dart';
 import '../runner/runner_controller.dart';
-import 'adopt_resource.dart';
+import 'adoption_spec.dart';
 import 'connection_check_view.dart';
 import 'connection_checks.dart';
 import 'vpn_controller.dart';
