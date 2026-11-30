@@ -435,7 +435,7 @@ def _fetch_awg_gomod(source_archive, go_archive, source_sha, go_sha, commit):
     return archive
 
 
-ALL_FIXTURES = ('panel', 'xray-candidate', 'tt-endpoint', 'awg-source', 'awg-tools', 'awg-go', 'mihomo', 'awg-gomod')
+ALL_FIXTURES = ('panel', 'panel-core', 'xray-candidate', 'tt-endpoint', 'awg-source', 'awg-tools', 'awg-go', 'mihomo', 'awg-gomod')
 
 
 def fixture(name, fetch=False):
@@ -448,6 +448,9 @@ def fixture(name, fetch=False):
     if name == 'panel':
         release = runpy.run_path(str(runner / 'panel_release.py'))['RELEASE']
         return _download(release['url'], CACHE / 'panel.tar.gz', release['sha256'], release.get('bytes'), fetch=fetch)
+    if name == 'panel-core':
+        core = runpy.run_path(str(runner / 'panel_release.py'))['RELEASE']['core']
+        return _download(core['url'], CACHE / 'panel-core.zip', core['sha256'], core.get('bytes'), fetch=fetch)
     if name == 'xray-candidate':
         target = runpy.run_path(str(runner / 'xray_upgrade_release.py'))['TARGET']
         return _download(target['url'], CACHE / 'xray-candidate.zip', target['sha256'], target.get('bytes'), fetch=fetch)

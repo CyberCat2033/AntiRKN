@@ -90,6 +90,34 @@ class PanelTests(unittest.TestCase):
                 with self.assertRaises(PanelError): installer.extract(archive)
                 self.assertFalse(installer.ownership.exists())
 
+    def test_pinned_core_replaces_the_bundled_xray(self):
+        """The release's Xray comes from its own Xray-core archive, verified,
+        instead of the older one bundled in the 3x-ui archive."""
+        import hashlib, zipfile
+        sha = lambda data: hashlib.sha256(data).hexdigest()
+        archive = self.root / 'release.tar.gz'
+        with tarfile.open(archive, 'w:gz') as stream:
+            for name, data in (('x-ui/x-ui', b'panel'), ('x-ui/bin/xray-linux-amd64', b'bundled core')):
+                item = tarfile.TarInfo(name); item.size = len(data)
+                stream.addfile(item, io.BytesIO(data))
+        for core, expected in ((b'pinned core', None), (b'other core', PanelError)):
+            with self.subTest(core=core):
+                installer = PanelInstaller(self.store, request())
+                installer.directory.mkdir(exist_ok=True)
+                with zipfile.ZipFile(installer.directory / 'core.zip', 'w') as bundle:
+                    bundle.writestr('xray', core)
+                    bundle.writestr('geoip.dat', b'ignored')
+                zipped = (installer.directory / 'core.zip').read_bytes()
+                installer.release = dict(sha256=sha(archive.read_bytes()),
+                    files={'x-ui': sha(b'panel'), 'bin/xray-linux-amd64': sha(b'pinned core')},
+                    core=dict(sha256=sha(zipped), bytes=len(zipped), binarySha256=sha(b'pinned core')))
+                if expected:
+                    with self.assertRaises(expected): installer.unpack(archive)
+                    continue
+                target = installer.unpack(archive)
+                self.assertEqual((target / 'bin/xray-linux-amd64').read_bytes(), b'pinned core')
+                self.assertEqual((target / 'x-ui').read_bytes(), b'panel')
+
     def test_generated_credentials_are_stable_and_absent_from_job_records(self):
         key = self.root / 'key'; key.write_bytes(bytes(range(32)))
         self.store.request(request())

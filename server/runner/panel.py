@@ -18,10 +18,12 @@ import sys
 import tarfile
 import time
 import urllib.request
+import zipfile
 
 from panel_release import RELEASE
 
 PANEL = Path('/usr/local/x-ui')
+CORE = 'bin/xray-linux-amd64'  # The Xray binary inside PANEL.
 DATABASE = Path('/etc/x-ui')
 UNIT = Path('/etc/systemd/system/x-ui.service')
 BOOT_UNIT = Path('/etc/systemd/system/antirkn-x-ui-bootstrap.service')
@@ -394,8 +396,12 @@ class PanelInstaller:
     def download(self):
         release = self.release
         try:
-            return fetch_pinned(release['url'], self.directory / 'release.tar.gz',
-                                release['bytes'], release['sha256'], self.cancelled)
+            archive = fetch_pinned(release['url'], self.directory / 'release.tar.gz',
+                                   release['bytes'], release['sha256'], self.cancelled)
+            if 'core' in release:
+                core = release['core']
+                fetch_pinned(core['url'], self.directory / 'core.zip', core['bytes'], core['sha256'], self.cancelled)
+            return archive
         except DownloadError as error:
             raise PanelError({'cancelled': 'cancelled', 'checksum': 'panel_checksum_failed'}.get(
                 error.reason, 'panel_download_failed')) from None
@@ -413,7 +419,7 @@ class PanelInstaller:
                 if name.is_absolute() or '..' in name.parts or not (entry.isfile() or entry.isdir()):
                     raise PanelError('panel_checksum_failed')
                 relative = str(name)[5:] if str(name).startswith('x-ui/') else ''
-                if relative not in release['files']:
+                if relative not in release['files'] or relative == CORE and 'core' in release:
                     continue
                 if relative in seen or entry.size > 200 * 1024 * 1024:
                     raise PanelError('panel_checksum_failed')
@@ -428,10 +434,35 @@ class PanelInstaller:
                     dst.flush(); os.fsync(dst.fileno())
                 if digest(path) != release['files'][relative]:
                     raise PanelError('panel_checksum_failed')
-                path.chmod(0o755 if relative in ('x-ui', 'x-ui.sh', 'bin/xray-linux-amd64') else 0o644)
-            if seen != set(release['files']):
-                raise PanelError('panel_checksum_failed')
+                path.chmod(0o755 if relative in ('x-ui', 'x-ui.sh', CORE) else 0o644)
+        if 'core' in release:
+            self.unpack_core(target / CORE)
+            seen.add(CORE)
+        if seen != set(release['files']):
+            raise PanelError('panel_checksum_failed')
         return target
+
+    def unpack_core(self, path):
+        """The pinned Xray of the release, taken from its official Xray-core
+        archive instead of the one bundled in the 3x-ui archive."""
+        archive, core = self.directory / 'core.zip', self.release['core']
+        safe_file(archive, core['bytes'])
+        if digest(archive) != core['sha256']:
+            raise PanelError('panel_checksum_failed')
+        try:
+            with zipfile.ZipFile(str(archive)) as bundle:
+                entry = bundle.getinfo('xray')
+                if entry.file_size > 200 * 1024 * 1024:
+                    raise PanelError('panel_checksum_failed')
+                path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                with bundle.open(entry) as src, path.open('wb') as dst:
+                    shutil.copyfileobj(src, dst)
+                    dst.flush(); os.fsync(dst.fileno())
+        except (KeyError, zipfile.BadZipFile):
+            raise PanelError('panel_checksum_failed') from None
+        if digest(path) != core['binarySha256'] or digest(path) != self.release['files'][CORE]:
+            raise PanelError('panel_checksum_failed')
+        path.chmod(0o755)
 
     def extract(self, archive):
         target = self.unpack(archive)
@@ -478,8 +509,13 @@ class PanelInstaller:
         if not path_file.exists():
             atomic_file(path_file, ('/' + secrets.token_urlsafe(18) + '/').encode())
         access = access_for(self.request['id'], self.request['port'])
+        # 3x-ui 3.11 gives a fresh database a random first user and only logs
+        # it. The well-known default instead lets the bootstrap below log in
+        # and replace it with ours: no secret on the command line, and the
+        # panel answers only inside its private network namespace meanwhile.
         command([str(PANEL / 'x-ui'), 'setting', '-listenIP', '127.0.0.1',
-                 '-port', str(self.request['port']), '-webBasePath', access['basePath']], timeout=90)
+                 '-port', str(self.request['port']), '-webBasePath', access['basePath'],
+                 '-username', 'admin', '-password', 'admin'], timeout=90)
         atomic_file(BOOT_UNIT, unit_source(True), 0o644)
         systemctl('daemon-reload')
         systemctl('start', BOOT_UNIT.name)

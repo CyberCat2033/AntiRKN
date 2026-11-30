@@ -169,9 +169,9 @@ def plan(store, panel_id, api=None):
         panelId=panel_id, installedPanelVersion=current.get('panelVersion'),
         installedXrayVersion=current.get('xrayVersion'),
         panelVersion=UPDATE_RELEASE['panelVersion'], xrayVersion=UPDATE_RELEASE['xrayVersion'],
-        url=UPDATE_RELEASE['url'], sha256=UPDATE_RELEASE['sha256'], bytes=UPDATE_RELEASE['bytes'] + UPDATE_RELEASE['coreArchive']['bytes'],
+        url=UPDATE_RELEASE['url'], sha256=UPDATE_RELEASE['sha256'], bytes=UPDATE_RELEASE['bytes'] + UPDATE_RELEASE['core']['bytes'],
         fingerprint=object_digest(dict(snapshot=current, prerequisites=missing)),
-        coreUrl=UPDATE_RELEASE['coreArchive']['url'], coreSha256=UPDATE_RELEASE['coreArchive']['sha256'],
+        coreUrl=UPDATE_RELEASE['core']['url'], coreSha256=UPDATE_RELEASE['core']['sha256'],
         paths=[str(PANEL / n) for n in UPDATE_RELEASE['files']] + [str(CLI)],
         backupRoot=str(store.directory))
 
@@ -204,7 +204,7 @@ class PanelUpdate(PanelInstaller):
 
     @property
     def target_files(self):
-        return {**self.release['files'], **self.release['coreArchive']['files']}
+        return self.release['files']
 
     def session(self):
         """One login per step; waiting loops log in again only after a rejection."""
@@ -235,34 +235,6 @@ class PanelUpdate(PanelInstaller):
             if time.monotonic() >= deadline:
                 raise PanelError(code)
             time.sleep(pause)
-
-    def core_installer(self):
-        core = PanelInstaller(self.store, self.request)
-        core.directory = self.directory / 'core'
-        core.directory.mkdir(mode=0o700, exist_ok=True)
-        core.release = self.release['coreArchive']
-        return core
-
-    def download(self):
-        super().download()
-        core = self.core_installer()
-        archive = core.directory / 'release.tar.gz'
-        # Reuse only a checksum-verified original installation archive.
-        if not archive.exists():
-            for candidate in self.store.directory.glob('panel-*/release.tar.gz'):
-                if candidate.stat().st_size != core.release['bytes']: continue
-                safe_file(candidate, core.release['bytes'])
-                if digest(candidate) == core.release['sha256']:
-                    atomic_copy(candidate, archive)
-                    break
-        core.download()
-
-    def unpack_pair(self):
-        self.unpack(self.directory / 'release.tar.gz')
-        core = self.core_installer()
-        extracted = core.unpack(core.directory / 'release.tar.gz')
-        for name in core.release['files']:
-            atomic_copy(extracted / name, self.directory / 'extracted' / name, 0o755)
 
     def read(self):
         safe_file(self.record, 8 * 1024 * 1024)
@@ -485,7 +457,7 @@ class PanelUpdate(PanelInstaller):
             self.directory.mkdir(mode=0o700, exist_ok=True)
             atomic_file(self.record, canonical(observed).encode())
         elif checkpoint == 1: self.download()
-        elif checkpoint == 2: self.unpack_pair()
+        elif checkpoint == 2: self.unpack(self.directory / 'release.tar.gz')
         elif checkpoint == 3: self.backup()
         elif checkpoint == 4: self.switch()
         elif checkpoint == 5:

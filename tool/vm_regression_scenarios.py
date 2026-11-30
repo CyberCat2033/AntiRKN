@@ -179,6 +179,30 @@ def _xray_version():
     return m.group(1) if m else ''
 
 
+def _pinned_panel():
+    import runpy
+    return runpy.run_path(str(lib.ROOT / 'server/runner/panel_release.py'))['RELEASE']
+
+
+def _start_from_bundled_core(ctx):
+    """The pinned panel installs the Xray upgrade target already: put back
+    the older Xray bundled in the 3x-ui archive and return its version."""
+    import tarfile
+    with tarfile.open(str(lib.fixture('panel'))) as archive:
+        data = archive.extractfile('x-ui/bin/xray-linux-amd64').read()
+    upload(data, '/root/bundled-xray', mode='755')
+    # A rename, not a write into the running binary.
+    remote('mv /root/bundled-xray /usr/local/x-ui/bin/xray-linux-amd64 && systemctl restart x-ui')
+    version = ''
+    for _ in range(60):
+        version = _xray_version()
+        if version and remote("pgrep -f '/bin/xray-linux'", check=False).returncode == 0:
+            break
+        time.sleep(1)
+    ctx.check(bool(version) and version != _pinned_panel()['xrayVersion'], 'bundled_core_running')
+    return version
+
+
 def _load_meta():
     return json.loads((lib.BASE / 'protocols.meta.json').read_text())
 
@@ -402,13 +426,15 @@ def protocols(ctx, vm, mutation=None):
     panel_dir = '/var/lib/antirkn-runner/panel-' + PANEL_ID
     remote('mkdir -m 700 -p ' + panel_dir)
     upload(lib.fixture('panel'), panel_dir + '/release.tar.gz', mode='600')
+    upload(lib.fixture('panel-core'), panel_dir + '/core.zip', mode='600')
     panel_job = ctx.rpc.run_job(dict(version=1, action='submit', id=PANEL_ID, kind='panel_install',
                                      count=6, interval=1, port=2053, fingerprint=panel_plan['fingerprint']))
     ctx.check(panel_job['status'] == 'succeeded', 'panel_installed')
     access_resp = ctx.rpc(dict(version=1, action='panel_access', id=PANEL_ID))
     access = access_resp.get('panelAccess') or {}
-    ctx.check(access_resp.get('code') == 'ok' and access.get('panelVersion') == '3.7.0'
-              and access.get('xrayVersion') == '26.7.28', 'panel_access_verified')
+    pinned = _pinned_panel()
+    ctx.check(access_resp.get('code') == 'ok' and access.get('panelVersion') == pinned['panelVersion']
+              and access.get('xrayVersion') == pinned['xrayVersion'], 'panel_access_verified')
 
     # Allow test echo targets on 10.0.2.2:29880,29881 via panel API, and upload TLS certs.
     _allow_echo_routing(current['version'], PANEL_ID)
@@ -632,6 +658,7 @@ def upgrade_rollback(ctx, vm, mutation=None):
     ca_crt = lib.BASE / 'protocols-tls/ca.crt'
     mihomo = lib.fixture('mihomo')
     candidate_zip = lib.fixture('xray-candidate')
+    previous = _start_from_bundled_core(ctx)
 
     def all_pass(tag):
         for rid in all_ids:
@@ -703,7 +730,7 @@ def upgrade_rollback(ctx, vm, mutation=None):
     with lib.EchoFixtures(lib.BASE / 'protocols-tls'):
         plan_resp = ctx.rpc(dict(version=1, action='xray_check_plan', id=PANEL_ID))
         ctx.check(plan_resp.get('code') == 'ok' and plan_resp['xrayCheck']['supported']
-                  and plan_resp['xrayCheck']['available'] and plan_resp['xrayCheck']['current'] == '26.7.28'
+                  and plan_resp['xrayCheck']['available'] and plan_resp['xrayCheck']['current'] == previous
                   and plan_resp['xrayCheck']['candidate'] == '26.11.9', 'xray_upgrade_plan_ready')
 
         # (a) Injected canary regression during check window -> rollback
@@ -722,7 +749,7 @@ def upgrade_rollback(ctx, vm, mutation=None):
         finally:
             remote('iptables -D INPUT -p tcp --dport 2444 -j DROP', check=False)
         close_leases(leases_a)
-        ctx.check(_xray_version() == '26.7.28', 'canary_restored_original_xray_version')
+        ctx.check(_xray_version() == previous, 'canary_restored_original_xray_version')
         ctx.check(all_pass('after-canary'), 'all_inbounds_pass_after_canary_rollback')
 
         # (b) Deadline/watchdog path: runner stopped, deadline expires, independent watchdog rolls back
@@ -760,7 +787,7 @@ s.close()
         finally:
             remote('systemctl start antirkn-runner')
         close_leases(leases_b)
-        ctx.check(_xray_version() == '26.7.28', 'watchdog_restored_original_xray_version')
+        ctx.check(_xray_version() == previous, 'watchdog_restored_original_xray_version')
         ctx.check(all_pass('after-watchdog'), 'all_inbounds_pass_after_watchdog_rollback')
 
         # (c) Successful upgrade commit

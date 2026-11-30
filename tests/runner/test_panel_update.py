@@ -39,7 +39,7 @@ class PanelUpdateTests(unittest.TestCase):
                 validate_request(dict(request(), **delta))
 
     def test_preview_rejects_newer_core_and_unknown_panel(self):
-        for panel, core, expected in [('3.7.0','26.7.28','update'),('3.8.0','26.7.28','current'),('3.8.0','27.1.1','incompatible'),('2.8.0','26.7.28','incompatible')]:
+        for panel, core, expected in [('3.7.0','26.7.28','update'),('3.11.0','26.11.9','current'),('3.11.0','27.1.1','incompatible'),('2.8.0','26.7.28','incompatible')]:
             with patch('panel_update.prerequisites',return_value=[]), patch('panel_update.snapshot',return_value=dict(panelVersion=panel,xrayVersion=core)):
                 self.assertEqual(plan(self.store,'a'*32)['state'],expected)
         self.assertEqual(self.store.db.execute('SELECT count(*) FROM jobs').fetchone()[0],0)
@@ -116,13 +116,13 @@ class PanelUpdateTests(unittest.TestCase):
         # Range >= 3.7.0 and <= the target
         for panel, core, expected in [
             ('3.7.0', '26.7.28', 'update'),
-            ('3.8.0', '26.7.28', 'current'),
-            ('v3.8.0', 'v26.7.28', 'current'),
-            # Newer than the 3.8.0 target: never offered as an "update".
-            ('3.9.0', '26.7.28', 'incompatible'),
-            ('3.11.0', '26.7.28', 'incompatible'),
-            ('v3.11.0', '26.7.28', 'incompatible'),
-            ('3.11.1', '26.7.28', 'incompatible'),
+            ('3.8.0', '26.7.28', 'update'),
+            # 3.11.0 with the Xray bundled in its archive gets the pinned core.
+            ('3.11.0', '26.10.21', 'update'),
+            ('3.11.0', '26.11.9', 'current'),
+            ('v3.11.0', 'v26.11.9', 'current'),
+            # Newer than the 3.11.0 target: never offered as an "update".
+            ('3.11.1', '26.11.9', 'incompatible'),
             ('3.11.99', '26.7.28', 'incompatible'),
             ('3.7.0', '26.1.1', 'update'),
             ('3.6.9', '26.7.28', 'incompatible'),
@@ -137,7 +137,7 @@ class PanelUpdateTests(unittest.TestCase):
                     self.assertTrue(p['supported'])
 
     def test_no_downgrade_of_a_newer_panel_or_core(self):
-        for panel, core in [('3.9.0', '26.7.28'), ('3.8.1', '26.1.1'), ('3.7.0', '26.7.29'), ('3.11.1', '26.10.21')]:
+        for panel, core in [('3.11.1', '26.11.9'), ('3.12.0', '26.1.1'), ('3.7.0', '26.11.10'), ('3.11.0', '27.0.0')]:
             with self.subTest(panel=panel, core=core), patch('panel_update.prerequisites', return_value=[]), \
                     patch('panel_update.snapshot', return_value=dict(panelVersion=panel, xrayVersion=core)):
                 self.assertNotEqual(plan(self.store, 'a'*32)['state'], 'update')
@@ -228,8 +228,7 @@ class PanelRestoreTests(unittest.TestCase):
         (self.database / 'x-ui.db').chmod(0o640)
         sha = lambda data: hashlib.sha256(data).hexdigest()
         self.update = PanelUpdate(self.store, request())
-        self.update.release = dict(UPDATE_RELEASE, files={n: sha(d) for n, d in self.new.items()},
-                                   coreArchive=dict(UPDATE_RELEASE['coreArchive'], files={'bin/xray-linux-amd64': sha(self.new['bin/xray-linux-amd64'])}))
+        self.update.release = dict(UPDATE_RELEASE, files={n: sha(d) for n, d in self.new.items()})
         self.update.directory.mkdir()
         for name, data in self.new.items():
             target = self.update.directory / 'extracted' / name

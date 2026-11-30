@@ -63,7 +63,7 @@ void validateRunnerRequest(Map<String, Object?> value) {
 const verifiedComponentVersions = <String, String>{
   "trusttunnel": "1.1.0",
   "amneziawg": "3.1.20260828",
-  "panel": "3.8.0",
-  "xray": "26.7.28",
+  "panel": "3.11.0",
+  "xray": "26.11.9",
   "amneziawgTools": "3.1.20260812",
 };
