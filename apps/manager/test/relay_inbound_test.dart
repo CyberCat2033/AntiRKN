@@ -5,6 +5,7 @@ import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:antirkn_manager/l10n/app_localizations.dart';
 import 'package:antirkn_manager/l10n/app_localizations_en.dart';
 import 'package:antirkn_manager/l10n/app_localizations_ru.dart';
+import 'package:antirkn_manager/runner/egress_strings.dart';
 import 'package:antirkn_manager/runner/relay_strings.dart';
 import 'package:antirkn_manager/runner/runner_controller.dart';
 import 'package:antirkn_manager/runner/runner_panel.dart';
@@ -298,7 +299,8 @@ void main() {
       AppLocalizationsEn(),
     ]) {
       expect(relayIssue(l, 'relay_client_inbound'), l.relayClientInbound);
-      expect(relayIssue(l, 'relay_conflict'), l.relayConflict);
+      expect(relayIssue(l, 'relay_conflict'), l.settingsChangedRetry);
+      expect(egressIssue(l, 'egress_conflict'), l.settingsChangedRetry);
       expect(relayIssue(l, 'relay_missing'), l.relayMissing);
       expect(relayIssue(l, 'relay_unknown_later'), l.relayFailed);
       // vless plan, inbound_remove and protocol_remove refuse with it too.

@@ -4052,7 +4052,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'AmneziaWG in a separate Docker network is not supported yet. Shared egress requires host networking or a native installation.';
 
   @override
-  String get egressConflict => 'Settings have changed. Refresh and try again.';
+  String get settingsChangedRetry =>
+      'Settings have changed. Refresh and try again.';
 
   @override
   String get egressPortBusy =>
@@ -4484,9 +4485,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get relayClientInbound =>
       'This inbound is assigned to clients. Switch it to “Internal use”, apply, and try again.';
-
-  @override
-  String get relayConflict => 'Settings have changed. Refresh and try again.';
 
   @override
   String get relayConfigFailed =>

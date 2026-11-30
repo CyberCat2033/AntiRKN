@@ -129,7 +129,7 @@ void main() {
           'ssh_harden_port_busy': l.sshHardenPortBusy,
           'ssh_harden_failed': l.sshHardenFailed,
           'sync_conflict': l.syncEffectsBlocked,
-          'egress_conflict': l.egressConflict,
+          'egress_conflict': l.settingsChangedRetry,
           'tt_conflict': vpnMessage(l, 'tt_conflict'),
         };
         for (final MapEntry(:key, :value) in errors.entries) {

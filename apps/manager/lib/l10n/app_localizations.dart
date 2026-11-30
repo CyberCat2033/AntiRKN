@@ -7094,11 +7094,11 @@ abstract class AppLocalizations {
   /// **'AmneziaWG in a separate Docker network is not supported yet. Shared egress requires host networking or a native installation.'**
   String get egressNamespace;
 
-  /// No description provided for @egressConflict.
+  /// No description provided for @settingsChangedRetry.
   ///
   /// In en, this message translates to:
   /// **'Settings have changed. Refresh and try again.'**
-  String get egressConflict;
+  String get settingsChangedRetry;
 
   /// No description provided for @egressPortBusy.
   ///
@@ -7777,12 +7777,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This inbound is assigned to clients. Switch it to “Internal use”, apply, and try again.'**
   String get relayClientInbound;
-
-  /// No description provided for @relayConflict.
-  ///
-  /// In en, this message translates to:
-  /// **'Settings have changed. Refresh and try again.'**
-  String get relayConflict;
 
   /// No description provided for @relayConfigFailed.
   ///

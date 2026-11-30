@@ -4061,7 +4061,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'AmneziaWG в отдельной Docker-сети пока не поддерживается. Для общего выхода требуется сеть хоста или обычная установка.';
 
   @override
-  String get egressConflict =>
+  String get settingsChangedRetry =>
       'Настройки изменились. Обновите сведения и повторите действие.';
 
   @override
@@ -4498,9 +4498,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get relayClientInbound =>
       'Inbound выдаётся клиентам. Переведите его в «Для внутренних нужд», примените и повторите.';
-
-  @override
-  String get relayConflict => 'Настройки изменились. Обновите и повторите.';
 
   @override
   String get relayConfigFailed =>
