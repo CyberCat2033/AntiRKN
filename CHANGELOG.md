@@ -8,6 +8,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- TrustTunnel betas and release candidates can now be installed from Versions on the TrustTunnel card. They are marked "beta", and the confirmation warns that the developers do not consider them stable yet. Update still offers only stable releases; on a beta, the app offers the next stable one newer than it. Server runner v98.
 - A new TrustTunnel endpoint gets TrustTunnel 1.3.1 (before: 1.1.0). Servers on 1.1.0 keep working: their clients are still added and removed, and Updates offers 1.3.1, which keeps the endpoint and its clients. Client apps need no update: AntiRKN does not turn on the new 1.3 options. Server runner v97.
 - Removing several clients at once revokes them together: one change per protocol on each server instead of one per client, so the removal finishes several times sooner.
 - A new server gets 3x-ui 3.11.0 with Xray 26.11.9, and the panel update brings an existing one to the same pair (before: 3x-ui 3.7.0 with Xray 26.7.28, updated to 3.8.0). Xray comes from its official release archive, verified by its checksum, instead of the older core bundled with 3x-ui. Servers on 3x-ui 3.7–3.10 keep working and can be updated. Server runner v96.

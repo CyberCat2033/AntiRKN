@@ -7265,8 +7265,14 @@ abstract class AppLocalizations {
   /// No description provided for @versionsPreview.
   ///
   /// In en, this message translates to:
-  /// **'pre-release'**
+  /// **'beta'**
   String get versionsPreview;
+
+  /// No description provided for @versionsPreviewWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'This is a beta: its developers do not consider it stable yet, and it may have bugs. Only stable versions are offered by themselves; when a stable one newer than this comes out, the app offers the update.'**
+  String get versionsPreviewWarning;
 
   /// No description provided for @versionsPrevious.
   ///
@@ -7355,7 +7361,7 @@ abstract class AppLocalizations {
   /// No description provided for @versionsHelpInstaller.
   ///
   /// In en, this message translates to:
-  /// **'Newer stable releases are installed into their own folder next to the current one. If the service does not start or connections stop working after the switch, the server returns to the current version by itself. Older versions are not offered.'**
+  /// **'Newer releases are installed into their own folder next to the current one; betas are marked and installed only when you choose them. If the service does not start or connections stop working after the switch, the server returns to the current version by itself. Older versions are not offered.'**
   String get versionsHelpInstaller;
 
   /// No description provided for @uiOperationRunning.

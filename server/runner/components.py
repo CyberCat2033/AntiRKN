@@ -70,6 +70,23 @@ def minimum_version(component):
     return pinned.get('minimumVersion', pinned['version'])
 
 
+# X.Y.Z, and for TrustTunnel an upstream pre-release X.Y.Z-alpha|beta|rc[.N]
+# that the person chose explicitly (the app offers only stable ones as updates).
+VERSION = re.compile(r'([0-9]{1,4})\.([0-9]{1,4})\.([0-9]{1,10})(?:-(alpha|beta|rc)(?:\.([0-9]{1,4}))?)?')
+
+
+def version_key(text):
+    """Order of a version: a pre-release comes before its release
+    (1.3.2-beta.1 < 1.3.2-rc.1 < 1.3.2). ValueError when it is not one."""
+    match = VERSION.fullmatch(text) if isinstance(text, str) else None
+    if match is None:
+        raise ValueError('version')
+    major, minor, patch = (int(match.group(i)) for i in (1, 2, 3))
+    if match.group(4) is None:
+        return (major, minor, patch, 1, '', 0)
+    return (major, minor, patch, 0, match.group(4), int(match.group(5) or 0))
+
+
 def usable(component, record):
     """Configuration code may use this AntiRKN install: the supported minimum
     or a newer release of the same generation (the pin, a checked update).
@@ -80,8 +97,8 @@ def usable(component, record):
     pinned = RELEASES[component]
     try:
         for key in (('version', 'toolsVersion') if component == 'amneziawg' else ('version',)):
-            have = tuple(int(x) for x in record[key].split('.'))
-            want = tuple(int(x) for x in (minimum_version(component) if key == 'version' else pinned[key]).split('.'))
+            have = version_key(record[key])
+            want = version_key(minimum_version(component) if key == 'version' else pinned[key])
             if have[0] != want[0] or have < want:
                 return False
     except (KeyError, TypeError, ValueError, AttributeError):
@@ -90,7 +107,8 @@ def usable(component, record):
 
 
 def release_for(component, payload=None):
-    """The pinned release, or a newer upstream one the app chose (stable only).
+    """The pinned release, or a newer upstream one the app chose (stable, or a
+    TrustTunnel pre-release chosen explicitly with a warning).
 
     Only the version and its archive change; the source of the archive is
     fixed per component and its size and SHA-256 are checked on download.
@@ -105,7 +123,8 @@ def release_for(component, payload=None):
     if not isinstance(choice, dict):
         raise ComponentError('component_incompatible')
     version, archive = choice.get('version'), choice.get('archive')
-    if (not isinstance(version, str) or not re.fullmatch(r'[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,10}', version)
+    match = VERSION.fullmatch(version) if isinstance(version, str) else None
+    if (match is None or match.group(4) is not None and component != 'trusttunnel'
             or not isinstance(archive, dict) or set(archive) != {'url', 'bytes', 'sha256'}
             or type(archive['bytes']) is not int or not 0 < archive['bytes'] <= 100 * 1024 * 1024
             or not isinstance(archive['sha256'], str) or not re.fullmatch('[a-f0-9]{64}', archive['sha256'])):
@@ -321,9 +340,13 @@ def component_plan(component, payload=None):
     state = ('conflict' if conflict else 'missing' if record is None
              else 'current' if same_release(component, record, release) else 'update')
     # Never downgrade or cross an unknown generation with a generic updater.
-    if state == 'update' and (record['version'].split('.')[0] != release['version'].split('.')[0]
-            or tuple(map(int, record['version'].split('.'))) > tuple(map(int, release['version'].split('.')))):
-        state = 'incompatible'
+    if state == 'update':
+        try:
+            installed, target = version_key(record['version']), version_key(release['version'])
+        except (KeyError, TypeError, ValueError):
+            installed = target = None
+        if installed is None or installed[0] != target[0] or installed > target:
+            state = 'incompatible'
     if state == 'update' and component == 'amneziawg' and (
             not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', record.get('toolsVersion') or '')
             or record['toolsVersion'].split('.')[0] != release['toolsVersion'].split('.')[0]

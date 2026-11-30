@@ -1205,6 +1205,28 @@ class InstallerChosenReleaseTests(unittest.TestCase):
         self.assertTrue(tt['chosen'])
         self.assertNotIn('files', tt['archives']['endpoint'])
 
+    def test_only_trusttunnel_takes_an_explicitly_chosen_pre_release(self):
+        from components import release_for, ComponentError
+        name = 'v1.3.2-rc.1/trusttunnel-v1.3.2-rc.1-linux-x86_64.tar.gz'
+        tt = release_for('trusttunnel', json.dumps({'version': '1.3.2-rc.1', 'archive': {
+            'url': 'https://github.com/TrustTunnel/TrustTunnel/releases/download/' + name,
+            'bytes': 10, 'sha256': 'd' * 64}}))
+        self.assertEqual(tt['version'], '1.3.2-rc.1')
+        for version in ('1.3.2-rc.1;x', '1.3.2-nightly.1', '1.3.2-rc.'):
+            with self.assertRaises(ComponentError, msg=version):
+                release_for('trusttunnel', json.dumps({'version': version, 'archive': {
+                    'url': 'https://github.com/TrustTunnel/TrustTunnel/releases/download/v%s/trusttunnel-v%s-linux-x86_64.tar.gz'
+                    % (version, version), 'bytes': 10, 'sha256': 'd' * 64}}))
+        with self.assertRaises(ComponentError):
+            release_for('amneziawg', self.awg(version='3.1.20261116-rc.1'))
+
+    def test_a_pre_release_comes_before_its_release(self):
+        from components import version_key
+        order = ['1.3.0-beta.1', '1.3.0-beta.2', '1.3.0', '1.3.1-rc.1', '1.3.1', '1.3.2-alpha', '1.3.2-rc.1', '1.3.2']
+        self.assertEqual(sorted(order, key=version_key), order)
+        with self.assertRaises(ValueError):
+            version_key('1.3')
+
     def test_configuration_accepts_the_pinned_or_a_newer_same_generation_version(self):
         from components import usable, RELEASES
         awg, tt = RELEASES['amneziawg'], RELEASES['trusttunnel']
@@ -1216,6 +1238,8 @@ class InstallerChosenReleaseTests(unittest.TestCase):
         self.assertTrue(usable('trusttunnel', {'version': '1.2.0'}))
         self.assertFalse(usable('trusttunnel', {'version': '1.0.9'}))
         self.assertFalse(usable('trusttunnel', {'version': '2.0.0'}))
+        self.assertTrue(usable('trusttunnel', {'version': '1.3.2-rc.1'}))
+        self.assertFalse(usable('trusttunnel', {'version': '1.1.0-rc.1'}))
         self.assertFalse(usable('trusttunnel', None))
 
     def test_a_server_not_yet_updated_to_the_pin_keeps_working(self):

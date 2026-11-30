@@ -285,7 +285,12 @@ final class GithubComponentReleaseSource implements ComponentReleaseSource {
     required String component,
     required String version,
   }) async {
-    if (componentVersion(version) == null) return null;
+    // A TrustTunnel pre-release is installed only when chosen explicitly;
+    // AmneziaWG tags are stable versions only.
+    if (componentVersion(version, allowPreview: component == 'trusttunnel') ==
+        null) {
+      return null;
+    }
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 15);
     try {

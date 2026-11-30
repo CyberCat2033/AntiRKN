@@ -4165,7 +4165,11 @@ class AppLocalizationsRu extends AppLocalizations {
   String get versionsUnverified => 'не проверена AntiRKN';
 
   @override
-  String get versionsPreview => 'предварительная';
+  String get versionsPreview => 'бета';
+
+  @override
+  String get versionsPreviewWarning =>
+      'Это бета-версия: её разработчики ещё не считают её стабильной, в ней возможны ошибки. Сами по себе предлагаются только стабильные версии; когда выйдет стабильная новее этой, приложение предложит обновиться.';
 
   @override
   String get versionsPrevious => 'прежняя версия';
@@ -4226,7 +4230,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get versionsHelpInstaller =>
-      'Новые стабильные версии ставятся в отдельную папку рядом с текущей. Если после переключения служба не запустится или пропадут подключения, сервер сам вернёт текущую версию. Более старые версии не предлагаются.';
+      'Новые версии ставятся в отдельную папку рядом с текущей; бета-версии отмечены и ставятся только по вашему выбору. Если после переключения служба не запустится или пропадут подключения, сервер сам вернёт текущую версию. Более старые версии не предлагаются.';
 
   @override
   String get uiOperationRunning => 'Выполняется…';

@@ -65,6 +65,47 @@ void main() {
     },
   );
 
+  test(
+    'a TrustTunnel beta resolves only when chosen; AmneziaWG stays stable',
+    () async {
+      final source = GithubComponentReleaseSource(
+        metadata: (path) async => switch (path) {
+          'TrustTunnel/TrustTunnel/releases/tags/v1.3.2-rc.1' => {
+            'draft': false,
+            'prerelease': true,
+            'assets': [
+              {
+                'name': 'trusttunnel-v1.3.2-rc.1-linux-x86_64.tar.gz',
+                'size': 10,
+                'digest': 'sha256:${'b' * 64}',
+              },
+            ],
+          },
+          _ => throw StateError(path),
+        },
+        download: (url) async => [1],
+        sha256Hex: (bytes) => 'c' * 64,
+      );
+      final tt = await source.resolveInstallerRelease(
+        component: 'trusttunnel',
+        version: '1.3.2-rc.1',
+      );
+      expect(tt!['version'], '1.3.2-rc.1');
+      expect(
+        (tt['archive'] as Map)['url'],
+        'https://github.com/TrustTunnel/TrustTunnel/releases/download/'
+        'v1.3.2-rc.1/trusttunnel-v1.3.2-rc.1-linux-x86_64.tar.gz',
+      );
+      expect(
+        await source.resolveInstallerRelease(
+          component: 'amneziawg',
+          version: '3.1.20261116-rc.1',
+        ),
+        isNull,
+      );
+    },
+  );
+
   test('AmneziaWG tags sort newest first with equal tags kept', () async {
     final source = GithubComponentReleaseSource(
       metadata: (path) async {

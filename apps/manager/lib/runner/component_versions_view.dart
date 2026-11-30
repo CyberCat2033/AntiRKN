@@ -87,7 +87,12 @@ class _ComponentVersionsDialogState extends State<_ComponentVersionsDialog> {
     if (mounted) setState(() => loading = false);
   }
 
-  Future<void> _choose(String component, String version, bool restore) async {
+  Future<void> _choose(
+    String component,
+    String version,
+    bool restore, {
+    bool preview = false,
+  }) async {
     final l = AppLocalizations.of(context);
     final xray = component == 'xray'
         ? widget.controller.xrayVersionChoice
@@ -109,6 +114,7 @@ class _ComponentVersionsDialogState extends State<_ComponentVersionsDialog> {
         content: Text(
           [
             l.versionsChange(from, version),
+            if (preview) l.versionsPreviewWarning,
             if (component == 'panel' && !restore) l.versionsPanelCarriesXray,
             if (component == 'panel' &&
                 restore &&
@@ -250,8 +256,7 @@ class _ComponentVersionsDialogState extends State<_ComponentVersionsDialog> {
         final newer = [
           for (final r in releases[component] ?? const <ComponentRelease>[])
             if (componentIsNewer(r.version, current, allowPreview: true) ==
-                    true &&
-                !(r.preview && installerComponents.contains(component)))
+                true)
               r,
         ].take(8).toList();
         final snapshot = plans[component]?['snapshot'] as Map?;
@@ -286,7 +291,8 @@ class _ComponentVersionsDialogState extends State<_ComponentVersionsDialog> {
                   ).formatShortDate(date.toLocal()),
               ],
               action: l.versionsInstall,
-              onPressed: () => _choose(component, r.version, false),
+              onPressed: () =>
+                  _choose(component, r.version, false, preview: r.preview),
             ),
           if (previous != null && previous != current)
             _row(

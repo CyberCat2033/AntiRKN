@@ -220,6 +220,15 @@ class XraySource implements ComponentReleaseSource {
   }
 }
 
+class TtBetaSource extends XraySource {
+  @override
+  Future<List<ComponentRelease>> releases(String component) async => [
+    const ComponentRelease('1.3.2'),
+    const ComponentRelease('1.3.2-rc.1', preview: true),
+    const ComponentRelease('1.3.1'),
+  ];
+}
+
 Map<String, Object?> asset(String version, {String sha = ''}) => {
   'component': 'xray',
   'version': version,
@@ -708,6 +717,68 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       versions.dispose();
     });
+  });
+  testWidgets('a TrustTunnel beta is offered marked and only with a warning', (
+    tester,
+  ) async {
+    final versions = VersionsRunner(UpgradeRemote(f.MemoryVpn()));
+    final updates = ComponentUpdatesController(source: TtBetaSource());
+    addTearDown(updates.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showComponentVersions(
+                context,
+                controller: versions,
+                updates: updates,
+                title: 'TrustTunnel',
+                installed: const {'trusttunnel': '1.3.1'},
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    final l = lookupAppLocalizations(const Locale('en'));
+    final beta = find.byKey(
+      const ValueKey('component-version-trusttunnel-1.3.2-rc.1'),
+    );
+    expect(beta, findsOneWidget);
+    expect(
+      find.descendant(
+        of: beta,
+        matching: find.textContaining(l.versionsPreview),
+      ),
+      findsOneWidget,
+    );
+    Future<void> open(String version) async {
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(ValueKey('component-version-trusttunnel-$version')),
+          matching: find.byType(OutlinedButton),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await open('1.3.2');
+    expect(find.textContaining(l.versionsPreviewWarning), findsNothing);
+    await tester.tap(find.text(l.runnerNotNow));
+    await tester.pumpAndSettle();
+    await open('1.3.2-rc.1');
+    expect(find.textContaining(l.versionsPreviewWarning), findsOneWidget);
+    await tester.tap(find.text(l.runnerNotNow));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+    versions.dispose();
   });
   testWidgets('reading the plan on opening is not an update in progress', (
     tester,
