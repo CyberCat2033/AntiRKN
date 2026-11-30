@@ -372,241 +372,276 @@ class _ServerCatalogState extends State<ServerCatalog> {
         onRefresh: () async {
           await c.refresh();
         },
-        child: ListView(
+        child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           controller: scroll,
           key: const PageStorageKey('server-list'),
-          padding: AppLayout.screenPadding(context),
-          children: [
-            CatalogNormalContent(
-              selection: selection,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  AppSpotlightTarget(
-                    id: GuideTargets.addServer,
-                    child: FilledButton.icon(
-                      key: const ValueKey('server-add'),
-                      onPressed: c.blocking
-                          ? null
-                          : () {
-                              c.add();
-                            },
-                      icon: const Icon(Icons.add),
-                      label: Text(l.addServer),
+          slivers: [
+            SliverPadding(
+              padding: AppLayout.screenPadding(context),
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  // Selection collapses the add button; the rows in view stay
+                  // where they are.
+                  AppAnchoredSliver(
+                    child: CatalogNormalContent(
+                      selection: selection,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          AppSpotlightTarget(
+                            id: GuideTargets.addServer,
+                            child: FilledButton.icon(
+                              key: const ValueKey('server-add'),
+                              onPressed: c.blocking
+                                  ? null
+                                  : () {
+                                      c.add();
+                                    },
+                              icon: const Icon(Icons.add),
+                              label: Text(l.addServer),
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                        ],
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 20),
-                ],
-              ),
-            ),
-            AppSectionHeading(title: l.uiMyServers, count: c.servers.length),
-            if (widget.cacheRefresh case final refresh?)
-              RestoredCacheNotice(refresh: refresh),
-            // A fixed slot: the bar of a background refresh must not move
-            // the list under the pointer (UI-63).
-            SizedBox(
-              height: 4,
-              child: c.loading ? const AppProgressBar() : null,
-            ),
-            if (c.error case final issue?) ...[
-              AppNotice(
-                message: vaultIssueLabel(l, issue),
-                error: true,
-                action: OutlinedButton(
-                  onPressed: c.loading ? null : c.load,
-                  child: Text(l.vaultRetry),
-                ),
-              ),
-            ],
-            if (c.needsLegacyPassword)
-              SectionCard(
-                title: l.migrateConnection,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(l.migrateConnectionHelp),
-                    const SizedBox(height: AppLayout.gap),
-                    TextField(
-                      controller: _legacyPassword,
-                      obscureText: true,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      decoration: InputDecoration(labelText: l.vaultPassword),
-                    ),
-                    FilledButton(
-                      onPressed: c.loading
-                          ? null
-                          : () async {
-                              final password = _legacyPassword.text;
-                              _legacyPassword.clear();
-                              await c.load(password: password);
-                            },
-                      child: Text(l.migrateConnection),
-                    ),
-                  ],
-                ),
-              ),
-            if (c.servers.isEmpty && !c.loading)
-              AppEmptyState(
-                title: l.noServers,
-                message: l.noServersHelp,
-                icon: Icons.dns_outlined,
-              ),
-            Card.filled(
-              child: AppAnimatedCollection(
-                motion: widget.motion,
-                items: {
-                  for (final server in c.servers)
-                    server.id: item(
-                      server.id,
-                      AppOpenContainer(
-                        motion: widget.motion,
-                        onClosed: () {
-                          containerOpen = false;
-                          closeContainer = null;
-                          c.showList();
-                        },
-                        openBuilder: (context, close) {
-                          closeContainer = close;
-                          return ListenableBuilder(
-                            listenable: Listenable.merge([c, widget.vpn]),
-                            builder: (context, _) {
-                              if (c.selected == null) {
-                                final route = ModalRoute.of(context);
-                                // One close per deselection, not one
-                                // callback per rebuild while it animates.
-                                if (!_closeScheduled) {
-                                  _closeScheduled = true;
-                                  WidgetsBinding.instance.addPostFrameCallback((
-                                    _,
-                                  ) {
-                                    _closeScheduled = false;
-                                    if (mounted &&
-                                        containerOpen &&
-                                        c.selected == null &&
-                                        route?.isCurrent == true) {
-                                      close();
-                                    }
-                                  });
-                                }
-                                return _detail ?? const SizedBox.shrink();
-                              }
-                              _detail = _content(
-                                context,
-                                detail: true,
-                                onBack: close,
-                              );
-                              return _detail!;
-                            },
-                          );
-                        },
-                        closedBuilder: (context, openContainer) =>
-                            RepaintBoundary(
-                              child: Padding(
-                                padding: EdgeInsets.zero,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    border: Border(
-                                      // No divider above the first row
-                                      // instead of a transparent one (UI-59).
-                                      top: server.id == c.servers.first.id
-                                          ? BorderSide.none
-                                          : BorderSide(
-                                              color: Theme.of(
-                                                context,
-                                              ).colorScheme.outlineVariant,
-                                            ),
-                                    ),
-                                  ),
-                                  child: Material(
-                                    type: MaterialType.transparency,
-                                    clipBehavior: Clip.hardEdge,
-                                    child: AppSpotlightTarget(
-                                      id: server.id == c.servers.first.id
-                                          ? GuideTargets.firstServer
-                                          : 'server-${server.id}',
-                                      child: ListTile(
-                                        key: ValueKey('server-${server.id}'),
-                                        selected:
-                                            selection.active &&
-                                            selection.ids.contains(server.id),
-                                        leading: CatalogSelectionLeading(
-                                          active: selection.active,
-                                          selected: selection.ids.contains(
-                                            server.id,
-                                          ),
-                                          checkboxKey: ValueKey(
-                                            'server-select-${server.id}',
-                                          ),
-                                          onChanged: c.blocking
-                                              ? null
-                                              : (_) =>
-                                                    selection.toggle(server.id),
-                                          child: AppIconTile(
-                                            text: server.profile.displayName
-                                                .trim()
-                                                .characters
-                                                .take(2)
-                                                .toString()
-                                                .toUpperCase(),
+                  SliverList.list(
+                    children: [
+                      AppSectionHeading(
+                        title: l.uiMyServers,
+                        count: c.servers.length,
+                      ),
+                      if (widget.cacheRefresh case final refresh?)
+                        RestoredCacheNotice(refresh: refresh),
+                      // A fixed slot: the bar of a background refresh must not move
+                      // the list under the pointer (UI-63).
+                      SizedBox(
+                        height: 4,
+                        child: c.loading ? const AppProgressBar() : null,
+                      ),
+                      if (c.error case final issue?) ...[
+                        AppNotice(
+                          message: vaultIssueLabel(l, issue),
+                          error: true,
+                          action: OutlinedButton(
+                            onPressed: c.loading ? null : c.load,
+                            child: Text(l.vaultRetry),
+                          ),
+                        ),
+                      ],
+                      if (c.needsLegacyPassword)
+                        SectionCard(
+                          title: l.migrateConnection,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(l.migrateConnectionHelp),
+                              const SizedBox(height: AppLayout.gap),
+                              TextField(
+                                controller: _legacyPassword,
+                                obscureText: true,
+                                autocorrect: false,
+                                enableSuggestions: false,
+                                decoration: InputDecoration(
+                                  labelText: l.vaultPassword,
+                                ),
+                              ),
+                              FilledButton(
+                                onPressed: c.loading
+                                    ? null
+                                    : () async {
+                                        final password = _legacyPassword.text;
+                                        _legacyPassword.clear();
+                                        await c.load(password: password);
+                                      },
+                                child: Text(l.migrateConnection),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (c.servers.isEmpty && !c.loading)
+                        AppEmptyState(
+                          title: l.noServers,
+                          message: l.noServersHelp,
+                          icon: Icons.dns_outlined,
+                        ),
+                      Card.filled(
+                        child: AppAnimatedCollection(
+                          motion: widget.motion,
+                          items: {
+                            for (final server in c.servers)
+                              server.id: item(
+                                server.id,
+                                AppOpenContainer(
+                                  motion: widget.motion,
+                                  onClosed: () {
+                                    containerOpen = false;
+                                    closeContainer = null;
+                                    c.showList();
+                                  },
+                                  openBuilder: (context, close) {
+                                    closeContainer = close;
+                                    return ListenableBuilder(
+                                      listenable: Listenable.merge([
+                                        c,
+                                        widget.vpn,
+                                      ]),
+                                      builder: (context, _) {
+                                        if (c.selected == null) {
+                                          final route = ModalRoute.of(context);
+                                          // One close per deselection, not one
+                                          // callback per rebuild while it animates.
+                                          if (!_closeScheduled) {
+                                            _closeScheduled = true;
+                                            WidgetsBinding.instance
+                                                .addPostFrameCallback((_) {
+                                                  _closeScheduled = false;
+                                                  if (mounted &&
+                                                      containerOpen &&
+                                                      c.selected == null &&
+                                                      route?.isCurrent ==
+                                                          true) {
+                                                    close();
+                                                  }
+                                                });
+                                          }
+                                          return _detail ??
+                                              const SizedBox.shrink();
+                                        }
+                                        _detail = _content(
+                                          context,
+                                          detail: true,
+                                          onBack: close,
+                                        );
+                                        return _detail!;
+                                      },
+                                    );
+                                  },
+                                  closedBuilder: (context, openContainer) => RepaintBoundary(
+                                    child: Padding(
+                                      padding: EdgeInsets.zero,
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          border: Border(
+                                            // No divider above the first row
+                                            // instead of a transparent one (UI-59).
+                                            top: server.id == c.servers.first.id
+                                                ? BorderSide.none
+                                                : BorderSide(
+                                                    color: Theme.of(context)
+                                                        .colorScheme
+                                                        .outlineVariant,
+                                                  ),
                                           ),
                                         ),
-                                        title: Text(server.profile.displayName),
-                                        subtitle: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              [
-                                                ?c.osFor(server.id),
-                                                server.profile.host,
-                                              ].join(' · '),
-                                            ),
-                                            const SizedBox(height: 5),
-                                            SshStageStatus(
-                                              c.stageFor(server.id),
-                                            ),
-                                            if (widget.vpn?.serviceModeOf(
-                                                  server.id,
-                                                )
-                                                case final mode?)
-                                              Padding(
-                                                padding: const EdgeInsets.only(
-                                                  top: 6,
-                                                ),
-                                                child: ServiceModeBadge(
-                                                  key: ValueKey(
-                                                    'server-service-mode-'
-                                                    '${server.id}',
+                                        child: Material(
+                                          type: MaterialType.transparency,
+                                          clipBehavior: Clip.hardEdge,
+                                          child: AppSpotlightTarget(
+                                            id: server.id == c.servers.first.id
+                                                ? GuideTargets.firstServer
+                                                : 'server-${server.id}',
+                                            child: ListTile(
+                                              key: ValueKey(
+                                                'server-${server.id}',
+                                              ),
+                                              selected:
+                                                  selection.active &&
+                                                  selection.ids.contains(
+                                                    server.id,
                                                   ),
-                                                  mode: mode,
+                                              leading: CatalogSelectionLeading(
+                                                active: selection.active,
+                                                selected: selection.ids
+                                                    .contains(server.id),
+                                                checkboxKey: ValueKey(
+                                                  'server-select-${server.id}',
+                                                ),
+                                                onChanged: c.blocking
+                                                    ? null
+                                                    : (_) => selection.toggle(
+                                                        server.id,
+                                                      ),
+                                                child: AppIconTile(
+                                                  text: server
+                                                      .profile
+                                                      .displayName
+                                                      .trim()
+                                                      .characters
+                                                      .take(2)
+                                                      .toString()
+                                                      .toUpperCase(),
                                                 ),
                                               ),
-                                          ],
+                                              title: Text(
+                                                server.profile.displayName,
+                                              ),
+                                              subtitle: Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    [
+                                                      ?c.osFor(server.id),
+                                                      server.profile.host,
+                                                    ].join(' · '),
+                                                  ),
+                                                  const SizedBox(height: 5),
+                                                  SshStageStatus(
+                                                    c.stageFor(server.id),
+                                                  ),
+                                                  if (widget.vpn?.serviceModeOf(
+                                                        server.id,
+                                                      )
+                                                      case final mode?)
+                                                    Padding(
+                                                      padding:
+                                                          const EdgeInsets.only(
+                                                            top: 6,
+                                                          ),
+                                                      child: ServiceModeBadge(
+                                                        key: ValueKey(
+                                                          'server-service-mode-'
+                                                          '${server.id}',
+                                                        ),
+                                                        mode: mode,
+                                                      ),
+                                                    ),
+                                                ],
+                                              ),
+                                              trailing: selection.active
+                                                  ? null
+                                                  : const Icon(
+                                                      Icons.chevron_right,
+                                                    ),
+                                              onTap: c.blocking
+                                                  ? null
+                                                  : selection.active
+                                                  ? () => selection.toggle(
+                                                      server.id,
+                                                    )
+                                                  : () {
+                                                      containerOpen = true;
+                                                      c.select(server.id);
+                                                      openContainer();
+                                                    },
+                                            ),
+                                          ),
                                         ),
-                                        trailing: selection.active
-                                            ? null
-                                            : const Icon(Icons.chevron_right),
-                                        onTap: c.blocking
-                                            ? null
-                                            : selection.active
-                                            ? () => selection.toggle(server.id)
-                                            : () {
-                                                containerOpen = true;
-                                                c.select(server.id);
-                                                openContainer();
-                                              },
                                       ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
+                          },
+                        ),
                       ),
-                    ),
-                },
+                    ],
+                  ),
+                ],
               ),
             ),
           ],

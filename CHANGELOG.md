@@ -6,6 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Entering or leaving selection mode on a scrolled list of clients or servers no longer shifts the rows: the content the mode hides above the list collapses out of view, and the clients list keeps its end spacing.
+
 ## [0.1.6] - 2026-11-30
 
 ### Added
