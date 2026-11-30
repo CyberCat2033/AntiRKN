@@ -739,7 +739,10 @@ void main() {
         WorkspaceDatabase db,
         SyncAccessTokenProvider tokens,
       ) async {
-        final s = await db.openAutoSync(tokens, http: http);
+        final s = await db.openAutoSync(
+          tokens,
+          remote: GoogleDriveSyncStore(tokens: tokens, http: http),
+        );
         sessions.add(s);
         return s;
       }

@@ -49,18 +49,23 @@ final class _OtherCloudWorkspace implements Exception {
   final _ReceivedSnapshot received;
 }
 
+/// [remote] comes from the composition root; both entries refuse one that
+/// belongs to another account than [tokens].
 extension WorkspaceAutomaticSync on WorkspaceDatabase {
-  Future<AutoSyncSession> openAutoSync(
-    SyncAccessTokenProvider tokens, {
-    SyncSnapshotStore? remote,
-    DriveHttp? http,
-  }) async {
-    final cloud = remote ?? GoogleDriveSyncStore(tokens: tokens, http: http);
-    if (cloud.accountKey != tokens.accountKey) {
+  SyncSnapshotStore _ownedCloud(
+    SyncAccessTokenProvider tokens,
+    SyncSnapshotStore remote,
+  ) {
+    if (remote.accountKey != tokens.accountKey) {
       throw const SyncTransportFailure(SyncTransportIssue.changed);
     }
-    return _SnapshotAutoSync(this, cloud);
+    return remote;
   }
+
+  Future<AutoSyncSession> openAutoSync(
+    SyncAccessTokenProvider tokens, {
+    required SyncSnapshotStore remote,
+  }) async => _SnapshotAutoSync(this, _ownedCloud(tokens, remote));
 
   /// Called before controllers open. An unbound or locally edited workspace is
   /// never replaced implicitly, including on the first launch of this format.
@@ -70,13 +75,10 @@ extension WorkspaceAutomaticSync on WorkspaceDatabase {
   /// the next launch tries again.
   Future<bool> pullCurrentSnapshot(
     SyncAccessTokenProvider tokens, {
-    SyncSnapshotStore? remote,
+    required SyncSnapshotStore remote,
     Duration? deadline,
   }) async {
-    final cloud = remote ?? GoogleDriveSyncStore(tokens: tokens);
-    if (cloud.accountKey != tokens.accountKey) {
-      throw const SyncTransportFailure(SyncTransportIssue.changed);
-    }
+    final cloud = _ownedCloud(tokens, remote);
     if (deadline == null) return _pullSnapshot(cloud, null);
     final gate = _PullDeadline();
     final pull = _pullSnapshot(cloud, gate);

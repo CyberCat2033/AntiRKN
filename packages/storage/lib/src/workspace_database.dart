@@ -19,7 +19,6 @@ import 'backup_envelope.dart';
 import 'backup_file_store.dart';
 import 'secret_vault.dart';
 import 'google_session_store.dart';
-import 'package:antirkn_integrations/antirkn_integrations.dart';
 
 part 'workspace_journal.dart';
 part 'workspace_backup.dart';

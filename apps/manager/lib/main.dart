@@ -343,6 +343,7 @@ class _WorkspaceLauncherState extends State<WorkspaceLauncher>
           if (await google.restore().timeout(startupPullDeadline) != null &&
               await database.pullCurrentSnapshot(
                 google,
+                remote: GoogleDriveSyncStore(tokens: google),
                 deadline: startupPullDeadline - waited.elapsed,
               )) {
             if (google case final CancelableGoogleSignIn lifecycle) {
@@ -374,7 +375,10 @@ class _WorkspaceLauncherState extends State<WorkspaceLauncher>
               accountService: google,
               settings: database,
               changes: database.localChanges,
-              openSession: () => database.openAutoSync(google),
+              openSession: () => database.openAutoSync(
+                google,
+                remote: GoogleDriveSyncStore(tokens: google),
+              ),
               apply: (_) async => false,
             )
           : null;

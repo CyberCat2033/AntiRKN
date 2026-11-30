@@ -13,6 +13,13 @@ import 'fixtures/journal_data.dart';
 typedef _Remote = FakeSnapshotRemote;
 typedef _Tokens = FakeSnapshotTokens;
 
+final class _OtherAccount implements SyncAccessTokenProvider {
+  @override
+  String get accountKey => 'another-account';
+  @override
+  Future<String> accessToken() async => 'fixture';
+}
+
 /// What the cloud snapshot v5 carries of a VPN document: no observations or
 /// compiled profiles (schemas/cloud-snapshot-v5.json). Compared canonically.
 String _vpnIntent(String source) {
@@ -179,6 +186,27 @@ void main() {
     },
   );
 
+  test('both entries refuse a store of another account', () async {
+    final store = open('foreign', 7);
+    await store.writeDraft('local');
+    Matcher changed() => throwsA(
+      isA<SyncTransportFailure>().having(
+        (e) => e.issue,
+        'issue',
+        SyncTransportIssue.changed,
+      ),
+    );
+    await expectLater(
+      store.openAutoSync(_OtherAccount(), remote: remote),
+      changed(),
+    );
+    await expectLater(
+      store.pullCurrentSnapshot(_OtherAccount(), remote: remote),
+      changed(),
+    );
+    expect(remote.calls, isEmpty);
+    expect(await store.readDraft(), 'local');
+  });
   test('isolated database uploads and restores a current snapshot', () async {
     final first = await WorkspaceDatabase.openIsolated(
       '${directory.path}/isolated-first.sqlite',
