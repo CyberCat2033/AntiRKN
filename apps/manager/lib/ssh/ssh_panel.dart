@@ -1,8 +1,8 @@
 import 'package:antirkn_design_system/antirkn_design_system.dart';
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
+import '../app_strings.dart';
 import '../busy_reason.dart';
 import '../l10n/app_localizations.dart';
 import 'ssh_controller.dart';
@@ -133,13 +133,7 @@ class _SshPanelState extends State<SshPanel> {
             ],
           ),
         if (observed != null)
-          Text(
-            l.networkObservedAt(
-              DateFormat.yMd(
-                l.localeName,
-              ).add_Hm().format(observed.observedAt.toLocal()),
-            ),
-          ),
+          Text(l.networkObservedAt(l.formatDateTime(observed.observedAt))),
       ],
     );
   }

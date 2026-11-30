@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:antirkn_design_system/antirkn_design_system.dart';
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import '../app_strings.dart';
 import '../l10n/app_localizations.dart';
 import '../vpn/vpn_strings.dart';
 import 'sync_diag.dart';
@@ -177,12 +177,11 @@ class RestoredCacheNotice extends StatelessWidget {
       }
       if (refresh.failed.isEmpty) return const SizedBox.shrink();
       final since = refresh.staleSince;
-      final locale = Localizations.localeOf(context).toLanguageTag();
       final summary = since == null
           ? l.restoredCacheMissing(refresh.failed.length)
           : l.restoredCacheStale(
               refresh.failed.length,
-              DateFormat.yMd(locale).add_Hm().format(since.toLocal()),
+              l.formatDateTime(since),
             );
       // Each server with its own reason: the person knows what to fix.
       final reasons = [

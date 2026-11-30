@@ -3,7 +3,6 @@ import 'package:antirkn_design_system/antirkn_design_system.dart';
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 import '../busy_reason.dart';
 import '../l10n/app_localizations.dart';
 import '../network/ip_diagnostics_controller.dart';
@@ -166,11 +165,7 @@ class ServerAboutView extends StatelessWidget {
                   Text(
                     c.trafficResetAt == null
                         ? l.uiTrafficSinceBoot
-                        : l.uiTrafficSince(
-                            DateFormat.yMd(
-                              l.localeName,
-                            ).add_Hm().format(c.trafficResetAt!.toLocal()),
-                          ),
+                        : l.uiTrafficSince(l.formatDateTime(c.trafficResetAt!)),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   if (c.trafficStorageFailed)
