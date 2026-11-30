@@ -13,6 +13,7 @@ GuideServer _server({
   bool runnerReady = true,
   bool installing = false,
   bool panelDetected = false,
+  bool runnerBusy = false,
   SshAuthMethod auth = SshAuthMethod.password,
 }) => (
   saved: saved,
@@ -24,6 +25,7 @@ GuideServer _server({
   runnerReady: runnerReady,
   installing: installing,
   panelDetected: panelDetected,
+  runnerBusy: runnerBusy,
   auth: auth,
 );
 
@@ -116,6 +118,17 @@ void main() {
         ).id,
         'addServer',
       );
+    });
+
+    test('leads back from another settings page', () {
+      final back = _step(
+        {...nav, GuideTargets.settingsBack},
+        accountAvailable: true,
+        destination: 2,
+      );
+      expect(back.id, 'settingsBack');
+      expect(back.target, GuideTargets.settingsBack);
+      expect(back.phase, GuidePhase.account);
     });
 
     test('is not asked for when data is already here', () {
@@ -212,14 +225,14 @@ void main() {
     });
 
     test('host key, sudo and the runner come in that order', () {
-      expect(
-        _step(
-          {GuideTargets.trust},
-          hasServer: true,
-          server: _server(connected: false, challenge: true),
-        ).target,
-        GuideTargets.trust,
+      final trust = _step(
+        {GuideTargets.trust},
+        hasServer: true,
+        server: _server(connected: false, challenge: true),
       );
+      expect(trust.target, GuideTargets.trust);
+      expect(trust.kind, GuideKind.decide, reason: 'Accept is not focused');
+      expect(trust.veiled, isTrue);
       final sudo = _step(
         {GuideTargets.sudo, GuideTargets.sudoCheck},
         hasServer: true,
@@ -238,6 +251,39 @@ void main() {
       expect(
         _step({}, hasServer: true, server: _server(runnerReady: false)).id,
         'preparing',
+      );
+    });
+
+    test('server page steps lead there from elsewhere', () {
+      final offline = _server(connected: false);
+      final fromClients = _step(
+        {...nav},
+        hasServer: true,
+        server: offline,
+        destination: 1,
+      );
+      expect(fromClients.id, 'navigate');
+      expect(fromClients.target, GuideTargets.destination(0));
+      expect(fromClients.phase, GuidePhase.connection);
+      final fromPage = _step(
+        {...nav, GuideTargets.serverBack},
+        hasServer: true,
+        server: offline,
+      );
+      expect(fromPage.id, 'serverBack');
+      expect(fromPage.target, GuideTargets.serverBack);
+      expect(
+        _step(
+          {...nav, GuideTargets.serverBack},
+          hasServer: true,
+          server: _server(panelDetected: true),
+        ).id,
+        'serverBack',
+      );
+      expect(
+        _step({...nav}, hasServer: true, server: offline).kind,
+        GuideKind.note,
+        reason: 'no way to the overview in sight',
       );
     });
 
@@ -284,6 +330,36 @@ void main() {
           server: ready,
         ).target,
         GuideTargets.panelLoginOpen,
+      );
+      const panel = {
+        GuideTargets.panelUser,
+        GuideTargets.panelPassword,
+        GuideTargets.panelConnect,
+      };
+      final user = _step(
+        {GuideTargets.inboundAdd, ...panel},
+        hasServer: true,
+        server: ready,
+      );
+      expect(user.target, GuideTargets.panelUser);
+      expect(user.kind, GuideKind.field);
+      expect(user.nextField, GuideTargets.panelPassword);
+      final connect = _step(
+        {GuideTargets.inboundAdd, ...panel},
+        hasServer: true,
+        server: ready,
+        focused: GuideTargets.panelConnect,
+      );
+      expect(connect.kind, GuideKind.tap);
+      expect(connect.previousField, GuideTargets.panelPassword);
+      expect(
+        _step(
+          {GuideTargets.inboundAdd, ...panel},
+          hasServer: true,
+          server: _server(panelDetected: true, runnerBusy: true),
+        ).kind,
+        GuideKind.wait,
+        reason: 'the fields are disabled while signing in',
       );
       expect(
         _step({GuideTargets.inboundAdd}, hasServer: true, server: ready).target,

@@ -1183,6 +1183,7 @@ class _ManagerShellState extends State<ManagerShell>
                   runner.queuedInstalls.contains('panel') ||
                   (runner.hasUnfinishedJob && !runner.panelDetected),
               panelDetected: runner.panelDetected,
+              runnerBusy: runner.busy,
               auth: session.authMethod,
             ),
       hasProtocols:

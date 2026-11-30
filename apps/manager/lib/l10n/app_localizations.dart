@@ -10412,11 +10412,29 @@ abstract class AppLocalizations {
   /// **'Tap the button and enter the 3x-ui panel\'s login and password.'**
   String get onboardingPanelLoginOpenBody;
 
-  /// No description provided for @onboardingPanelLoginBody.
+  /// No description provided for @onboardingPanelUserBody.
   ///
   /// In en, this message translates to:
-  /// **'Enter the panel\'s login and password.'**
-  String get onboardingPanelLoginBody;
+  /// **'Enter the 3x-ui panel\'s login.'**
+  String get onboardingPanelUserBody;
+
+  /// No description provided for @onboardingPanelPasswordBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the panel\'s password.'**
+  String get onboardingPanelPasswordBody;
+
+  /// No description provided for @onboardingPanelConnectBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap Connect.'**
+  String get onboardingPanelConnectBody;
+
+  /// No description provided for @onboardingPanelSigningInTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing in to the panel…'**
+  String get onboardingPanelSigningInTitle;
 
   /// No description provided for @onboardingInboundAddTitle.
   ///
@@ -10427,7 +10445,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingInboundAddBody.
   ///
   /// In en, this message translates to:
-  /// **'Its default values are already chosen.'**
+  /// **'Tap “Add inbound”: its default values are already chosen.'**
   String get onboardingInboundAddBody;
 
   /// No description provided for @onboardingInboundSaveTitle.
@@ -10478,11 +10496,17 @@ abstract class AppLocalizations {
   /// **'Back to the settings menu'**
   String get onboardingSettingsBackTitle;
 
-  /// No description provided for @onboardingSettingsBackBody.
+  /// No description provided for @onboardingServerBackTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to the server page'**
+  String get onboardingServerBackTitle;
+
+  /// No description provided for @onboardingBackBody.
   ///
   /// In en, this message translates to:
   /// **'Tap Back.'**
-  String get onboardingSettingsBackBody;
+  String get onboardingBackBody;
 
   /// No description provided for @onboardingPublicationAuthorizeTitle.
   ///

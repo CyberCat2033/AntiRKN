@@ -15,6 +15,9 @@ abstract final class GuideTargets {
   // Server.
   static const addServer = 'onboarding-add-server';
   static const firstServer = 'onboarding-first-server';
+
+  /// The server page's Back while it leads to the overview, not the list.
+  static const serverBack = 'server-back';
   static const host = 'ssh-host';
   static const port = 'ssh-port';
   static const user = 'ssh-user';
@@ -33,7 +36,9 @@ abstract final class GuideTargets {
   static const vless = 'protocol-vless';
   static const install = 'protocol-install';
   static const panelLoginOpen = 'vless-panel-login';
-  static const panelLogin = 'panel-login';
+  static const panelUser = 'panel-login-username';
+  static const panelPassword = 'panel-login-password';
+  static const panelConnect = 'panel-login-connect';
   static const inboundAdd = 'vpn-inbound-add';
   static const inboundSave = 'vpn-inbound-save';
   // Publication.
@@ -55,6 +60,10 @@ enum GuidePhase { account, server, connection, protocol, publication, client }
 enum GuideKind {
   /// The user presses the highlighted control.
   tap,
+
+  /// The user chooses between the highlighted controls (trust a changed
+  /// key or not): none of them is focused in advance.
+  decide,
 
   /// A form field: Enter or Next moves on, focus moves the guide.
   field,
@@ -80,6 +89,9 @@ typedef GuideServer = ({
   bool runnerReady,
   bool installing,
   bool panelDetected,
+
+  /// The runner talks to the server (signing in to the panel).
+  bool runnerBusy,
   SshAuthMethod auth,
 });
 
@@ -172,20 +184,40 @@ class GuideStep {
 /// all lead back here: the step follows the state, not a counter.
 GuideStep resolveGuideStep(GuideWorld w, GuideProgress p) {
   bool shows(String id) => w.shows(id);
-  GuideStep tap(String id, GuidePhase phase, String target) => shows(target)
-      ? GuideStep(id, phase, target: target)
-      : GuideStep(id, phase, kind: GuideKind.note);
+
+  /// Into section [destination] and back to its first page; a note only
+  /// when the guide sees no way there.
   GuideStep navigate(int destination, GuidePhase phase, String note) {
     final section = GuideTargets.destination(destination);
-    return w.destination != destination && shows(section)
-        ? GuideStep(
-            'navigate',
-            phase,
-            target: section,
-            destination: destination,
-          )
+    if (w.destination != destination) {
+      return shows(section)
+          ? GuideStep(
+              'navigate',
+              phase,
+              target: section,
+              destination: destination,
+            )
+          : GuideStep(note, phase, kind: GuideKind.note);
+    }
+    final (back, id) = switch (destination) {
+      0 => (GuideTargets.serverBack, 'serverBack'),
+      2 => (GuideTargets.settingsBack, 'settingsBack'),
+      _ => (null, ''),
+    };
+    return back != null && shows(back)
+        ? GuideStep(id, phase, target: back)
         : GuideStep(note, phase, kind: GuideKind.note);
   }
+
+  /// A control on the open server's overview.
+  GuideStep tap(
+    String id,
+    GuidePhase phase,
+    String target, {
+    GuideKind kind = GuideKind.tap,
+  }) => shows(target)
+      ? GuideStep(id, phase, target: target, kind: kind)
+      : navigate(0, phase, id);
 
   GuideStep form(
     GuidePhase phase,
@@ -293,7 +325,12 @@ GuideStep resolveGuideStep(GuideWorld w, GuideProgress p) {
       return navigate(0, GuidePhase.connection, 'serverNote');
     }
     if (s.challenge) {
-      return tap('trust', GuidePhase.connection, GuideTargets.trust);
+      return tap(
+        'trust',
+        GuidePhase.connection,
+        GuideTargets.trust,
+        kind: GuideKind.decide,
+      );
     }
     if (s.busy) {
       return const GuideStep(
@@ -355,12 +392,20 @@ GuideStep resolveGuideStep(GuideWorld w, GuideProgress p) {
         kind: GuideKind.wait,
       );
     }
-    if (shows(GuideTargets.panelLogin)) {
-      return const GuideStep(
-        'panelLogin',
-        GuidePhase.protocol,
-        target: GuideTargets.panelLogin,
-      );
+    if (shows(GuideTargets.panelUser)) {
+      // The fields are disabled while the sign-in runs.
+      if (s.runnerBusy) {
+        return const GuideStep(
+          'panelSigningIn',
+          GuidePhase.protocol,
+          kind: GuideKind.wait,
+        );
+      }
+      return form(GuidePhase.protocol, const [
+        GuideTargets.panelUser,
+        GuideTargets.panelPassword,
+        GuideTargets.panelConnect,
+      ], start: GuideTargets.panelUser);
     }
     if (shows(GuideTargets.inboundSave)) {
       return const GuideStep(
@@ -426,13 +471,6 @@ GuideStep resolveGuideStep(GuideWorld w, GuideProgress p) {
         'publicationOpen',
         GuidePhase.publication,
         target: GuideTargets.profiles,
-      );
-    }
-    if (w.destination == 2 && shows(GuideTargets.settingsBack)) {
-      return const GuideStep(
-        'settingsBack',
-        GuidePhase.publication,
-        target: GuideTargets.settingsBack,
       );
     }
     return navigate(2, GuidePhase.publication, 'publicationNote');

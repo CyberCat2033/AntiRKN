@@ -4258,14 +4258,16 @@ class _AppSpotlightState extends State<AppSpotlight> {
     return true;
   }
 
-  /// The focusable control a part sits in, up to the nearest scope.
-  static FocusNode? _control(FocusNode part) {
-    for (final node in part.ancestors) {
-      if (node is FocusScopeNode) return null;
-      if (node.canRequestFocus && !node.skipTraversal) return node;
-    }
-    return null;
-  }
+  /// The control a part sits directly in, when it takes focus (a disabled
+  /// one does not, and nothing further out is meant).
+  static FocusNode? _control(FocusNode part) => switch (part.parent) {
+    final FocusNode node
+        when node is! FocusScopeNode &&
+            node.canRequestFocus &&
+            !node.skipTraversal =>
+      node,
+    _ => null,
+  };
 
   /// Measures the target after the current frame: layout, scrolling, a
   /// window or text size change and page switches all end up here.
