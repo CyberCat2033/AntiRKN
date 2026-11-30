@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:antirkn_design_system/antirkn_design_system.dart';
@@ -191,6 +192,116 @@ void main() {
             .keys,
         ['s1'],
       );
+    });
+
+    group('lifetime of a read', () {
+      final answers = <String, Completer<ServerTrafficReading>>{};
+      final tokens = <String, CancellationToken>{};
+      ClientTrafficController waiting({
+        Set<String> servers = const {'s1'},
+        MemorySettings? store,
+        Duration timeout = const Duration(seconds: 45),
+      }) {
+        answers.clear();
+        tokens.clear();
+        return ClientTrafficController(
+          servers: () => servers,
+          store: store,
+          timeout: timeout,
+          read: (id, token, {connect = false}) {
+            tokens[id] = token;
+            return (answers[id] = Completer<ServerTrafficReading>()).future;
+          },
+        );
+      }
+
+      test('dispose cancels the read and a late answer is dropped', () async {
+        final store = MemorySettings();
+        final c = waiting(store: store);
+        await c.load();
+        final refresh = c.refresh();
+        await Future<void>.delayed(Duration.zero);
+        expect(tokens['s1']!.isCancelled, isFalse);
+        c.dispose();
+        expect(tokens['s1']!.isCancelled, isTrue);
+        answers['s1']!.complete(
+          ServerTrafficReading.fromRunner(runnerAnswer()),
+        );
+        await refresh;
+        expect(c.readings, isEmpty);
+        expect(c.issues, isEmpty);
+        expect(store.values, isEmpty);
+      });
+
+      test('a late failure after dispose leaves no issue', () async {
+        final c = waiting();
+        await c.load();
+        final refresh = c.refresh();
+        await Future<void>.delayed(Duration.zero);
+        c.dispose();
+        answers['s1']!.completeError(StateError('late'));
+        await refresh;
+        expect(c.issues, isEmpty);
+      });
+
+      test('dispose cancels every parallel read', () async {
+        final c = waiting(servers: {'s1', 's2', 's3'});
+        await c.load();
+        final refresh = c.refresh();
+        await Future<void>.delayed(Duration.zero);
+        expect(tokens.length, 3);
+        c.dispose();
+        expect(tokens.values.every((t) => t.isCancelled), isTrue);
+        for (final a in answers.values) {
+          a.complete(ServerTrafficReading.fromRunner(runnerAnswer()));
+        }
+        await refresh;
+        expect(c.readings, isEmpty);
+      });
+
+      test('parallel reads finish independently', () async {
+        final c = waiting(servers: {'s1', 's2'});
+        final refresh = c.refresh();
+        await Future<void>.delayed(Duration.zero);
+        answers['s1']!.complete(
+          ServerTrafficReading.fromRunner(runnerAnswer()),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(c.readings.keys, ['s1']);
+        expect(c.refreshing, {'s2'});
+        answers['s2']!.completeError(StateError('down'));
+        await refresh;
+        expect(c.issues, {'s2': 'traffic_failed'});
+        expect(c.busy, isFalse);
+        expect(tokens.values.any((t) => t.isCancelled), isFalse);
+        c.dispose();
+        expect(tokens.values.any((t) => t.isCancelled), isFalse);
+      });
+
+      test('the timeout cancels the token of a silent read', () async {
+        final c = waiting(timeout: const Duration(milliseconds: 20));
+        final refresh = c.refresh();
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+        expect(tokens['s1']!.isCancelled, isTrue);
+        answers['s1']!.completeError(const SshFailure(SshIssue.cancelled));
+        await refresh;
+        expect(c.issues, {'s1': 'traffic_failed'});
+        expect(c.busy, isFalse);
+        c.dispose();
+      });
+
+      test('a controller created later shows the last saved data', () async {
+        final store = MemorySettings();
+        await controller(store: store).refresh(connect: true);
+        final c = waiting(store: store, servers: {'s1', 's2'});
+        await c.load();
+        expect(c.summary(alice).usage(null), TrafficUsage(24 * gib, 2 * gib));
+        c.dispose();
+        final again = waiting(store: store, servers: {'s1', 's2'});
+        await again.load();
+        expect(again.readings.keys.toSet(), {'s1', 's2'});
+        again.dispose();
+      });
     });
   });
 

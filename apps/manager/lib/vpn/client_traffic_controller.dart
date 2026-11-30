@@ -40,6 +40,11 @@ class ClientTrafficController extends ChangeNotifier {
   /// When this device last read each server successfully.
   final Map<String, DateTime> _readLocally = {};
   bool _loaded = false, _disposed = false;
+
+  /// Cancellation tokens and timeout timers of reads in flight: [dispose]
+  /// must reach them, a local variable of the read would hide them.
+  final Set<CancellationToken> _tokens = {};
+  final Set<Timer> _timers = {};
   Future<void>? _loading;
 
   bool get busy => refreshing.isNotEmpty;
@@ -94,21 +99,29 @@ class ClientTrafficController extends ChangeNotifier {
   }
 
   Future<bool> _readOne(String id, bool connect) async {
+    if (_disposed) return false;
     final token = CancellationToken();
     final timer = Timer(timeout, token.cancel);
+    _tokens.add(token);
+    _timers.add(timer);
     try {
-      readings[id] = await read(id, token, connect: connect);
+      final reading = await read(id, token, connect: connect);
+      if (_disposed) return false; // A late answer is dropped.
+      readings[id] = reading;
       _readLocally[id] = DateTime.now();
       issues.remove(id);
       return true;
     } on FormatException catch (e) {
+      if (_disposed) return false;
       issues[id] = e.message.startsWith('traffic_')
           ? e.message
           : 'traffic_failed';
     } catch (_) {
-      issues[id] = 'traffic_failed';
+      if (!_disposed) issues[id] = 'traffic_failed';
     } finally {
       timer.cancel();
+      _timers.remove(timer);
+      _tokens.remove(token);
       refreshing.remove(id);
       _notify();
     }
@@ -141,6 +154,14 @@ class ClientTrafficController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    for (final timer in _timers) {
+      timer.cancel();
+    }
+    _timers.clear();
+    for (final token in List.of(_tokens)) {
+      token.cancel();
+    }
+    _tokens.clear();
     super.dispose();
   }
 }
