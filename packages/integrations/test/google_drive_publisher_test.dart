@@ -371,43 +371,74 @@ void main() {
       );
     },
   );
-  test(
-    '401 invalidates token; retry delay and changed account remain typed',
-    () async {
-      http.reply = (_) async => response(401, 'private-server-text');
-      await expectLater(
-        drive.getFile('fixture'),
-        throwsA(issue(PublicationIssue.unauthorized)),
-      );
-      expect(tokens.rejected, 1);
-      http.reply = (_) async => response(429, {}, {'retry-after': '120'});
+  test('401 invalidates token and changed account remains typed', () async {
+    http.reply = (_) async => response(401, 'private-server-text');
+    await expectLater(
+      drive.getFile('fixture'),
+      throwsA(issue(PublicationIssue.unauthorized)),
+    );
+    expect(tokens.rejected, 1);
+
+    tokens.accountKey = 'other';
+    await expectLater(
+      drive.getFile('fixture'),
+      throwsA(issue(PublicationIssue.accountChanged)),
+    );
+    expect(http.requests, hasLength(1));
+  });
+
+  test('HTTP 429 carries only a valid Retry-After delay', () async {
+    for (final entry in const <String?, Duration?>{
+      null: null,
+      '': null,
+      'invalid': null,
+      '-1': null,
+      '0': Duration.zero,
+      '120': Duration(seconds: 120),
+      '86401': Duration(days: 1),
+    }.entries) {
+      final header = entry.key;
+      http.reply = (_) async => response(429, {}, {'retry-after': ?header});
       await expectLater(
         drive.getFile('fixture'),
         throwsA(
-          isA<PublicationFailure>().having(
-            (e) => e.retryAfter,
-            'retry',
-            const Duration(seconds: 120),
-          ),
+          isA<PublicationFailure>()
+              .having((e) => e.issue, 'issue', PublicationIssue.rateLimited)
+              .having((e) => e.retryAfter, 'retryAfter', entry.value),
         ),
+        reason: 'Retry-After: $header',
       );
+    }
+  });
+
+  test('HTTP 403 distinguishes rate limits from forbidden', () async {
+    for (final entry in const {
+      'rateLimitExceeded': PublicationIssue.rateLimited,
+      'userRateLimitExceeded': PublicationIssue.rateLimited,
+      'insufficientFilePermissions': PublicationIssue.forbidden,
+    }.entries) {
       http.reply = (_) async => response(403, {
         'error': {
           'errors': [
-            {'reason': 'userRateLimitExceeded'},
+            {'reason': entry.key},
           ],
         },
       });
       await expectLater(
         drive.getFile('fixture'),
-        throwsA(issue(PublicationIssue.rateLimited)),
+        throwsA(issue(entry.value)),
+        reason: entry.key,
       );
-      tokens.accountKey = 'other';
+    }
+  });
+
+  test('invalid file IDs are rejected before sending a request', () async {
+    for (final id in ['', '../x', 'x' * 257]) {
       await expectLater(
-        drive.getFile('fixture'),
-        throwsA(issue(PublicationIssue.accountChanged)),
+        drive.getFile(id),
+        throwsA(issue(PublicationIssue.invalid)),
       );
-      expect(http.requests, hasLength(3));
-    },
-  );
+    }
+    expect(http.requests, isEmpty);
+  });
 }

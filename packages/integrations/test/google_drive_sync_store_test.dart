@@ -151,25 +151,60 @@ void main() {
     );
   });
 
-  test(
-    'rate-limit reason, malformed data, incomplete search and size limits',
-    () async {
-      final rate = GoogleDriveSyncStore(
+  test('both Drive rate-limit reasons map HTTP 403 to rateLimited', () async {
+    for (final reason in ['rateLimitExceeded', 'userRateLimitExceeded']) {
+      final store = GoogleDriveSyncStore(
         tokens: FixtureTokens(),
         http: FakeHttp(
           (m, u, h, b) async => reply(403, {
             'error': {
               'errors': [
-                {'reason': 'userRateLimitExceeded'},
+                {'reason': reason},
               ],
             },
           }),
         ),
       );
       await expectLater(
-        rate.writeSnapshot(null, Uint8List(4)),
+        store.writeSnapshot(null, Uint8List(4)),
         throwsA(issue(SyncTransportIssue.rateLimited)),
+        reason: reason,
       );
+    }
+  });
+
+  test('HTTP 429 carries only a valid Retry-After delay', () async {
+    for (final entry in const <String?, Duration?>{
+      null: null,
+      '': null,
+      'invalid': null,
+      '-1': null,
+      '0': Duration.zero,
+      '120': Duration(seconds: 120),
+      '86401': Duration(days: 1),
+    }.entries) {
+      final header = entry.key;
+      final store = GoogleDriveSyncStore(
+        tokens: FixtureTokens(),
+        http: FakeHttp(
+          (m, u, h, b) async => reply(429, {}, {'retry-after': ?header}),
+        ),
+      );
+      await expectLater(
+        store.readSnapshot('file'),
+        throwsA(
+          isA<SyncTransportFailure>()
+              .having((e) => e.issue, 'issue', SyncTransportIssue.rateLimited)
+              .having((e) => e.retryAfter, 'retryAfter', entry.value),
+        ),
+        reason: 'Retry-After: $header',
+      );
+    }
+  });
+
+  test(
+    'malformed Drive data, incomplete searches and response size limits',
+    () async {
       for (final value in <Object>[
         <Object>[],
         {

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'drive_conditional.dart';
 import 'drive_http.dart';
+import 'drive_protocol.dart';
 
 /// Drive adapter for the snapshot and its key in appDataFolder. No OAuth token
 /// persistence or app UI.
@@ -25,12 +26,11 @@ final class GoogleDriveSyncStore implements SyncSnapshotStore {
   static const scope = 'https://www.googleapis.com/auth/drive.appdata';
   static const _v2FileFields =
       'id,title,fileSize,version,etag,createdDate,labels(trashed)';
-  static final _idPattern = RegExp(r'^[A-Za-z0-9_-]{1,256}$');
 
   Uri _uri(String path, [Map<String, String>? query]) =>
       Uri.https('www.googleapis.com', '/drive/v3/$path', query);
   void _id(String id) {
-    if (!_idPattern.hasMatch(id)) {
+    if (!DriveProtocol.isValidId(id)) {
       throw const SyncTransportFailure(SyncTransportIssue.invalid);
     }
   }
@@ -81,22 +81,20 @@ final class GoogleDriveSyncStore implements SyncSnapshotStore {
       }
       final issue = switch (response.status) {
         401 => SyncTransportIssue.unauthorized,
-        403 =>
-          _rateLimited(response.bytes)
-              ? SyncTransportIssue.rateLimited
-              : SyncTransportIssue.forbidden,
+        _ when DriveProtocol.isRateLimited(response) =>
+          SyncTransportIssue.rateLimited,
+        403 => SyncTransportIssue.forbidden,
         404 => SyncTransportIssue.notFound,
         409 ||
         DriveConditional.preconditionFailed => SyncTransportIssue.conflict,
         410 when page => SyncTransportIssue.invalidCursor,
         400 when page => SyncTransportIssue.invalidCursor,
-        429 => SyncTransportIssue.rateLimited,
         >= 500 => SyncTransportIssue.unavailable,
         _ => SyncTransportIssue.invalid,
       };
       throw SyncTransportFailure(
         issue,
-        retryAfter: _retryAfter(response.headers['retry-after']),
+        retryAfter: DriveProtocol.retryAfter(response),
       );
     } on GoogleAccountFailure {
       // Typed, sanitized authorization failures remain actionable in the UI.
@@ -106,28 +104,6 @@ final class GoogleDriveSyncStore implements SyncSnapshotStore {
     } catch (_) {
       throw const SyncTransportFailure(SyncTransportIssue.network);
     }
-  }
-
-  bool _rateLimited(Uint8List bytes) {
-    try {
-      final errors =
-          (jsonDecode(utf8.decode(bytes)) as Map)['error']['errors'] as List;
-      return errors.any(
-        (e) =>
-            e['reason'] == 'rateLimitExceeded' ||
-            e['reason'] == 'userRateLimitExceeded',
-      );
-    } catch (_) {
-      return false;
-    }
-  }
-
-  Duration? _retryAfter(String? value) {
-    if (value == null) return null;
-    final seconds = int.tryParse(value);
-    return seconds == null || seconds < 0
-        ? null
-        : Duration(seconds: seconds.clamp(0, 86400));
   }
 
   Map<String, dynamic> _json(DriveHttpResponse response) {

@@ -7,6 +7,7 @@ import 'package:cryptography/cryptography.dart';
 
 import 'drive_conditional.dart';
 import 'drive_http.dart';
+import 'drive_protocol.dart';
 
 /// Ordinary Drive files, separate from the encrypted appData sync transport.
 final class GoogleDrivePublisher
@@ -39,7 +40,7 @@ final class GoogleDrivePublisher
   }
 
   String _id(String id) {
-    if (!RegExp(r'^[A-Za-z0-9_-]{1,256}$').hasMatch(id)) {
+    if (!DriveProtocol.isValidId(id)) {
       throw const PublicationFailure(PublicationIssue.invalid);
     }
     return id;
@@ -89,24 +90,19 @@ final class GoogleDrivePublisher
         await (tokens as RefreshableSyncAccessTokenProvider)
             .invalidateAccessToken(token);
       }
-      final delay = int.tryParse(response.headers['retry-after'] ?? '');
+      final issue = switch (response.status) {
+        401 => PublicationIssue.unauthorized,
+        _ when DriveProtocol.isRateLimited(response) =>
+          PublicationIssue.rateLimited,
+        403 => PublicationIssue.forbidden,
+        404 => PublicationIssue.missing,
+        409 || DriveConditional.preconditionFailed => PublicationIssue.conflict,
+        >= 500 => PublicationIssue.unavailable,
+        _ => PublicationIssue.invalid,
+      };
       throw PublicationFailure(
-        switch (response.status) {
-          401 => PublicationIssue.unauthorized,
-          403 =>
-            _rateLimited(response.bytes)
-                ? PublicationIssue.rateLimited
-                : PublicationIssue.forbidden,
-          404 => PublicationIssue.missing,
-          409 ||
-          DriveConditional.preconditionFailed => PublicationIssue.conflict,
-          429 => PublicationIssue.rateLimited,
-          >= 500 => PublicationIssue.unavailable,
-          _ => PublicationIssue.invalid,
-        },
-        retryAfter: delay == null
-            ? null
-            : Duration(seconds: delay.clamp(0, 86400)),
+        issue,
+        retryAfter: DriveProtocol.retryAfter(response),
       );
     } on PublicationFailure {
       rethrow;
@@ -131,21 +127,6 @@ final class GoogleDrivePublisher
       return jsonDecode(utf8.decode(response.bytes)) as Map<String, dynamic>;
     } catch (_) {
       throw const PublicationFailure(PublicationIssue.invalid);
-    }
-  }
-
-  bool _rateLimited(Uint8List bytes) {
-    try {
-      final errors =
-          (jsonDecode(utf8.decode(bytes)) as Map)['error']['errors'] as List;
-      return errors.any(
-        (e) => [
-          'rateLimitExceeded',
-          'userRateLimitExceeded',
-        ].contains(e['reason']),
-      );
-    } catch (_) {
-      return false;
     }
   }
 
