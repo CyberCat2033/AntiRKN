@@ -489,6 +489,47 @@ void main() {
     );
   });
 
+  test(
+    'a version written during the startup download is received with its own version',
+    () async {
+      final first = open('first', 11);
+      await first.writeDraft('version one');
+      await _upload(await session(first));
+      final one = (bytes: remote.snapshot!, version: remote.version);
+      await first.writeDraft('version two');
+      await _upload(await session(first));
+      final two = (bytes: remote.snapshot!, version: remote.version);
+      remote
+        ..snapshot = one.bytes
+        ..version = one.version;
+      final second = open('second', 22);
+      final hold = remote.holdRead = Completer<void>();
+      final pulling = second.pullCurrentSnapshot(tokens, remote: remote);
+      while (!remote.calls.contains('readSnapshot')) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      // Another device uploads while the older version is downloading: the
+      // download returns the newer content.
+      remote
+        ..snapshot = two.bytes
+        ..version = two.version
+        ..holdRead = null;
+      hold.complete();
+      expect(await pulling, isTrue);
+      final restored = await reopen(second, 'second', 22);
+      expect(await restored.readDraft(), 'version two');
+      expect(
+        await restored.readSetting('syncSnapshotRemoteVersion'),
+        '${two.version}',
+      );
+      // Bound to what it holds: the next entry has nothing to receive.
+      remote.calls.clear();
+      final again = await enter(await session(restored));
+      expect(again.received, isFalse);
+      expect(remote.calls, ['findSnapshot']);
+    },
+  );
+
   test('an empty device takes a cloud workspace without data once', () async {
     // An earlier version uploaded a fresh install as it was: a workspace
     // without data. A journal tombstone, which no snapshot carries, makes

@@ -25,6 +25,23 @@ final class _PullDeadline {
 /// A validated cloud snapshot newer than this device's data.
 typedef _ReceivedSnapshot = ({SyncRemoteFile file, _BackupSnapshot snapshot});
 
+/// Settings of the cloud version this device last uploaded, received or
+/// restored. Written together by each of them; a version is told by file ID
+/// and version number, since a mere read may change the etag.
+const _boundFileKey = 'syncSnapshotRemoteFileId',
+    _boundVersionKey = 'syncSnapshotRemoteVersion',
+    _boundEtagKey = 'syncSnapshotRemoteEtag';
+
+Map<String, String> _boundVersionSettings(SyncRemoteFile file) => {
+  _boundFileKey: file.id,
+  _boundVersionKey: file.version,
+  _boundEtagKey: file.etag,
+};
+
+/// Whether [a] and [b] are the same cloud version; null is none.
+bool _sameVersion(SyncRemoteFile? a, SyncRemoteFile? b) =>
+    a != null && b != null && a.id == b.id && a.version == b.version;
+
 /// The cloud holds another workspace and this device holds data of its own:
 /// nothing replaces it implicitly, the user chooses.
 final class _OtherCloudWorkspace implements Exception {
@@ -118,18 +135,18 @@ extension WorkspaceAutomaticSync on WorkspaceDatabase {
     _ReceivedSnapshot? held,
     void Function()? commit,
   }) async {
-    final file = await cloud.findSnapshot();
-    if (file == null || !await _cloudVersionNew(file, state)) return null;
-    if (held != null &&
-        held.file.id == file.id &&
-        held.file.version == file.version) {
-      return held;
+    ({SyncRemoteFile file, String source})? read;
+    // Each round costs one more metadata request only after a download; an
+    // upload racing every round leaves the version for the next exchange.
+    for (var round = 0; read == null; round++) {
+      if (round == 3) return null;
+      final listed = await cloud.findSnapshot();
+      if (listed == null || !await _cloudVersionNew(listed, state)) return null;
+      if (_sameVersion(held?.file, listed)) return held;
+      read = await _downloadVersion(cloud, listed);
     }
-    final source = await _openCloudSnapshot(
-      cloud,
-      await cloud.readSnapshot(file.id),
-    );
-    final snapshot = await _validateCloudSnapshot(source);
+    final file = read.file;
+    final snapshot = await _validateCloudSnapshot(read.source);
     if (!state.empty && snapshot.summary.workspaceId != state.workspaceId) {
       throw _OtherCloudWorkspace((file: file, snapshot: snapshot));
     }
@@ -143,9 +160,7 @@ extension WorkspaceAutomaticSync on WorkspaceDatabase {
       await writeSettings({
         'syncSnapshotUnsupported': '',
         'syncSnapshotDivergence': '',
-        'syncSnapshotRemoteFileId': file.id,
-        'syncSnapshotRemoteVersion': file.version,
-        'syncSnapshotRemoteEtag': file.etag,
+        ..._boundVersionSettings(file),
       });
       return null;
     }
@@ -235,25 +250,46 @@ extension WorkspaceAutomaticSync on WorkspaceDatabase {
       await _snapshotRemoteChanged(file);
 
   Future<bool> _snapshotRemoteChanged(SyncRemoteFile file) async =>
-      await readSetting('syncSnapshotRemoteFileId') != file.id ||
-      await readSetting('syncSnapshotRemoteVersion') != file.version;
+      !_sameVersion(await _storedRemoteFile(), file);
 
-  /// The cloud version this device last uploaded or received, if any.
-  Future<SyncRemoteFile?> _snapshotBoundFile(String workspaceId) async {
-    final id = await readSetting('syncSnapshotRemoteFileId');
-    final version = await readSetting('syncSnapshotRemoteVersion');
-    if (await readSetting('syncSnapshotBound') != workspaceId ||
-        id == null ||
-        version == null) {
-      return null;
-    }
+  /// The cloud version recorded by the last upload, pull or restore, of
+  /// whichever workspace.
+  Future<SyncRemoteFile?> _storedRemoteFile() async {
+    final id = await readSetting(_boundFileKey);
+    final version = await readSetting(_boundVersionKey);
+    if (id == null || version == null) return null;
     return SyncRemoteFile(
       id: id,
       name: syncSnapshotName,
       size: 0,
       version: version,
-      etag: await readSetting('syncSnapshotRemoteEtag') ?? '',
+      etag: await readSetting(_boundEtagKey) ?? '',
     );
+  }
+
+  /// The cloud version this device last uploaded or received, if any.
+  Future<SyncRemoteFile?> _snapshotBoundFile(String workspaceId) async =>
+      await readSetting('syncSnapshotBound') == workspaceId
+      ? _storedRemoteFile()
+      : null;
+
+  /// Downloads [file] and lists the cloud once more: a download carries no
+  /// version, so its content is paired with [file] only while the cloud
+  /// still holds that version. Null when a newer one was written meanwhile.
+  /// The pair carries the etag listed after the download, which a read may
+  /// change without changing the content.
+  Future<({SyncRemoteFile file, String source})?> _downloadVersion(
+    SyncSnapshotStore cloud,
+    SyncRemoteFile file,
+  ) async {
+    final source = await _openCloudSnapshot(
+      cloud,
+      await cloud.readSnapshot(file.id),
+    );
+    final current = await cloud.findSnapshot();
+    return _sameVersion(current, file)
+        ? (file: current!, source: source)
+        : null;
   }
 
   /// True while an unconfirmed local snapshot may hold edits absent from the
@@ -484,9 +520,7 @@ final class _SnapshotAutoSync implements AutoSyncSession {
       'syncSnapshotUnsupported': '',
       'syncSnapshotDivergence': '',
       'syncSnapshotBound': out.workspaceId,
-      'syncSnapshotRemoteFileId': written.id,
-      'syncSnapshotRemoteVersion': written.version,
-      'syncSnapshotRemoteEtag': written.etag,
+      ..._boundVersionSettings(written),
       // The etag of this device's own write: current until something reads
       // or writes the file again (see _upload).
       'syncSnapshotEtagWritten': ownWrite ? written.etag : '',
@@ -557,21 +591,22 @@ final class _SnapshotAutoSync implements AutoSyncSession {
       cancel.check();
       final file = await remote.findSnapshot();
       final expected = await store._snapshotBoundFile(out.workspaceId);
-      if (file != null &&
-          (expected == null ||
-              expected.id != file.id ||
-              expected.version != file.version)) {
+      if (file != null && !_sameVersion(expected, file)) {
         // A previous upload may have succeeded while its response was lost.
         // A different remote snapshot is never overwritten implicitly.
-        final remoteSource = await store._openCloudSnapshot(
-          remote,
-          await remote.readSnapshot(file.id),
-        );
-        if (remoteSource == out.source) return _recordUpload(out, file);
+        final read = await store._downloadVersion(remote, file);
+        if (read == null) {
+          // Another device wrote during the download: look once more.
+          if (attempt > 0) {
+            throw const SyncTransportFailure(SyncTransportIssue.conflict);
+          }
+          continue;
+        }
+        if (read.source == out.source) return _recordUpload(out, read.file);
         // A newer format says so instead of a plain conflict.
-        final cloud = await store._validateCloudSnapshot(remoteSource);
+        final cloud = await store._validateCloudSnapshot(read.source);
         return _diverged(
-          file,
+          read.file,
           cloud,
           localSavedAt: out.createdAt,
           otherWorkspace: cloud.summary.workspaceId != out.workspaceId,
@@ -865,31 +900,24 @@ final class _SnapshotAutoSync implements AutoSyncSession {
     if (stored == null) return const AutoSyncResult();
     cancellation.check();
     final file = await remote.findSnapshot();
-    if (file == null ||
-        file.id != stored.fileId ||
-        file.version != stored.version) {
+    // The download carries no version: a newer one written meanwhile must not
+    // be applied or overwritten in place of the version shown. The download
+    // may change the etag without changing the content (Drive view
+    // metadata), so the etag read with it is the precondition of a write.
+    final read =
+        file != null &&
+            file.id == stored.fileId &&
+            file.version == stored.version
+        ? await store._downloadVersion(remote, file)
+        : null;
+    if (read == null) {
       // The cloud changed after the versions were shown: compare anew.
       await store.writeSetting('syncSnapshotDivergence', '');
       return _exchange(apply, cancellation, true, true);
     }
-    final cloud = await store._validateCloudSnapshot(
-      await store._openCloudSnapshot(
-        remote,
-        await remote.readSnapshot(file.id),
-      ),
-    );
-    // The download carries no version: a newer one written meanwhile must not
-    // be applied or overwritten in place of the version shown. The download
-    // may change the etag without changing the content (Drive view
-    // metadata), so this is also the precondition of a write over it.
     cancellation.check();
-    final current = await remote.findSnapshot();
-    if (current == null ||
-        current.id != stored.fileId ||
-        current.version != stored.version) {
-      await store.writeSetting('syncSnapshotDivergence', '');
-      return _exchange(apply, cancellation, true, true);
-    }
+    final current = read.file;
+    final cloud = await store._validateCloudSnapshot(read.source);
     final captured = await store._captureSnapshot();
     final otherWorkspace = cloud.summary.workspaceId != captured.workspaceId;
     if (otherWorkspace && !stored.divergence.otherWorkspace) {
@@ -917,10 +945,10 @@ final class _SnapshotAutoSync implements AutoSyncSession {
         if (error.issue != SyncTransportIssue.conflict) rethrow;
         return _reconcile(out, cancellation);
       }
-      final now = await remote.findSnapshot();
-      if (now?.id != await store.readSetting('syncSnapshotRemoteFileId') ||
-          now?.version !=
-              await store.readSetting('syncSnapshotRemoteVersion')) {
+      if (!_sameVersion(
+        await remote.findSnapshot(),
+        await store._storedRemoteFile(),
+      )) {
         throw const SyncTransportFailure(SyncTransportIssue.conflict);
       }
       return result;

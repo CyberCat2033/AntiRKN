@@ -330,9 +330,16 @@ Future<void> _restoreBackup(
               'syncSnapshotLocalSequence',
               plan.boundIntent == null ? '$heads' : '',
             ),
-            ('syncSnapshotRemoteFileId', plan.remoteFileId!),
-            ('syncSnapshotRemoteVersion', plan.remoteVersion!),
-            ('syncSnapshotRemoteEtag', plan.remoteEtag ?? ''),
+            for (final entry in _boundVersionSettings(
+              SyncRemoteFile(
+                id: plan.remoteFileId!,
+                name: syncSnapshotName,
+                size: 0,
+                version: plan.remoteVersion!,
+                etag: plan.remoteEtag ?? '',
+              ),
+            ).entries)
+              (entry.key, entry.value),
             ('syncSnapshotIntent', plan.boundIntent ?? snapshot.intent),
             ('syncSnapshotUnsupported', ''),
             ('syncCacheRefresh', jsonEncode(staleServers)),

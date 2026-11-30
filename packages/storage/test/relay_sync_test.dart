@@ -145,7 +145,8 @@ void main() {
       final result = await enter(phoneSync, gate);
       expect(result.received, isTrue);
       expect(gate.applied, 1);
-      expect(remote.calls, ['findSnapshot', 'readSnapshot']);
+      // The version is listed again after the download, which carries none.
+      expect(remote.calls, ['findSnapshot', 'readSnapshot', 'findSnapshot']);
       phone = await reopen(phone, 'phone', 22);
       expect(await phone.readDraft(), 'version two from the PC');
       expect((await phone.readWorkspaceIdentity()).deviceId, device);
@@ -186,7 +187,7 @@ void main() {
       expect(waiting.waitingForEditor, isTrue);
       expect(waiting.received, isFalse);
       expect(await phone.readDraft(), 'version one');
-      expect(remote.calls, ['findSnapshot', 'readSnapshot']);
+      expect(remote.calls, ['findSnapshot', 'readSnapshot', 'findSnapshot']);
       // Polled while the editor stays open: nothing is downloaded again.
       remote.calls.clear();
       expect((await leave(phoneSync, gate)).waitingForEditor, isTrue);

@@ -58,8 +58,8 @@ Future<PublicationBaseline?> _publicationBaseline(
           as String?;
   store._journal.checkIdentity();
   final workspaceId = store._journal.identity.workspaceId;
-  final fileId = setting('syncSnapshotRemoteFileId');
-  final version = setting('syncSnapshotRemoteVersion');
+  final fileId = setting(_boundFileKey);
+  final version = setting(_boundVersionKey);
   if (setting('syncSnapshotBound') != workspaceId ||
       fileId == null ||
       version == null ||
