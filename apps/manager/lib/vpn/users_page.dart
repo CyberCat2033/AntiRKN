@@ -2,6 +2,7 @@ import 'dart:async';
 import '../publication/publication_binding_dialog.dart';
 import '../drag_select_list.dart';
 import '../catalog_selection.dart';
+import '../onboarding/onboarding_controller.dart';
 import 'package:antirkn_design_system/antirkn_design_system.dart';
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:flutter/material.dart';
@@ -590,11 +591,14 @@ class _UsersPageState extends State<UsersPage> {
       ),
       actions: [
         if (!selection.active && addInHeader) ...[
-          FilledButton.icon(
-            key: const ValueKey('vpn-user-add'),
-            onPressed: !c.canMutate || _syncing ? null : () => _add(context),
-            icon: const Icon(Icons.add),
-            label: Text(l.vpnAddUser),
+          AppSpotlightTarget(
+            id: OnboardingTargets.addClient,
+            child: FilledButton.icon(
+              key: const ValueKey('vpn-user-add'),
+              onPressed: !c.canMutate || _syncing ? null : () => _add(context),
+              icon: const Icon(Icons.add),
+              label: Text(l.vpnAddUser),
+            ),
           ),
           const SizedBox(width: AppLayout.smallGap),
         ],
@@ -678,17 +682,7 @@ class _UsersPageState extends State<UsersPage> {
   );
 
   /// Protocols through which clients get access, the same for every client.
-  List<String> _protocols() {
-    final w = controller.workspace;
-    return [
-      if (w.inbounds.any(
-        (r) => !r.deleted && r.enabled && r.spec['internal'] != true,
-      ))
-        'VLESS',
-      if (w.awgInterfaces.any((r) => !r.deleted && r.enabled)) 'AmneziaWG',
-      if (w.ttEndpoints.any((r) => !r.deleted && r.enabled)) 'TrustTunnel',
-    ];
-  }
+  List<String> _protocols() => clientAccessProtocols(controller.workspace);
 
   Widget _row(
     VpnController c,
@@ -696,19 +690,24 @@ class _UsersPageState extends State<UsersPage> {
     bool first,
     bool wide,
     String month,
-  ) => UserTile(
-    user: user,
-    isFirst: first,
-    controller: c,
-    selection: selection,
-    publications: publications,
-    traffic: widget.traffic,
-    month: month,
-    motion: motion,
-    isOpen: wide && _opened == user.id,
-    // Beside the list on a wide window, over it otherwise.
-    onProfile: wide ? (_, user) => setState(() => _opened = user.id) : _profile,
-    isSyncing: _syncing,
+  ) => AppSpotlightTarget(
+    id: first ? OnboardingTargets.firstClient : 'client-${user.id}',
+    child: UserTile(
+      user: user,
+      isFirst: first,
+      controller: c,
+      selection: selection,
+      publications: publications,
+      traffic: widget.traffic,
+      month: month,
+      motion: motion,
+      isOpen: wide && _opened == user.id,
+      // Beside the list on a wide window, over it otherwise.
+      onProfile: wide
+          ? (_, user) => setState(() => _opened = user.id)
+          : _profile,
+      isSyncing: _syncing,
+    ),
   );
 
   /// The open client's card beside the list; none while choosing several.
@@ -979,13 +978,16 @@ class _UsersPageState extends State<UsersPage> {
                 PositionedDirectional(
                   end: AppLayout.gap,
                   bottom: AppLayout.gap,
-                  child: FloatingActionButton.extended(
-                    key: const ValueKey('vpn-user-add'),
-                    onPressed: !c.canMutate || _syncing
-                        ? null
-                        : () => _add(context),
-                    icon: const Icon(Icons.add),
-                    label: Text(l.vpnAddUser),
+                  child: AppSpotlightTarget(
+                    id: OnboardingTargets.addClient,
+                    child: FloatingActionButton.extended(
+                      key: const ValueKey('vpn-user-add'),
+                      onPressed: !c.canMutate || _syncing
+                          ? null
+                          : () => _add(context),
+                      icon: const Icon(Icons.add),
+                      label: Text(l.vpnAddUser),
+                    ),
                   ),
                 ),
             ],
@@ -1717,3 +1719,14 @@ class _UserFormState extends State<_UserForm> {
     Navigator.pop(context, (user, target));
   }
 }
+
+/// The protocols clients can connect through: enabled resources that are
+/// not internal (a relay's own inbound serves no client).
+List<String> clientAccessProtocols(VpnWorkspace w) => [
+  if (w.inbounds.any(
+    (r) => !r.deleted && r.enabled && r.spec['internal'] != true,
+  ))
+    'VLESS',
+  if (w.awgInterfaces.any((r) => !r.deleted && r.enabled)) 'AmneziaWG',
+  if (w.ttEndpoints.any((r) => !r.deleted && r.enabled)) 'TrustTunnel',
+];

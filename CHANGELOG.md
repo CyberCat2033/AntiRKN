@@ -8,6 +8,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A short visual guide over the real app. On a clean first launch it offers to show where to add a server, where clients appear and where backups are, or to go straight to restoring a backup. Each of the three steps dims the rest of the screen and outlines the real button, with Skip, Back and Next; the highlighted button keeps working. The guide creates nothing, and if no protocol is set up yet, it says what to do first. An existing workspace is never interrupted; Settings → Help → Getting started opens the guide at any time. Whether it was shown is stored on this device only.
 - The address sheet of a service form (VLESS, AmneziaWG, TrustTunnel) marks each public IP with the latest IP diagnostics result from this device: reachable, signs of blocking, no connection, error, outdated (older than 7 days) or not checked. A tooltip gives the protocol, the result and the time. A line at the bottom shows when the addresses were checked, explains the icons in use and has "Check", which runs the same diagnostics as the server page.
 - Settings → About shows the app version and build, the platform with CPU and install type, the bundled server runner version and the Mihomo core version. A button copies these details for a bug report, together with the build commit, update channel, OS version, runner release hash and the Flutter and Dart versions.
 

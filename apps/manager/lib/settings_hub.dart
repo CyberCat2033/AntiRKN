@@ -29,6 +29,7 @@ class SettingsHub extends StatefulWidget {
     this.error,
     this.initialId,
     this.onOpened,
+    this.footer,
     super.key,
   });
   final List<SettingsDestination> destinations;
@@ -44,6 +45,9 @@ class SettingsHub extends StatefulWidget {
 
   /// The open destination changed; null is the menu.
   final ValueChanged<String?>? onOpened;
+
+  /// Under the destinations on the menu: actions that open no page.
+  final Widget? footer;
   @override
   State<SettingsHub> createState() => SettingsHubState();
 }
@@ -171,18 +175,22 @@ class SettingsHubState extends State<SettingsHub> {
                         for (final (n, i) in listed.indexed) ...[
                           if (n > 0)
                             const Divider(height: 1, indent: 16, endIndent: 16),
-                          ListTile(
-                            key: ValueKey('settings-category-$i'),
-                            leading: Icon(widget.destinations[i].icon),
-                            title: Text(widget.destinations[i].title),
-                            subtitle: Text(widget.destinations[i].subtitle),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () => open(i + 1),
+                          AppSpotlightTarget(
+                            id: 'settings-${widget.destinations[i].id}',
+                            child: ListTile(
+                              key: ValueKey('settings-category-$i'),
+                              leading: Icon(widget.destinations[i].icon),
+                              title: Text(widget.destinations[i].title),
+                              subtitle: Text(widget.destinations[i].subtitle),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () => open(i + 1),
+                            ),
                           ),
                         ],
                       ],
                     ),
                   ),
+                  ?widget.footer,
                 ]),
                 for (final destination in widget.destinations)
                   visited.contains(destination.id)

@@ -5595,4 +5595,87 @@ class AppLocalizationsEn extends AppLocalizations {
   String realityDetailsCertificate(String issuer, String date) {
     return '$issuer, until $date';
   }
+
+  @override
+  String get onboardingTitle => 'Getting started';
+
+  @override
+  String get onboardingSettingsSection => 'Help';
+
+  @override
+  String get onboardingSettingsHelp =>
+      'Show where to add a server and a client and where backups are';
+
+  @override
+  String get onboardingInviteTitle => 'Show where to start?';
+
+  @override
+  String get onboardingInviteBody =>
+      'Three short hints right in the app: servers, clients and backups. Nothing is created for you.';
+
+  @override
+  String get onboardingShow => 'Show';
+
+  @override
+  String get onboardingSkip => 'Skip';
+
+  @override
+  String get onboardingHaveBackup => 'I have a backup';
+
+  @override
+  String get onboardingNext => 'Next';
+
+  @override
+  String get onboardingDone => 'Done';
+
+  @override
+  String onboardingProgress(int current, int total) {
+    return 'Step $current of $total';
+  }
+
+  @override
+  String get onboardingAddServerTitle => 'Connect your server';
+
+  @override
+  String get onboardingAddServerBody =>
+      'This button opens a form for the server address and SSH sign-in.';
+
+  @override
+  String get onboardingOpenServerTitle => 'Open a server';
+
+  @override
+  String get onboardingOpenServerBody =>
+      'Tap a server to see its connection and protocols.';
+
+  @override
+  String get onboardingAddClientTitle => 'Clients appear here';
+
+  @override
+  String get onboardingAddClientBody =>
+      'Each client gets a personal profile. Its QR code is on the client\'s card.';
+
+  @override
+  String get onboardingNoProtocolBody =>
+      'First open a server and set up a protocol on it: VLESS, AmneziaWG or TrustTunnel. Then add a client here; its QR code will be on the client\'s card.';
+
+  @override
+  String get onboardingOpenClientTitle => 'Find a client\'s QR code';
+
+  @override
+  String get onboardingOpenClientBody =>
+      'Tap a client to open its card with the QR code.';
+
+  @override
+  String get onboardingRestoreTitle => 'Bring your data along';
+
+  @override
+  String get onboardingRestoreBody =>
+      'If you have a backup file, restore it in Backups.';
+
+  @override
+  String get onboardingBackupTitle => 'Keep a backup';
+
+  @override
+  String get onboardingBackupBody =>
+      'Save your data to a file here or restore an earlier copy.';
 }

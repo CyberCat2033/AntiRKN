@@ -5613,4 +5613,87 @@ class AppLocalizationsRu extends AppLocalizations {
   String realityDetailsCertificate(String issuer, String date) {
     return '$issuer, до $date';
   }
+
+  @override
+  String get onboardingTitle => 'Обучение';
+
+  @override
+  String get onboardingSettingsSection => 'Помощь';
+
+  @override
+  String get onboardingSettingsHelp =>
+      'Показать, где добавить сервер и клиента и где резервные копии';
+
+  @override
+  String get onboardingInviteTitle => 'Показать, где начать?';
+
+  @override
+  String get onboardingInviteBody =>
+      'Три короткие подсказки прямо в приложении: серверы, клиенты и резервные копии. Ничего не создаётся за вас.';
+
+  @override
+  String get onboardingShow => 'Показать';
+
+  @override
+  String get onboardingSkip => 'Пропустить';
+
+  @override
+  String get onboardingHaveBackup => 'У меня есть резервная копия';
+
+  @override
+  String get onboardingNext => 'Далее';
+
+  @override
+  String get onboardingDone => 'Готово';
+
+  @override
+  String onboardingProgress(int current, int total) {
+    return 'Шаг $current из $total';
+  }
+
+  @override
+  String get onboardingAddServerTitle => 'Подключите свой сервер';
+
+  @override
+  String get onboardingAddServerBody =>
+      'Эта кнопка открывает форму для адреса сервера и входа по SSH.';
+
+  @override
+  String get onboardingOpenServerTitle => 'Откройте сервер';
+
+  @override
+  String get onboardingOpenServerBody =>
+      'Нажмите на сервер, чтобы открыть подключение и протоколы.';
+
+  @override
+  String get onboardingAddClientTitle => 'Здесь появляются клиенты';
+
+  @override
+  String get onboardingAddClientBody =>
+      'Каждый клиент получает личный профиль. QR-код будет в карточке клиента.';
+
+  @override
+  String get onboardingNoProtocolBody =>
+      'Сначала откройте сервер и настройте на нём протокол: VLESS, AmneziaWG или TrustTunnel. Затем добавьте клиента здесь — QR-код будет в его карточке.';
+
+  @override
+  String get onboardingOpenClientTitle => 'Найдите QR-код клиента';
+
+  @override
+  String get onboardingOpenClientBody =>
+      'Нажмите на клиента, чтобы открыть карточку с QR-кодом.';
+
+  @override
+  String get onboardingRestoreTitle => 'Перенесите свои данные';
+
+  @override
+  String get onboardingRestoreBody =>
+      'Если у вас есть файл резервной копии, восстановите его в «Резервных копиях».';
+
+  @override
+  String get onboardingBackupTitle => 'Сохраните резервную копию';
+
+  @override
+  String get onboardingBackupBody =>
+      'Здесь можно сохранить данные в файл или восстановить прежнюю копию.';
 }

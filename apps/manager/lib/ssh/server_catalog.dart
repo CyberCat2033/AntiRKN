@@ -1,6 +1,7 @@
 import '../runner/xray_upgrade_view.dart';
 import '../drag_select_list.dart';
 import '../catalog_selection.dart';
+import '../onboarding/onboarding_controller.dart';
 import 'package:antirkn_design_system/antirkn_design_system.dart';
 import 'package:flutter/material.dart';
 
@@ -382,15 +383,18 @@ class _ServerCatalogState extends State<ServerCatalog> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  FilledButton.icon(
-                    key: const ValueKey('server-add'),
-                    onPressed: c.blocking
-                        ? null
-                        : () {
-                            c.add();
-                          },
-                    icon: const Icon(Icons.add),
-                    label: Text(l.addServer),
+                  AppSpotlightTarget(
+                    id: OnboardingTargets.addServer,
+                    child: FilledButton.icon(
+                      key: const ValueKey('server-add'),
+                      onPressed: c.blocking
+                          ? null
+                          : () {
+                              c.add();
+                            },
+                      icon: const Icon(Icons.add),
+                      label: Text(l.addServer),
+                    ),
                   ),
                   const SizedBox(height: 20),
                 ],
@@ -518,76 +522,83 @@ class _ServerCatalogState extends State<ServerCatalog> {
                                   child: Material(
                                     type: MaterialType.transparency,
                                     clipBehavior: Clip.hardEdge,
-                                    child: ListTile(
-                                      key: ValueKey('server-${server.id}'),
-                                      selected:
-                                          selection.active &&
-                                          selection.ids.contains(server.id),
-                                      leading: CatalogSelectionLeading(
-                                        active: selection.active,
-                                        selected: selection.ids.contains(
-                                          server.id,
-                                        ),
-                                        checkboxKey: ValueKey(
-                                          'server-select-${server.id}',
-                                        ),
-                                        onChanged: c.blocking
-                                            ? null
-                                            : (_) =>
-                                                  selection.toggle(server.id),
-                                        child: AppIconTile(
-                                          text: server.profile.displayName
-                                              .trim()
-                                              .characters
-                                              .take(2)
-                                              .toString()
-                                              .toUpperCase(),
-                                        ),
-                                      ),
-                                      title: Text(server.profile.displayName),
-                                      subtitle: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            [
-                                              ?c.osFor(server.id),
-                                              server.profile.host,
-                                            ].join(' · '),
+                                    child: AppSpotlightTarget(
+                                      id: server.id == c.servers.first.id
+                                          ? OnboardingTargets.firstServer
+                                          : 'server-${server.id}',
+                                      child: ListTile(
+                                        key: ValueKey('server-${server.id}'),
+                                        selected:
+                                            selection.active &&
+                                            selection.ids.contains(server.id),
+                                        leading: CatalogSelectionLeading(
+                                          active: selection.active,
+                                          selected: selection.ids.contains(
+                                            server.id,
                                           ),
-                                          const SizedBox(height: 5),
-                                          SshStageStatus(c.stageFor(server.id)),
-                                          if (widget.vpn?.serviceModeOf(
-                                                server.id,
-                                              )
-                                              case final mode?)
-                                            Padding(
-                                              padding: const EdgeInsets.only(
-                                                top: 6,
-                                              ),
-                                              child: ServiceModeBadge(
-                                                key: ValueKey(
-                                                  'server-service-mode-'
-                                                  '${server.id}',
-                                                ),
-                                                mode: mode,
-                                              ),
+                                          checkboxKey: ValueKey(
+                                            'server-select-${server.id}',
+                                          ),
+                                          onChanged: c.blocking
+                                              ? null
+                                              : (_) =>
+                                                    selection.toggle(server.id),
+                                          child: AppIconTile(
+                                            text: server.profile.displayName
+                                                .trim()
+                                                .characters
+                                                .take(2)
+                                                .toString()
+                                                .toUpperCase(),
+                                          ),
+                                        ),
+                                        title: Text(server.profile.displayName),
+                                        subtitle: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              [
+                                                ?c.osFor(server.id),
+                                                server.profile.host,
+                                              ].join(' · '),
                                             ),
-                                        ],
+                                            const SizedBox(height: 5),
+                                            SshStageStatus(
+                                              c.stageFor(server.id),
+                                            ),
+                                            if (widget.vpn?.serviceModeOf(
+                                                  server.id,
+                                                )
+                                                case final mode?)
+                                              Padding(
+                                                padding: const EdgeInsets.only(
+                                                  top: 6,
+                                                ),
+                                                child: ServiceModeBadge(
+                                                  key: ValueKey(
+                                                    'server-service-mode-'
+                                                    '${server.id}',
+                                                  ),
+                                                  mode: mode,
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                        trailing: selection.active
+                                            ? null
+                                            : const Icon(Icons.chevron_right),
+                                        onTap: c.blocking
+                                            ? null
+                                            : selection.active
+                                            ? () => selection.toggle(server.id)
+                                            : () {
+                                                containerOpen = true;
+                                                c.select(server.id);
+                                                openContainer();
+                                              },
                                       ),
-                                      trailing: selection.active
-                                          ? null
-                                          : const Icon(Icons.chevron_right),
-                                      onTap: c.blocking
-                                          ? null
-                                          : selection.active
-                                          ? () => selection.toggle(server.id)
-                                          : () {
-                                              containerOpen = true;
-                                              c.select(server.id);
-                                              openContainer();
-                                            },
                                     ),
                                   ),
                                 ),

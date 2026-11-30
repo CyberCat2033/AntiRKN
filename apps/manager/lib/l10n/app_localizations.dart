@@ -9655,6 +9655,150 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{issuer}, until {date}'**
   String realityDetailsCertificate(String issuer, String date);
+
+  /// No description provided for @onboardingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Getting started'**
+  String get onboardingTitle;
+
+  /// No description provided for @onboardingSettingsSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Help'**
+  String get onboardingSettingsSection;
+
+  /// No description provided for @onboardingSettingsHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Show where to add a server and a client and where backups are'**
+  String get onboardingSettingsHelp;
+
+  /// No description provided for @onboardingInviteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Show where to start?'**
+  String get onboardingInviteTitle;
+
+  /// No description provided for @onboardingInviteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Three short hints right in the app: servers, clients and backups. Nothing is created for you.'**
+  String get onboardingInviteBody;
+
+  /// No description provided for @onboardingShow.
+  ///
+  /// In en, this message translates to:
+  /// **'Show'**
+  String get onboardingShow;
+
+  /// No description provided for @onboardingSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get onboardingSkip;
+
+  /// No description provided for @onboardingHaveBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'I have a backup'**
+  String get onboardingHaveBackup;
+
+  /// No description provided for @onboardingNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get onboardingNext;
+
+  /// No description provided for @onboardingDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get onboardingDone;
+
+  /// No description provided for @onboardingProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {current} of {total}'**
+  String onboardingProgress(int current, int total);
+
+  /// No description provided for @onboardingAddServerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect your server'**
+  String get onboardingAddServerTitle;
+
+  /// No description provided for @onboardingAddServerBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This button opens a form for the server address and SSH sign-in.'**
+  String get onboardingAddServerBody;
+
+  /// No description provided for @onboardingOpenServerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Open a server'**
+  String get onboardingOpenServerTitle;
+
+  /// No description provided for @onboardingOpenServerBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a server to see its connection and protocols.'**
+  String get onboardingOpenServerBody;
+
+  /// No description provided for @onboardingAddClientTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clients appear here'**
+  String get onboardingAddClientTitle;
+
+  /// No description provided for @onboardingAddClientBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Each client gets a personal profile. Its QR code is on the client\'s card.'**
+  String get onboardingAddClientBody;
+
+  /// No description provided for @onboardingNoProtocolBody.
+  ///
+  /// In en, this message translates to:
+  /// **'First open a server and set up a protocol on it: VLESS, AmneziaWG or TrustTunnel. Then add a client here; its QR code will be on the client\'s card.'**
+  String get onboardingNoProtocolBody;
+
+  /// No description provided for @onboardingOpenClientTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Find a client\'s QR code'**
+  String get onboardingOpenClientTitle;
+
+  /// No description provided for @onboardingOpenClientBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a client to open its card with the QR code.'**
+  String get onboardingOpenClientBody;
+
+  /// No description provided for @onboardingRestoreTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Bring your data along'**
+  String get onboardingRestoreTitle;
+
+  /// No description provided for @onboardingRestoreBody.
+  ///
+  /// In en, this message translates to:
+  /// **'If you have a backup file, restore it in Backups.'**
+  String get onboardingRestoreBody;
+
+  /// No description provided for @onboardingBackupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep a backup'**
+  String get onboardingBackupTitle;
+
+  /// No description provided for @onboardingBackupBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Save your data to a file here or restore an earlier copy.'**
+  String get onboardingBackupBody;
 }
 
 class _AppLocalizationsDelegate
