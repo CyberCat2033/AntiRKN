@@ -160,6 +160,10 @@ class AutoSyncController extends ChangeNotifier {
   DateTime? syncedAt;
   bool _retry = false, _retryRecovery = false;
 
+  /// Bumped by an account switch: an explicit command given for the previous
+  /// account's session is dropped.
+  int _epoch = 0;
+
   static const firstRetry = Duration(seconds: 2),
       maxRetry = Duration(minutes: 5);
 
@@ -267,27 +271,44 @@ class AutoSyncController extends ChangeNotifier {
 
   void _start() {
     if (!_allowed || _running != null) return;
-    _running = _run().whenComplete(() {
-      _running = null;
-      if (!_allowed) {
-        _retry = false;
-        return;
-      }
-      if (_again || _retry) {
-        if (_retry) {
-          _forceRecovery = _forceRecovery || _retryRecovery;
-          _enter = _enter || _retryEnter;
-        }
-        _again = _retry = false;
-        final delay = _failureBackoff > Duration.zero
-            ? _failureBackoff
-            : debounce;
-        _timer = Timer(delay, _start);
-      } else if (phase == AutoSyncPhase.editing && _foreground) {
-        // The received snapshot is kept; trying the gate again is free.
-        _timer = Timer(applyRetry, _start);
-      }
+    _own(_run());
+  }
+
+  /// Hands the worker to [run]. Every attempt, scheduled or explicit, ends
+  /// here, so a temporary failure or a request made meanwhile is continued
+  /// the same way whichever entry point started it.
+  Future<void> _own(Future<void> run) {
+    late final Future<void> owned;
+    owned = run.whenComplete(() {
+      if (identical(_running, owned)) _running = null;
+      _continue();
     });
+    _running = owned;
+    return owned;
+  }
+
+  void _continue() {
+    if (!_allowed) {
+      _retry = false;
+      return;
+    }
+    if (_running != null) return;
+    if (_again || _retry) {
+      if (_retry) {
+        _forceRecovery = _forceRecovery || _retryRecovery;
+        _enter = _enter || _retryEnter;
+      }
+      _again = _retry = false;
+      final delay = _failureBackoff > Duration.zero
+          ? _failureBackoff
+          : debounce;
+      _timer?.cancel();
+      _timer = Timer(delay, _start);
+    } else if (phase == AutoSyncPhase.editing && _foreground) {
+      // The received snapshot is kept; trying the gate again is free.
+      _timer?.cancel();
+      _timer = Timer(applyRetry, _start);
+    }
   }
 
   /// A local change: upload once the edits settle.
@@ -499,6 +520,9 @@ class AutoSyncController extends ChangeNotifier {
 
   /// Runs one exchange (or [choice]) now, after the current one; an entry
   /// check only when [enter] (leaving and choices skip it).
+  /// The retry after a failed choice is an ordinary exchange: a choice
+  /// between diverged versions is never repeated without the user, who
+  /// confirms it again if the divergence is still there.
   Future<void> _runNow({
     SyncDivergenceChoice? choice,
     bool Function()? cancelled,
@@ -506,19 +530,23 @@ class AutoSyncController extends ChangeNotifier {
   }) async {
     await ready;
     if (!_allowed) return;
+    final epoch = _epoch;
     _timer?.cancel();
     _cancelEdits();
     final pending = _running;
     if (pending != null) await pending;
-    if ((cancelled?.call() ?? false) || _running != null) return;
-    _enter = enter;
-    final run = _run(choice: choice);
-    _running = run;
-    try {
-      await run;
-    } finally {
-      if (identical(_running, run)) _running = null;
+    // The wait may have disabled or paused sync, switched the account or
+    // settled the divergence: the command belongs to the state it was given in.
+    if (!_allowed ||
+        epoch != _epoch ||
+        (cancelled?.call() ?? false) ||
+        _running != null ||
+        (choice != null && divergence == null)) {
+      return;
     }
+    _timer?.cancel();
+    _enter = enter;
+    await _own(_run(choice: choice));
   }
 
   Future<void> setEnabled(bool value) async {
@@ -537,6 +565,7 @@ class AutoSyncController extends ChangeNotifier {
 
   Future<void> suspendAccount() async {
     _suspended = true;
+    _epoch++;
     _timer?.cancel();
     _cancel?.cancel();
     final pending = _running;
@@ -547,6 +576,7 @@ class AutoSyncController extends ChangeNotifier {
   }
 
   Future<void> accountChanged(GoogleDriveAccount? value) async {
+    _epoch++;
     account = value;
     _suspended = false;
     result = null;

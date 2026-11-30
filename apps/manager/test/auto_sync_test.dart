@@ -84,6 +84,14 @@ class Session implements AutoSyncSession {
   }
 }
 
+/// Lets an explicit exchange finish on the fake clock, so the timers it
+/// schedules stay under the test's control.
+Future<void> pumped(WidgetTester tester, Future<void> run) async {
+  await tester.pump(Duration.zero);
+  await tester.pump(Duration.zero);
+  await run;
+}
+
 void main() {
   Future<(AutoSyncController, Session)> started(
     WidgetTester tester, [
@@ -583,6 +591,172 @@ void main() {
     await controller.syncNow();
     // Only a finished exchange moves the time.
     expect(controller.syncedAt, at);
+    controller.dispose();
+  });
+
+  testWidgets(
+    'sync now waiting for the current exchange rechecks admission after it',
+    (tester) async {
+      final (controller, session) = await started(tester);
+      session.hold = Completer<void>();
+      controller.foreground(false);
+      await tester.pump(Duration.zero);
+      expect(session.active, 1);
+      final now = controller.syncNow();
+      final disable = controller.setEnabled(false);
+      await tester.pump(Duration.zero);
+      session.hold!.complete();
+      session.hold = null;
+      await tester.pump(Duration.zero);
+      await disable;
+      await now;
+      await tester.pump(const Duration(minutes: 10));
+      expect(session.modes, hasLength(2));
+      expect(controller.enabled, isFalse);
+      expect(controller.phase, AutoSyncPhase.disabled);
+
+      // Paused for network diagnostics while waiting: nothing runs either.
+      await controller.setEnabled(true);
+      session.hold = Completer<void>();
+      controller.foreground(true);
+      await tester.pump(Duration.zero);
+      expect(session.modes, hasLength(3));
+      final again = controller.syncNow();
+      final pause = controller.pauseDiagnostics(true);
+      await tester.pump(Duration.zero);
+      session.hold!.complete();
+      session.hold = null;
+      await tester.pump(Duration.zero);
+      await pause;
+      await again;
+      await tester.pump(const Duration(minutes: 10));
+      expect(session.modes, hasLength(3));
+      await tester.runAsync(controller.stop);
+      controller.dispose();
+    },
+  );
+
+  testWidgets('sync now given for the previous account does not run', (
+    tester,
+  ) async {
+    final (controller, session) = await started(tester);
+    session.hold = Completer<void>();
+    controller.foreground(false);
+    await tester.pump(Duration.zero);
+    final now = controller.syncNow();
+    await tester.pump(Duration.zero);
+    final switched = controller.accountChanged(
+      const GoogleDriveAccount(
+        permissionId: 'other',
+        email: 'other@example.com',
+        displayName: 'Other',
+      ),
+    );
+    session.hold!.complete();
+    session.hold = null;
+    await tester.pump(Duration.zero);
+    await switched;
+    await now;
+    // Only the new account's own entry check, after the debounce.
+    expect(session.modes, hasLength(2));
+    await tester.pump(const Duration(seconds: 1));
+    expect(session.modes, [true, false, true]);
+    expect(session.enters, [true, false, true]);
+    await tester.pump(const Duration(minutes: 10));
+    expect(session.modes, hasLength(3));
+    await tester.runAsync(controller.stop);
+    controller.dispose();
+  });
+
+  testWidgets(
+    'a temporary failure of sync now is retried like a scheduled one',
+    (tester) async {
+      final (controller, session) = await started(tester);
+      session.fail = true;
+      await pumped(tester, controller.syncNow());
+      expect(controller.phase, AutoSyncPhase.retrying);
+      expect(session.modes, hasLength(2));
+      session.fail = false;
+      await tester.pump(const Duration(seconds: 2));
+      expect(session.modes, hasLength(3));
+      expect(session.enters.last, isTrue);
+      expect(controller.phase, AutoSyncPhase.synced);
+      await tester.pump(const Duration(minutes: 10));
+      expect(session.modes, hasLength(3));
+
+      // Retry-After is honoured for an explicit exchange too.
+      session.failures.add(
+        const SyncTransportFailure(
+          SyncTransportIssue.rateLimited,
+          retryAfter: Duration(minutes: 1),
+        ),
+      );
+      await pumped(tester, controller.syncNow());
+      expect(controller.phase, AutoSyncPhase.retrying);
+      await tester.pump(const Duration(seconds: 59));
+      expect(session.modes, hasLength(4));
+      await tester.pump(const Duration(seconds: 1));
+      expect(session.modes, hasLength(5));
+      expect(controller.phase, AutoSyncPhase.synced);
+
+      // A permanent failure waits for the user.
+      session.failures.add(
+        const SyncTransportFailure(SyncTransportIssue.storage),
+      );
+      await pumped(tester, controller.syncNow());
+      expect(controller.phase, AutoSyncPhase.error);
+      await tester.pump(const Duration(minutes: 10));
+      expect(session.modes, hasLength(6));
+      await tester.runAsync(controller.stop);
+      controller.dispose();
+    },
+  );
+
+  testWidgets(
+    'a choice that failed for a moment is not repeated without the user',
+    (tester) async {
+      final (controller, session) = await started(tester);
+      session.results.add(AutoSyncResult(divergence: divergence));
+      controller.foreground(false);
+      await tester.pump(Duration.zero);
+      expect(controller.phase, AutoSyncPhase.diverged);
+      session.failures.add(
+        const SyncTransportFailure(SyncTransportIssue.network),
+      );
+      await pumped(tester, controller.resolve(SyncDivergenceChoice.takeCloud));
+      expect(controller.phase, AutoSyncPhase.retrying);
+      session.results.add(AutoSyncResult(divergence: divergence));
+      await tester.pump(const Duration(seconds: 2));
+      // The continuation is an ordinary exchange that shows the versions
+      // again; the choice itself ran once.
+      expect(session.resolved, [SyncDivergenceChoice.takeCloud]);
+      expect(session.modes, hasLength(3));
+      expect(controller.phase, AutoSyncPhase.diverged);
+      await tester.runAsync(controller.stop);
+      controller.dispose();
+    },
+  );
+
+  testWidgets('a choice waiting for an exchange that settled it is dropped', (
+    tester,
+  ) async {
+    final (controller, session) = await started(tester);
+    session.results.add(AutoSyncResult(divergence: divergence));
+    controller.foreground(false);
+    await tester.pump(Duration.zero);
+    expect(controller.phase, AutoSyncPhase.diverged);
+    session.hold = Completer<void>();
+    controller.foreground(true);
+    await tester.pump(Duration.zero);
+    final choice = controller.resolve(SyncDivergenceChoice.keepLocal);
+    await tester.pump(Duration.zero);
+    session.hold!.complete();
+    session.hold = null;
+    await tester.pump(Duration.zero);
+    await choice;
+    expect(controller.divergence, isNull);
+    expect(session.resolved, isEmpty);
+    await tester.runAsync(controller.stop);
     controller.dispose();
   });
 
