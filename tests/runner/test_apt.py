@@ -214,6 +214,33 @@ class AptTests(unittest.TestCase):
             self.store.reap_stale_jobs()
         self.assertEqual(self.result(other)['status'], 'failed')
 
+    def test_a_stopped_worker_job_has_one_outcome_for_status_and_cancel(self):
+        import runner
+        cases = [  # (checkpoint, marker, cancel) -> (status, code)
+            ((0, True, False), ('partially_applied', 'apt_interrupted')),
+            ((0, True, True), ('partially_applied', 'apt_interrupted')),
+            ((0, False, False), ('failed', 'failed')),
+            ((0, False, True), ('cancelled', 'cancelled')),
+            ((1, False, False), ('partially_applied', 'failed')),
+            ((1, False, True), ('partially_applied', 'cancelled')),
+        ]
+        for number, ((checkpoint, marker, cancel), expected) in enumerate(cases, 20):
+            with self.subTest(checkpoint=checkpoint, marker=marker, cancel=cancel):
+                r = self.request('apt_upgrade', number=number); self.store.request(r)
+                with self.store.db:
+                    self.store.db.execute("UPDATE jobs SET status='running', checkpoint=?, created=created-? WHERE id=?",
+                                          (checkpoint, runner.STALE_AFTER + 5, r['id']))
+                    self.store.db.execute('INSERT OR REPLACE INTO health VALUES (1, ?)', (time.time() - runner.STALE_AFTER - 5,))
+                if marker: (Path(self.temp.name) / ('apt-' + r['id'] + '.started')).write_text('running')
+                read = dict(version=1, action='cancel', id=r['id']) if cancel else \
+                    dict(version=1, action='status', id=r['id'], cursor=0)
+                with patch('runner.worker_running', return_value=False):
+                    job = self.store.request(read)['jobs'][0]
+                    self.assertEqual((job['status'], job['events'][-1]['code']), expected)
+                    # Settled for good: a later cancel or status changes nothing.
+                    again = self.store.request(dict(version=1, action='cancel', id=r['id']))['jobs'][0]
+                self.assertEqual((again['status'], again['sequence']), (job['status'], job['sequence']))
+
     def test_stale_marker_cleaned_up_if_unit_inactive(self):
         r = self.request(); self.store.request(r)
         marker = Path(self.temp.name) / ('apt-' + r['id'] + '.started')

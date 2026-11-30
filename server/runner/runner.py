@@ -799,11 +799,8 @@ class Store:
                     code = 'ok'
             elif action == 'cancel' and row['status'] not in SCHEMA['terminal']:
                 if stopped:
-                    # No worker will reach a step boundary: settle it here, and
-                    # say so when earlier steps already changed the server.
-                    status = 'cancelled' if row['checkpoint'] == 0 or json.loads(row['request'])['kind'] == 'diagnostic' else 'partially_applied'
-                    self.db.execute('UPDATE jobs SET status=?, cancel=1 WHERE id=?', (status, req['id']))
-                    self.event(req['id'], 'cancelled', row['checkpoint'], json.loads(row['request'])['count'])
+                    # No worker will reach a step boundary: settle it here.
+                    self.settle_stopped(row, cancel=True)
                 elif not row['cancel']:
                     self.db.execute('UPDATE jobs SET cancel=1 WHERE id=?', (req['id'],))
                     self.event(req['id'], 'cancel_requested', row['checkpoint'], json.loads(row['request'])['count'])
@@ -838,17 +835,24 @@ class Store:
             "SELECT * FROM jobs WHERE status IN ('planned','running') AND (created < ? OR cancel=1)",
             (cutoff,)).fetchall()
         for r in rows:
-            request = json.loads(r['request'])
-            code = 'cancelled' if r['cancel'] else 'failed'
-            if r['checkpoint'] > 0 and request['kind'] != 'diagnostic':
-                status = 'partially_applied'  # Earlier steps changed the server.
-            elif request['kind'] in ('apt_update', 'apt_upgrade') and (self.directory / ('apt-' + r['id'] + '.started')).exists():
-                # Its transient apt unit runs on (or ran) without the worker.
-                status, code = 'partially_applied', 'apt_interrupted'
-            else:
-                status = code
-            self.db.execute('UPDATE jobs SET status=? WHERE id=?', (status, r['id']))
-            self.event(r['id'], code, r['checkpoint'], request['count'])
+            self.settle_stopped(r, cancel=bool(r['cancel']))
+
+    def settle_stopped(self, row, cancel):
+        """The one outcome of an unfinished job whose worker is stopped, for
+        the reaper and a cancel alike: never "nothing happened" once earlier
+        steps or a started apt unit changed the server. Callers own the
+        transaction."""
+        request = json.loads(row['request'])
+        code = 'cancelled' if cancel else 'failed'
+        if row['checkpoint'] > 0 and request['kind'] != 'diagnostic':
+            status = 'partially_applied'  # Earlier steps changed the server.
+        elif request['kind'] in ('apt_update', 'apt_upgrade') and (self.directory / ('apt-' + row['id'] + '.started')).exists():
+            # Its transient apt unit runs on (or ran) without the worker.
+            status, code = 'partially_applied', 'apt_interrupted'
+        else:
+            status = code
+        self.db.execute('UPDATE jobs SET status=?, cancel=? WHERE id=?', (status, int(cancel or row['cancel']), row['id']))
+        self.event(row['id'], code, row['checkpoint'], request['count'])
 
     def prune_jobs(self):
         """Free room for new jobs by forgetting old finished history.

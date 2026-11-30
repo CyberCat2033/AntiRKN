@@ -26,6 +26,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Choosing which version to keep after devices diverged no longer returns a client deletion that one version had already finished on a server to "waiting": the confirmed revocation is kept whichever version is chosen. If the devices each started their own deletion of the client, the chosen one continues and takes over the servers and the published file the other has already confirmed.
 - When Google Drive asks to slow down, background publication of client profiles waits for the requested time instead of retrying within seconds, and stops starting other clients until the next run; the retry button and signing in again still publish at once.
 - If setting up the common exit was interrupted after the routing reached the panel but before Xray restarted, the repeated attempt now restarts Xray instead of taking the panel's settings as already running; the same applies to undoing it.
+- Cancelling a system package update while the server's job service is stopped no longer reports it as cancelled when the package manager had already started: it is shown as interrupted with an unknown result, as the status already said.
 
 ### Security
 
