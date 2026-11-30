@@ -2,30 +2,44 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
-String? _last;
+/// Field diagnostics: `adb logcat -s flutter` on Android, the terminal that
+/// started the app with `ANTIRKN_DIAG=1` on Linux and Windows. Codes, flags
+/// and internal ids only: never hosts, credentials, secrets or upstream text.
+/// The same line in a row (each idle autosync exchange) is written once.
+final class DiagnosticSink {
+  DiagnosticSink({required this.enabled, void Function(String line)? output})
+    : _output = output ?? ((line) => debugPrint(line));
 
-/// Whether [syncDiag] writes. Android: always, to logcat, which only adb
-/// reads. Linux and Windows: only when started with `ANTIRKN_DIAG=1`, so a
-/// terminal that merely launched the app stays clean.
-@visibleForTesting
-bool syncDiagEnabled = syncDiagEnabledFor(
-  android: Platform.isAndroid,
-  environment: Platform.environment,
-);
+  /// Android: always, to logcat, which only adb reads. Linux and Windows:
+  /// only with `ANTIRKN_DIAG=1`, so a terminal that merely launched the app
+  /// stays clean.
+  DiagnosticSink.platform()
+    : this(
+        enabled: enabledFor(
+          android: Platform.isAndroid,
+          environment: Platform.environment,
+        ),
+      );
 
-@visibleForTesting
-bool syncDiagEnabledFor({
-  required bool android,
-  required Map<String, String> environment,
-}) => android || environment['ANTIRKN_DIAG'] == '1';
+  static bool enabledFor({
+    required bool android,
+    required Map<String, String> environment,
+  }) => android || environment['ANTIRKN_DIAG'] == '1';
 
-/// Field diagnostics of sync and the server re-read after a cloud pull:
-/// `adb logcat -s flutter` on Android, the terminal that started the app with
-/// `ANTIRKN_DIAG=1` on Linux and Windows. Codes, flags and internal ids only:
-/// never hosts, credentials, secrets or upstream text. The same line in a row
-/// (each idle autosync exchange) is written once.
-void syncDiag(String message) {
-  if (!syncDiagEnabled || message == _last) return;
-  _last = message;
-  debugPrint('sync_diag $message');
+  final bool enabled;
+  final void Function(String line) _output;
+  String? _last;
+
+  void call(String message) {
+    if (!enabled || message == _last) return;
+    _last = message;
+    _output('sync_diag $message');
+  }
 }
+
+/// The app's one sink: sync, SSH, VPN and update share it, so a repeat is
+/// dropped only when no other line came in between.
+final _app = DiagnosticSink.platform();
+
+/// Writes [message] to the app's [DiagnosticSink].
+void syncDiag(String message) => _app(message);
