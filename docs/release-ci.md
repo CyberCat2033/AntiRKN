@@ -69,7 +69,7 @@ AppImage собирается из AppDir: bundle, `packaging/linux/AppRun`, `.d
 
 1. Переключитесь на default-ветку (`master`) с чистым деревом и дождитесь зелёного `Checks`.
 2. `python3 tool/release.py X.Y.Z --push`. Скрипт переносит `[Unreleased]` в `## [X.Y.Z] - <сегодня>` в обоих файлах, ставит `version: X.Y.Z+<build>` в `apps/manager/pubspec.yaml`, коммитит `release: vX.Y.Z`, создаёт аннотированный тег и отправляет ветку и тег. Он откажется при грязном дереве, другой ветке, версии не выше прошлого тега и пустых заметках. Без `--push` — только локальный коммит и тег.
-3. В Actions → Release одобрите deployment в Environment `release`. Это потребуется дважды: для `sign-android` и для `publish`.
+3. Одобрять ничего не нужно: у Environment `release` нет required reviewers (решение владельца 2026-11-28), конвейер сам доходит до публикации. Следите за ним в Actions → Release.
 4. Проверьте страницу релиза и `https://github.com/CyberCat2033/AntiRKN/releases/latest/download/app-update-stable.json`.
 
 ## Локальная проверка
