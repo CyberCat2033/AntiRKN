@@ -4833,7 +4833,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get uiSyncNow => 'Синхронизировать';
 
   @override
-  String uiSyncedToday(String time) {
+  String todayAt(String time) {
     return 'Сегодня, $time';
   }
 

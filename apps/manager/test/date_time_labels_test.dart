@@ -20,4 +20,23 @@ void main() {
     expect(en, '${local.month}/${local.day}/${local.year} $time');
     expect(ru, '${two(local.day)}.${two(local.month)}.${local.year} $time');
   });
+
+  test('a moment of today is "Today, HH:mm", other days keep the date', () {
+    final now = DateTime(2026, 11, 30, 23, 59);
+    final en = lookupAppLocalizations(const Locale('en'));
+    final ru = lookupAppLocalizations(const Locale('ru'));
+    final morning = DateTime(2026, 11, 30, 0, 5);
+    expect(en.formatRecentDateTime(morning, now: now), 'Today, 00:05');
+    expect(ru.formatRecentDateTime(morning, now: now), 'Сегодня, 00:05');
+    final yesterday = DateTime(2026, 11, 29, 23, 59);
+    expect(
+      en.formatRecentDateTime(yesterday, now: now),
+      en.formatDateTime(yesterday),
+    );
+    final lastYear = DateTime(2025, 11, 30, 12);
+    expect(
+      ru.formatRecentDateTime(lastYear, now: now),
+      ru.formatDateTime(lastYear),
+    );
+  });
 }

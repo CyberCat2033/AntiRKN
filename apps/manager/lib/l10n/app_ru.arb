@@ -1690,7 +1690,7 @@
   "trafficCollapse": "Свернуть",
   "uiAccountActions": "Действия с аккаунтом",
   "uiSyncNow": "Синхронизировать",
-  "uiSyncedToday": "Сегодня, {time}",
+  "todayAt": "Сегодня, {time}",
   "uiPairDeviceNote": "Чтобы работать с другого устройства, войдите на нём в тот же Google-аккаунт.",
   "templateLoadedTitle": "YAML загружен",
   "templateUsedForProfiles": "Основа всех профилей клиентов",

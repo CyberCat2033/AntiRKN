@@ -30,7 +30,7 @@ class RunnerIncidentsTile extends StatelessWidget {
             ? _status(l, controller, report)
             : last == null
             ? _history(l, report)
-            : l.incidentLast(l.formatDateTime(last.at.toLocal())),
+            : l.incidentLast(l.formatRecentDateTime(last.at.toLocal())),
       ),
       trailing: const Icon(Icons.chevron_right),
       onTap: () {
@@ -147,7 +147,9 @@ class _IncidentDetails extends StatelessWidget {
             title: _status(l, controller, report),
             message: snapshot == null
                 ? null
-                : l.incidentObserved(l.formatDateTime(snapshot.at.toLocal())),
+                : l.incidentObserved(
+                    l.formatRecentDateTime(snapshot.at.toLocal()),
+                  ),
             tone: switch (state) {
               'active' => AppStatusCardTone.ok,
               'failed' => AppStatusCardTone.error,
@@ -199,7 +201,7 @@ class _IncidentDetails extends StatelessWidget {
                       ),
                       title: Text(_eventLabel(l, group.event)),
                       subtitle: Text(
-                        l.formatDateTime(group.event.at.toLocal()),
+                        l.formatRecentDateTime(group.event.at.toLocal()),
                       ),
                       trailing: group.count == 1
                           ? null

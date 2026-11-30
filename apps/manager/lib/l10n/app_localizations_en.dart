@@ -4817,7 +4817,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get uiSyncNow => 'Sync now';
 
   @override
-  String uiSyncedToday(String time) {
+  String todayAt(String time) {
     return 'Today, $time';
   }
 

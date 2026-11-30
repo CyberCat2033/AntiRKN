@@ -18,6 +18,17 @@ extension DateTimeLabels on AppLocalizations {
   String formatDateTime(DateTime at) =>
       DateFormat.yMd(localeName).add_Hm().format(at.toLocal());
 
+  /// "Today, 22:24" for a moment of the local today, otherwise
+  /// [formatDateTime]. [now] is for tests.
+  String formatRecentDateTime(DateTime at, {DateTime? now}) {
+    final local = at.toLocal(), today = (now ?? DateTime.now()).toLocal();
+    return local.year == today.year &&
+            local.month == today.month &&
+            local.day == today.day
+        ? todayAt(DateFormat.Hm(localeName).format(local))
+        : formatDateTime(local);
+  }
+
   /// [seconds] since the Unix epoch, as the runner reports them.
   String formatEpochSeconds(num seconds) => formatDateTime(
     DateTime.fromMillisecondsSinceEpoch((seconds * 1000).round()),
