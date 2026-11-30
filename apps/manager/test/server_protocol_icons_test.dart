@@ -78,6 +78,107 @@ void main() {
     expect(protocolIcon('xray'), protocolIcon('panel'));
   });
 
+  testWidgets('a protocol being installed does not offer Install again', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final session = ssh.controller(ssh.FakeVault(), ssh.FakeConnector());
+    await tester.runAsync(() async {
+      await ssh.prepare(session);
+      await session.save();
+    });
+    final l = lookupAppLocalizations(const Locale('en'));
+    final runner = session.runner;
+    // The page is opened anew each time: nothing of the install is kept in
+    // its own state, only in the runner.
+    Future<void> open() async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        _app(
+          GlobalKey(),
+          ListenableBuilder(
+            listenable: session,
+            builder: (context, _) => ServerDetailView(
+              session: session,
+              motion: MotionPreference.off,
+              sections: [
+                for (final name in ['VLESS', 'AmneziaWG', 'TrustTunnel'])
+                  ServerProtocolSection(
+                    name: name,
+                    count: 0,
+                    detected: false,
+                    child: Text(name),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    Future<void> tap(String name, {required bool offered}) async {
+      await tester.tap(find.text(name));
+      await tester.pump();
+      expect(
+        find.text(l.uiInstallProtocolHelp),
+        offered ? findsOneWidget : findsNothing,
+        reason: name,
+      );
+      if (offered) {
+        await tester.tap(find.text(l.runnerNotNow));
+        await tester.pump();
+      }
+    }
+
+    for (final (name, component, kind) in [
+      ('VLESS', 'panel', 'panel_install'),
+      ('AmneziaWG', 'amneziawg', 'component_install'),
+      ('TrustTunnel', 'trusttunnel', 'component_install'),
+    ]) {
+      // Confirmed and waiting for its turn.
+      runner.queuedInstalls.add(component);
+      await open();
+      expect(runner.installing(component), isTrue);
+      await tap(name, offered: false);
+      runner.queuedInstalls.clear();
+      // Its server job runs.
+      runner
+        ..activeComponent = component == 'panel' ? null : component
+        ..selected = runnerJob(
+          'a' * 32,
+          kind: kind,
+          count: 6,
+          interval: 1,
+          status: 'running',
+        );
+      await open();
+      await tap(name, offered: false);
+      // The other protocols stay available.
+      for (final other in ['VLESS', 'AmneziaWG', 'TrustTunnel']) {
+        if (other != name) await tap(other, offered: true);
+      }
+      // Failed: it can be asked for again.
+      runner.selected = runnerJob(
+        'a' * 32,
+        kind: kind,
+        count: 6,
+        interval: 1,
+        status: 'failed',
+      );
+      await open();
+      await tap(name, offered: true);
+      runner
+        ..selected = null
+        ..activeComponent = null;
+    }
+    await tester.pumpWidget(const SizedBox());
+    session.dispose();
+    session.network.dispose();
+  });
+
   for (final width in [390.0, 1000.0]) {
     testWidgets('protocol cards: icons and an end-aligned menu at $width', (
       tester,

@@ -116,11 +116,19 @@ class _ServerDetailViewState extends State<ServerDetailView> {
     if (!c.hasSavedProfile || c.challenge != null) visited.add(1);
   }
 
-  bool protocolBusy(int index) =>
-      workingProtocols.contains(index) ||
-      widget.session.runner.jobs.any(
-        (j) => j.id == protocolJobs[index] && !j.terminal,
-      );
+  /// An install is read from the runner, not from this page: it survives
+  /// leaving the page, and a finished one stays busy until the inventory
+  /// read after it shows the protocol (no second "Install?" meanwhile).
+  bool protocolBusy(int index) {
+    final c = widget.session, section = widget.sections[index];
+    final component = protocolComponent(section.name);
+    return workingProtocols.contains(index) ||
+        c.runner.jobs.any((j) => j.id == protocolJobs[index] && !j.terminal) ||
+        c.runner.installing(component) ||
+        (!section.detected &&
+            c.reading &&
+            c.runner.installSucceeded(component));
+  }
 
   Future<void> removeProtocol(int index) async {
     if (protocolBusy(index)) return;
@@ -136,6 +144,7 @@ class _ServerDetailViewState extends State<ServerDetailView> {
   }
 
   Future<void> openProtocol(int index) async {
+    if (protocolBusy(index)) return;
     final section = widget.sections[index];
     if (section.detected) {
       open(_firstProtocolPage + index);
@@ -162,7 +171,8 @@ class _ServerDetailViewState extends State<ServerDetailView> {
         ],
       ),
     );
-    if (!mounted || install != true) return;
+    // The install may have started while the question was open.
+    if (!mounted || install != true || protocolBusy(index)) return;
     final c = widget.session;
     c.closeSettings();
     setState(() => workingProtocols.add(index));

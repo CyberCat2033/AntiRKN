@@ -327,6 +327,10 @@ class SshController extends ChangeNotifier {
   Timer? _clock;
   Timer? _reconnectTimer;
   Timer? _refreshRetry;
+
+  /// The server's state is being read, or the read waits for a free
+  /// connection: what is shown may lag behind a job that just finished.
+  bool get reading => _refreshRetry != null || stage == SshStage.reading;
   bool _autoReconnect = false;
   int _reconnectAttempt = 0;
   int _generation = 0;
