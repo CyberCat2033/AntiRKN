@@ -21,6 +21,29 @@ class TemplateSettings extends StatelessWidget {
   /// the file and offers to replace it, instead of repeating the heading.
   final bool grouped;
 
+  Future<void> _confirmReset(BuildContext context) async {
+    final l = AppLocalizations.of(context);
+    final reset = await showDialog<bool>(
+      context: context,
+      builder: (context) => AppFormDialog(
+        title: Text(l.templateResetTitle),
+        content: Text(l.templateResetMessage),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(l.sshCancel),
+          ),
+          FilledButton(
+            key: const ValueKey('reset-template-confirm'),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(l.templateResetConfirm),
+          ),
+        ],
+      ),
+    );
+    if (reset == true) await controller.resetToDefault();
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: controller,
@@ -43,7 +66,9 @@ class TemplateSettings extends StatelessWidget {
               leading: const Icon(Icons.description_outlined),
               title: Text(
                 controller.importedName ??
-                    (hasSource
+                    (controller.usesDefault
+                        ? l.templateDefaultTitle
+                        : hasSource
                         ? l.templateLoadedTitle
                         : emptyMessage ?? l.vpnEmptyTemplate),
               ),
@@ -61,8 +86,17 @@ class TemplateSettings extends StatelessWidget {
                 onPressed: pick,
                 child: Text(hasSource ? l.templateReplace : l.backupSelect),
               ),
-            )
-          else
+            ),
+          if (grouped && controller.canReset)
+            ListTile(
+              key: const ValueKey('reset-template'),
+              enabled: !controller.importing && !controller.busy,
+              leading: const Icon(Icons.restore),
+              title: Text(l.templateReset),
+              subtitle: Text(l.templateResetHelp),
+              onTap: () => _confirmReset(context),
+            ),
+          if (!grouped)
             ListTile(
               key: const ValueKey('import-template'),
               leading: const Icon(Icons.description_outlined),

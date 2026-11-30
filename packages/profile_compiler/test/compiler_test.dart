@@ -189,6 +189,54 @@ rules: ["MATCH,missing", "RULE-SET,missing,A"]
     );
   });
 
+  test('logic rules are previewed with their operands and target', () {
+    Set<String> ruleCodes(String rules) => codes(
+      preview('''
+rule-providers: {p: {type: http, url: "https://example.com/p.mrs", behavior: domain, format: mrs}}
+rules: $rules
+'''),
+    );
+    expect(
+      ruleCodes(
+        '["AND,((NETWORK,udp),(DST-PORT,443)),REJECT", '
+        '"OR,((RULE-SET,p),(DOMAIN,example.com)),DIRECT", '
+        '"NOT,((AND,((NETWORK,tcp),(DST-PORT,80)))),DIRECT", "MATCH,DIRECT"]',
+      ),
+      isEmpty,
+    );
+    expect(ruleCodes('["AND,((NETWORK,udp)),missing"]'), {
+      'unknown_rule_target',
+    });
+    expect(ruleCodes('["AND,((RULE-SET,missing)),DIRECT"]'), {
+      'unknown_rule_provider',
+    });
+    for (final rule in [
+      'AND,((PROCESS-NAME,x),(NETWORK,udp)),DIRECT',
+      'AND,((NETWORK,udp),DIRECT',
+      'NOT,((NETWORK,udp),(NETWORK,tcp)),DIRECT',
+      'AND,(),DIRECT',
+    ]) {
+      expect(ruleCodes('["$rule"]'), {
+        'unsupported_rule_preview',
+      }, reason: rule);
+    }
+  });
+
+  test('an explicit empty-fallback is the policy for an empty group', () {
+    final result = preview('''
+proxy-groups:
+ - {name: A, type: fallback, include-all-proxies: true, empty-fallback: REJECT}
+ - {name: B, type: fallback, include-all-proxies: true}
+''');
+    expect(
+      result.diagnostics
+          .where((d) => d.code == 'empty_group_requires_policy')
+          .map((d) => d.subject),
+      ['B'],
+    );
+    expect(result.groups.first.fallback, 'REJECT');
+  });
+
   test(
     'complex filters and unresolved providers never claim an exact preview',
     () {
@@ -229,7 +277,7 @@ proxy-groups:
       'proxy-groups: [{name: G, type: relay, proxies: [DIRECT]}]',
       'proxy-groups: [{name: G, type: select, filter: "(a+)+", include-all-proxies: true}]',
       'proxy-groups: [{name: G, type: select, use: [remote]}]',
-      'rules: ["AND,((NETWORK,UDP),(DST-PORT,443)),REJECT"]',
+      'rules: ["AND,((NETWORK,UDP),(PROCESS-NAME,x)),REJECT"]',
       'proxy-groups: {}',
       'dns: {nameserver-policy: [unknown]}',
     ]) {

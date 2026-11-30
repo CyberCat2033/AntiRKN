@@ -8,6 +8,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- AntiRKN ships a default base config, so client profiles are built without choosing a YAML file first. Settings → Client profiles can reset your own file to it; the README links the file for download and editing. In it, AmneziaWG nodes are a hidden reserve matched by the app's name prefix, and an empty group rejects connections instead of sending them direct.
 - The address sheet of a service form (VLESS, AmneziaWG, TrustTunnel) marks each public IP with the latest IP diagnostics result from this device: reachable, signs of blocking, no connection, error, outdated (older than 7 days) or not checked. A tooltip gives the protocol, the result and the time. A line at the bottom shows when the addresses were checked, explains the icons in use and has "Check", which runs the same diagnostics as the server page.
 - Settings → About shows the app version and build, the platform with CPU and install type, the bundled server runner version and the Mihomo core version. A button copies these details for a bug report, together with the build commit, update channel, OS version, runner release hash and the Flutter and Dart versions.
 - AntiRKN keeps a local history of unhandled Flutter and Dart errors. After restarting, it offers to open a report that can be reviewed before sharing via GitHub.
@@ -16,6 +17,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The base config check understands AND, OR and NOT rules and no longer warns about an empty proxy group that sets `empty-fallback`.
 - The TLS certificates of a TrustTunnel server show at once when its card opens: the last list read from the server is kept on the device and refreshed in the background.
 - Diagnostic `sync_diag` lines no longer appear in the terminal that started the app on Linux or Windows. Start the app with `ANTIRKN_DIAG=1` to get them; Android still writes them to logcat.
 - The update window opened from the home banner shows "What's new" collapsed: the version, size and buttons fit without scrolling, and a tap opens the changes.

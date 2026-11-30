@@ -8336,6 +8336,42 @@ abstract class AppLocalizations {
   /// **'Replace'**
   String get templateReplace;
 
+  /// No description provided for @templateDefaultTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'AntiRKN default config'**
+  String get templateDefaultTitle;
+
+  /// No description provided for @templateReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset to the default config'**
+  String get templateReset;
+
+  /// No description provided for @templateResetHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace your file with the config built into AntiRKN'**
+  String get templateResetHelp;
+
+  /// No description provided for @templateResetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset the base config?'**
+  String get templateResetTitle;
+
+  /// No description provided for @templateResetMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Your file will be replaced with the AntiRKN default config, and client profiles will be built from it. Keep a copy of your file if you still need it.'**
+  String get templateResetMessage;
+
+  /// No description provided for @templateResetConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get templateResetConfirm;
+
   /// No description provided for @publicationDriveTitle.
   ///
   /// In en, this message translates to:

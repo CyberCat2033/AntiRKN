@@ -25,6 +25,7 @@ import 'package:antirkn_ssh_transport/antirkn_ssh_transport.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter/services.dart' show rootBundle;
 
 import 'template_settings.dart';
 import 'appearance_settings.dart';
@@ -358,6 +359,12 @@ class _WorkspaceLauncherState extends State<WorkspaceLauncher>
       final languages = LanguageController(database);
       await languages.load();
       final source = await database.readDraft() ?? '';
+      // A small file read once per open. Without the bundle cache, a reopen
+      // never awaits a Future from an earlier zone (widget tests hang on it).
+      final defaultTemplate = await rootBundle.loadString(
+        defaultTemplateAsset,
+        cache: false,
+      );
       final motion = await database.readSetting('motion');
       if (stale()) {
         languages.dispose();
@@ -381,6 +388,7 @@ class _WorkspaceLauncherState extends State<WorkspaceLauncher>
       return AntiRknApp(
         key: ValueKey(_generation),
         source: source,
+        defaultTemplate: defaultTemplate,
         languages: languages,
         settings: database,
         googleAccount: google,
@@ -530,6 +538,7 @@ class _WorkspaceLauncherState extends State<WorkspaceLauncher>
 class AntiRknApp extends StatefulWidget {
   const AntiRknApp({
     required this.source,
+    this.defaultTemplate = '',
     required this.languages,
     this.pickTemplate,
     this.templateValidator,
@@ -553,6 +562,9 @@ class AntiRknApp extends StatefulWidget {
     super.key,
   });
   final String? source;
+
+  /// The base config shipped with the app ([defaultTemplateAsset]).
+  final String defaultTemplate;
 
   /// Component release checks at start and periodically.
   final bool backgroundChecks;
@@ -702,6 +714,7 @@ class _AntiRknAppState extends State<AntiRknApp> {
                 child: _withAppUpdates(
                   ManagerShell(
                     source: widget.source!,
+                    defaultTemplate: widget.defaultTemplate,
                     pickTemplate: widget.pickTemplate,
                     templateValidator: widget.templateValidator,
                     languages: widget.languages,
@@ -740,6 +753,7 @@ class _AntiRknAppState extends State<AntiRknApp> {
 class ManagerShell extends StatefulWidget {
   ManagerShell({
     required this.source,
+    this.defaultTemplate = '',
     this.pickTemplate,
     this.templateValidator,
     required this.languages,
@@ -764,6 +778,7 @@ class ManagerShell extends StatefulWidget {
   });
   final LanguageController languages;
   final String source;
+  final String defaultTemplate;
   final Future<ImportedTemplate?> Function()? pickTemplate;
   final CoreConfigValidator? templateValidator;
   final PreviewTemplate previewTemplate;
@@ -869,12 +884,13 @@ class _ManagerShellState extends State<ManagerShell>
     }
     _controller = TemplateController(
       source: widget.source,
+      defaultSource: widget.defaultTemplate,
       draftStore: widget.drafts,
       pickTemplate: widget.pickTemplate,
       previewTemplate: widget.previewTemplate,
       coreValidator: widget.templateValidator,
     );
-    if (widget.source.trim().isNotEmpty) _controller.refresh();
+    if (_controller.source.trim().isNotEmpty) _controller.refresh();
     if (widget.servers is VpnRepository) {
       _vpn = VpnController(
         connectionProbe: ConnectionProbeEngine(
