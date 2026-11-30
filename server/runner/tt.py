@@ -11,7 +11,7 @@ import socket
 
 from sysutil import create_key, key_valid
 from components import installed, usable
-from panel import atomic_file
+from panel import atomic_file, restore_backup
 from tt_common import (ROOT, TtError, active, address, available, canonical, digest,
     domain, file_lock, hash_file, identifier, ip, lock, mkdir, read, run, safe_path, split_address,
     toml_bytes, toml_loads)
@@ -393,13 +393,8 @@ class TtApply:
 
     def rollback(self):
         req_id = self.req['id']
-        backup_file = self.store.directory / ('tt-backup-' + req_id + '.json')
-        if not backup_file.exists():
-            return
-        try:
-            if backup_file.stat().st_size > 16777216:
-                return
-            data = json.loads(backup_file.read_text())
+
+        def restore(data):
             with self.store.db:
                 self.store.db.execute("DELETE FROM tt_resources WHERE data LIKE ?", (f'%"workspaceId":"{self.p["workspaceId"]}"%',))
                 for r_id, r_data in data.get('records', {}).items():
@@ -428,8 +423,8 @@ class TtApply:
                         run(['/usr/bin/systemctl', 'restart', unit], timeout=30)
                     except Exception: pass
                 (self.store.directory / ('tt-intent-' + req_id + '-' + res_id + '.json')).unlink(missing_ok=True)
-        finally:
-            backup_file.unlink(missing_ok=True)
+
+        restore_backup(self.store.directory / ('tt-backup-' + req_id + '.json'), restore)
 
 
 def drop_foreign(store, rid, record, save):

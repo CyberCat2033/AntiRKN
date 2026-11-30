@@ -21,7 +21,7 @@ import uuid
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 
-from panel import KEY, PANEL, PanelError, PanelInstaller, access_for, atomic_file, command, safe_file
+from panel import KEY, PANEL, PanelError, PanelInstaller, access_for, atomic_file, command, restore_backup, safe_file
 from panel_api import PanelApi
 from vless_contract import validate_schema
 
@@ -899,22 +899,17 @@ class VlessApply:
         exists yet, since step 0 only reads the panel and writes the backup.
         Restore just the registry rows of this workspace; a panel restore here
         would overwrite edits made by others since the backup was taken."""
-        job_id = self.req['id']
-        backup_file = self.store.directory / ('vless-backup-' + job_id + '.json')
-        if not backup_file.exists():
-            return
-        safe_file(backup_file, 16777216)
-        data = json.loads(backup_file.read_text())
         workspace = self.payload['workspaceId']
-        with self.store.db:
-            for rid, saved in owned_rows(self.store).items():
-                if isinstance(saved, dict) and saved.get('workspaceId') == workspace:
-                    self.store.db.execute('DELETE FROM vless_resources WHERE id=?', (rid,))
-            for rid, saved in data.get('resources', {}).items():
-                if isinstance(saved, dict) and saved.get('workspaceId') == workspace:
-                    self.store.db.execute('INSERT OR REPLACE INTO vless_resources VALUES (?,?)', (rid, canonical(saved)))
-        # Removed only after the restore committed; a failure keeps it.
-        backup_file.unlink()
+
+        def restore(data):
+            with self.store.db:
+                for rid, saved in owned_rows(self.store).items():
+                    if isinstance(saved, dict) and saved.get('workspaceId') == workspace:
+                        self.store.db.execute('DELETE FROM vless_resources WHERE id=?', (rid,))
+                for rid, saved in data.get('resources', {}).items():
+                    if isinstance(saved, dict) and saved.get('workspaceId') == workspace:
+                        self.store.db.execute('INSERT OR REPLACE INTO vless_resources VALUES (?,?)', (rid, canonical(saved)))
+        restore_backup(self.store.directory / ('vless-backup-' + self.req['id'] + '.json'), restore)
 
 
 def restart(api):

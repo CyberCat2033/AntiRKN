@@ -13,7 +13,7 @@ from awg_contract import SCHEMA
 from awg_network import configure as network_configure, rules as network_rules
 from sysutil import create_key, key_valid, port_available, run as sysutil_run
 from components import CONFIG, installed, unit_source, UNITS, ComponentError, safe_directory, usable
-from panel import atomic_file, command, safe_file, PanelError
+from panel import atomic_file, command, restore_backup, safe_file, PanelError
 from vless import canonical, digest, VlessError
 from vless_contract import validate_schema
 
@@ -680,13 +680,8 @@ class AwgApply:
 
     def rollback(self):
         req_id = self.req['id']
-        backup_file = self.store.directory / ('awg-backup-' + req_id + '.json')
-        if not backup_file.exists():
-            return
-        try:
-            if backup_file.stat().st_size > 16777216:
-                return
-            data = json.loads(backup_file.read_text())
+
+        def restore(data):
             with self.store.db:
                 self.store.db.execute("DELETE FROM awg_resources WHERE data LIKE ?", (f'%"workspaceId":"{self.payload["workspaceId"]}"%',))
                 for r_id, r_data in data.get('resources', {}).items():
@@ -724,8 +719,8 @@ class AwgApply:
                     else:
                         conf_path.unlink(missing_ok=True)
                 (self.store.directory / ('awg-intent-' + req_id + '-' + res_id + '.json')).unlink(missing_ok=True)
-        finally:
-            backup_file.unlink(missing_ok=True)
+
+        restore_backup(self.store.directory / ('awg-backup-' + req_id + '.json'), restore)
 
 
 def drop_foreign(store, rid, record, save):

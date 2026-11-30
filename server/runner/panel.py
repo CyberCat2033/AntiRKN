@@ -50,6 +50,19 @@ def safe_file(path, max_size=1048576):
         raise PanelError('panel_conflict')
 
 
+def restore_backup(path, restore, max_size=16777216):
+    """The one contract of an early-cancel rollback (before checkpoint 1):
+    no backup means nothing was prepared; a backup that is not a safe file
+    or too large raises, as does restore(data). The backup is removed only
+    after restore returned, so a failure (needs_attention) keeps it for a
+    person or a repeated rollback."""
+    if not path.exists():
+        return
+    safe_file(path, max_size)
+    restore(json.loads(path.read_text()))
+    path.unlink()
+
+
 def atomic_file(path, data, mode=0o600):
     # A unique, exclusively created name: the RPC process and the daemon may
     # write the same record at once, and a fixed name let them interleave.

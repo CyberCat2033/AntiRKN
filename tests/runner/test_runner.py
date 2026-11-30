@@ -2,6 +2,7 @@ import concurrent.futures
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import sqlite3
 import sys
@@ -676,6 +677,38 @@ class RunnerCoreTests(unittest.TestCase):
             self.store.tick()
         self.assertEqual(self.store.db.execute('SELECT status FROM jobs WHERE id=?', (job_id,)).fetchone()[0], 'needs_attention')
         self.assertTrue(backup.exists())
+
+    def test_early_cancel_rollback_keeps_its_backup_until_restored(self):
+        import awg, tt, vless
+        workspace = 'f' * 32
+        def task(cls, prefix, attr, number):
+            value = cls.__new__(cls)
+            value.store, value.req = self.store, dict(id=('%x' % number) * 32)
+            setattr(value, attr, dict(workspaceId=workspace, resources=[]))
+            return value, self.directory / (prefix + '-backup-' + value.req['id'] + '.json')
+        cases = [(awg.AwgApply, 'awg', 'payload', 'resources', 'awg_resources'),
+                 (tt.TtApply, 'tt', 'p', 'records', 'tt_resources'),
+                 (vless.VlessApply, 'vless', 'payload', 'resources', 'vless_resources')]
+        for number, (cls, prefix, attr, key, table) in enumerate(cases, 1):
+            with self.subTest(kind=prefix):
+                value, backup = task(cls, prefix, attr, number)
+                value.rollback()  # No backup: nothing was prepared.
+                # Too large: nothing is restored, the copy stays for a person.
+                with open(backup, 'wb') as file: file.truncate(16777217)
+                os.chmod(backup, 0o600)
+                with self.assertRaises(Exception): value.rollback()
+                self.assertTrue(backup.exists())
+                # A restore that fails midway keeps it too.
+                backup.write_text(json.dumps({key: []}))
+                with self.assertRaises(Exception): value.rollback()
+                self.assertTrue(backup.exists())
+                # A repeated rollback restores and only then removes it.
+                record = dict(workspaceId=workspace, id='e' * 32)
+                backup.write_text(json.dumps({key: {'e' * 32: record}}))
+                value.rollback()
+                self.assertFalse(backup.exists())
+                row = self.store.db.execute('SELECT data FROM ' + table + ' WHERE id=?', ('e' * 32,)).fetchone()
+                self.assertEqual(json.loads(row[0])['workspaceId'], workspace)
 
     def test_standalone_entry_points_import_under_isolated_python(self):
         # systemd starts these files directly with python3 -I, which keeps the
