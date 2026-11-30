@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'server/runner'))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import component_upgrade as cu
 from component_upgrade import ComponentUpgradeError, ComponentUpgradeJob, ComponentUpgrader
@@ -20,6 +21,7 @@ import install
 from panel import PanelError
 import upgrade_probe
 from runner import Store
+from runner_helpers import insert_job_row
 
 
 # A systemctl that succeeds: rollbacks check that units stop and come back.
@@ -43,11 +45,6 @@ class Base(unittest.TestCase):
         payload = dict(component=component, version='26.11.9', **payload)
         return {'version': 1, 'action': 'submit', 'id': job_id or self.job_id, 'kind': 'component_upgrade_apply',
                 'count': 6, 'interval': 1, 'payload': json.dumps(payload), 'fingerprint': 'f' * 64}
-
-    def insert(self, request, status='running', checkpoint=0):
-        self.store.db.execute('INSERT INTO jobs VALUES (?,?,?,?,0,0,?)',
-                              (request['id'], json.dumps(request), status, checkpoint, time.time()))
-        self.store.db.commit()
 
     def upgrader(self, binary, component='xray', job_id=None, **detection):
         request = self.request(job_id, component)
@@ -219,7 +216,7 @@ class JobRollbackTests(Base):
 
     def test_missing_backup_needs_attention_and_keeps_the_work_dir(self):
         request = self.request()
-        self.insert(request, checkpoint=5)
+        insert_job_row(self.store, request, status='running', checkpoint=5)
         work = self.root / ('upgrade-' + self.job_id)
         (work / 'staging').mkdir(parents=True)
         with patch.object(ComponentUpgradeJob, 'step', side_effect=ComponentUpgradeError('upgrade_healthcheck_failed')):
@@ -237,7 +234,7 @@ class JobRollbackTests(Base):
         upgrader = self.upgrader(binary, dbPath=str(db))
         self.backup(upgrader)
         con = sqlite3.connect(str(db)); con.execute('UPDATE t SET v=2'); con.commit(); con.close()
-        self.insert(self.request(), checkpoint=3)
+        insert_job_row(self.store, self.request(), status='running', checkpoint=3)
         with patch.object(ComponentUpgradeJob, 'step', side_effect=ComponentUpgradeError('upgrade_syntax_failed')), \
              patch('component_upgrade.subprocess.run') as run:
             self.store.tick()
@@ -248,7 +245,7 @@ class JobRollbackTests(Base):
 
     def test_cancel_before_the_switch_stops_nothing(self):
         request = self.request()
-        self.insert(request, checkpoint=2)
+        insert_job_row(self.store, request, status='running', checkpoint=2)
         self.store.db.execute('UPDATE jobs SET cancel=1 WHERE id=?', (self.job_id,)); self.store.db.commit()
         with patch('component_upgrade.subprocess.run') as run:
             self.store.tick()
@@ -260,7 +257,7 @@ class JobRollbackTests(Base):
         upgrader = self.upgrader(binary)
         self.backup(upgrader)
         request = self.request()
-        self.insert(request, checkpoint=5)
+        insert_job_row(self.store, request, status='running', checkpoint=5)
         with patch('component_upgrade.subprocess.run', return_value=SYSTEMCTL_OK):
             cu.arm_deadman(self.store, request)
             binary.write_bytes(b'new')
@@ -275,7 +272,7 @@ class ConfirmationRaceTests(Base):
     def setUp(self):
         super().setUp()
         self.req = self.request()
-        self.insert(self.req, status='succeeded', checkpoint=6)
+        insert_job_row(self.store, self.req, status='succeeded', checkpoint=6)
         with patch('component_upgrade.subprocess.run'):
             cu.arm_deadman(self.store, self.req)
         self.window = cu._deadman_path(self.root, self.job_id)
@@ -316,7 +313,7 @@ class ConfirmationRaceTests(Base):
 
     def test_idle_without_a_live_worker(self):
         other = self.request('d' * 32)
-        self.insert(other)  # 'running', but no worker heartbeat.
+        insert_job_row(self.store, other, status='running', checkpoint=0)  # No worker heartbeat.
         with patch('component_upgrade.time.sleep') as sleep:
             self.assertTrue(cu._wait_for_idle(self.store, self.job_id))
         sleep.assert_not_called()
@@ -343,11 +340,11 @@ class PreflightOrderTests(Base):
     def setUp(self):
         super().setUp()
         self.other = self.request('4' * 32)
-        self.insert(self.other, status='succeeded', checkpoint=6)
+        insert_job_row(self.store, self.other, status='succeeded', checkpoint=6)
         with patch('component_upgrade.subprocess.run'):
             cu.arm_deadman(self.store, self.other)
         self.req = self.request('5' * 32)
-        self.insert(self.req)
+        insert_job_row(self.store, self.req, status='running', checkpoint=0)
 
     def step0(self, fingerprint):
         with patch('component_upgrade.subprocess.run'), patch.object(ComponentUpgrader, 'pre_check'), \
@@ -399,7 +396,7 @@ class ArchiveAndDownloadTests(Base):
 
     def download_step(self, url, sha256=''):
         req = self.request(url=url, sha256=sha256)
-        self.insert(req)
+        insert_job_row(self.store, req, status='running', checkpoint=0)
         job = ComponentUpgradeJob(self.store, req)
         def fetch(url, path, expected, **kwargs):
             Path(path).write_bytes(b'archive')

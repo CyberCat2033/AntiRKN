@@ -8,11 +8,11 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'server/runner'))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import component_upgrade as cu
 import components
@@ -21,6 +21,7 @@ from components import ComponentError, ComponentInstaller
 from panel import PanelInstaller
 from panel_update import PanelUpdate
 from runner import Store
+from runner_helpers import insert_job_row
 
 OK = MagicMock(returncode=0)
 
@@ -38,11 +39,6 @@ class Base(unittest.TestCase):
         self.store = Store(self.root)
         self.addCleanup(self.store.close)
 
-    def insert(self, request, status='running', checkpoint=6):
-        self.store.db.execute('INSERT INTO jobs VALUES (?,?,?,?,0,0,?)',
-                              (request['id'], json.dumps(request), status, checkpoint, time.time()))
-        self.store.db.commit()
-
     def job(self, job_id):
         return self.store.request(dict(version=1, action='status', id=job_id, cursor=0))['jobs'][0]
 
@@ -50,12 +46,34 @@ class Base(unittest.TestCase):
         return [e['code'] for e in self.job(job_id)['events']]
 
 
+class JobRowFixtureTests(Base):
+    def test_fixture_persists_update_states_with_explicit_timestamps(self):
+        reader = Store(self.root)
+        self.addCleanup(reader.close)
+        for job_id, status, checkpoint, created in (
+            ('1' * 32, 'running', 6, 120.5),
+            ('2' * 32, 'running', 0, 121.5),
+            ('3' * 32, 'succeeded', 6, 0.0),
+        ):
+            with self.subTest(status=status, checkpoint=checkpoint):
+                request = upgrade_request(job_id)
+                insert_job_row(self.store, request, status=status, checkpoint=checkpoint, created=created)
+                row = reader.db.execute('SELECT * FROM jobs WHERE id=?', (job_id,)).fetchone()
+                self.assertIsNotNone(row)
+                self.assertEqual(json.loads(row['request']), request)
+                self.assertEqual(row['status'], status)
+                self.assertEqual(row['checkpoint'], checkpoint)
+                self.assertEqual(row['sequence'], 0)
+                self.assertEqual(row['cancel'], 0)
+                self.assertEqual(row['created'], created)
+
+
 class AllStepsDoneTests(Base):
     """Checkpoint == count but still running: finish, never call step(count)."""
 
     def test_component_upgrade_keeps_the_window_and_drops_staging(self):
         request = upgrade_request('1' * 32)
-        self.insert(request)
+        insert_job_row(self.store, request, status='running', checkpoint=6)
         work = self.root / ('upgrade-' + request['id'])
         (work / 'backup').mkdir(parents=True)
         (work / 'staging').mkdir()
@@ -71,14 +89,14 @@ class AllStepsDoneTests(Base):
 
     def test_real_component_upgrade_step_past_the_end_is_not_reached(self):
         request = upgrade_request('2' * 32)
-        self.insert(request)
+        insert_job_row(self.store, request, status='running', checkpoint=6)
         self.store.tick()  # Used to raise IndexError in step(6) and crash the worker.
         self.assertEqual(self.job(request['id'])['status'], 'succeeded')
 
     def test_panel_update_finishes_and_drops_its_backups(self):
         request = dict(version=1, action='submit', kind='panel_update', id='3' * 32,
                        panelId='a' * 32, count=6, interval=1, fingerprint='b' * 64)
-        self.insert(request)
+        insert_job_row(self.store, request, status='running', checkpoint=6)
         update = PanelUpdate(self.store, request)
         update.directory.mkdir()
         (update.directory / 'backup').mkdir()
@@ -90,7 +108,7 @@ class AllStepsDoneTests(Base):
     def test_panel_install_finishes(self):
         request = dict(version=1, action='submit', kind='panel_install', id='4' * 32,
                        count=6, interval=1, port=2053, fingerprint='a' * 64)
-        self.insert(request)
+        insert_job_row(self.store, request, status='running', checkpoint=6)
         with patch.object(PanelInstaller, 'step', side_effect=AssertionError('step past the end')):
             self.store.tick()
         self.assertEqual(self.job(request['id'])['status'], 'succeeded')
@@ -98,7 +116,7 @@ class AllStepsDoneTests(Base):
     def test_component_install_finishes_and_slims(self):
         request = dict(version=1, action='submit', kind='component_install', component='trusttunnel', payload='',
                        id='5' * 32, count=6, interval=1, fingerprint='a' * 64)
-        self.insert(request)
+        insert_job_row(self.store, request, status='running', checkpoint=6)
         with patch.object(ComponentInstaller, 'step', side_effect=AssertionError('step past the end')), \
              patch('runner.slim_finished_job') as slim:
             self.store.tick()
@@ -107,7 +125,7 @@ class AllStepsDoneTests(Base):
 
     def test_unfinished_job_still_runs_its_last_step(self):
         request = upgrade_request('6' * 32)
-        self.insert(request, checkpoint=5)
+        insert_job_row(self.store, request, status='running', checkpoint=5)
         with patch.object(ComponentUpgradeJob, 'step') as step:
             self.store.tick()
         step.assert_called_once_with(5)
@@ -117,7 +135,7 @@ class AllStepsDoneTests(Base):
 class DeadmanOutcomeTests(Base):
     def window(self, job_id, **state):
         request = upgrade_request(job_id)
-        self.insert(request, status='succeeded')
+        insert_job_row(self.store, request, status='succeeded', checkpoint=6)
         work = self.root / ('upgrade-' + job_id)
         (work / 'backup').mkdir(parents=True)
         (work / 'deadman.json').write_text(json.dumps(dict(id=job_id, deadline=0, confirmed=False, **state)))
@@ -248,7 +266,7 @@ class ComponentSwitchBackTests(Base):
         os.symlink('versions/' + self.TARGET, root / 'current')
         request = dict(version=1, action='submit', kind='component_install', component='amneziawg', payload='',
                        id='c' * 32, count=6, interval=1, fingerprint='a' * 64)
-        self.insert(request, checkpoint=checkpoint)
+        insert_job_row(self.store, request, status='running', checkpoint=checkpoint)
         patcher = patch.object(components, 'BASE', base)
         patcher.start()
         self.addCleanup(patcher.stop)

@@ -17,6 +17,7 @@ import connectivity_probe as probes
 import panel_update
 import upgrade_checks as checks
 from runner import Store
+from runner_helpers import insert_job_row
 from urllib.error import HTTPError, URLError
 import vless
 
@@ -82,11 +83,6 @@ class Base(unittest.TestCase):
         with self.assertRaises(ComponentUpgradeError) as ctx:
             call(*args)
         return ctx.exception.code
-
-    def insert(self, request, status='succeeded', checkpoint=6):
-        self.store.db.execute('INSERT INTO jobs VALUES (?,?,?,?,0,0,?)',
-                              (request['id'], json.dumps(request), status, checkpoint, time.time()))
-        self.store.db.commit()
 
 
 class AdmissionTests(Base):
@@ -174,7 +170,7 @@ class AdmissionTests(Base):
     def test_leases_stay_while_their_upgrade_is_unsettled(self):
         one = self.lease('1' * 32)
         request = self.request(device_check=self.device_check([one]))
-        self.insert(request, status='running', checkpoint=3)
+        insert_job_row(self.store, request, status='running', checkpoint=3)
         self.assertTrue(checks.held(self.store, one))
         self.assertFalse(checks.held(self.store, '2' * 32))
         self.store.db.execute("UPDATE jobs SET status='succeeded'"); self.store.db.commit()
@@ -191,7 +187,7 @@ class WindowTests(Base):
         self.resource()
         self.key = self.lease('1' * 32)
         self.req = self.request(device_check=self.device_check([self.key], baseline=[dict(lease=self.key, tcp=True, udp=False)]))
-        self.insert(self.req)
+        insert_job_row(self.store, self.req, status='succeeded', checkpoint=6)
         cu.arm_deadman(self.store, self.req, 200, checked=True)
         self.window = cu._deadman_path(self.root, self.job_id)
         self.timers.clear()
@@ -250,7 +246,7 @@ class WindowTests(Base):
 
     def test_plain_jobs_have_no_commit(self):
         other = self.request(job_id='c' * 32)
-        self.insert(other)
+        insert_job_row(self.store, other, status='succeeded', checkpoint=6)
         body = dict(id=other['id'], payload=json.dumps(dict(key=KEY, network=NETWORK, checks=[])))
         self.assertEqual(self.code(checks.commit, self.store, body), 'upgrade_conflict')
 
@@ -258,7 +254,7 @@ class WindowTests(Base):
 class JobTests(Base):
     def job(self, component='trusttunnel', leases=None):
         request = self.request(component, self.device_check(leases if leases is not None else [], component))
-        self.insert(request, status='running', checkpoint=5)
+        insert_job_row(self.store, request, status='running', checkpoint=5)
         job = ComponentUpgradeJob(self.store, request)
         upgrader = job.upgrader
         upgrader._ensure_detection_and_metadata = MagicMock()
@@ -316,10 +312,10 @@ class JobTests(Base):
 
     def test_a_new_upgrade_never_confirms_a_checked_window(self):
         other = self.request(device_check=self.device_check([self.lease('1' * 32)]), job_id='c' * 32)
-        self.insert(other)
+        insert_job_row(self.store, other, status='succeeded', checkpoint=6)
         cu.arm_deadman(self.store, other, 200, checked=True)
         request = self.request('xray')
-        self.insert(request, status='running', checkpoint=0)
+        insert_job_row(self.store, request, status='running', checkpoint=0)
         job = ComponentUpgradeJob(self.store, request)
         job.upgrader.pre_check = MagicMock()
         with patch.object(cu, 'plan', return_value=dict(fingerprint='f' * 64)):
@@ -518,7 +514,7 @@ class RollbackSettlesTests(Base):
     """What a rollback of a 3x-ui upgrade leaves behind (component_upgrade)."""
     def test_a_job_rollback_records_the_restored_versions(self):
         request = self.request('panel', self.device_check([], 'panel'))
-        self.insert(request, status='running', checkpoint=5)
+        insert_job_row(self.store, request, status='running', checkpoint=5)
         job = ComponentUpgradeJob(self.store, request)
         job.upgrader.rollback = MagicMock()
         with patch.object(cu, 'sync_installed_versions') as synced, \
@@ -532,7 +528,7 @@ class RollbackSettlesTests(Base):
 
     def window(self, component, checked):
         request = self.request(component, self.device_check([self.lease('1' * 32)], component) if checked else None)
-        self.insert(request)
+        insert_job_row(self.store, request, status='succeeded', checkpoint=6)
         cu.arm_deadman(self.store, request, 200, checked=checked)
         with patch.object(cu, '_late_rollback') as late, patch.object(cu, 'settle_rollback') as settled:
             self.assertTrue(cu.fire_deadman(self.store, self.job_id, wait=False))
@@ -541,7 +537,7 @@ class RollbackSettlesTests(Base):
 
     def test_the_window_rollback_waits_for_traffic_of_the_restored_version(self):
         request = self.request('panel', self.device_check([self.lease('1' * 32)], 'panel'))
-        self.insert(request)
+        insert_job_row(self.store, request, status='succeeded', checkpoint=6)
         cu.arm_deadman(self.store, request, 200, checked=True)
         with patch.object(cu, '_late_rollback'), patch.object(cu, 'settle_rollback') as settled:
             cu.fire_deadman(self.store, self.job_id, wait=False)
