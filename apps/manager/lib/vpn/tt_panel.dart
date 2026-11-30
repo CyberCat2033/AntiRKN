@@ -11,6 +11,7 @@ import '../network/server_address_field.dart';
 import '../runner/runner_controller.dart';
 import 'tt_certificates.dart';
 import 'tt_dialog.dart';
+import 'listen_port_assist.dart';
 import 'vpn_controller.dart';
 import 'missing_on_server_notice.dart';
 import 'adopt_resource.dart';
@@ -124,6 +125,11 @@ class _TtPanelState extends State<TtPanel> {
         serverId: widget.serverId,
         spec: spec,
         existing: current != null,
+        heldPorts: widget.controller.heldPorts(
+          widget.serverId,
+          software: widget.runner.software?.call(),
+          own: current?.spec,
+        ),
         runner: widget.runner,
         picker: widget.picker,
         network: widget.network,
@@ -409,9 +415,13 @@ class TtSettingsEditor extends StatelessWidget {
     this.onIssueCertificate,
     this.issueWaiting = false,
     this.certificateStatus = const [],
+    this.portAssist,
     super.key,
   });
   final Map<String, TextEditingController> fields;
+
+  /// Fills and checks the listen port of a managed endpoint.
+  final ListenPortAssist? portAssist;
   final Map<String, Object?> spec;
   final List<Map> certificates;
   final NetworkController network;
@@ -435,8 +445,15 @@ class TtSettingsEditor extends StatelessWidget {
       autocorrect: false,
       enableSuggestions: false,
       keyboardType: number ? TextInputType.number : TextInputType.text,
-      decoration: InputDecoration(labelText: label),
-      onChanged: (_) => onChanged(),
+      decoration: InputDecoration(
+        labelText: label,
+        errorText: k == 'port' ? portAssist?.error(l) : null,
+        errorMaxLines: 4,
+      ),
+      onChanged: (_) {
+        if (k == 'port') portAssist?.typed();
+        onChanged();
+      },
     );
     final id = spec['certificateId'] as String? ?? '';
     final hasMatching = certificates.any((c) => c['id'] == id);
@@ -582,10 +599,15 @@ class ManagedTtDialog extends StatefulWidget {
     required this.network,
     required this.motion,
     this.existing = false,
+    this.heldPorts = const [],
     super.key,
   });
   final String serverId;
   final Map<String, Object?> spec;
+
+  /// TCP ports taken on the server, for the listen port (see
+  /// [ListenPortAssist]).
+  final List<HeldPort> heldPorts;
   final RunnerController runner;
   final PrivateKeyFilePicker picker;
   final NetworkController network;
@@ -612,9 +634,18 @@ class _ManagedTtState extends State<ManagedTtDialog> {
           .whereType<Map>()
           .toList();
 
+  late final ListenPortAssist portAssist;
+
   @override
   void initState() {
     super.initState();
+    portAssist = ListenPortAssist(
+      listen: fields['listen']!,
+      port: fields['port']!,
+      held: widget.heldPorts,
+      automatic: !widget.existing,
+      onChanged: () => setState(() => invalid = false),
+    );
     _certificatesSignature = canonicalJson(_certificates);
     applyDefaultTtCertificate(spec, fields, _certificates);
     widget.runner.addListener(certificateChanged);
@@ -683,6 +714,7 @@ class _ManagedTtState extends State<ManagedTtDialog> {
 
   @override
   void dispose() {
+    portAssist.dispose();
     widget.runner.removeListener(certificateChanged);
     for (final f in fields.values) {
       f.dispose();
@@ -713,6 +745,7 @@ class _ManagedTtState extends State<ManagedTtDialog> {
                 : null,
             issueWaiting: !widget.runner.canStart,
             onChanged: () => setState(() => invalid = false),
+            portAssist: portAssist,
             certificateStatus: [
               if (pendingCertificateId != null) ...[
                 AppFormHint(l.ttCertificatePending),

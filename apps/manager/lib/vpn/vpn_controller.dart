@@ -914,6 +914,25 @@ class VpnController extends ChangeNotifier {
     plans = [];
     await _profiles(onlyUserId: user.id);
   });
+
+  /// TCP ports taken on [serverId] for a VLESS inbound or TrustTunnel
+  /// endpoint being added or edited ([own]): the server's listening sockets
+  /// and the resources saved for it here, applied or not.
+  List<HeldPort> heldPorts(
+    String serverId, {
+    ServerSoftwareInventory? software,
+    Map<String, Object?>? own,
+  }) => heldTcpPorts(
+    software: software,
+    resources: [
+      for (final r in workspace.inbounds)
+        if (r.serverId == serverId) r.spec,
+      for (final r in workspace.ttEndpoints)
+        if (r.serverId == serverId) r.spec,
+    ],
+    own: own,
+  );
+
   final _ttDefaultsCache = <String, Map<String, Object?>>{};
   final _awgDefaultsCache = <String, Map<String, Object?>>{};
 

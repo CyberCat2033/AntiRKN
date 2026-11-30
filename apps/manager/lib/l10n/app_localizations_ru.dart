@@ -1762,6 +1762,13 @@ class AppLocalizationsRu extends AppLocalizations {
       'Адрес или порт прослушивания недоступен либо конфликтует с другим inbound.';
 
   @override
+  String get vpnPortTaken => 'Этот порт уже занят на этом адресе.';
+
+  @override
+  String get vpnPreferredPortsBusy =>
+      'Порты 443 и 8443 заняты на этом адресе. Укажите свободный порт.';
+
+  @override
   String get vpnPartial =>
       'Часть изменений могла примениться. Проверьте сохранённое задание и продолжите его, когда будете готовы.';
 

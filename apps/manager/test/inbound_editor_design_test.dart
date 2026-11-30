@@ -169,6 +169,101 @@ void main() {
     });
   }
 
+  testWidgets('a new inbound takes 443 or 8443, whichever is free there', (
+    tester,
+  ) async {
+    final network = NetworkController(reader: const SampleInventoryReader());
+    addTearDown(network.dispose);
+    late AppLocalizations l;
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (context) {
+            l = AppLocalizations.of(context);
+            return Scaffold(
+              body: InboundForm(
+                serverId: 'server-1',
+                network: network,
+                motion: MotionPreference.off,
+                heldPorts: const [
+                  (address: '0.0.0.0', port: 443),
+                  (address: '203.0.113.5', port: 8443),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final port = find.byKey(const ValueKey('vpn-inbound-port'));
+    final listen = find.byKey(const ValueKey('vpn-inbound-listen'));
+    String text() => tester.widget<TextField>(port).controller!.text;
+    // Both preferred ports are taken on the wildcard: the person chooses.
+    expect(text(), '');
+    expect(find.text(l.vpnPreferredPortsBusy), findsOneWidget);
+    await tester.enterText(listen, '2001:db8::5');
+    await tester.pumpAndSettle();
+    expect(text(), '443');
+    expect(find.text(l.vpnPreferredPortsBusy), findsNothing);
+    await tester.enterText(listen, '203.0.113.6');
+    await tester.pumpAndSettle();
+    expect(text(), '8443');
+    expect(find.text(l.vpnPortTaken), findsNothing);
+    // A typed port stays when the address changes and shows if it is taken.
+    await tester.enterText(port, '443');
+    await tester.pumpAndSettle();
+    expect(find.text(l.vpnPortTaken), findsOneWidget);
+    await tester.enterText(listen, '2001:db8::5');
+    await tester.pumpAndSettle();
+    expect(text(), '443');
+    expect(find.text(l.vpnPortTaken), findsNothing);
+  });
+
+  testWidgets('an existing inbound keeps its port', (tester) async {
+    final network = NetworkController(reader: const SampleInventoryReader());
+    addTearDown(network.dispose);
+    final spec = {
+      ...VlessInbound.defaults(),
+      'port': 2053,
+      'endpoint': 'vpn.example',
+      'externalPort': 2053,
+      'target': 'example.com:443',
+      'sni': 'example.com',
+    };
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: InboundForm(
+            serverId: 'server-1',
+            network: network,
+            motion: MotionPreference.off,
+            inbound: VlessInbound(serverId: 'server-1', spec: spec),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('vpn-inbound-listen')),
+      '203.0.113.6',
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('vpn-inbound-port')))
+          .controller!
+          .text,
+      '2053',
+    );
+  });
+
   testWidgets(
     'saving inbound derives endpoint and externalPort automatically',
     (tester) async {

@@ -1756,6 +1756,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'The listen address or port is unavailable or conflicts with another inbound.';
 
   @override
+  String get vpnPortTaken => 'This port is already in use on this address.';
+
+  @override
+  String get vpnPreferredPortsBusy =>
+      'Ports 443 and 8443 are in use on this address. Enter a free port.';
+
+  @override
   String get vpnPartial =>
       'Some changes may already be applied. Review the saved job and resume it when ready.';
 

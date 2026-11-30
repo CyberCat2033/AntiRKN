@@ -6,6 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- A new VLESS inbound or TrustTunnel endpoint gets port 443 if it is free on the chosen listen address, otherwise 8443; when both are taken the port is left empty for you to choose. The port is picked again whenever the address changes, until you type a port yourself. The app knows what the server listens on (from the last server inventory) and what is saved for it here but not applied yet. A port already taken on the address is shown under the field before Check; the server still verifies it when applying.
+
 ### Changed
 
 - TrustTunnel betas and release candidates can now be installed from Versions on the TrustTunnel card. They are marked "beta", and the confirmation warns that the developers do not consider them stable yet. Update still offers only stable releases; on a beta, the app offers the next stable one newer than it. Server runner v98.
