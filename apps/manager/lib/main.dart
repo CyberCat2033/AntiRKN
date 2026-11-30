@@ -1235,7 +1235,7 @@ class _ManagerShellState extends State<ManagerShell>
     final snapshot = entries.join('\u0001');
     if (snapshot == _serverNameSnapshot) return;
     _serverNameSnapshot = snapshot;
-    if (_vpn?.loaded == true) unawaited(_vpn!.refreshProfiles());
+    if (_vpn?.loaded == true) unawaited(_vpn!.refreshProfiles(keepError: true));
   }
 
   Future<void> _repairOrphanedVpnState() async {

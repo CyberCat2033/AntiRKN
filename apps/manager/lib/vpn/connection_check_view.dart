@@ -61,6 +61,7 @@ class ConnectionCheckView extends StatelessWidget {
             'vpn_pending' => l.vpnApplying,
             'vpn_pending_readback' => l.vpnPendingReadback,
             'vpn_missing' => l.vpnMissingOnServer,
+            'vpn_not_sent' => l.vpnNotSent,
             'vpn_conflict' ||
             'vless_conflict' ||
             'awg_conflict' => l.vpnConflict,

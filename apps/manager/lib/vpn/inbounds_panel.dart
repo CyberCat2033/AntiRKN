@@ -887,13 +887,15 @@ class InboundsPanelState extends State<InboundsPanel> {
                               // The check below states why; without it
                               // (selection mode) the note says it.
                               ? (selection.active
-                                    ? (c.connections.unavailableReasonCode((
-                                                target: serverId,
-                                                resource: r.id,
-                                              )) ==
-                                              'vpn_missing'
-                                          ? l.vpnMissingOnServer
-                                          : l.vpnPendingReadback)
+                                    ? switch (c.connections
+                                          .unavailableReasonCode((
+                                            target: serverId,
+                                            resource: r.id,
+                                          ))) {
+                                        'vpn_missing' => l.vpnMissingOnServer,
+                                        'vpn_not_sent' => l.vpnNotSent,
+                                        _ => l.vpnPendingReadback,
+                                      }
                                     : null)
                               // Client access is the default and goes
                               // unlabelled; only internal use is named.

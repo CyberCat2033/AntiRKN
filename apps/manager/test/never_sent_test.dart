@@ -1,0 +1,249 @@
+import 'dart:async';
+
+import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:antirkn_manager/l10n/app_localizations.dart';
+import 'package:antirkn_manager/vpn/connection_check_view.dart';
+import 'package:antirkn_manager/vpn/missing_on_server_notice.dart';
+import 'package:antirkn_manager/vpn/vpn_controller.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'runner_support.dart';
+import 'vpn_controller_test.dart' as v;
+
+/// The first resource of a fresh server, saved while the server could not be
+/// reached, was never sent: it must say so, offer the send and go to the
+/// server by itself once it can, instead of "awaiting confirmation" forever.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  final inboundId = '1' * 32;
+  final key = (target: 'one', resource: inboundId);
+  late v.MemoryVpn store;
+  late Map<String, v.Remote> remotes;
+  late VpnController c;
+  String? observationKey;
+
+  setUp(() async {
+    store = v.MemoryVpn();
+    remotes = {};
+    observationKey = 'host|key';
+    c = VpnController(
+      repository: store,
+      template: () => v.template,
+      serverIds: () => ['one'],
+      remote: (id) => remotes[id] == null
+          ? null
+          : VpnRemote(
+              transport: remotes[id]!,
+              panelId: v.panel,
+              identity: 'host|key',
+              observationKey: observationKey,
+            ),
+      timer: (d, f) => Timer(Duration.zero, () {}),
+    );
+    await c.load();
+    await c.saveUser(VpnUser(id: v.alice, login: 'alice', name: 'Alice'));
+    await c.saveInbound(v.inbound('one', inboundId));
+  });
+
+  tearDown(() => c.dispose());
+
+  Iterable<String> actions(String action) =>
+      remotes['one']!.actions.where((a) => a == action);
+
+  Widget app(Widget child) => MaterialApp(
+    locale: const Locale('ru'),
+    supportedLocales: AppLocalizations.supportedLocales,
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    home: Scaffold(body: SingleChildScrollView(child: child)),
+  );
+
+  test('a resource on a target with no record is not sent yet', () {
+    expect(c.workspace.servers['one'], isNull);
+    expect(c.neverSent('one'), isTrue);
+    expect(c.connections.unavailableReasonCode(key), 'vpn_not_sent');
+    expect(c.missingOnServer('one'), 1);
+  });
+
+  testWidgets('the never-sent resource says so and offers the send', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      app(
+        Column(
+          children: [
+            MissingOnServerNotice(
+              controller: c,
+              target: 'one',
+              authorize: () async {
+                remotes['one'] = v.Remote(store);
+                return true;
+              },
+            ),
+            ConnectionCheckView(controller: c, target: key, onEdit: () {}),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Ещё не отправлено на сервер.'), findsOneWidget);
+    expect(find.text('Сервер ещё не подтвердил этот ресурс.'), findsNothing);
+    expect(find.byKey(const ValueKey('vpn-missing-one')), findsOneWidget);
+
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const ValueKey('vpn-send-one')));
+      for (var i = 0; i < 100; i++) {
+        if (remotes['one']?.submissions.isNotEmpty == true && !c.busy) break;
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    await tester.pumpAndSettle();
+    expect(remotes['one']!.submissions, hasLength(1));
+    expect(c.missingOnServer('one'), 0);
+    expect(find.byKey(const ValueKey('vpn-missing-one')), findsNothing);
+    expect(find.text('Ещё не отправлено на сервер.'), findsNothing);
+  });
+
+  test('it is sent by itself once the server can be reached', () async {
+    await c.reconcile();
+    expect(c.workspace.servers['one'], isNull);
+    remotes['one'] = v.Remote(store);
+    await c.reconcile();
+    expect(c.error, isNull);
+    expect(remotes['one']!.submissions, hasLength(1));
+    final sent = remotes['one']!.submissions.values.single;
+    expect((sent['resources'] as List).map((r) => (r as Map)['id']), [
+      inboundId,
+    ]);
+    expect(c.neverSent('one'), isFalse);
+    expect(c.missingOnServer('one'), 0);
+    await c.reconcile();
+    expect(remotes['one']!.submissions, hasLength(1), reason: 'sent once');
+  });
+
+  test('the server is read before the automatic send', () async {
+    // Without a connection key the reconnect read does not run: the
+    // automatic send reads the target itself.
+    observationKey = null;
+    remotes['one'] = v.Remote(store)..failState = true;
+    await c.reconcile();
+    expect(actions('vless_plan'), isEmpty, reason: 'nothing is sent blind');
+    expect(c.neverSent('one'), isTrue);
+    expect(c.missingOnServer('one'), 1);
+    expect(c.sendIssue('one'), 'vpn_connection');
+    final reads = actions('vless_state').length;
+    expect(reads, greaterThan(0));
+    await c.reconcile();
+    expect(
+      actions('vless_state'),
+      hasLength(reads),
+      reason: 'a failed read is not repeated at once',
+    );
+
+    remotes['one']!.failState = false;
+    remotes['one']!.actions.clear();
+    await c.prepareAndApply(serverIds: {'one'});
+    expect(remotes['one']!.submissions, hasLength(1));
+    expect(c.missingOnServer('one'), 0);
+  });
+
+  test('an unread target is read and sent by the automatic pass', () async {
+    observationKey = null;
+    remotes['one'] = v.Remote(store);
+    await c.reconcile();
+    expect(
+      remotes['one']!.actions,
+      containsAllInOrder(['vless_state', 'vless_plan']),
+    );
+    expect(remotes['one']!.submissions, hasLength(1));
+    expect(c.sendIssue('one'), isNull);
+    expect(c.missingOnServer('one'), 0);
+  });
+
+  test('a resource the server already has is not sent again', () async {
+    // A pulled snapshot: the resource is here, its observation is not.
+    observationKey = null;
+    remotes['one'] = v.Remote(store)
+      ..customState = [
+        {
+          'id': inboundId,
+          'workspaceId': c.workspace.resourceWorkspaceId('one'),
+          'spec': c.workspace.inbounds.single.spec,
+          'confirmed': true,
+        },
+      ];
+    await c.reconcile();
+    expect(actions('vless_plan'), isEmpty);
+    expect(c.missingOnServer('one'), 0);
+    expect(c.neverSent('one'), isFalse);
+  });
+
+  test('a send the person stopped is offered, not repeated', () async {
+    observationKey = null;
+    remotes['one'] = v.Remote(store);
+    c.workspace = c.workspace.copy(
+      servers: {
+        'one': {'identity': 'host|key', 'paused': true},
+      },
+    );
+    await c.reconcile();
+    expect(remotes['one']!.actions, isEmpty);
+    expect(c.connections.unavailableReasonCode(key), 'vpn_not_sent');
+    expect(c.missingOnServer('one'), 1);
+    await c.prepareAndApply(serverIds: {'one'});
+    expect(remotes['one']!.submissions, hasLength(1));
+  });
+
+  test('a send in flight or awaiting readback is not "not sent"', () async {
+    remotes['one'] = v.Remote(store);
+    void record(Map<String, dynamic> value) => c.workspace = c.workspace.copy(
+      servers: {
+        'one': {'identity': 'host|key', 'observed': <dynamic>[], ...value},
+      },
+    );
+
+    // Authorized while the server was away: awaiting its readback.
+    record({'authorizedPayload': '{}'});
+    expect(c.neverSent('one'), isFalse);
+    expect(c.connections.unavailableReasonCode(key), 'vpn_pending_readback');
+    expect(c.missingOnServer('one'), 0);
+
+    // A job still running on the server.
+    record({'job': runnerJob('a' * 32, status: 'running').toJson()});
+    expect(c.neverSent('one'), isFalse);
+    expect(c.connections.unavailableReasonCode(key), 'vpn_pending_readback');
+    expect(c.missingOnServer('one'), 0);
+
+    // A request being applied.
+    record({
+      'pending': {'id': 'a' * 32},
+      'pendingAt': DateTime.now().toUtc().toIso8601String(),
+    });
+    expect(c.neverSent('one'), isFalse);
+    expect(c.connections.unavailableReasonCode(key), 'vpn_pending');
+    expect(c.missingOnServer('one'), 0);
+
+    // A settled target pulled from the cloud: the snapshot drops the
+    // readback and payloads but keeps the panel and the last operation.
+    record({'panelId': v.panel});
+    expect(c.neverSent('one'), isFalse);
+    expect(c.connections.unavailableReasonCode(key), 'vpn_pending_readback');
+    expect(c.missingOnServer('one'), 0);
+    record({
+      'operation': ServerOperation(
+        operationId: 'b' * 32,
+        executorDeviceId: 'c' * 32,
+      ).toJson(),
+    });
+    expect(c.neverSent('one'), isFalse);
+    expect(c.connections.unavailableReasonCode(key), 'vpn_pending_readback');
+    expect(c.missingOnServer('one'), 0);
+
+    // Read from the server, which lacks the resource.
+    record({'verifiedAt': DateTime.now().toUtc().toIso8601String()});
+    expect(c.neverSent('one'), isFalse);
+    expect(c.connections.unavailableReasonCode(key), 'vpn_missing');
+    expect(c.missingOnServer('one'), 1);
+  });
+}
