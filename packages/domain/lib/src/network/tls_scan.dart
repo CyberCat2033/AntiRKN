@@ -15,7 +15,7 @@ bool isTlsScanSni(String name) =>
     _sni.hasMatch(name) &&
     IpAddress.tryParse(name) == null;
 
-/// One public IP:port; an empty [sni] probes the default virtual host.
+/// One globally reachable IP:port ([IpAddress.isGloballyReachableUnicast]); an empty [sni] probes the default virtual host.
 final class TlsScanTarget {
   TlsScanTarget(String ip, this.port, {this.sni = ''})
     : ip =
@@ -24,7 +24,7 @@ final class TlsScanTarget {
     if (port < 1 ||
         port > 65535 ||
         sni.isNotEmpty && !isTlsScanSni(sni) ||
-        this.ip.category != IpCategory.publicUnicast) {
+        !this.ip.isGloballyReachableUnicast) {
       throw const FormatException('tls_scan_target');
     }
   }
