@@ -19,6 +19,9 @@ class AptTests(unittest.TestCase):
         self.dpkg = patch('apt.dpkg_interrupted', return_value=False); self.dpkg.start(); self.addCleanup(self.dpkg.stop)
         # Hermetic: never ask the host's systemd (CI runners have a real one).
         self.units = patch('apt.unit_properties', return_value={}); self.units.start(); self.addCleanup(self.units.stop)
+        # A fresh CI VM may be younger than BOOT_GRACE: stale-job logic must
+        # not depend on the host uptime.
+        self.grace = patch('runner.BOOT_GRACE', 0); self.grace.start(); self.addCleanup(self.grace.stop)
         # Host dpkg/apt locks exist on Ubuntu runners and are not ours to open:
         # jobs here wait on no lock; the lock logic is tested on temp files.
         import apt as apt_module
