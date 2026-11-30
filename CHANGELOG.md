@@ -23,6 +23,20 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Disabling automatic sync, pausing it for network diagnostics, closing the app or switching the Google account while a "Sync now" or a choice between versions waited for the current exchange no longer runs that command afterwards.
+- A temporary failure of "Sync now" is retried automatically (honouring the server's requested delay) like a scheduled exchange, instead of staying "retrying" until the next event. A failed choice between diverged versions is never repeated without you: the next exchange shows the versions again.
+- After a cloud pull, a server whose services had never been read on this device is no longer marked as up to date without a read, and closing the app during the read no longer removes servers listed for the next launch.
+- A runner reply about another job no longer confirms a submitted job: the request is kept and its outcome is read back by its own ID.
+- Messages after reading or planning a TrustTunnel or AmneziaWG change belong to that action, instead of repeating an earlier refusal when the server was not connected or busy.
+- Deleting a TrustTunnel TLS certificate is confirmed (with the delete vibration) only after the server job has finished and the certificate list no longer has it; a failed, cancelled or still running job is reported as such.
+- IP diagnostics history no longer drops one server's result when another server's run started at the same moment.
+- Closing a screen with traffic figures cancels the server reads still in progress, and a late reply no longer changes the data.
+- The IP diagnostics HTTP check behaves the same on desktop and Android: it waits for the end of the status line and accepts 200 with or without a reason phrase, rejecting 204, a cut-off line and anything else.
+- TLS scanning accepts the same targets in the app and in the native scanner: any globally reachable unicast address, including 6to4 and some IANA service ranges the app used to refuse; reserved ranges such as 0.0.0.0/8 and 3fff::/20 are refused everywhere.
+- Closing the app no longer hangs if its database worker stopped answering: closing waits at most ten seconds in all, then stops the worker.
+- Text limits for server requests and resource names count characters the same way in the app and on the server, so names with emoji or other characters beyond the basic plane are no longer refused early.
+- Undoing a common exit setup that was stopped before it changed anything no longer restarts Xray on the server.
+- Traffic of AmneziaWG in a Docker container on the host network is no longer counted twice when the container restarts while its interface stays.
 - Around midnight UTC at the turn of a month, the "Traffic for …" line above the client list names the same month as the figures and their order (the server counts months in UTC).
 - Saving the profile of one client no longer fails on VPN data first stored by an early version without a profile list.
 - If another device uploaded while this one was downloading the synced data, the newer data is no longer recorded under the older cloud version: the app lists the version again after each download and receives the newer one instead.
