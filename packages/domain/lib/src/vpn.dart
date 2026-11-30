@@ -456,56 +456,33 @@ final class VpnWorkspace {
 
   Map<String, Object?> desired(String serverId, String panelId) {
     final owner = resourceWorkspaceId(serverId);
-    if (isTtTarget(serverId)) {
-      final clients = users.where((u) => !u.deleted).toList()
-        ..sort((a, b) => a.id.compareTo(b.id));
-      final result = <String, Object?>{
-        'version': 1,
-        'protocol': 'tt',
-        'workspaceId': owner,
-        'panelId': owner,
-        'resources': desiredResources(serverId),
-        'users': clients
-            .map(
-              (u) => <String, Object?>{
-                'id': u.id,
-                'enabled': u.enabled,
-                'login': u.login,
-              },
-            )
-            .toList(),
-      };
-      validateTtPayload(result);
-      return result;
-    }
-    if (isAwgTarget(serverId)) {
-      final clients = users.where((u) => !u.deleted).toList()
-        ..sort((a, b) => a.id.compareTo(b.id));
-      final result = <String, Object?>{
-        'version': 1,
-        'protocol': 'awg',
-        'workspaceId': owner,
-        'panelId': owner,
-        'resources': desiredResources(serverId),
-        'users': clients
-            .map((u) => <String, Object?>{'id': u.id, 'enabled': u.enabled})
-            .toList(),
-      };
-      validateAwgPayload(result);
-      return result;
-    }
+    final tt = isTtTarget(serverId), awg = isAwgTarget(serverId);
+    // The clients by id, the deleted ones left out: one order for every
+    // protocol keeps the plan and its fingerprint stable.
     final clients = users.where((u) => !u.deleted).toList()
       ..sort((a, b) => a.id.compareTo(b.id));
     final result = <String, Object?>{
       'version': 1,
+      if (tt) 'protocol': 'tt' else if (awg) 'protocol': 'awg',
       'workspaceId': owner,
-      'panelId': panelId,
+      'panelId': tt || awg ? owner : panelId,
       'resources': desiredResources(serverId),
-      'users': clients
-          .map((u) => <String, Object?>{'id': u.id, 'enabled': u.enabled})
-          .toList(),
+      'users': [
+        for (final u in clients)
+          <String, Object?>{
+            'id': u.id,
+            'enabled': u.enabled,
+            if (tt) 'login': u.login,
+          },
+      ],
     };
-    validateVlessSchema(result);
+    if (tt) {
+      validateTtPayload(result);
+    } else if (awg) {
+      validateAwgPayload(result);
+    } else {
+      validateVlessSchema(result);
+    }
     return result;
   }
 
