@@ -12,7 +12,8 @@ goes through that inbound, reached at the host gateway (10.0.2.2) and a
 QEMU port forward back into the VM, so the runner does not see its own
 address. The script makes the RPC calls of the app's EgressFollower: issue
 the service client on B, apply the link with its origin on A, edit B's
-inbound port, read the current link, and apply it on A only when it differs.
+inbound (port, then SNI, then REALITY keys), read the current link and apply
+it on A only when it differs.
 
 Probes target 1.1.1.1:8080/tcp and 1.1.1.1:8053/udp, DNATed inside the VM to
 a host echo; the egress probe's www.gstatic.com:80 and 1.1.1.1:53 are sent
@@ -191,23 +192,40 @@ def scenario(fx, exit_node):
     access_link(fx, R['id'], BEFORE[1])
     check(xray_pid() == pid, 'link_read_does_not_restart_xray')
 
-    # The owner's case: B's inbound is reconfigured (new port).
-    check(vless_apply(fx, specs(relay_port=AFTER[0]), users) == 'succeeded', 'b_inbound_port_edited')
-    code, current = access_link(fx, R['id'], AFTER[1])
-    check(code == 'ok', 'service_client_survives_edit')
-    check(current != first and current.split('@')[0] == first.split('@')[0]
-          and (':%d?' % AFTER[1]) in current, 'link_changed_same_client')
-    state = fx.rpc(dict(version=1, action='egress_state'))['egress']
-    check(without_name(state['uri']) != current, 'a_is_behind')
-    exit_is(fx, client_uri, None, 'stale_exit_breaks_traffic')
+    # The owner's case: B's inbound is reconfigured. Each edit changes the
+    # link while the client keeps its UUID, A's old link stops working, and
+    # the follower's update (same name and origin) brings traffic back.
+    def relay_spec(**change):
+        resources = specs(relay_port=AFTER[0])
+        resources[0].update(change)
+        return resources
 
-    # The follower's update: the same name and origin, the new link.
-    status, _ = egress_apply(fx, current + '#' + NAME.replace(' ', '%20'), origin)
-    check(status == 'succeeded', 'a_follows_new_link')
-    state = fx.rpc(dict(version=1, action='egress_state'))['egress']
-    check(without_name(state['uri']) == current and state['origin'] == origin
-          and state['phase'] == 'applied', 'a_state_on_new_link')
-    exit_is(fx, client_uri, DIRECT, 'traffic_restored_through_edited_inbound')
+    def edit_and_follow(name, resources, previous, expected):
+        check(vless_apply(fx, resources, users) == 'succeeded', name + '_edited')
+        code, current = access_link(fx, R['id'], AFTER[1])
+        check(code == 'ok', name + '_service_client_survives')
+        check(current != previous and current.split('@')[0] == previous.split('@')[0]
+              and all(part in current for part in expected), name + '_link_changed_same_client')
+        state = fx.rpc(dict(version=1, action='egress_state'))['egress']
+        check(without_name(state['uri']) != current, name + '_a_is_behind')
+        exit_is(fx, client_uri, None, name + '_stale_exit_breaks_traffic')
+        status, _ = egress_apply(fx, current + '#' + NAME.replace(' ', '%20'), origin)
+        check(status == 'succeeded', name + '_a_follows_new_link')
+        state = fx.rpc(dict(version=1, action='egress_state'))['egress']
+        check(without_name(state['uri']) == current and state['origin'] == origin
+              and state['phase'] == 'applied', name + '_a_state_on_new_link')
+        exit_is(fx, client_uri, DIRECT, name + '_traffic_restored')
+        return current
+
+    def query(uri, key):
+        from urllib.parse import parse_qs, urlsplit
+        return parse_qs(urlsplit(uri).query)[key][0]
+
+    port_link = edit_and_follow('port', relay_spec(), first, [':%d?' % AFTER[1]])
+    sni_link = edit_and_follow('sni', relay_spec(sni='second.test'), port_link, ['sni=second.test'])
+    keys_link = edit_and_follow('reality_keys', relay_spec(sni='second.test', realitySeed='e' * 32), sni_link, [])
+    check(query(keys_link, 'pbk') != query(sni_link, 'pbk') and query(keys_link, 'sid') != query(sni_link, 'sid')
+          and query(keys_link, 'sni') == 'second.test', 'reality_keys_changed_in_link')
     check(fx.rpc(dict(version=1, action='egress_check', id=PANEL_ID)).get('code') == 'ok', 'a_egress_check_ok')
 
     # Another source never gets this client's link.
