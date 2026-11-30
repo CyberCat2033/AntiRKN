@@ -1335,8 +1335,20 @@ class VpnController extends ChangeNotifier {
       serverIds = serverIds!.difference(held);
       if (serverIds.isEmpty || error != null) return;
     }
+    // A background apply that cannot start now (a reconcile pass or a check
+    // runs) is not dropped: the next pass runs it (2026-11-30: a client
+    // saved while the previous one was applied never reached the servers).
+    if (background && serverIds == null && busy) {
+      if (!_disposed) {
+        _applyWanted = true;
+        _scheduleReconcile();
+      }
+      return;
+    }
     await prepare(serverIds: serverIds, background: background);
     final issue = background ? serverSyncIssue : error;
+    // A target whose job still runs refuses a new plan: try again later.
+    if (background && serverIds == null) _applyWanted = issue == 'vpn_busy';
     if (issue == null && plans.isNotEmpty) {
       await apply(background: background);
     }
@@ -1701,6 +1713,9 @@ class VpnController extends ChangeNotifier {
 
   bool diagnosticsPaused = false;
 
+  /// A background apply of the whole workspace waits for the next pass.
+  bool _applyWanted = false;
+
   bool get _hasServerReconcileWork => workspace.servers.entries.any(
     (entry) =>
         remote(entry.key) != null &&
@@ -1711,7 +1726,9 @@ class VpnController extends ChangeNotifier {
   void _scheduleReconcile() {
     if (_disposed ||
         _reconcileRetry?.isActive == true ||
-        !_hasServerReconcileWork && !_hasDeletionReconcileWork) {
+        !_applyWanted &&
+            !_hasServerReconcileWork &&
+            !_hasDeletionReconcileWork) {
       return;
     }
     _reconcileRetry = Timer(const Duration(seconds: 1), () {
@@ -1722,7 +1739,18 @@ class VpnController extends ChangeNotifier {
   }
 
   Future<void> reconcile() async {
-    if (!loaded || busy || _disposed || diagnosticsPaused) return;
+    if (!loaded || _disposed || diagnosticsPaused) return;
+    if (busy) {
+      // Work left for the follow-up is not lost while a check runs.
+      _scheduleReconcile();
+      return;
+    }
+    if (_applyWanted) {
+      _applyWanted = false;
+      await prepareAndApply(background: true);
+      _scheduleReconcile();
+      return;
+    }
     final stale = _stalePendingTargets();
     if (stale.isNotEmpty) {
       await _run((_) => _clearStalePending(stale), background: true);
@@ -1868,6 +1896,10 @@ class VpnController extends ChangeNotifier {
           final targets = groupList[next++];
           for (final id in targets) {
             if (await _reconcileTarget(id, token)) anyChanged = true;
+            // The runner runs one job per server and refuses another as
+            // busy: the server's other targets wait for a later pass
+            // instead of spending two requests on a refusal each.
+            if (remote(id) != null && currentJob(id)?.terminal == false) break;
           }
         }
         return anyChanged;

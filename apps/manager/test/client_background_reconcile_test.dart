@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'vpn/clients_menu.dart';
 
+import 'awg_test.dart' as awg;
 import 'vpn_controller_test.dart' as f;
 import 'vpn_widgets_test.dart' as widgets;
 
@@ -155,6 +156,57 @@ void main() {
       expect(await clientsSyncEnabled(tester), isTrue);
       expect(globalProgress(), 0);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  test('a background apply refused while busy runs on the next pass', () async {
+    final store = f.MemoryVpn();
+    final remote = f.Remote(store);
+    final c = f.controller(store, {'one': remote});
+    addTearDown(c.dispose);
+    await c.load();
+    await c.saveInbound(f.inbound('one', '1' * 32));
+    await c.prepareAndApply();
+    final before = remote.submissions.length;
+    await c.saveUser(VpnUser(id: f.alice, login: 'alice', name: 'Alice'));
+    // A reconcile pass of the previous change still runs.
+    c.busy = true;
+    await c.prepareAndApply(background: true);
+    c.busy = false;
+    expect(remote.submissions.length, before);
+    await c.reconcile();
+    expect(remote.submissions.length, before + 1);
+    final users = (remote.submissions.values.last['users'] as List).map(
+      (u) => u['id'],
+    );
+    expect(users, contains(f.alice));
+  });
+
+  test(
+    'the other targets of a server wait while one of its jobs runs',
+    () async {
+      final store = f.MemoryVpn();
+      final vless = f.Remote(store)..running = true;
+      final amnezia = awg.AwgRemote(store)..busyOnce = false;
+      final c = f.controller(store, {'one': vless, awgTarget('one'): amnezia});
+      addTearDown(c.dispose);
+      await c.load();
+      await c.saveUser(VpnUser(id: f.alice, login: 'alice', name: 'Alice'));
+      await c.saveInbound(f.inbound('one', '1' * 32));
+      await c.saveAwg(AwgInterface(serverId: 'one', spec: awg.spec()));
+      await c.prepareAndApply();
+      expect(c.currentJob('one')?.terminal, false);
+      expect(amnezia.submissions, isEmpty);
+      // The VLESS job ends; the next pass reads it and submits AmneziaWG.
+      for (final id in vless.jobs.keys.toList()) {
+        vless.jobs[id] = {
+          ...vless.jobs[id]!,
+          'status': 'succeeded',
+          'checkpoint': vless.jobs[id]!['count'],
+        };
+      }
+      await c.reconcile();
+      expect(amnezia.submissions, hasLength(1));
     },
   );
 }

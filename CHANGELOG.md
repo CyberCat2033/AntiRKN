@@ -8,6 +8,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- A client saved while the app was still applying the previous change now reaches the servers on the next pass; before, its access could wait until the next manual sync. While one protocol of a server is being changed, the app no longer sends the others only to have them refused, so a new client gets access sooner.
 - Adding or removing a VLESS client no longer restarts Xray when the panel already applied the change to the running core: other VLESS users keep their connections (REALITY inbounds used to pass no traffic for 10–15 s after a restart), and the change finishes sooner. The runner checks the running Xray's client list first and still restarts when it differs, when an inbound itself changed, or when Xray's API does not answer. Server runner v95.
 - Removing a client finishes much sooner. While access is being revoked, the app checks the servers every second instead of every 5 seconds, so the next protocol on a server starts as soon as the previous one is done. Server changes now show "Revoking access" with progress for the protocol being changed; the protocols still in line keep "Waiting to revoke access".
 - The Service history sheet on Server About is redesigned: a status card with the last check time and a Check button on top, then recent failures with short names and a repeat count, or an empty state. Report preview moves to the bottom and stands out only when the service has failed.
