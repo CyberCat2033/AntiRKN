@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:antirkn_design_system/antirkn_design_system.dart';
 import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:antirkn_manager/app_strings.dart';
 import 'package:antirkn_manager/l10n/app_localizations.dart';
 import 'package:antirkn_manager/network/address_availability.dart';
 import 'package:antirkn_manager/network/android_ip_probe_transport.dart';
@@ -330,6 +331,88 @@ void main() {
       );
     },
   );
+  test('a recheck preserves history and can stop between addresses', () async {
+    await c.ready;
+    final sheet = AddressDiagnostics(controller: c, profile: profile);
+    final request = sheet.server(choices)!;
+    seedHistory(request);
+    final previous = DateTime.utc(2026, 11, 29, 12);
+    final firstResult = Completer<IpProbeResult>();
+    probes.hold = firstResult;
+    final work = c.start(request, IpProbeKind.tcp);
+    addTearDown(() async {
+      c.stop();
+      await work;
+    });
+
+    await Future<void>.delayed(Duration.zero);
+    final active = sheet.of(request, choices.first);
+    expect(active?.state, IpAvailability.checking);
+    expect(active?.checkingSince, c.current!.startedAt.toUtc());
+    expect(active?.measurement?.at, previous);
+    expect(sheet.lastChecked(request), previous);
+
+    DateTime? checkedBeforeStop;
+    c.addListener(() {
+      if (checkedBeforeStop == null && c.current?.completed == 1) {
+        checkedBeforeStop = sheet.lastChecked(request);
+        c.stop();
+      }
+    });
+    probes.hold = null;
+    firstResult.complete(const IpProbeResult(IpProbeStatus.reachable, 2));
+    await work;
+
+    final run = c.current!;
+    final sample = run.samples.singleWhere(
+      (sample) => sample.phase == 'target',
+    );
+    final measuredAt = sample.at.toUtc();
+    expect(run.stage, IpDiagnosticStage.cancelled);
+    expect(checkedBeforeStop, measuredAt);
+    expect(sheet.lastChecked(request), measuredAt);
+    expect(sheet.of(request, choices.first)?.state, IpAvailability.reachable);
+    final second = choices[1];
+    final secondMeasuredAt = DateTime.utc(2026, 11, 20, 12);
+    expect(sheet.of(request, second)?.measurement?.at, secondMeasuredAt);
+    expect(sheet.of(request, choices[2])?.state, IpAvailability.untested);
+
+    final restored = IpDiagnosticsController(engine: c.engine, store: settings);
+    addTearDown(restored.dispose);
+    await restored.ready;
+    final reopened = AddressDiagnostics(controller: restored, profile: profile);
+    expect(reopened.running(request), isFalse);
+    expect(reopened.lastChecked(request), measuredAt);
+    expect(
+      reopened.of(request, choices.first)?.state,
+      IpAvailability.reachable,
+    );
+    expect(reopened.of(request, second)?.measurement?.at, secondMeasuredAt);
+    expect(reopened.of(request, choices[2])?.state, IpAvailability.untested);
+  });
+  test('the sheet and engine accept at most 64 diagnostic targets', () async {
+    final sheet = AddressDiagnostics(controller: c, profile: profile);
+    final options = [for (var i = 1; i <= 65; i++) choice('93.184.215.$i')];
+    final targets = sheet.server(options.take(64))!.targets(IpProbeKind.tcp);
+    expect(targets, hasLength(64));
+    expect(sheet.server(options), isNull);
+    final oversized = ServerIpDiagnostics(
+      profile(),
+      options.map((option) => option.address),
+    );
+    expect(() => oversized.targets(IpProbeKind.tcp), throwsFormatException);
+    final token = CancellationToken()..cancel();
+    final accepted = await c.engine.run(targets, token, (_) {});
+    expect(accepted.stage, IpDiagnosticStage.cancelled);
+    await expectLater(
+      c.engine.run(
+        [...targets, IpProbeTarget(options.last.host, 443)],
+        token,
+        (_) {},
+      ),
+      throwsFormatException,
+    );
+  });
   for (final locale in ['ru', 'en']) {
     testWidgets(
       '$locale address sheet: icons on public IPs, legend and a check',
@@ -421,22 +504,36 @@ void main() {
         expect(find.text(l.diagLegendReachable), findsNothing);
         await tester.tap(find.byKey(const ValueKey('address-diagnostics')));
         await tester.pumpAndSettle();
+        final pending = Completer<IpProbeResult>();
+        probes.hold = pending;
         await tester.tap(find.byKey(const ValueKey('diagnostics-start')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        final first = find.byKey(const ValueKey('availability-93.184.215.15'));
+        expect(
+          find.descendant(
+            of: first,
+            matching: find.byType(CircularProgressIndicator),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text(l.diagNeverChecked), findsOneWidget);
+        probes.hold = null;
+        pending.complete(const IpProbeResult(IpProbeStatus.reachable, 2));
         await tester.pumpAndSettle();
         expect(c.current!.stage, IpDiagnosticStage.complete);
         // The open sheet follows the run without being reopened.
         expect(find.text(l.diagLegendReachable), findsOneWidget);
         expect(find.text(l.diagNotTested), findsNothing);
         expect(
-          find.descendant(
-            of: find.byKey(const ValueKey('availability-93.184.215.15')),
-            matching: find.byIcon(Icons.check_circle),
-          ),
+          find.descendant(of: first, matching: find.byIcon(Icons.check_circle)),
           findsOneWidget,
         );
-        expect(find.text(l.diagNeverChecked), findsNothing);
+        final measuredAt = c.current!.samples
+            .lastWhere((sample) => sample.phase == 'target')
+            .at;
         expect(
-          find.byKey(const ValueKey('address-diagnostics-checked')),
+          find.text(l.diagCheckedAt(l.formatDateTime(measuredAt))),
           findsOneWidget,
         );
         expect(tester.takeException(), isNull);

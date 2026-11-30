@@ -26,7 +26,7 @@ class ServerIpDiagnostics {
 
   List<IpProbeTarget> targets(IpProbeKind kind) {
     if (addresses.isEmpty ||
-        addresses.length > 64 ||
+        addresses.length > IpDiagnosticEngine.maxTargets ||
         ![IpProbeKind.tcp, IpProbeKind.ssh].contains(kind)) {
       throw const FormatException('diagnostic_targets');
     }
@@ -109,19 +109,27 @@ class IpDiagnosticsController extends ChangeNotifier {
     return runs.isEmpty ? null : _result(runs.first, ip)?.result;
   }
 
-  /// The newest verdict about [ip]: the run in progress while it checks this
-  /// address, otherwise the newest saved run that measured it. A later run
-  /// stopped before this address does not hide an earlier measurement.
+  /// The start of the run that is currently checking [ip].
+  DateTime? checkingSince(ServerIpDiagnostics server, String ip) {
+    final run = current;
+    if (!busy ||
+        serverKey != server.key ||
+        run == null ||
+        run.currentIp != ip) {
+      return null;
+    }
+    return run.startedAt.toUtc();
+  }
+
+  /// The newest run that has a measurement for [ip].
   IpMeasurement? latestFor(ServerIpDiagnostics server, String ip) {
     if (!server.addresses.contains(ip)) return null;
     for (final snapshot in _runs(server)) {
-      final measurement = _result(snapshot, ip);
-      if (measurement == null) continue;
-      final result = measurement.result;
-      if (result.running && result.current ||
-          result.status != null ||
-          result.connectionLost) {
-        return measurement;
+      if (_result(snapshot, ip) case (
+        result: final result,
+        measuredAt: final at?,
+      )) {
+        return IpMeasurement(result, at);
       }
     }
     return null;
@@ -140,7 +148,10 @@ class IpDiagnosticsController extends ChangeNotifier {
     ),
   ];
 
-  IpMeasurement? _result(Map<String, dynamic> snapshot, String ip) {
+  ({IpAddressDiagnostic result, DateTime? measuredAt})? _result(
+    Map<String, dynamic> snapshot,
+    String ip,
+  ) {
     final live = snapshot['live'] == true;
     try {
       final targetJson = (snapshot['targets'] as List)
@@ -162,25 +173,27 @@ class IpDiagnosticsController extends ChangeNotifier {
         IpDiagnosticStage.controls,
         IpDiagnosticStage.recovery,
       ].contains(stage);
-      final lossAt = snapshot['lossAt'] as String?;
-      final measuredAt = snapshot['currentIp'] == ip && lossAt != null
-          ? lossAt
-          : sample?['at'] as String? ?? snapshot['startedAt'] as String;
+      final isCurrent = snapshot['currentIp'] == ip;
+      final lossAt = isCurrent ? snapshot['lossAt'] as String? : null;
+      final measuredAt = sample == null
+          ? null
+          : lossAt ?? sample['at'] as String?;
       final result = IpAddressDiagnostic(
         target: IpProbeTarget.fromJson(Map<String, dynamic>.from(targetJson)),
         stage: !running && activeStage ? IpDiagnosticStage.cancelled : stage,
         running: running,
-        current: snapshot['currentIp'] == ip,
-        strong:
-            snapshot['currentIp'] == ip && snapshot['suspectedStrong'] == true,
-        connectionLost:
-            snapshot['currentIp'] == ip && snapshot['lossAt'] != null,
+        current: isCurrent,
+        strong: isCurrent && snapshot['suspectedStrong'] == true,
+        connectionLost: lossAt != null,
         recovered: snapshot['recoveredAt'] != null,
         status: sample == null
             ? null
             : IpProbeStatus.values.byName(sample['status'] as String),
       );
-      return IpMeasurement(result, DateTime.parse(measuredAt));
+      return (
+        result: result,
+        measuredAt: measuredAt == null ? null : DateTime.parse(measuredAt),
+      );
     } catch (_) {
       return null;
     }

@@ -223,6 +223,9 @@ class IpDiagnosticEngine {
     this.policy = const IpControlPolicy(),
     DateTime Function()? clock,
   }) : clock = clock ?? DateTime.now;
+
+  static const maxTargets = 64;
+
   final IpProbeTransport transport;
   final List<IpControl> controls;
   final Duration timeout, recoveryWindow, recoveryInterval;
@@ -234,7 +237,7 @@ class IpDiagnosticEngine {
     CancellationToken token,
     void Function(IpDiagnosticRun) update,
   ) async {
-    if (targets.isEmpty || targets.length > 64) {
+    if (targets.isEmpty || targets.length > maxTargets) {
       throw const FormatException('diagnostic_targets');
     }
     final result = IpDiagnosticRun(clock(), List.unmodifiable(targets));

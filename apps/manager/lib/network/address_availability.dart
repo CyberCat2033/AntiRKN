@@ -25,13 +25,14 @@ enum IpAvailability {
 }
 
 final class AddressAvailability {
-  const AddressAvailability(this.state, [this.measurement]);
+  const AddressAvailability(this.state, {this.measurement, this.checkingSince});
 
   /// Blocking changes within days; an older verdict is shown as such.
   static const staleAfter = Duration(days: 7);
 
   final IpAvailability state;
   final IpMeasurement? measurement;
+  final DateTime? checkingSince;
 }
 
 /// IP diagnostics of one server, for the shared address sheet. Results are
@@ -58,7 +59,8 @@ class AddressDiagnostics {
         if (choice.address.addressClass == AddressClass.external)
           choice.address,
     ]);
-    return server.addresses.isEmpty || server.addresses.length > 64
+    return server.addresses.isEmpty ||
+            server.addresses.length > IpDiagnosticEngine.maxTargets
         ? null
         : server;
   }
@@ -70,15 +72,20 @@ class AddressDiagnostics {
       return const AddressAvailability(IpAvailability.unsupported);
     }
     final measurement = controller.latestFor(server, choice.host);
+    final checkingSince = controller.checkingSince(server, choice.host);
+    if (checkingSince != null) {
+      return AddressAvailability(
+        IpAvailability.checking,
+        measurement: measurement,
+        checkingSince: checkingSince,
+      );
+    }
     if (measurement == null) {
       return const AddressAvailability(IpAvailability.untested);
     }
     final result = measurement.result;
     final IpAvailability state;
-    if (result.running && result.current) {
-      state = IpAvailability.checking;
-    } else if (clock().difference(measurement.at) >
-        AddressAvailability.staleAfter) {
+    if (clock().difference(measurement.at) > AddressAvailability.staleAfter) {
       state = IpAvailability.stale;
     } else if (result.connectionLost) {
       state = result.strong ? IpAvailability.blocked : IpAvailability.problem;
@@ -93,7 +100,7 @@ class AddressDiagnostics {
         null => IpAvailability.untested,
       };
     }
-    return AddressAvailability(state, measurement);
+    return AddressAvailability(state, measurement: measurement);
   }
 
   /// When this device last measured any of the server's addresses.
