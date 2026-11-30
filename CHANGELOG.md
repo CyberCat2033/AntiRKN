@@ -6,6 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The address sheet of a service form (VLESS, AmneziaWG, TrustTunnel) marks each public IP with the latest IP diagnostics result from this device: reachable, signs of blocking, no connection, error, outdated (older than 7 days) or not checked. A tooltip gives the protocol, the result and the time. A line at the bottom shows when the addresses were checked, explains the icons in use and has "Check", which runs the same diagnostics as the server page.
+
 ### Changed
 
 - The update window opened from the home banner shows "What's new" collapsed: the version, size and buttons fit without scrolling, and a tap opens the changes.

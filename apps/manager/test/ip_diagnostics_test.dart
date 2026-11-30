@@ -2,8 +2,10 @@ import 'dart:async';
 import 'package:antirkn_design_system/antirkn_design_system.dart';
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:antirkn_manager/l10n/app_localizations.dart';
+import 'package:antirkn_manager/network/address_availability.dart';
 import 'package:antirkn_manager/network/android_ip_probe_transport.dart';
 import 'package:antirkn_manager/network/ip_diagnostics_controller.dart';
+import 'package:antirkn_manager/network/server_address_picker.dart';
 import 'package:antirkn_manager/ssh/server_about_view.dart';
 import 'ssh_support.dart' as ssh;
 import 'package:antirkn_network_inventory/antirkn_network_inventory.dart';
@@ -233,6 +235,214 @@ void main() {
       guarded.dispose();
     },
   );
+  AddressChoice choice(String ip) => AddressChoice(
+    id: ip,
+    address: IpAddress.parse(ip),
+    source: AddressChoiceSource.assigned,
+  );
+  final choices = [
+    for (final ip in [
+      '93.184.215.15',
+      '93.184.215.16',
+      '93.184.215.17',
+      '2606:4700::1111',
+      '10.0.0.1',
+    ])
+      choice(ip),
+  ];
+
+  /// An older complete run and a newer one stopped after the first address.
+  void seedHistory(ServerIpDiagnostics request) {
+    Map<String, dynamic> run(
+      DateTime at,
+      Map<String, IpProbeStatus> measured,
+      IpDiagnosticStage stage,
+    ) {
+      final value = IpDiagnosticRun(at, request.targets(IpProbeKind.tcp))
+        ..stage = stage;
+      for (final target in value.targets) {
+        final status = measured[target.address.canonical];
+        if (status == null) continue;
+        value.add(
+          IpProbeSample(target, IpProbeResult(status, 40), 'target', at),
+        );
+      }
+      return {...value.toJson(), 'serverKey': request.key, 'currentIp': null};
+    }
+
+    c.history = [
+      run(DateTime.utc(2026, 11, 29, 12), {
+        '93.184.215.15': IpProbeStatus.refused,
+      }, IpDiagnosticStage.cancelled),
+      run(DateTime.utc(2026, 11, 20, 12), {
+        '93.184.215.15': IpProbeStatus.reachable,
+        '93.184.215.16': IpProbeStatus.timeout,
+      }, IpDiagnosticStage.complete),
+    ];
+  }
+
+  test(
+    'address availability: newest measurement per IP, its age and scope',
+    () async {
+      await c.ready;
+      final sheet = AddressDiagnostics(
+        controller: c,
+        profile: profile,
+        clock: () => DateTime.utc(2026, 11, 30, 12),
+      );
+      final request = sheet.server(choices)!;
+      expect(request.addresses, [
+        '93.184.215.15',
+        '93.184.215.16',
+        '93.184.215.17',
+      ]);
+      seedHistory(request);
+      // A stopped newer run does not hide what an older run measured.
+      expect(
+        c.latestFor(request, '93.184.215.16')?.result.status,
+        IpProbeStatus.timeout,
+      );
+      expect(
+        c.latestFor(request, '93.184.215.16')?.at,
+        DateTime.utc(2026, 11, 20, 12),
+      );
+      expect(
+        c.latestFor(request, '93.184.215.15')?.result.status,
+        IpProbeStatus.refused,
+      );
+      // About still describes the newest run as it was.
+      expect(c.resultFor(request, '93.184.215.16')?.status, isNull);
+      IpAvailability? state(String ip) => sheet.of(request, choice(ip))?.state;
+      expect(state('93.184.215.15'), IpAvailability.problem);
+      expect(state('93.184.215.16'), IpAvailability.stale);
+      expect(state('93.184.215.17'), IpAvailability.untested);
+      expect(state('2606:4700::1111'), IpAvailability.unsupported);
+      expect(state('10.0.0.1'), isNull);
+      expect(sheet.lastChecked(request), DateTime.utc(2026, 11, 29, 12));
+      // Another saved connection is another server.
+      expect(
+        c.latestFor(server(fingerprint: 'changed'), '93.184.215.15'),
+        isNull,
+      );
+      expect(
+        AddressDiagnostics(controller: c, profile: () => null).server(choices),
+        isNull,
+      );
+    },
+  );
+  for (final locale in ['ru', 'en']) {
+    testWidgets(
+      '$locale address sheet: icons on public IPs, legend and a check',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        // Created in the test zone: its futures run on the test's fake clock.
+        c.dispose();
+        probes = Probes();
+        c = IpDiagnosticsController(
+          engine: IpDiagnosticEngine(
+            transport: probes,
+            controls: defaultIpControls(),
+          ),
+          store: settings,
+        );
+        await c.ready;
+        final sheet = AddressDiagnostics(controller: c, profile: profile);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.create(Brightness.dark),
+            locale: Locale(locale),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showServerAddressChoice(
+                    context,
+                    title: 'Listener',
+                    role: AddressRole.listener,
+                    choices: choices,
+                    selected: null,
+                    motion: MotionPreference.off,
+                    diagnostics: sheet,
+                  ),
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+        final l = AppLocalizations.of(tester.element(find.text('Listener')));
+        final list = find.descendant(
+          of: find.byKey(const ValueKey('address-options-listener')),
+          matching: find.byType(Scrollable),
+        );
+        expect(
+          find.byKey(const ValueKey('availability-93.184.215.15')),
+          findsOneWidget,
+        );
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('option-2606:4700::1111')),
+          100,
+          scrollable: list,
+        );
+        expect(
+          find.byKey(const ValueKey('availability-2606:4700::1111')),
+          findsOneWidget,
+        );
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('option-10.0.0.1')),
+          100,
+          scrollable: list,
+        );
+        // Internal addresses are not reached from outside: no indicator.
+        expect(
+          find.byKey(const ValueKey('availability-10.0.0.1')),
+          findsNothing,
+        );
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('option-93.184.215.15')),
+          -100,
+          scrollable: list,
+        );
+        expect(find.text(l.diagNeverChecked), findsOneWidget);
+        expect(find.text(l.diagNotTested), findsOneWidget);
+        expect(find.text(l.diagLegendUnsupported), findsOneWidget);
+        expect(find.text(l.diagLegendReachable), findsNothing);
+        await tester.tap(find.byKey(const ValueKey('address-diagnostics')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('diagnostics-start')));
+        await tester.pumpAndSettle();
+        expect(c.current!.stage, IpDiagnosticStage.complete);
+        // The open sheet follows the run without being reopened.
+        expect(find.text(l.diagLegendReachable), findsOneWidget);
+        expect(find.text(l.diagNotTested), findsNothing);
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('availability-93.184.215.15')),
+            matching: find.byIcon(Icons.check_circle),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text(l.diagNeverChecked), findsNothing);
+        expect(
+          find.byKey(const ValueKey('address-diagnostics-checked')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
   for (final locale in ['ru', 'en']) {
     for (final width in [390.0, 1000.0]) {
       testWidgets(

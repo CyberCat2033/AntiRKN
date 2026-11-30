@@ -1342,6 +1342,22 @@
   "diagProtocol": "Probe method",
   "diagSni": "TLS hostname (SNI and certificate)",
   "diagStop": "Stop",
+  "diagCheck": "Check",
+  "diagCheckedAt": "Checked {at} from this device",
+  "@diagCheckedAt": {
+    "placeholders": {
+      "at": {
+        "type": "String"
+      }
+    }
+  },
+  "diagNeverChecked": "Not checked from this device yet",
+  "diagLegendReachable": "Reachable",
+  "diagLegendBlocked": "Blocking",
+  "diagLegendProblem": "Error",
+  "diagLegendUnreachable": "No connection",
+  "diagLegendStale": "Outdated",
+  "diagLegendUnsupported": "Public IPv4 only",
   "diagBusy": "Wait for current server and profile operations to finish.",
   "diagHistoryError": "Unable to read or save diagnostic history.",
   "diagNetwork": "Connection",

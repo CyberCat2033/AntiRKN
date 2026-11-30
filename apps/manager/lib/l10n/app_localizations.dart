@@ -6314,6 +6314,60 @@ abstract class AppLocalizations {
   /// **'Stop'**
   String get diagStop;
 
+  /// No description provided for @diagCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Check'**
+  String get diagCheck;
+
+  /// No description provided for @diagCheckedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Checked {at} from this device'**
+  String diagCheckedAt(String at);
+
+  /// No description provided for @diagNeverChecked.
+  ///
+  /// In en, this message translates to:
+  /// **'Not checked from this device yet'**
+  String get diagNeverChecked;
+
+  /// No description provided for @diagLegendReachable.
+  ///
+  /// In en, this message translates to:
+  /// **'Reachable'**
+  String get diagLegendReachable;
+
+  /// No description provided for @diagLegendBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocking'**
+  String get diagLegendBlocked;
+
+  /// No description provided for @diagLegendProblem.
+  ///
+  /// In en, this message translates to:
+  /// **'Error'**
+  String get diagLegendProblem;
+
+  /// No description provided for @diagLegendUnreachable.
+  ///
+  /// In en, this message translates to:
+  /// **'No connection'**
+  String get diagLegendUnreachable;
+
+  /// No description provided for @diagLegendStale.
+  ///
+  /// In en, this message translates to:
+  /// **'Outdated'**
+  String get diagLegendStale;
+
+  /// No description provided for @diagLegendUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Public IPv4 only'**
+  String get diagLegendUnsupported;
+
   /// No description provided for @diagBusy.
   ///
   /// In en, this message translates to:

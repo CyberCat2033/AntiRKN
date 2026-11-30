@@ -64,6 +64,7 @@ class ServerAddressField extends StatelessWidget {
                           )
                           .firstOrNull,
                       motion: motion,
+                      diagnostics: network.diagnostics,
                     );
                     if (context.mounted && choice != null) {
                       controller.text = choice.host;

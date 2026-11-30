@@ -816,6 +816,7 @@ class _ManagerShellState extends State<ManagerShell>
           picker: ssh.picker,
           reader: widget.networkReader,
           agentAvailable: ssh.agentAvailable,
+          diagnostics: _diagnostics,
         );
         _catalog!.onServerReplaced = (id, identity) =>
             unawaited(_vpn?.rebindServer(id, identity));

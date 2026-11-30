@@ -3583,6 +3583,35 @@ class AppLocalizationsEn extends AppLocalizations {
   String get diagStop => 'Stop';
 
   @override
+  String get diagCheck => 'Check';
+
+  @override
+  String diagCheckedAt(String at) {
+    return 'Checked $at from this device';
+  }
+
+  @override
+  String get diagNeverChecked => 'Not checked from this device yet';
+
+  @override
+  String get diagLegendReachable => 'Reachable';
+
+  @override
+  String get diagLegendBlocked => 'Blocking';
+
+  @override
+  String get diagLegendProblem => 'Error';
+
+  @override
+  String get diagLegendUnreachable => 'No connection';
+
+  @override
+  String get diagLegendStale => 'Outdated';
+
+  @override
+  String get diagLegendUnsupported => 'Public IPv4 only';
+
+  @override
   String get diagBusy =>
       'Wait for current server and profile operations to finish.';
 

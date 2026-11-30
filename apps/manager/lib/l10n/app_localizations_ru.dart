@@ -3591,6 +3591,35 @@ class AppLocalizationsRu extends AppLocalizations {
   String get diagStop => 'Остановить';
 
   @override
+  String get diagCheck => 'Проверить';
+
+  @override
+  String diagCheckedAt(String at) {
+    return 'Проверено $at с этого устройства';
+  }
+
+  @override
+  String get diagNeverChecked => 'С этого устройства ещё не проверялись';
+
+  @override
+  String get diagLegendReachable => 'Доступен';
+
+  @override
+  String get diagLegendBlocked => 'Блокировка';
+
+  @override
+  String get diagLegendProblem => 'Ошибка';
+
+  @override
+  String get diagLegendUnreachable => 'Нет связи';
+
+  @override
+  String get diagLegendStale => 'Устарело';
+
+  @override
+  String get diagLegendUnsupported => 'Только публичные IPv4';
+
+  @override
   String get diagBusy =>
       'Дождитесь завершения текущих операций с серверами и профилями.';
 

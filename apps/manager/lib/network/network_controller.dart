@@ -1,11 +1,19 @@
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:flutter/foundation.dart';
 
+import 'address_availability.dart';
+
 class NetworkController extends ChangeNotifier {
-  NetworkController({required this.reader, DateTime Function()? clock})
-    : clock = clock ?? DateTime.now;
+  NetworkController({
+    required this.reader,
+    this.diagnostics,
+    DateTime Function()? clock,
+  }) : clock = clock ?? DateTime.now;
 
   final NetworkInventoryReader reader;
+
+  /// This device's IP diagnostics of the same server, for the address sheet.
+  final AddressDiagnostics? diagnostics;
   final DateTime Function() clock;
   final policy = const AddressSelectionPolicy();
   ServerNetworkInventory? inventory;

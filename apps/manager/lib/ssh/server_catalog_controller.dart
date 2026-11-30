@@ -1,6 +1,8 @@
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:flutter/foundation.dart';
 
+import '../network/address_availability.dart';
+import '../network/ip_diagnostics_controller.dart';
 import '../network/network_controller.dart';
 import 'ssh_controller.dart';
 
@@ -11,12 +13,16 @@ class ServerCatalogController extends ChangeNotifier {
     required this.picker,
     required this.reader,
     this.agentAvailable = false,
+    this.diagnostics,
   });
   final ServerRepository repository;
   final SshConnector connector;
   final PrivateKeyFilePicker picker;
   final NetworkInventoryReader reader;
   final bool agentAvailable;
+
+  /// Shown next to the addresses each session offers for its services.
+  final IpDiagnosticsController? diagnostics;
   final _sessions = <String, SshController>{};
 
   /// Wired to the VPN layer: a session confirmed that its server is a
@@ -155,19 +161,7 @@ class ServerCatalogController extends ChangeNotifier {
     if (!servers.any((s) => s.id == id)) return false;
     var session = _sessions[id];
     if (session == null) {
-      session = SshController(
-        repository: repository,
-        serverId: id,
-        openVault: () => repository.openServer(id),
-        connector: connector,
-        picker: picker,
-        agentAvailable: agentAvailable,
-        network: NetworkController(reader: reader),
-      );
-      session.onServerReplaced = (identity) =>
-          onServerReplaced?.call(id, identity);
-      _sessions[id] = session;
-      session.addListener(_sessionChanged);
+      session = _open(id);
       await session.initialise();
     }
     if (_disposed) return null;
@@ -270,21 +264,36 @@ class ServerCatalogController extends ChangeNotifier {
       _close(id);
     }
     if (!_sessions.containsKey(id)) {
-      final c = SshController(
-        repository: repository,
-        serverId: id,
-        openVault: () => repository.openServer(id),
-        connector: connector,
-        picker: picker,
-        agentAvailable: agentAvailable,
-        network: NetworkController(reader: reader),
-      );
-      c.onServerReplaced = (identity) => onServerReplaced?.call(id, identity);
-      _sessions[id] = c;
-      c.addListener(_sessionChanged);
-      c.initialise();
+      _open(id).initialise();
     }
     notifyListeners();
+  }
+
+  /// A registered session of [id]; the caller initialises it.
+  SshController _open(String id) {
+    late final SshController session;
+    session = SshController(
+      repository: repository,
+      serverId: id,
+      openVault: () => repository.openServer(id),
+      connector: connector,
+      picker: picker,
+      agentAvailable: agentAvailable,
+      network: NetworkController(
+        reader: reader,
+        diagnostics: diagnostics == null
+            ? null
+            : AddressDiagnostics(
+                controller: diagnostics!,
+                profile: () => session.profile,
+              ),
+      ),
+    );
+    session.onServerReplaced = (identity) =>
+        onServerReplaced?.call(id, identity);
+    _sessions[id] = session;
+    session.addListener(_sessionChanged);
+    return session;
   }
 
   void _sessionChanged() {
