@@ -6,6 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- A new VLESS inbound or TrustTunnel endpoint gets port 443 if it is free on the chosen listen address, otherwise 8443; when both are taken the port is left empty for you to choose. The port is picked again whenever the address changes, until you type a port yourself. The app knows what the server listens on (from the last server inventory) and what is saved for it here but not applied yet. A port already taken on the address is shown under the field before Check; the server still verifies it when applying.
+
 ### Changed
 
 - Removing a client finishes much sooner. While access is being revoked, the app checks the servers every second instead of every 5 seconds, so the next protocol on a server starts as soon as the previous one is done. Server changes now show "Revoking access" with progress for the protocol being changed; the protocols still in line keep "Waiting to revoke access".

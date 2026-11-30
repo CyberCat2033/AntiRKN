@@ -224,6 +224,67 @@ void main() {
     );
   }
 
+  testWidgets('a new endpoint takes 443 or 8443, whichever is free there', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(700, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final store = MemoryRunnerJournal();
+    final runner = RunnerController(
+      serverId: 'fixture',
+      transport: () => CertificateTransport(store),
+      identity: () => 'fixture|key',
+      password: () => null,
+      accessFailure: (_) {},
+      store: store,
+    );
+    final network = NetworkController(reader: SampleInventoryReader());
+    addTearDown(network.dispose);
+    late AppLocalizations l;
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('ru'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        theme: AppTheme.create(Brightness.light),
+        home: Builder(
+          builder: (context) {
+            l = AppLocalizations.of(context);
+            return Scaffold(
+              body: ManagedTtDialog(
+                serverId: 'fixture',
+                spec: {
+                  ...fixture.spec(),
+                  'certificateId': '',
+                  'listen': '0.0.0.0',
+                },
+                heldPorts: const [(address: '*', port: 443)],
+                runner: runner,
+                picker: FakeKeyPicker(),
+                network: network,
+                motion: MotionPreference.off,
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final port = find.byKey(const ValueKey('tt-port'));
+    String text() => tester.widget<TextField>(port).controller!.text;
+    expect(text(), '8443');
+    await tester.enterText(find.byKey(const ValueKey('tt-port')), '443');
+    await tester.pumpAndSettle();
+    expect(find.text(l.vpnPortTaken), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('tt-listen')), '::');
+    await tester.pumpAndSettle();
+    expect(text(), '443');
+    await tester.pumpWidget(const SizedBox());
+    runner.dispose();
+  });
+
   testWidgets(
     'Issue stays visible while another server job runs and says why it waits',
     (tester) async {

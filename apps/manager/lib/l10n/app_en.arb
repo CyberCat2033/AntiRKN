@@ -666,6 +666,8 @@
   "vpnFailed": "The operation was not confirmed. Refresh the server status or retry the saved operation.",
   "vpnBusy": "Another operation is still running, so this change was not made. Try again when it finishes.",
   "vpnPortBusy": "The listen address or port is unavailable or conflicts with another inbound.",
+  "vpnPortTaken": "This port is already in use on this address.",
+  "vpnPreferredPortsBusy": "Ports 443 and 8443 are in use on this address. Enter a free port.",
   "vpnPartial": "Some changes may already be applied. Review the saved job and resume it when ready.",
   "vpnApplying": "Applying client access",
   "vpnChecking": "Verifying the applied configuration",

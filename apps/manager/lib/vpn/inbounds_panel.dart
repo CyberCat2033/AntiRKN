@@ -14,6 +14,7 @@ import 'missing_on_server_notice.dart';
 import 'adopt_resource.dart';
 import 'observed_inbound_dialog.dart';
 import 'xhttp_options_editor.dart';
+import 'listen_port_assist.dart';
 import '../runner/runner_controller.dart';
 import '../runner/panel_login_view.dart';
 import 'vpn_plan_view.dart';
@@ -1070,6 +1071,11 @@ class InboundsPanelState extends State<InboundsPanel> {
         motion: motion,
         inbound: inbound,
         defaultEndpoint: serverHost,
+        heldPorts: controller.heldPorts(
+          serverId,
+          software: runner?.software?.call(),
+          own: inbound?.spec,
+        ),
         scanReality: runner?.scanReality,
         findTarget: search == null
             ? null
@@ -1102,6 +1108,7 @@ class InboundForm extends StatefulWidget {
     required this.motion,
     this.inbound,
     this.defaultEndpoint = '',
+    this.heldPorts = const [],
     this.scanReality,
     this.findTarget,
     super.key,
@@ -1112,6 +1119,10 @@ class InboundForm extends StatefulWidget {
   final VlessInbound? inbound;
 
   final String defaultEndpoint;
+
+  /// TCP ports taken on the server, for the listen port (see
+  /// [ListenPortAssist]).
+  final List<HeldPort> heldPorts;
   final Future<Map<String, dynamic>?> Function(String target, String sni)?
   scanReality;
 
@@ -1141,9 +1152,17 @@ class _InboundFormState extends State<InboundForm> {
     ])
       key: TextEditingController(text: '${spec[key]}'),
   };
+  late final ListenPortAssist portAssist;
   @override
   void initState() {
     super.initState();
+    portAssist = ListenPortAssist(
+      listen: fields['listen']!,
+      port: fields['port']!,
+      held: widget.heldPorts,
+      automatic: widget.inbound == null,
+      onChanged: () => setState(() {}),
+    );
     if (spec['transport'] == 'xhttp') {
       spec['xhttp'] = xhttpFormDefaults(spec['xhttp'] as Map? ?? {});
     }
@@ -1218,6 +1237,7 @@ class _InboundFormState extends State<InboundForm> {
 
   @override
   void dispose() {
+    portAssist.dispose();
     for (final field in fields.values) {
       field.dispose();
     }
@@ -1233,6 +1253,7 @@ class _InboundFormState extends State<InboundForm> {
     key: ValueKey('vpn-inbound-$key'),
     controller: fields[key],
     onChanged: (value) {
+      if (key == 'port') setState(portAssist.typed);
       if (key == 'target' || key == 'sni') {
         setState(() {
           scanResult = null;
@@ -1284,7 +1305,12 @@ class _InboundFormState extends State<InboundForm> {
                 controller: fields['listen']!,
                 motion: widget.motion,
               ),
-              field('port', l.vpnPort, number: true),
+              field(
+                'port',
+                l.vpnPort,
+                number: true,
+                error: portAssist.error(l),
+              ),
             ],
           ),
           AppFormSection(

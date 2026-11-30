@@ -3140,6 +3140,18 @@ abstract class AppLocalizations {
   /// **'The listen address or port is unavailable or conflicts with another inbound.'**
   String get vpnPortBusy;
 
+  /// No description provided for @vpnPortTaken.
+  ///
+  /// In en, this message translates to:
+  /// **'This port is already in use on this address.'**
+  String get vpnPortTaken;
+
+  /// No description provided for @vpnPreferredPortsBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Ports 443 and 8443 are in use on this address. Enter a free port.'**
+  String get vpnPreferredPortsBusy;
+
   /// No description provided for @vpnPartial.
   ///
   /// In en, this message translates to:
