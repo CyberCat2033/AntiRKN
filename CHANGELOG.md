@@ -9,6 +9,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 
 - The address sheet of a service form (VLESS, AmneziaWG, TrustTunnel) marks each public IP with the latest IP diagnostics result from this device: reachable, signs of blocking, no connection, error, outdated (older than 7 days) or not checked. A tooltip gives the protocol, the result and the time. A line at the bottom shows when the addresses were checked, explains the icons in use and has "Check", which runs the same diagnostics as the server page.
+- Settings → About shows the app version and build, the platform with CPU and install type, the bundled server runner version and the Mihomo core version. A button copies these details for a bug report, together with the build commit, update channel, OS version, runner release hash and the Flutter and Dart versions.
 
 ### Changed
 

@@ -190,6 +190,10 @@ if [ -z "$DEFINES_FILE" ]; then
 fi
 
 EXTRA_BUILD_ARGS=()
+# Settings → About shows the commit, as in CI builds.
+if COMMIT="$(git -C "$ROOT_DIR" rev-parse HEAD 2>/dev/null)"; then
+  EXTRA_BUILD_ARGS+=("--dart-define=ANTIRKN_COMMIT=$COMMIT")
+fi
 if [ -n "$DEFINES_FILE" ]; then
   if [ -f "$DEFINES_FILE" ]; then
     EXTRA_BUILD_ARGS+=("--dart-define-from-file=$DEFINES_FILE")
