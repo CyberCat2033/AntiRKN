@@ -38,6 +38,9 @@ class UpgradeRemote extends f.Remote {
   String candidateVersion = '26.9.9';
   String? operationId;
   final calls = <String>[];
+
+  /// Holds the plan reply, as a slow server would.
+  Completer<void>? planGate;
   @override
   Future<RunnerResponse> request(
     RunnerRequest request,
@@ -53,6 +56,7 @@ class UpgradeRemote extends f.Remote {
     final id = r['id'] as String;
     Map<String, Object?> value = {};
     if (a == 'xray_check_plan') {
+      await planGate?.future;
       value = {
         'supported': supported,
         'available': available,
@@ -704,6 +708,30 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       versions.dispose();
     });
+  });
+  testWidgets('reading the plan on opening is not an update in progress', (
+    tester,
+  ) async {
+    await tester.runAsync(setup);
+    final gate = remote.planGate = Completer<void>();
+    await tester.pumpWidget(
+      MaterialApp(
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(
+          body: XrayUpgradeView(runner: runner, vpn: vpn, host: '192.0.2.1'),
+        ),
+      ),
+    );
+    await tester.pump();
+    // initState asked for the plan and it has not arrived: the 3x-ui / Xray
+    // card stays idle, not "Checking connections before updating".
+    expect(remote.calls, contains('xray_check_plan'));
+    expect(runner.xrayVersionChoice!.runningPhase(), isNull);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(runner.xrayVersionChoice!.runningPhase(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
   testWidgets('Update installs the shown release, not the pinned one', (
     tester,

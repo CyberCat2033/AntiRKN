@@ -39,6 +39,10 @@ class _XrayUpgradeViewState extends State<XrayUpgradeView>
   /// until dismissed.
   bool _shown = false;
 
+  /// Update was pressed and its plan is still being read: shown as the
+  /// first step of the run. The background read on opening is not.
+  bool _starting = false;
+
   /// Component upgrades check their connections through the same VPN side.
   DeviceUpgradeChecks _deviceChecks(
     CancellationToken token,
@@ -63,9 +67,10 @@ class _XrayUpgradeViewState extends State<XrayUpgradeView>
   );
 
   /// The server runs or recovers a transaction, or this device drives one.
+  /// A plain [XrayUpgradeController.inspect] is not a run.
   bool get _inProgress =>
       c.running ||
-      c.busy ||
+      _starting ||
       (_active.contains(c.phase) && c.phase != 'recovery_required');
 
   /// The card that draws the progress listens to the runner, not to [c].
@@ -98,7 +103,22 @@ class _XrayUpgradeViewState extends State<XrayUpgradeView>
     if (!mounted || !await showPanelLogin(context, widget.runner) || !mounted) {
       return;
     }
-    setState(() => _shown = true);
+    setState(() {
+      _shown = true;
+      _starting = true;
+    });
+    _bump();
+    try {
+      await _updateTo(version);
+    } finally {
+      if (mounted) {
+        setState(() => _starting = false);
+        _bump();
+      }
+    }
+  }
+
+  Future<void> _updateTo(String version) async {
     if (c.plan == null) await c.inspect();
     if (!mounted) return;
     final updates = ComponentUpdatesScope.of(context);
