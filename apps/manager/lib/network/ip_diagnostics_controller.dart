@@ -250,7 +250,13 @@ class IpDiagnosticsController extends ChangeNotifier {
     };
     history = [
       snapshot,
-      ...history.where((h) => h['startedAt'] != snapshot['startedAt']),
+      // One run is one server at one start time: another server's run with
+      // the same start must stay.
+      ...history.where(
+        (h) =>
+            h['startedAt'] != snapshot['startedAt'] ||
+            h['serverKey'] != snapshot['serverKey'],
+      ),
     ].take(5).toList();
     final encoded = jsonEncode(history);
     _writes = _writes.then((_) async {

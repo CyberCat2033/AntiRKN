@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:antirkn_design_system/antirkn_design_system.dart';
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:antirkn_manager/app_strings.dart';
@@ -154,6 +155,51 @@ void main() {
       restored.dispose();
     },
   );
+  group('history of runs sharing one start time', () {
+    final fixed = DateTime.utc(2026, 9, 17, 12);
+    late IpDiagnosticsController same;
+    setUp(() {
+      same = IpDiagnosticsController(
+        engine: IpDiagnosticEngine(
+          transport: probes,
+          controls: defaultIpControls(),
+          clock: () => fixed,
+        ),
+        store: settings,
+      );
+    });
+    tearDown(() => same.dispose());
+    List<Object?> stored() =>
+        jsonDecode(settings.values['ipDiagnosticHistory'] as String) as List;
+
+    test('two servers with an identical start keep both entries', () async {
+      await same.ready;
+      await same.start(server(id: 'a'), IpProbeKind.tcp);
+      await same.start(server(id: 'b'), IpProbeKind.tcp);
+      expect(same.history, hasLength(2));
+      expect(stored(), hasLength(2));
+      expect(same.resultFor(server(id: 'a'), '93.184.215.15'), isNotNull);
+      expect(same.resultFor(server(id: 'b'), '93.184.215.15'), isNotNull);
+    });
+
+    test('the saves of one run replace each other', () async {
+      await same.ready;
+      await same.start(server(id: 'a'), IpProbeKind.tcp);
+      await same.start(server(id: 'a'), IpProbeKind.tcp);
+      expect(same.history, hasLength(1));
+      expect(stored(), hasLength(1));
+      expect(same.history.single['stage'], 'complete');
+    });
+
+    test('only the five latest entries are kept', () async {
+      await same.ready;
+      for (var i = 0; i < 7; i++) {
+        await same.start(server(id: 's$i'), IpProbeKind.tcp);
+      }
+      expect(same.history, hasLength(5));
+      expect(stored(), hasLength(5));
+    });
+  });
   test('conflicting server operation prevents all probes', () async {
     var left = 0;
     final locked = IpDiagnosticsController(
