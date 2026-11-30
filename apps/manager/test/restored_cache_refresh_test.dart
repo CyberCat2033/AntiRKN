@@ -9,6 +9,7 @@ import 'auto_sync_test.dart' show Settings;
 import 'vpn_controller_test.dart'
     show MemoryVpn, Remote, alice, bob, inbound, panel, template;
 import 'package:antirkn_manager/vpn/vpn_controller.dart';
+import 'awg_test.dart' as awg;
 
 /// A device that pulled the snapshot: intent and bindings, no observations
 /// for server one, a dated cache for server two.
@@ -189,6 +190,204 @@ void main() {
       refresh.dispose();
     },
   );
+
+  group('expected targets, not only saved observations', () {
+    Future<VpnController> loaded(
+      VpnWorkspace workspace, {
+      VpnRemote? Function(String target)? remote,
+    }) async {
+      final store = MemoryVpn()
+        ..raw = workspace.encode()
+        ..revision = 1;
+      final vpn = VpnController(
+        repository: store,
+        template: () => template,
+        remote: remote ?? (_) => null,
+        remoteIssue: (_) => 'vpn_panel_login',
+        timer: (d, f) => Timer(Duration.zero, () {}),
+      );
+      await vpn.load();
+      return vpn;
+    }
+
+    final since = DateTime.utc(2026, 11, 30, 12);
+    VpnWorkspace pulled({
+      Map<String, Map<String, dynamic>> servers = const {},
+      bool awgToo = false,
+    }) => VpnWorkspace(
+      id: 'c' * 32,
+      users: [VpnUser(id: alice, login: 'alice', name: 'Alice')],
+      inbounds: [inbound('one', '1' * 32)],
+      awgInterfaces: [
+        if (awgToo) AwgInterface(serverId: 'one', spec: awg.spec()),
+      ],
+      servers: servers,
+    );
+
+    test('a resource without a saved observation is not fresh', () async {
+      final vpn = await loaded(pulled());
+      expect(vpn.serverObservedSince('one', since), isFalse);
+      expect(vpn.serverObservedAt('one'), isNull);
+      // A server with neither resources nor observations has nothing to read.
+      expect(vpn.serverObservedSince('gone', since), isTrue);
+      vpn.dispose();
+    });
+
+    test('every protocol of a server must be read after the pull', () async {
+      final read = {
+        'identity': 'identity-one',
+        'panelId': panel,
+        'verifiedAt': '2026-11-30T12:00:01.000Z',
+      };
+      final vpn = await loaded(pulled(servers: {'one': read}, awgToo: true));
+      expect(vpn.serverObservedSince('one', since), isFalse);
+      expect(vpn.serverObservedAt('one'), isNull);
+      vpn.dispose();
+      final both = await loaded(
+        pulled(
+          servers: {
+            'one': read,
+            awgTarget('one'): {
+              ...read,
+              'verifiedAt': '2026-11-30T11:59:00.000Z',
+            },
+          },
+          awgToo: true,
+        ),
+      );
+      // An observation older than the pull does not count; the date shown
+      // is the oldest one.
+      expect(both.serverObservedSince('one', since), isFalse);
+      expect(both.serverObservedAt('one'), DateTime.utc(2026, 11, 30, 11, 59));
+      both.dispose();
+    });
+
+    test(
+      'a server read failure keeps a never-observed server listed',
+      () async {
+        final vpn = await loaded(pulled());
+        final settings = Settings()
+          ..values[restoredCacheSetting] = jsonEncode(['one']);
+        final refresh = RestoredCacheRefresh(
+          settings: settings,
+          connect: (_) async => true,
+          refresh: vpn.refreshConnectedInBackground,
+          observedSince: vpn.serverObservedSince,
+          observedAt: vpn.serverObservedAt,
+          known: (_) => true,
+          retryDelay: Duration.zero,
+        );
+        await refresh.start();
+        expect(refresh.failed, {'one'});
+        expect(refresh.issues, {'one': 'vpn_panel_login'});
+        expect(jsonDecode(settings.values[restoredCacheSetting]!), ['one']);
+        vpn.dispose();
+        refresh.dispose();
+      },
+    );
+
+    test('a resource never observed here is read and then settled', () async {
+      final store = MemoryVpn()
+        ..raw = pulled().encode()
+        ..revision = 1;
+      final transport = Remote(store)
+        ..customState = [
+          {
+            'id': '1' * 32,
+            'workspaceId': 'c' * 32,
+            'spec': inbound('one', '1' * 32).spec,
+            'confirmed': true,
+            'revision': 'f' * 64,
+            'clients': <Object>[],
+          },
+        ];
+      final vpn = VpnController(
+        repository: store,
+        template: () => template,
+        remote: (id) => id == 'one'
+            ? VpnRemote(
+                transport: transport,
+                panelId: panel,
+                identity: 'identity-one',
+              )
+            : null,
+        timer: (d, f) => Timer(Duration.zero, () {}),
+      );
+      await vpn.load();
+      final started = DateTime.now().toUtc();
+      final issues = await vpn.refreshConnectedInBackground(['one']);
+      expect(issues, isEmpty);
+      expect(transport.actions, everyElement('vless_state'));
+      expect(vpn.serverObservedSince('one', started), isTrue);
+      vpn.dispose();
+    });
+  });
+
+  group('a closed owner writes nothing late', () {
+    for (final stage in ['connect', 'read', 'retry']) {
+      test('closed while waiting for $stage', () async {
+        final settings = Settings()
+          ..values[restoredCacheSetting] = jsonEncode(['one']);
+        final gate = Completer<void>();
+        var observed = false;
+        final refresh = RestoredCacheRefresh(
+          settings: settings,
+          connect: (_) async {
+            if (stage == 'connect') await gate.future;
+            return true;
+          },
+          refresh: (_) async {
+            if (stage == 'read') await gate.future;
+            return const {};
+          },
+          observedSince: (_, _) => observed,
+          observedAt: (_) => null,
+          known: (_) => true,
+          retryDelay: stage == 'retry'
+              ? const Duration(milliseconds: 50)
+              : Duration.zero,
+        );
+        final running = refresh.start();
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        refresh.dispose();
+        // The next session lists its own servers under the same key.
+        settings.values[restoredCacheSetting] = jsonEncode(['one', 'three']);
+        observed = true;
+        if (!gate.isCompleted) gate.complete();
+        await running;
+        expect(jsonDecode(settings.values[restoredCacheSetting]!), [
+          'one',
+          'three',
+        ]);
+      });
+    }
+
+    test('a settled server leaves the servers listed meanwhile', () async {
+      final settings = Settings()
+        ..values[restoredCacheSetting] = jsonEncode(['one']);
+      final gate = Completer<void>();
+      final refresh = RestoredCacheRefresh(
+        settings: settings,
+        connect: (_) async => true,
+        refresh: (_) async {
+          await gate.future;
+          return const {};
+        },
+        observedSince: (_, _) => true,
+        observedAt: (_) => null,
+        known: (_) => true,
+        retryDelay: Duration.zero,
+      );
+      final running = refresh.start();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      // A restore from a backup lists another server while one is read.
+      settings.values[restoredCacheSetting] = jsonEncode(['one', 'two']);
+      gate.complete();
+      await running;
+      expect(jsonDecode(settings.values[restoredCacheSetting]!), ['two']);
+      refresh.dispose();
+    });
+  });
 
   // `null`: the record keeps the operation as the last owner but no job at
   // all (a target the operation did not touch, or a forgotten job).

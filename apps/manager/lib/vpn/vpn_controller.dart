@@ -2383,19 +2383,33 @@ class VpnController extends ChangeNotifier {
               .map((r) => r.id);
   }
 
-  Iterable<MapEntry<String, Map<String, dynamic>>> _physicalRecords(
-    String serverId,
-  ) => workspace.servers.entries.where(
-    (entry) => vpnServerId(entry.key) == serverId,
+  /// The targets of [serverId] this device must have read: every saved
+  /// observation and every live resource, even one never read here (a pulled
+  /// snapshot brings resources without their observations). Empty only when
+  /// the server has neither.
+  Set<String> _expectedTargets(String serverId) => {
+    for (final target in workspace.servers.keys)
+      if (vpnServerId(target) == serverId) target,
+    if (workspace.inbounds.any((r) => r.serverId == serverId && !r.deleted))
+      serverId,
+    if (workspace.awgInterfaces.any(
+      (r) => r.serverId == serverId && !r.deleted,
+    ))
+      awgTarget(serverId),
+    if (workspace.ttEndpoints.any((r) => r.serverId == serverId && !r.deleted))
+      ttTarget(serverId),
+  };
+
+  DateTime? _observedAt(String target) => DateTime.tryParse(
+    workspace.servers[target]?['verifiedAt'] as String? ?? '',
   );
 
-  /// Whether every saved target of [serverId] was read from the server at or
-  /// after [since]. A server without targets has nothing to read.
+  /// Whether every expected target of [serverId] was read from the server at
+  /// or after [since]. Only a server with no targets at all has nothing to
+  /// read; a resource without a saved observation is not read yet.
   bool serverObservedSince(String serverId, DateTime since) =>
-      _physicalRecords(serverId).every((entry) {
-        final at = DateTime.tryParse(
-          entry.value['verifiedAt'] as String? ?? '',
-        );
+      _expectedTargets(serverId).every((target) {
+        final at = _observedAt(target);
         return at != null && !at.isBefore(since);
       });
 
@@ -2403,8 +2417,8 @@ class VpnController extends ChangeNotifier {
   /// Null when some target of it was never read on this device.
   DateTime? serverObservedAt(String serverId) {
     DateTime? oldest;
-    for (final entry in _physicalRecords(serverId)) {
-      final at = DateTime.tryParse(entry.value['verifiedAt'] as String? ?? '');
+    for (final target in _expectedTargets(serverId)) {
+      final at = _observedAt(target);
       if (at == null) return null;
       if (oldest == null || at.isBefore(oldest)) oldest = at;
     }
@@ -2435,9 +2449,8 @@ class VpnController extends ChangeNotifier {
     await _run((token) async {
       ran = true;
       final targets = <String>[];
-      for (final target in workspace.servers.keys) {
+      for (final target in {for (final id in ids) ..._expectedTargets(id)}) {
         final server = vpnServerId(target);
-        if (!ids.contains(server)) continue;
         if (_followsRunningOperation(target)) {
           issues[server] ??= 'vpn_observing';
           syncDiag('vpn_refresh target=$target skip=observing');

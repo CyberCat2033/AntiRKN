@@ -95,9 +95,12 @@ class RestoredCacheRefresh extends ChangeNotifier {
         final isKnown = known(id);
         final issue = isKnown ? await _read(id, since) : null;
         syncDiag('cache_refresh done server=$id known=$isKnown issue=$issue');
+        // A closed owner publishes nothing: the mark may belong to the next
+        // session by now.
+        if (_disposed) return;
         if (issue == null) {
           pending.remove(id);
-          await _save();
+          await _settled(id);
         } else {
           failed.add(id);
           issues[id] = issue;
@@ -140,12 +143,22 @@ class RestoredCacheRefresh extends ChangeNotifier {
     return issue;
   }
 
-  Future<void> _save() async {
+  Future<void> _saving = Future<void>.value();
+
+  /// Removes [id] from the stored mark as it is now, not as this run read it:
+  /// a restore or another owner may have listed servers meanwhile. Writes
+  /// of one run go one after another.
+  Future<void> _settled(String id) => _saving = _saving.then((_) async {
     try {
-      final rest = pending.toList()..sort();
-      await settings.writeSetting(restoredCacheSetting, jsonEncode(rest));
+      final raw = await settings.readSetting(restoredCacheSetting);
+      final listed = raw == null || raw.isEmpty
+          ? <String>[]
+          : List<String>.from(jsonDecode(raw) as List);
+      if (_disposed || !listed.remove(id)) return;
+      listed.sort();
+      await settings.writeSetting(restoredCacheSetting, jsonEncode(listed));
     } catch (_) {}
-  }
+  });
 
   void _notify() {
     if (!_disposed) notifyListeners();
