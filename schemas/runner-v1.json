@@ -77,6 +77,7 @@
           "egress_check",
           "egress_access_plan",
           "egress_access_read",
+          "egress_access_link",
           "relay_state",
           "relay_plan",
           "relay_link",
@@ -449,6 +450,11 @@
         "version",
         "action",
         "id"
+      ],
+      "egress_access_link": [
+        "version",
+        "action",
+        "payload"
       ],
       "relay_state": [
         "version",

@@ -6,6 +6,7 @@ the runner's root-only state directory; events contain stable codes only.
 import copy
 import hashlib
 import json
+import re
 from pathlib import Path
 import time
 
@@ -34,7 +35,7 @@ def public(info=None):
     info = load() if info is None else info
     if info is None: return dict(enabled=False, observedHash=digest(None))
     result = {k: info[k] for k in ('enabled', 'name', 'host', 'port', 'transport', 'security', 'uri',
-                               'socksPort', 'lastCheck', 'phase') if k in info}
+                               'socksPort', 'lastCheck', 'phase', 'origin') if k in info}
     result['observedHash'] = digest(info)
     return result
 
@@ -152,16 +153,29 @@ def choose_port(preferred, occupied=()):
     raise EgressError('egress_port_busy')
 
 
+def origin(value, enabled):
+    """Where the app issued the link: a catalog server and its panel
+    inbound. The app follows later edits of that inbound with it."""
+    if not enabled or not isinstance(value, dict) or set(value) != {'server', 'panelId', 'inboundId'}:
+        raise ValueError()
+    if not isinstance(value['server'], str) or not re.fullmatch(r'[A-Za-z0-9_:-]{1,128}', value['server']):
+        raise ValueError()
+    if not isinstance(value['panelId'], str) or not re.fullmatch('[a-f0-9]{32}', value['panelId']):
+        raise ValueError()
+    if type(value['inboundId']) is not int or value['inboundId'] < 1: raise ValueError()
+
+
 def decode(req):
     try:
         p = json.loads(req['payload'])
-        if set(p) != {'panelId', 'enabled', 'uri', 'socksPort', 'observedHash'}: raise ValueError()
+        if set(p) - {'origin'} != {'panelId', 'enabled', 'uri', 'socksPort', 'observedHash'}: raise ValueError()
         if type(p['enabled']) is not bool or type(p['socksPort']) is not int: raise ValueError()
         if p['socksPort'] != 0 and not 1024 <= p['socksPort'] <= 65535: raise ValueError()
         if not isinstance(p['uri'], str) or len(p['uri']) > 16384: raise ValueError()
         from tt_common import identifier
         identifier(p['panelId'])
         if p['enabled']: parse_link(p['uri'])
+        if 'origin' in p: origin(p['origin'], p['enabled'])
         return p
     except (ValueError, TypeError, KeyError): raise EgressError() from None
 
@@ -212,6 +226,7 @@ def prepare(store, req):
                 ttOriginal=original if connection else {}, owned=owned, phase='applying', uri=p['uri'] if connection else '',
                 previousInterfaces=(old or {}).get('interfaces', []))
     if connection: info.update({k: connection[k] for k in ('name', 'host', 'port', 'transport', 'security')})
+    if 'origin' in p: info['origin'] = p['origin']
     plan = dict(before=template, after=desired, testUrl=test_url, old=old, new=info, tt=changes,
                 requestHash=digest(req['payload']))
     plan['fingerprint'] = digest(plan)

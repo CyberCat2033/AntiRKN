@@ -109,8 +109,9 @@ class TransactionTests(unittest.TestCase):
 
     def write(self, api, config, url): self.config = copy.deepcopy(config)
 
-    def request(self, key, enabled=True):
+    def request(self, key, enabled=True, origin=None):
         p = dict(panelId='a' * 32, enabled=enabled, uri=LINK if enabled else '', socksPort=0, observedHash=e.public()['observedHash'])
+        if origin is not None: p['origin'] = origin
         req = dict(version=1, action='submit', id=key * 32, kind='egress_apply', count=3, interval=1, payload=json.dumps(p))
         req['fingerprint'] = e.plan(self.store, req)['fingerprint']
         self.assertEqual(self.store.request(req)['code'], 'ok')
@@ -216,6 +217,25 @@ class TransactionTests(unittest.TestCase):
         task.rollback()
         self.assertEqual(len(restarts), 1)
 
+    def test_origin_is_kept_with_the_exit_and_dropped_with_a_plain_link(self):
+        origin = dict(server='server-b', panelId='c' * 32, inboundId=7)
+        req = self.request('b', origin=origin)
+        self.assertEqual(self.finish(req)['status'], 'succeeded')
+        self.assertEqual(e.public()['origin'], origin)
+        # A pasted link has no origin: the earlier one is not carried over.
+        self.assertEqual(self.finish(self.request('c'))['status'], 'succeeded')
+        self.assertNotIn('origin', e.public())
+
+    def test_malformed_origin_or_origin_without_exit_is_invalid(self):
+        good = dict(server='server-b', panelId='c' * 32, inboundId=7)
+        for enabled, origin in ((False, good), (True, {**good, 'inboundId': 0}), (True, {**good, 'server': 'a b'}),
+                                (True, {**good, 'extra': 1}), (True, 'server-b')):
+            p = dict(panelId='a' * 32, enabled=enabled, uri=LINK if enabled else '', socksPort=0,
+                     observedHash=e.public()['observedHash'], origin=origin)
+            with self.assertRaises(e.EgressError) as error:
+                e.decode(dict(payload=json.dumps(p)))
+            self.assertEqual(error.exception.code, 'egress_invalid')
+
     def test_changed_state_or_panel_between_plan_and_apply_is_rejected(self):
         req = self.request('b')
         self.config['routing']['rules'].append(dict(outboundTag='direct', network='tcp'))
@@ -291,6 +311,62 @@ class NetworkTests(unittest.TestCase):
             return type('Result', (), dict(returncode=0, stdout=b''))()
         with patch.object(n, 'run', run), self.assertRaises(c.EgressError):
             n.intact(dict(interfaces=['awg0'], transparentPort=1081))
+
+
+class AccessLinkTests(unittest.TestCase):
+    """egress_access_link: the issued client's link for the inbound as it is now."""
+    CLIENT = dict(id='11111111-2222-4333-8444-555555555555', email='ar_egress_fixture', enable=True, flow='')
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.store = Store(self.root)
+        stream = dict(network='tcp', security='tls', tlsSettings=dict(serverName='one.example', alpn=['h2']))
+        self.row = dict(id=3, protocol='vless', enable=True, remark='exit', listen='', port=443, tag='inbound-443',
+                        streamSettings=json.dumps(stream), settings=json.dumps(dict(
+                            clients=[dict(id='foreign-uuid', email='someone', enable=True), self.CLIENT],
+                            decryption='none', fallbacks=[])))
+        test = self
+        class API:
+            def call(self, path, value=None):
+                assert path == '/panel/api/inbounds/get/3', path
+                return copy.deepcopy(test.row)
+        self.stack = [patch.object(a, 'ROOT', self.root / 'egress-access'), patch.object(vless, 'panel_for', return_value=API())]
+        for obj in self.stack: obj.start()
+        a.save_record(dict(key=vless.digest(['a' * 32, 3, 'server-a']), panelId='a' * 32, inboundId=3, client=self.CLIENT))
+
+    def tearDown(self):
+        for obj in reversed(self.stack): obj.stop()
+        self.store.close(); self.temp.cleanup()
+
+    def link(self, source='server-a'):
+        response = self.store.request(dict(version=1, action='egress_access_link', payload=json.dumps(dict(
+            panelId='a' * 32, inboundId=3, source=source, endpoint='203.0.113.7', externalPort=443))))
+        return response['code'], (response.get('egress') or {}).get('uri')
+
+    def test_link_follows_the_inbound_and_keeps_the_client(self):
+        code, uri = self.link()
+        self.assertEqual(code, 'ok')
+        self.assertTrue(uri.startswith('vless://' + self.CLIENT['id'] + '@203.0.113.7:443?'))
+        self.assertNotIn('#', uri)
+        self.assertIn('sni=one.example', uri)
+        stream = dict(network='tcp', security='tls', tlsSettings=dict(serverName='two.example', alpn=['h2']))
+        self.row['streamSettings'] = json.dumps(stream)
+        code, changed = self.link()
+        self.assertEqual(code, 'ok')
+        self.assertNotEqual(changed, uri)
+        self.assertTrue(changed.startswith('vless://' + self.CLIENT['id'] + '@'))
+        self.assertIn('sni=two.example', changed)
+        c.parse_link(changed)
+
+    def test_another_source_or_a_removed_client_is_missing(self):
+        self.assertEqual(self.link('server-c'), ('missing', None))
+        settings = json.loads(self.row['settings'])
+        settings['clients'] = settings['clients'][:1]
+        self.row['settings'] = json.dumps(settings)
+        self.assertEqual(self.link(), ('missing', None))
+        self.row = {**self.row, 'settings': json.dumps({**settings, 'clients': [self.CLIENT]}), 'enable': False}
+        self.assertEqual(self.link(), ('missing', None))
 
 
 class ServiceAccessTests(unittest.TestCase):
