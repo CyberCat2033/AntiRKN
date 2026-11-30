@@ -4,6 +4,9 @@ import 'package:antirkn_profile_compiler/antirkn_profile_compiler.dart';
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:flutter/foundation.dart';
 
+/// The base config shipped with the app. The README links the same file.
+const defaultTemplateAsset = 'assets/templates/default.yml';
+
 typedef PreviewTemplate =
     Future<ProfileResult> Function(String, List<ProxyDescriptor>);
 
@@ -16,13 +19,23 @@ ProfileResult _preview((String, List<ProxyDescriptor>) input) =>
     const ProfileCompiler().preview(template: input.$1, proxies: input.$2);
 
 class TemplateController extends ChangeNotifier {
+  /// A blank stored [source] means no file was chosen: the built-in
+  /// [defaultSource] is used and nothing is stored for it.
   TemplateController({
-    required this.source,
+    required String source,
     required this.previewTemplate,
+    this.defaultSource = '',
     this.pickTemplate,
     this.draftStore,
     this.coreValidator,
-  });
+  }) : _custom = source.trim().isNotEmpty,
+       source = source.trim().isNotEmpty ? source : defaultSource;
+
+  /// The base config shipped with the app; empty when there is none.
+  final String defaultSource;
+
+  /// The source is the user's own file rather than [defaultSource].
+  bool _custom;
   final TemplateDraftStore? draftStore;
   bool savingDraft = false;
   bool draftSaveFailed = false;
@@ -52,8 +65,15 @@ class TemplateController extends ChangeNotifier {
   int _revision = 0;
   bool _disposed = false;
 
+  /// The built-in base config is in use.
+  bool get usesDefault => !_custom && defaultSource.isNotEmpty;
+
+  /// The user's own file can be replaced by the built-in base config.
+  bool get canReset => _custom && defaultSource.isNotEmpty;
+
   void edit(String value) {
     source = value;
+    _custom = true;
     coreCheck = null;
     persistDraft();
     _changed();
@@ -79,6 +99,7 @@ class TemplateController extends ChangeNotifier {
       coreCheck = check;
       // The selected content becomes an independent in-memory editor draft.
       source = imported.source;
+      _custom = true;
       importedName = imported.name;
       persistDraft();
       _changed();
@@ -97,6 +118,22 @@ class TemplateController extends ChangeNotifier {
         notifyListeners();
       }
     }
+  }
+
+  /// Replaces the user's file with the built-in base config. The stored
+  /// draft is cleared, so the base config of the installed app version is
+  /// used from then on.
+  Future<void> resetToDefault() async {
+    if (!canReset || importing || busy) return;
+    source = defaultSource;
+    _custom = false;
+    importedName = null;
+    importError = null;
+    coreRejection = null;
+    coreCheck = null;
+    persistDraft();
+    _changed();
+    await refresh();
   }
 
   Future<CoreConfigCheck?> _checkCore(String yaml) async {
@@ -125,7 +162,7 @@ class TemplateController extends ChangeNotifier {
   Future<void> persistDraft() {
     final store = draftStore;
     if (store == null) return Future.value();
-    final text = source;
+    final text = _custom ? source : '';
     final revision = ++_draftRevision;
     savingDraft = true;
     draftSaveFailed = false;

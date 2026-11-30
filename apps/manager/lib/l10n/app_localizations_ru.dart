@@ -4840,6 +4840,26 @@ class AppLocalizationsRu extends AppLocalizations {
   String get templateReplace => 'Заменить';
 
   @override
+  String get templateDefaultTitle => 'Конфиг AntiRKN по умолчанию';
+
+  @override
+  String get templateReset => 'Сбросить к конфигу по умолчанию';
+
+  @override
+  String get templateResetHelp =>
+      'Заменить свой файл конфигом, встроенным в AntiRKN';
+
+  @override
+  String get templateResetTitle => 'Сбросить базовый конфиг?';
+
+  @override
+  String get templateResetMessage =>
+      'Ваш файл будет заменён конфигом AntiRKN по умолчанию, и профили клиентов будут собираться из него. Сохраните копию своего файла, если он ещё понадобится.';
+
+  @override
+  String get templateResetConfirm => 'Сбросить';
+
+  @override
   String get publicationDriveTitle => 'Публикация в Google Drive';
 
   @override

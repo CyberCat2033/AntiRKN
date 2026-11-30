@@ -4824,6 +4824,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get templateReplace => 'Replace';
 
   @override
+  String get templateDefaultTitle => 'AntiRKN default config';
+
+  @override
+  String get templateReset => 'Reset to the default config';
+
+  @override
+  String get templateResetHelp =>
+      'Replace your file with the config built into AntiRKN';
+
+  @override
+  String get templateResetTitle => 'Reset the base config?';
+
+  @override
+  String get templateResetMessage =>
+      'Your file will be replaced with the AntiRKN default config, and client profiles will be built from it. Keep a copy of your file if you still need it.';
+
+  @override
+  String get templateResetConfirm => 'Reset';
+
+  @override
   String get publicationDriveTitle => 'Publication in Google Drive';
 
   @override

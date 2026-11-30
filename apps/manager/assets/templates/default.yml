@@ -1,0 +1,310 @@
+# ============================================================
+#  AntiRKN — базовый шаблон Mihomo по умолчанию
+#  Прокси (VLESS, AmneziaWG, TrustTunnel) приложение добавляет само
+#  в раздел proxies; остальной текст переходит в профиль клиента без изменений.
+# ============================================================
+# Порты закрыты для защиты от сканирования извне и утечек
+mixed-port: 0
+redir-port: 0
+tproxy-port: 0
+port: 0
+socks-port: 0
+
+allow-lan: false
+bind-address: "127.0.0.1"
+mode: rule
+log-level: warning
+ipv6: false
+
+# Производительность и энергоэффективность
+find-process-mode: off
+unified-delay: false
+tcp-concurrent: true
+disable-keep-alive: false
+
+# Режим TUN (Mixed Stack — стабилен и универсален для PC и Android)
+tun:
+  enable: true
+  stack: mixed
+  auto-route: true
+  auto-detect-interface: true
+  dns-hijack:
+    - any:53
+    - tcp://any:53
+  strict-route: true
+  mtu: 1420
+  udp-timeout: 120
+
+profile:
+  store-selected: true
+  store-fake-ip: true
+
+# ============================================================
+#  Hosts
+# ============================================================
+hosts:
+  "dns.google": [8.8.8.8, 8.8.4.4]
+  "cloudflare-dns.com": [1.1.1.1, 1.0.0.1]
+  "common.dot.dns.yandex.net": [77.88.8.8, 77.88.8.1]
+
+# ============================================================
+#  DNS (Fake-IP с ARC-кэшированием, DoT без HTTP/2 PING и Split-DNS)
+# ============================================================
+dns:
+  enable: true
+  ipv6: false
+  use-system-hosts: false
+  use-hosts: true
+  respect-rules: true
+  cache-algorithm: arc
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  fake-ip-ttl: 300
+  fake-ip-filter-mode: blacklist
+  fake-ip-filter:
+    - "+.lan"
+    - "+.local"
+    - "+.localdomain"
+    - "+.home.arpa"
+    - "+.home"
+    - "+.localhost"
+    # Captive Portal (Windows, Android, iOS/macOS)
+    - "+.msftconnecttest.com"
+    - "+.msftncsi.com"
+    - "connectivitycheck.gstatic.com"
+    - "captive.apple.com"
+    # NTP и STUN
+    - "time.*.com"
+    - "time.*.gov"
+    - "time.*.apple.com"
+    - "stun.*.*"
+    - "stun.*.*.*"
+    # Игровые сервисы, клиенты и пуш-уведомления
+    - "+.srv.nintendo.net"
+    - "+.stun.playstation.net"
+    - "xbox.*.microsoft.com"
+    - "+.xboxlive.com"
+    - "+.battlenet.com.cn"
+    - "+.battlenet.com"
+    - "+.blzstatic.cn"
+    - "localhost.ptlogin2.qq.com"
+    - "+.market.xiaomi.com"
+    - "+.push.apple.com"
+    - "+.mtalk.google.com"
+
+  default-nameserver:
+    - 77.88.8.8
+    - 77.88.8.1
+
+  proxy-server-nameserver:
+    - https://common.dot.dns.yandex.net/dns-query
+    - 77.88.8.8
+
+  # DoT вместо DoH исключает периодические 30-секундные PING-пакеты Go в режиме ожидания
+  nameserver:
+    - tls://dns.google
+    - tls://cloudflare-dns.com
+
+  # Локальный резолв для DIRECT (ближайшие кэш-серверы CDN в РФ)
+  direct-nameserver-follow-policy: true
+  direct-nameserver:
+    - https://common.dot.dns.yandex.net/dns-query
+    - 77.88.8.8
+
+  nameserver-policy:
+    # Локальные домены — системному резолверу роутера: без утечки в DoT и с работающей LAN
+    "+.lan,+.local,+.localdomain,+.home.arpa,+.home,+.localhost": system
+    "rule-set:geosite-ru":
+      - https://common.dot.dns.yandex.net/dns-query
+    "+.ru,+.su,+.xn--p1ai":
+      - https://common.dot.dns.yandex.net/dns-query
+
+# ============================================================
+#  Sniffer (для приложений с прямыми IP и встроенным DoH)
+# ============================================================
+sniffer:
+  enable: true
+  force-dns-mapping: true
+  parse-pure-ip: true
+  override-destination: false
+  sniff:
+    HTTP:
+      ports: [80]
+    TLS:
+      ports: [443, 8443]
+  skip-dst-address:
+    - 127.0.0.0/8
+    - 192.168.0.0/16
+    - 10.0.0.0/8
+    - 172.16.0.0/12
+    - 100.64.0.0/10
+    - 169.254.0.0/16
+    - 224.0.0.0/4
+    - fc00::/7
+    - fe80::/10
+    # Telegram (MTProto не TLS)
+    - 91.105.192.0/23
+    - 91.108.4.0/22
+    - 91.108.56.0/22
+    - 149.154.160.0/20
+  skip-domain:
+    - "+.apple.com"
+    - "+.mtalk.google.com"
+    - "+.local"
+    - "+.lan"
+    - "Mijia Cloud"
+
+# ============================================================
+#  Proxies — заполняет приложение
+# ============================================================
+proxies: []
+
+# ============================================================
+#  Proxy groups (быстрые узлы в приоритете, AmneziaWG — скрытый резерв)
+# ============================================================
+proxy-groups:
+  # Основной пул: VLESS, TrustTunnel и другие, кроме WireGuard/AmneziaWG
+  - name: Fast_Nodes
+    type: fallback
+    url: "http://www.gstatic.com/generate_204"
+    expected-status: 204
+    include-all-proxies: true
+    exclude-type: "WireGuard"
+    empty-fallback: REJECT
+    interval: 600
+    timeout: 3000
+    max-failed-times: 4
+    lazy: true
+
+  # Скрытый резерв: узлы AmneziaWG, которые добавляет приложение
+  - name: AmneziaWG
+    type: fallback
+    url: "http://www.gstatic.com/generate_204"
+    expected-status: 204
+    include-all-proxies: true
+    filter: "^AmneziaWG-"
+    empty-fallback: REJECT
+    interval: 600
+    timeout: 3000
+    max-failed-times: 4
+    lazy: true
+    hidden: true
+
+  # Главная группа: Fast_Nodes, при их отказе — AmneziaWG
+  - name: Fallback
+    type: fallback
+    url: "http://www.gstatic.com/generate_204"
+    expected-status: 204
+    proxies:
+      - Fast_Nodes
+      - AmneziaWG
+    interval: 600
+    timeout: 3000
+    max-failed-times: 4
+    lazy: true
+
+# ============================================================
+#  Rule Providers (легковесные бинарные правила)
+# ============================================================
+rule-providers:
+  geosite-tiktok:
+    type: http
+    behavior: domain
+    url: "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/tiktok.mrs"
+    path: ./geosite_tiktok.mrs
+    interval: 86400
+    format: mrs
+  geosite-ru:
+    type: http
+    behavior: domain
+    url: "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/category-ru.mrs"
+    path: ./geosite_ru.mrs
+    interval: 86400
+    format: mrs
+  geoip-ru:
+    type: http
+    behavior: ipcidr
+    url: "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/ru.mrs"
+    path: ./geoip_ru.mrs
+    interval: 86400
+    format: mrs
+
+# ============================================================
+#  Rules
+# ============================================================
+rules:
+  - DOMAIN,common.dot.dns.yandex.net,DIRECT
+  - IP-CIDR,77.88.8.8/32,DIRECT,no-resolve
+  - IP-CIDR,77.88.8.1/32,DIRECT,no-resolve
+
+  # Локальные домены; их разрешение требует локального DNS/mDNS
+  - DOMAIN-SUFFIX,local,DIRECT
+  - DOMAIN-SUFFIX,lan,DIRECT
+  - DOMAIN-SUFFIX,localdomain,DIRECT
+  - DOMAIN-SUFFIX,home.arpa,DIRECT
+  - DOMAIN-SUFFIX,home,DIRECT
+  - DOMAIN-SUFFIX,localhost,DIRECT
+  # Локальные подсети без DNS-запросов при проверке правил
+  - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
+  - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,172.16.0.0/12,DIRECT,no-resolve
+  - IP-CIDR,100.64.0.0/10,DIRECT,no-resolve
+  - IP-CIDR,169.254.0.0/16,DIRECT,no-resolve
+  - IP-CIDR,224.0.0.0/4,DIRECT,no-resolve
+  - IP-CIDR6,::1/128,DIRECT,no-resolve
+  - IP-CIDR6,fc00::/7,DIRECT,no-resolve
+  - IP-CIDR6,fe80::/10,DIRECT,no-resolve
+
+  # BitTorrent на стандартных портах — напрямую, чтобы не получать жалобы на VPS
+  - DST-PORT,6881-6889,DIRECT
+
+  # Apple: системные обновления iOS/macOS и контент App Store
+  - DOMAIN-SUFFIX,appldnld.apple.com,DIRECT
+  - DOMAIN-SUFFIX,mesu.apple.com,DIRECT
+  - DOMAIN-SUFFIX,updates-http.cdn-apple.com,DIRECT
+  - DOMAIN-SUFFIX,swcdn.apple.com,DIRECT
+  - DOMAIN-SUFFIX,mzstatic.com,DIRECT
+
+  # Игровые загрузки и CDN — на полной скорости провайдера мимо VPS
+  - DOMAIN-SUFFIX,steamcontent.com,DIRECT
+  - DOMAIN-SUFFIX,steamserver.net,DIRECT
+  - DOMAIN-SUFFIX,steambroadcast.akamaized.net,DIRECT
+  - DOMAIN-SUFFIX,steamvideo.akamaized.net,DIRECT
+  - DOMAIN-SUFFIX,download.epicgames.com,DIRECT
+  - DOMAIN-SUFFIX,origin-a.akamaihd.net,DIRECT
+  - DOMAIN-SUFFIX,blzddist1-a.akamaihd.net,DIRECT
+
+  # Windows Update — мимо VPS
+  - DOMAIN-SUFFIX,windowsupdate.com,DIRECT
+  - DOMAIN-SUFFIX,update.microsoft.com,DIRECT
+  - DOMAIN-SUFFIX,delivery.mp.microsoft.com,DIRECT
+
+  # TikTok ограничивает работу для российских адресов
+  - RULE-SET,geosite-tiktok,Fallback
+
+  # Российские сервисы вне зон .ru/.su/.рф (на случай сбоя загрузки rule-providers)
+  - DOMAIN-SUFFIX,ozon.com,DIRECT
+  - DOMAIN-SUFFIX,yandex.net,DIRECT
+  - DOMAIN-SUFFIX,vk.com,DIRECT
+  - DOMAIN-SUFFIX,vkuserlive.com,DIRECT
+  - DOMAIN-SUFFIX,vkuservideo.net,DIRECT
+  - DOMAIN-SUFFIX,2gis.com,DIRECT
+  - DOMAIN-SUFFIX,sberbank.com,DIRECT
+  - DOMAIN-SUFFIX,kaspersky.com,DIRECT
+  - DOMAIN-SUFFIX,tinkoff.com,DIRECT
+  - DOMAIN-SUFFIX,aeroflot.com,DIRECT
+  - DOMAIN-SUFFIX,pobeda.aero,DIRECT
+  - DOMAIN-SUFFIX,1tv.com,DIRECT
+  - DOMAIN-SUFFIX,tass.com,DIRECT
+  # Зоны РФ (работают на полной скорости, с HTTP/3 QUIC)
+  - DOMAIN-SUFFIX,ru,DIRECT
+  - DOMAIN-SUFFIX,su,DIRECT
+  - DOMAIN-SUFFIX,xn--p1ai,DIRECT
+  - RULE-SET,geosite-ru,DIRECT
+  # QUIC (UDP 443) для зарубежного трафика блокируется; браузер переходит на TCP.
+  # Стоит до geoip-ru, чтобы не делать лишний DNS-запрос
+  - AND,((NETWORK,udp),(DST-PORT,443)),REJECT
+  # Российские IP сайтов вне geosite-ru (требует DNS-разрешения)
+  - RULE-SET,geoip-ru,DIRECT
+  - MATCH,Fallback

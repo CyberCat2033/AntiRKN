@@ -52,7 +52,7 @@ One user gets one profile covering all your servers. Changes reach the servers i
 <td valign="top">
 
 ### 📦 Profiles
-Self-contained YAML for Mihomo-based clients: groups, routing rules and a per-user base template. Share by QR code or a subscription link.
+Self-contained YAML for Mihomo-based clients: groups, routing rules and a per-user base template. Share by QR code or a subscription link. The built-in base config can be [downloaded](https://raw.githubusercontent.com/CyberCat2033/AntiRKN/master/apps/manager/assets/templates/default.yml), edited and loaded in Settings.
 
 </td>
 </tr>

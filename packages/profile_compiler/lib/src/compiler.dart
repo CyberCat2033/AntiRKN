@@ -418,7 +418,10 @@ final class ProfileCompiler {
         warn('invalid_empty_fallback', name);
       }
       final empty = complete && members.isEmpty;
-      if (empty) warn('empty_group_requires_policy', name);
+      // An explicit empty-fallback is the template's policy for this case.
+      if (empty && group['empty-fallback'] == null) {
+        warn('empty_group_requires_policy', name);
+      }
       previews.add(
         GroupPreview(
           name: name,
@@ -521,34 +524,14 @@ void _checkRules(
   void Function(String, [String?]) error,
 ) {
   final providers = _mapping(root['rule-providers'] ?? <String, Object?>{});
-  const supported = {
-    'MATCH',
-    'DOMAIN',
-    'DOMAIN-SUFFIX',
-    'DOMAIN-KEYWORD',
-    'IP-CIDR',
-    'IP-CIDR6',
-    'RULE-SET',
-    'GEOIP',
-    'GEOSITE',
-    'DST-PORT',
-    'SRC-PORT',
-    'NETWORK',
-  };
   for (final rule in _strings(root['rules'])) {
-    final parts = rule.split(',').map((p) => p.trim()).toList();
-    if (parts.isEmpty || !supported.contains(parts.first)) {
+    final (body, target) = _splitRule(rule);
+    if (body == null || !_checkCondition(body, providers, error)) {
       error('unsupported_rule_preview');
       continue;
     }
-    final targetIndex = parts.first == 'MATCH' ? 1 : 2;
-    if (parts.length <= targetIndex || !names.contains(parts[targetIndex])) {
+    if (target == null || !names.contains(target)) {
       error('unknown_rule_target');
-    }
-    if (parts.first == 'RULE-SET' &&
-        parts.length > 1 &&
-        !providers.containsKey(parts[1])) {
-      error('unknown_rule_provider');
     }
   }
   final dns = _mapping(root['dns'] ?? <String, Object?>{});
@@ -560,4 +543,98 @@ void _checkRules(
       }
     }
   }
+}
+
+const _matchers = {
+  'DOMAIN',
+  'DOMAIN-SUFFIX',
+  'DOMAIN-KEYWORD',
+  'IP-CIDR',
+  'IP-CIDR6',
+  'RULE-SET',
+  'GEOIP',
+  'GEOSITE',
+  'DST-PORT',
+  'SRC-PORT',
+  'NETWORK',
+};
+const _logic = {'AND', 'OR', 'NOT'};
+
+/// Splits a rule into its condition and target: `MATCH,T`, `TYPE,value,T`
+/// or a logic rule `AND,((A,a),(B,b)),T`. A malformed logic rule has no
+/// condition.
+(String?, String?) _splitRule(String rule) {
+  final type = rule.split(',').first.trim();
+  if (type == 'MATCH') return (type, _part(rule, 1));
+  if (!_logic.contains(type)) return (rule, _part(rule, 2));
+  final end = _closing(rule, rule.indexOf('('));
+  if (end == null) return (null, null);
+  final rest = rule.substring(end + 1).trim();
+  if (!rest.startsWith(',')) return (rule.substring(0, end + 1), null);
+  return (
+    rule.substring(0, end + 1),
+    rest.substring(1).split(',').first.trim(),
+  );
+}
+
+String? _part(String rule, int index) {
+  final parts = rule.split(',');
+  return parts.length > index ? parts[index].trim() : null;
+}
+
+/// The index of the parenthesis closing the one at [open], if balanced.
+int? _closing(String text, int open) {
+  if (open < 0) return null;
+  var depth = 0;
+  for (var i = open; i < text.length; i++) {
+    if (text[i] == '(') depth++;
+    if (text[i] == ')' && --depth == 0) return i;
+  }
+  return null;
+}
+
+/// Whether the preview understands [condition]: a supported matcher, or a
+/// logic rule whose every parenthesised operand is one. Reports rule-set
+/// references to unknown providers.
+bool _checkCondition(
+  String condition,
+  Map<String, Object?> providers,
+  void Function(String, [String?]) error, [
+  int depth = 0,
+]) {
+  final parts = condition.split(',').map((p) => p.trim()).toList();
+  final type = parts.first;
+  if (type == 'MATCH') return true;
+  if (_matchers.contains(type)) {
+    if (type == 'RULE-SET' &&
+        parts.length > 1 &&
+        !providers.containsKey(parts[1])) {
+      error('unknown_rule_provider');
+    }
+    return true;
+  }
+  if (!_logic.contains(type) || depth > 8) return false;
+  final open = condition.indexOf('(');
+  final end = _closing(condition, open);
+  if (end == null || condition.substring(end + 1).trim().isNotEmpty) {
+    return false;
+  }
+  final operands = <String>[];
+  var i = open + 1;
+  while (i < end) {
+    if (condition[i] == ',' || condition[i] == ' ') {
+      i++;
+      continue;
+    }
+    final close = condition[i] == '(' ? _closing(condition, i) : null;
+    if (close == null || close >= end) return false;
+    operands.add(condition.substring(i + 1, close));
+    i = close + 1;
+  }
+  if (operands.isEmpty || (type == 'NOT' && operands.length != 1)) {
+    return false;
+  }
+  return operands.every(
+    (operand) => _checkCondition(operand, providers, error, depth + 1),
+  );
 }

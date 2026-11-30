@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:antirkn_manager/l10n/app_localizations.dart';
@@ -6,6 +7,7 @@ import 'package:antirkn_manager/template_controller.dart';
 import 'package:antirkn_manager/template_settings.dart';
 import 'package:antirkn_profile_compiler/antirkn_profile_compiler.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -241,6 +243,105 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  test('the built-in base config is used until a file is chosen and after a '
+      'reset, and is never stored', () async {
+    final store = _Drafts();
+    final controller = TemplateController(
+      source: '  ',
+      defaultSource: 'mode: rule',
+      previewTemplate: preview,
+      draftStore: store,
+      pickTemplate: () async =>
+          const ImportedTemplate(name: 'own.yml', source: 'mode: global'),
+    );
+    addTearDown(controller.dispose);
+    expect(controller.source, 'mode: rule');
+    expect(controller.usesDefault, isTrue);
+    expect(controller.canReset, isFalse);
+    await controller.importFile();
+    expect(store.text, 'mode: global');
+    expect(controller.usesDefault, isFalse);
+    expect(controller.canReset, isTrue);
+    await controller.resetToDefault();
+    expect(controller.source, 'mode: rule');
+    expect(controller.importedName, isNull);
+    expect(controller.usesDefault, isTrue);
+    expect(controller.stale, isFalse);
+    // A cleared draft follows the base config of the installed version.
+    expect(store.text, '');
+    final stored = TemplateController(
+      source: 'mode: global',
+      defaultSource: 'mode: rule',
+      previewTemplate: preview,
+    );
+    addTearDown(stored.dispose);
+    expect(stored.source, 'mode: global');
+    expect(stored.canReset, isTrue);
+    final none = TemplateController(source: '', previewTemplate: preview);
+    addTearDown(none.dispose);
+    expect(none.usesDefault, isFalse);
+    expect(none.canReset, isFalse);
+  });
+
+  for (final locale in ['en', 'ru']) {
+    testWidgets('reset asks first and restores the default, $locale x2', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final controller = TemplateController(
+        source: 'mode: global',
+        defaultSource: 'mode: rule',
+        previewTemplate: preview,
+        draftStore: _Drafts(),
+        pickTemplate: () async => null,
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: Locale(locale),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: TemplateSettings(controller: controller, grouped: true),
+            ),
+          ),
+        ),
+      );
+      final l = lookupAppLocalizations(Locale(locale));
+      expect(find.text(l.templateDefaultTitle), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('reset-template')));
+      await tester.pumpAndSettle();
+      expect(find.text(l.templateResetMessage), findsOneWidget);
+      await tester.tap(find.text(l.sshCancel));
+      await tester.pumpAndSettle();
+      expect(controller.source, 'mode: global');
+      await tester.tap(find.byKey(const ValueKey('reset-template')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('reset-template-confirm')));
+      await tester.pumpAndSettle();
+      expect(controller.source, 'mode: rule');
+      expect(find.text(l.templateDefaultTitle), findsOneWidget);
+      expect(find.byKey(const ValueKey('reset-template')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('the shipped asset is the built-in base config', (tester) async {
+    final asset = await rootBundle.loadString(defaultTemplateAsset);
+    expect(asset, File('assets/templates/default.yml').readAsStringSync());
+    expect(asset, contains('MATCH,Fallback'));
+  });
 
   test(
     'pending picker rejects duplicate requests and disposal discards its result',
