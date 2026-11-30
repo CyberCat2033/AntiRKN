@@ -295,8 +295,19 @@ class EgressApply:
         if value['requestHash'] != digest(self.req['payload']): raise EgressError('egress_conflict')
         return value
 
+    def mark(self, value, flag):
+        value[flag] = True
+        atomic_file(self.path, canonical(value).encode())
+
     def rollback(self):
         value = self.read()
+        if value.get('rolledBack'): return
+        # Nothing was changed before step 1 began: no template write, no Xray
+        # restart, no route change (as RelayApply). An intent written before
+        # the start was recorded ('tracksStart' absent) is restored in full.
+        if value.get('tracksStart') and not value.get('started'):
+            self.mark(value, 'rolledBack')
+            return
         api = panel_for(self.store, value['new']['panelId'])
         apply_template(api, value['before'], read_template(api)[1], value['after'])
         for item in value['tt']:
@@ -305,8 +316,7 @@ class EgressApply:
                                       interfaces=value['new']['interfaces'], transparentPort=value['new']['transparentPort'])
         save(restored)
         configure_network(restored, value['new'])
-        value['rolledBack'] = True
-        atomic_file(self.path, canonical(value).encode())
+        self.mark(value, 'rolledBack')
 
     def step(self, checkpoint):
         if checkpoint == 0:
@@ -318,11 +328,13 @@ class EgressApply:
                 # Recheck after the network probe, immediately before saving intent.
                 if prepare(self.store, self.req)['fingerprint'] != self.req['fingerprint']:
                     raise EgressError('egress_conflict')
+                value['tracksStart'] = True
                 atomic_file(self.path, canonical(value).encode())
             elif self.read().get('rolledBack'):
                 raise EgressError('egress_conflict')
         elif checkpoint == 1:
             value = self.read()
+            if not value.get('started'): self.mark(value, 'started')
             api = panel_for(self.store, value['new']['panelId'])
             apply_template(api, value['after'], value['testUrl'], value['before'])
             # Save before switching routes: a machine restart replays the same intent.

@@ -188,6 +188,34 @@ class TransactionTests(unittest.TestCase):
         task.rollback()
         self.assertEqual(self.running, task.read()['before'])
 
+    def test_rollback_before_step_one_changes_nothing(self):
+        req = self.request('b')
+        task = e.EgressApply(self.store, req)
+        task.step(0)
+        restarts = []
+        self.mock(e, 'restart', lambda api: restarts.append(api))
+        written = []
+        self.mock(e, 'write_template', lambda *args: written.append(args))
+        task.rollback()
+        self.assertEqual((restarts, written, self.networks), ([], [], []))
+        self.assertFalse(e.STATE.exists())
+        self.assertTrue(task.read()['rolledBack'])
+        # A repeated rollback is a no-op.
+        task.rollback()
+        self.assertEqual(restarts, [])
+
+    def test_rollback_of_an_intent_without_start_tracking_restores_in_full(self):
+        req = self.request('c', False)
+        task = e.EgressApply(self.store, req)
+        task.step(0); task.step(1)
+        value = task.read()
+        del value['tracksStart'], value['started']
+        task.path.write_text(json.dumps(value))
+        restarts = []
+        self.mock(e, 'restart', lambda api: restarts.append(api))
+        task.rollback()
+        self.assertEqual(len(restarts), 1)
+
     def test_changed_state_or_panel_between_plan_and_apply_is_rejected(self):
         req = self.request('b')
         self.config['routing']['rules'].append(dict(outboundTag='direct', network='tcp'))

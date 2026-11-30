@@ -57,8 +57,10 @@ void validateVlessSchema(Object? value, [Map? rule]) {
       validateVlessSchema(v, rule['items'] as Map);
     }
   } else if (value is String) {
-    if (value.length < (rule['minLength'] as int? ?? 0) ||
-        value.length > (rule['maxLength'] as int? ?? 4096)) {
+    // Lengths count code points, as Python's len() does on the runner.
+    final length = value.runes.length;
+    if (length < (rule['minLength'] as int? ?? 0) ||
+        length > (rule['maxLength'] as int? ?? 4096)) {
       throw const FormatException('vless_invalid');
     }
     if (rule['pattern'] case final String pattern) {

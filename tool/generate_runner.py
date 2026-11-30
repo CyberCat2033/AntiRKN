@@ -89,8 +89,9 @@ void validateRunnerRequest(Map<String, Object?> value) {
         throw const FormatException('invalid_runner_range');
       }
     }
+    // maxLength counts code points, as Python's len() does on the runner.
     if (rule['maxLength'] case final int maximum) {
-      if ((v as String).length > maximum) { throw const FormatException('invalid_runner_size'); }
+      if ((v as String).runes.length > maximum) { throw const FormatException('invalid_runner_size'); }
     }
   }
 }
@@ -161,16 +162,30 @@ if all((ROOT / 'server/runner' / p).exists() for p in paths):
     installer = (ROOT / 'server/runner/install.py').read_text()
     probe = (ROOT / 'server/runner/runner_inspect.py').read_text()
     import zlib
+    # The service unit is the one source of the version: the installer and
+    # the inspector name its directory only through RUNNER_VERSION, and every
+    # earlier version must be a registered, immutable predecessor.
+    current = int(runner_version.group(1))
+    for name, source in (('install.py', installer), ('runner_inspect.py', probe)):
+        if re.search(r"""['"]v[0-9]+['"/]""", source):
+            sys.exit(f'{name} names a runner directory; use RUNNER_VERSION')
+    registered = {
+        int(match.group(1) or 1)
+        for path in (ROOT / 'schemas').glob('runner-predecessor*.json')
+        if (match := re.fullmatch(r'runner-predecessor(?:-v([0-9]+))?\.json', path.name))
+    }
+    if registered != set(range(1, current)):
+        sys.exit(f'runner predecessors must be exactly v1..v{current - 1}')
     predecessors_map = {}
-    for i in range(1, 92):
+    for i in range(1, current):
         suffix = f'-v{i}' if i > 1 else ''
         schema_file = ROOT / f'schemas/runner-predecessor{suffix}.json'
         predecessors_map[f'v{i}'] = json.loads(schema_file.read_text())
     predecessors_blob = base64.b64encode(zlib.compress(json.dumps(predecessors_map, separators=(',', ':')).encode('utf-8'), 9)).decode('ascii')
     probe_unpack = (
         'import base64, json, zlib\n'
+        f'RUNNER_VERSION = {f"v{current}"!r}\n'
         f'_ALL_PREDECESSORS = json.loads(zlib.decompress(base64.b64decode("""{predecessors_blob}""")))\n'
-        "globals().update({('PREDECESSOR' if v == 'v1' else f'PREDECESSOR_{v.upper()}'): d for v, d in _ALL_PREDECESSORS.items()})\n"
     )
     probe = probe_unpack + probe
     # The plan inspectors run as `python3 -I -c <source>` before the runner is

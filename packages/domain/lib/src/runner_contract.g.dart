@@ -51,8 +51,9 @@ void validateRunnerRequest(Map<String, Object?> value) {
         throw const FormatException('invalid_runner_range');
       }
     }
+    // maxLength counts code points, as Python's len() does on the runner.
     if (rule['maxLength'] case final int maximum) {
-      if ((v as String).length > maximum) {
+      if ((v as String).runes.length > maximum) {
         throw const FormatException('invalid_runner_size');
       }
     }

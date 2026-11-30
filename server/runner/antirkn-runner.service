@@ -6,7 +6,7 @@ StartLimitBurst=5
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 -I /usr/local/lib/antirkn-runner/v92/runner.py daemon
+ExecStart=/usr/bin/python3 -I /usr/local/lib/antirkn-runner/v93/runner.py daemon
 ExecStopPost=-/usr/bin/python3 -I /usr/local/lib/antirkn-runner/v92/runner_incidents.py record
 Restart=on-failure
 RestartSec=2

@@ -42,20 +42,20 @@ def build(store, p, r, old, current, preview=False):
         raise VlessError('vpn_adoption_conflict')
     certificate(current, r)
     credentials = toml_loads(current['credentials'])
-    own_names = {c['username'] for c in (old or {}).get('clients', [])}
-    foreign = [c for c in credentials.get('client', []) if c['username'] not in own_names]
+    # The shared rule: neither our clients nor the empty-list sentinel.
+    others = foreign_clients(credentials.get('client', []), own_names((old or {}).get('clients', [])))
     clients = []
     for user in sorted(p['users'], key=lambda u: u['id']):
         previous = next((c for c in (old or {}).get('clients', []) if c['id'] == user['id']), None)
         username = previous['username'] if previous else user['login']
-        if any(c['username'].lower() == username.lower() for c in foreign):
+        if any(c['username'].lower() == username.lower() for c in others):
             username = 'ar_' + r['id'][:12] + '_' + user['id']
-        if any(c['username'].lower() == username.lower() for c in foreign + clients):
+        if any(c['username'].lower() == username.lower() for c in others + clients):
             raise VlessError('tt_login_conflict')
         password = base64.urlsafe_b64encode(derive(store, p, r, 'tt/' + user['id'], preview)).decode().rstrip('=')
         clients.append(dict(id=user['id'], username=username, password=password, enabled=user_enabled(r, user)))
     credentials['client'] = at_least_one(
-        foreign + [dict(username=c['username'], password=c['password']) for c in clients if c['enabled']],
+        others + [dict(username=c['username'], password=c['password']) for c in clients if c['enabled']],
         lambda: derive(store, p, r, 'tt-deny-all', preview).hex())
     result = intent(old, current, toml_bytes(credentials).decode(), clients,
                     dict(type='trusttunnel', sni=r['domain'], quic=r['quic'], udp=True))

@@ -49,10 +49,29 @@ class FoldTests(unittest.TestCase):
     def test_a_generation_first_known_continues_the_counters(self):
         e = {}
         traffic.fold(e, (None, 100, 10), NOV)  # A ledger from before generations.
-        traffic.fold(e, ('c1', 150, 30), NOV + 60)
+        traffic.fold(e, ('c/1', 150, 30), NOV + 60, generations_added=True)
         self.assertEqual((e['t'], e['m']), ([150, 30], {'2026-11': [50, 20]}))
-        traffic.fold(e, ('c2', 20, 140), NOV + 120)  # Then a replacement counts whole.
+        # Then a replacement counts whole.
+        traffic.fold(e, ('c/2', 20, 140), NOV + 120, generations_added=True)
         self.assertEqual(e['m']['2026-11'], [70, 160])
+
+    def test_only_awg_continues_a_first_generation(self):
+        # TT and VLESS epochs are never None after a known one: a None one
+        # followed by an epoch is a new invocation there, counted whole.
+        e = {}
+        traffic.fold(e, (None, 100, 10), NOV)
+        traffic.fold(e, ('7', 150, 30), NOV + 60)
+        self.assertEqual(e['m']['2026-11'], [150, 30])
+
+    def test_a_host_network_container_moves_to_the_interface_index(self):
+        # A v91/v92 ledger kept the container's id/start; the interface index
+        # read now continues it, and only a later index change restarts.
+        e = {}
+        traffic.fold(e, ('c/1', 100, 10), NOV)
+        traffic.fold(e, ('7', 150, 30), NOV + 60, generations_added=True)
+        self.assertEqual((e['t'], e['m']), ([150, 30], {'2026-11': [50, 20]}))
+        traffic.fold(e, ('8', 20, 40), NOV + 120, generations_added=True)
+        self.assertEqual(e['m']['2026-11'], [70, 60])
 
     def test_unchanged_reading_does_not_rewrite(self):
         e = {}
@@ -265,7 +284,7 @@ class LedgerTests(unittest.TestCase):
         def run(argv, **kwargs):
             seen.append(argv[1])
             if argv[1] == 'inspect':
-                return Out(('c' * 64 + '/' + started[0] + '\n').encode())
+                return Out(('bridge|' + 'c' * 64 + '/' + started[0] + '\n').encode())
             return Out(transfers.pop(0))
 
         def reading():
@@ -290,7 +309,29 @@ class LedgerTests(unittest.TestCase):
                 patch('sysutil.run', restart_during_read), self.assertRaises(traffic.Unavailable):
             traffic.read_awg(self.store, '1' * 32, saved)
 
-    def test_rpc_read_is_validated_and_answers(self):
+    def test_host_network_awg_uses_the_host_interface_index(self):
+        saved = dict(adopted=True, clients=[dict(id='u1', publicKey='K1=')])
+        index, transfers = ['7'], [b'K1=\t100\t10\n', b'K1=\t140\t20\n']
+
+        class Out:
+            def __init__(self, data): self.stdout = data
+
+        def run(argv, **kwargs):
+            if argv[1] == 'inspect':
+                return Out(b'host|' + b'c' * 64 + b'/2026-11-01T00:00:00Z\n')
+            return Out(transfers.pop(0))
+
+        def reading():
+            with patch('managed_existing.source_of', lambda *a: dict(name='awg0', container='c' * 64)), \
+                    patch.object(traffic.shutil, 'which', lambda name: '/usr/bin/docker'), patch('sysutil.run', run), \
+                    patch.object(traffic, 'ifindex', lambda name: index[0]):
+                return traffic.read_awg(self.store, '1' * 32, saved)['u1']
+
+        self.assertEqual(reading(), ('7', 10, 100))
+        index[0] = '9'  # The interface was re-created by the container.
+        self.assertEqual(reading(), ('9', 20, 140))
+
+
         self.panel_rows((1, 'ar_' + self.vless + '_u1', 1, 2))
         response = self.store.request(dict(version=1, action='traffic_read', id=W))
         self.assertEqual(response['code'], 'ok')

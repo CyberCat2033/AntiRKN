@@ -142,17 +142,21 @@ def ifindex(name):
         raise Unavailable()
 
 
-def container_epoch(docker, container):
+def container_epoch(docker, container, name):
     """The generation of a container's counters: a recreated or restarted
     container has new ones. An interface re-created inside a running
-    container is not seen here; only its smaller counters reveal it."""
+    container is not seen here; only its smaller counters reveal it. On the
+    host network the interface lives in the host's namespace, where a
+    container restart need not re-create it: its index is the generation."""
     from sysutil import run
     try:
-        out = run([docker, 'inspect', '--format', '{{.Id}}/{{.State.StartedAt}}', container],
+        out = run([docker, 'inspect', '--format', '{{.HostConfig.NetworkMode}}|{{.Id}}/{{.State.StartedAt}}', container],
                   timeout=10, check=True, max_output=4096)
     except Exception:
         raise Unavailable()
-    epoch = out.stdout.decode('utf-8', 'replace').strip()
+    mode, _, epoch = out.stdout.decode('utf-8', 'replace').strip().partition('|')
+    if mode == 'host':
+        return ifindex(name)
     if not epoch:
         raise Unavailable()
     return epoch
@@ -176,7 +180,7 @@ def read_awg(store, rid, saved):
         if not docker:
             raise Unavailable()
         argv = [docker, 'exec', container, 'awg', 'show', name, 'transfer']
-        generation = lambda: container_epoch(docker, container)
+        generation = lambda: container_epoch(docker, container, name)
     else:
         argv = [awg.AWG if not saved.get('adopted') else (shutil.which('awg') or awg.AWG), 'show', name, 'transfer']
         generation = lambda: ifindex(name)
@@ -346,7 +350,12 @@ def read_all(store):
 
 # ---- ledger ----
 
-def fold(entry, reading, now, known=False, rewind=False):
+def kind_of(epoch):
+    """A container generation (id/start) or an interface index."""
+    return 'container' if '/' in str(epoch) else 'interface'
+
+
+def fold(entry, reading, now, known=False, rewind=False, generations_added=False):
     """Add one reading to a ledger entry; True when the entry changed.
 
     ``known``: the resource was read before, so a counter new to the ledger
@@ -355,7 +364,10 @@ def fold(entry, reading, now, known=False, rewind=False):
     real traffic of no known month: it goes to the total only.
     ``rewind``: the counters were put back to older values (a restored
     database), so a smaller reading or a new epoch was already counted: the
-    entry continues from it without adding anything."""
+    entry continues from it without adding anything.
+    ``generations_added``: the resource's readers gained generations or
+    changed their kind (container AWG); a first one, or one of a new kind,
+    continues the counters unless they went down."""
     epoch, down, up = reading
     last = entry.get('l')
     if last is None:
@@ -365,9 +377,11 @@ def fold(entry, reading, now, known=False, rewind=False):
             entry.update(e=epoch, l=[down, up], t=[entry['t'][0] + down, entry['t'][1] + up], s=now)
             return True
         last = [0, 0]
-    # A generation first known now (older ledgers of container AWG had none)
-    # continues the counters unless they went down.
-    new_epoch = epoch != entry.get('e') and not (entry.get('e') is None and 'e' in entry)
+    previous = entry.get('e')
+    adopted = generations_added and (
+        (previous is None and 'e' in entry)  # Older ledgers of container AWG had none.
+        or (previous is not None and epoch is not None and kind_of(previous) != kind_of(epoch)))
+    new_epoch = epoch != previous and not adopted
     restarted = new_epoch or down < last[0] or up < last[1]
     if restarted and rewind and entry.get('l') is not None:
         entry['e'], entry['l'], entry['s'] = epoch, [down, up], now
@@ -480,7 +494,7 @@ def sample(store, now=None):
                 key = protocol + '/' + rid + '/' + uid
                 entry = ledger.setdefault(key, {'w': workspace})
                 entry['w'] = workspace
-                changed = fold(entry, reading, now, known, rewind) or changed
+                changed = fold(entry, reading, now, known, rewind, protocol == 'awg') or changed
             if not known or now - seen[protocol + '/' + rid] > 86400:
                 seen[protocol + '/' + rid] = now
                 changed = True
