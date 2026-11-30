@@ -18,6 +18,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 - The update window opened from the home banner shows "What's new" collapsed: the version, size and buttons fit without scrolling, and a tap opens the changes.
 - A TLS certificate row deletes the certificate (with a confirmation) instead of opening an edit form that changed nothing for ACME. Tapping the row shows its details; certificates from server files or imported PEM can be edited from there.
 
+### Fixed
+
+- Choosing which version to keep after devices diverged no longer returns a client deletion that one version had already finished on a server to "waiting": the confirmed revocation is kept whichever version is chosen.
+
 ### Security
 
 - The built-in Mihomo core uses current Go libraries: golang.org/x/crypto 0.52, golang.org/x/net 0.55, klauspost/compress 1.18.7 and insomniacslk/dhcp of 2026-07. This closes 21 GitHub advisories; most concern SSH code the core does not link, and the relevant ones are an HTTP proxy bypass via IPv6 zone IDs and a DoS on a malformed DHCP packet.

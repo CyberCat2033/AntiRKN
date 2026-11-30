@@ -458,6 +458,39 @@ String? _executorOf(Object? operation) =>
     ? operation['executorDeviceId'] as String
     : null;
 
+/// [into] with the settled targets and deleted file that [from], the same
+/// deletion in the other version, has reached: progress of one deletion is a
+/// fact on the servers whoever reached it, and never goes back to waiting.
+/// A confirmed revocation also replaces abandoned tracking. Null when the
+/// deletions differ or [from] adds nothing.
+Map<String, dynamic>? _deletionProgress(
+  Map<String, dynamic> into,
+  Map<String, dynamic> from,
+) {
+  if (into['id'] != from['id']) return null;
+  int rank(Object? target) => target is Map && target['status'] == 'revoked'
+      ? 2
+      : vpnRevocationSettled(target)
+      ? 1
+      : 0;
+  final targets = Map<String, dynamic>.from(into['targets'] as Map);
+  var changed = false;
+  for (final entry in (from['targets'] as Map).entries) {
+    if (rank(entry.value) > rank(targets[entry.key])) {
+      targets[entry.key as String] = entry.value;
+      changed = true;
+    }
+  }
+  final file = into['file'], fromFile = from['file'];
+  final fileDeleted =
+      file is Map &&
+      file['status'] != 'deleted' &&
+      fromFile is Map &&
+      fromFile['status'] == 'deleted';
+  if (!changed && !fileDeleted) return null;
+  return {...into, 'targets': targets, if (fileDeleted) 'file': fromFile};
+}
+
 Map<String, dynamic>? _vpnRow(List<Map<String, dynamic>> rows) =>
     rows.where((row) => row['id'] == 'vpn-workspace-v1').firstOrNull;
 
@@ -520,16 +553,25 @@ Map<String, dynamic>? _carryOperations(
         user['id'] as String: Map<String, dynamic>.from(user as Map),
     };
     for (final user in VpnWorkspace.decode(fromRow['source'] as String).users) {
+      if (!user.deleted) continue;
+      final index = users.indexWhere((value) => value['id'] == user.id);
+      if (index >= 0 && users[index]['deleted'] == true) {
+        final progress = _deletionProgress(
+          Map<String, dynamic>.from(users[index]['deletion'] as Map),
+          user.deletion!,
+        );
+        if (progress != null) {
+          users[index] = {...users[index], 'deletion': progress};
+          vpnChanged = true;
+        }
+        continue;
+      }
       final executor = user.deletion?['executor'];
       // A finished deletion is a fact on the servers, whoever ran it: the
       // other version must not bring the client back.
-      if (!user.deleted ||
-          (!user.deletionComplete &&
-              (executor is! String || !owns(executor)))) {
+      if (!user.deletionComplete && (executor is! String || !owns(executor))) {
         continue;
       }
-      final index = users.indexWhere((value) => value['id'] == user.id);
-      if (index >= 0 && users[index]['deleted'] == true) continue;
       if (index >= 0) {
         users[index] = fromUsers[user.id]!;
       } else {

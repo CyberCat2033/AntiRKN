@@ -572,6 +572,86 @@ void main() {
     );
   }
 
+  /// Marks the first client deleted by deletion [id] of [executor], its only
+  /// target at [status].
+  void deleteFirst(
+    Map<String, dynamic> vpn,
+    String id,
+    String executor,
+    String status,
+  ) {
+    // Key order differs between devices: the same target on both sides.
+    final target =
+        ((vpn['servers'] as Map).keys.cast<String>().toList()..sort()).first;
+    final users = vpn['users'] as List;
+    users[0] = {
+      ...users[0] as Map,
+      'enabled': false,
+      'deleted': true,
+      'deletion': {
+        'version': 1,
+        'id': id,
+        'executor': executor,
+        'targets': {
+          target: {'status': status},
+        },
+      },
+    };
+  }
+
+  for (final choice in SyncDivergenceChoice.values) {
+    for (final finishedOnPc in [true, false]) {
+      test(
+        'a revocation finished in either version stays finished: '
+        '${choice.name}, finished on the ${finishedOnPc ? 'PC' : 'phone'}',
+        () async {
+          late String deleted, executor;
+          final (_, before, _) = await killedUploadThenPc(
+            phoneVpn: (vpn, device) {
+              deleted = ((vpn['users'] as List)[0] as Map)['id'] as String;
+              executor = device;
+              deleteFirst(
+                vpn,
+                'd6' * 16,
+                executor,
+                finishedOnPc ? 'waiting' : 'revoked',
+              );
+            },
+            pcVpn: (vpn, _) => deleteFirst(
+              vpn,
+              'd6' * 16,
+              executor,
+              finishedOnPc ? 'revoked' : 'waiting',
+            ),
+          );
+          await choose(await session(before), choice, _Gate());
+          final phone = await reopen(before, 'phone', 22);
+          final user = VpnWorkspace.decode(
+            (await phone.readVpn()).source!,
+          ).users.singleWhere((u) => u.id == deleted);
+          expect(user.deletion!['id'], 'd6' * 16);
+          expect(user.revocationComplete, isTrue);
+          // The cloud gets the same with the next upload.
+          await enter(await session(phone), _Gate(), launch: true);
+          final cloud = await openFakeSnapshot(remote);
+          final cloudVpn = _vpnOf(
+            (cloud['documents'] as List).singleWhere(
+                  (row) => row['id'] == 'vpn-workspace-v1',
+                )['source']
+                as String,
+          );
+          final cloudUser = (cloudVpn['users'] as List).singleWhere(
+            (u) => u['id'] == deleted,
+          );
+          expect(
+            (cloudUser['deletion']['targets'] as Map).values.single['status'],
+            'revoked',
+          );
+        },
+      );
+    }
+  }
+
   test(
     'own unfinished operations after a cloud pull need no confirmation',
     () async {
