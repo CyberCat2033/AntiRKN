@@ -142,6 +142,22 @@ def ifindex(name):
         raise Unavailable()
 
 
+def container_epoch(docker, container):
+    """The generation of a container's counters: a recreated or restarted
+    container has new ones. An interface re-created inside a running
+    container is not seen here; only its smaller counters reveal it."""
+    from sysutil import run
+    try:
+        out = run([docker, 'inspect', '--format', '{{.Id}}/{{.State.StartedAt}}', container],
+                  timeout=10, check=True, max_output=4096)
+    except Exception:
+        raise Unavailable()
+    epoch = out.stdout.decode('utf-8', 'replace').strip()
+    if not epoch:
+        raise Unavailable()
+    return epoch
+
+
 def read_awg(store, rid, saved):
     import awg
     from sysutil import run
@@ -159,15 +175,17 @@ def read_awg(store, rid, saved):
         docker = shutil.which('docker')
         if not docker:
             raise Unavailable()
-        argv, epoch = [docker, 'exec', container, 'awg', 'show', name, 'transfer'], None
+        argv = [docker, 'exec', container, 'awg', 'show', name, 'transfer']
+        generation = lambda: container_epoch(docker, container)
     else:
         argv = [awg.AWG if not saved.get('adopted') else (shutil.which('awg') or awg.AWG), 'show', name, 'transfer']
-        epoch = ifindex(name)
+        generation = lambda: ifindex(name)
+    epoch = generation()
     try:
         out = run(argv, timeout=10, check=True, max_output=1024 * 1024)
     except Exception:
         raise Unavailable()
-    if not container and ifindex(name) != epoch:
+    if generation() != epoch:
         raise Unavailable()  # Re-created during the read: which counters is unknown.
     peers = parse_transfer(out.stdout.decode('utf-8', 'replace'))
     result = {}
@@ -347,7 +365,10 @@ def fold(entry, reading, now, known=False, rewind=False):
             entry.update(e=epoch, l=[down, up], t=[entry['t'][0] + down, entry['t'][1] + up], s=now)
             return True
         last = [0, 0]
-    restarted = epoch != entry.get('e') or down < last[0] or up < last[1]
+    # A generation first known now (older ledgers of container AWG had none)
+    # continues the counters unless they went down.
+    new_epoch = epoch != entry.get('e') and not (entry.get('e') is None and 'e' in entry)
+    restarted = new_epoch or down < last[0] or up < last[1]
     if restarted and rewind and entry.get('l') is not None:
         entry['e'], entry['l'], entry['s'] = epoch, [down, up], now
         return True

@@ -46,6 +46,14 @@ class FoldTests(unittest.TestCase):
         self.assertEqual(e['m']['2026-11'], [5040, 7000])
         self.assertEqual(e['t'], [6040, 8000])
 
+    def test_a_generation_first_known_continues_the_counters(self):
+        e = {}
+        traffic.fold(e, (None, 100, 10), NOV)  # A ledger from before generations.
+        traffic.fold(e, ('c1', 150, 30), NOV + 60)
+        self.assertEqual((e['t'], e['m']), ([150, 30], {'2026-11': [50, 20]}))
+        traffic.fold(e, ('c2', 20, 140), NOV + 120)  # Then a replacement counts whole.
+        self.assertEqual(e['m']['2026-11'], [70, 160])
+
     def test_unchanged_reading_does_not_rewrite(self):
         e = {}
         traffic.fold(e, (None, 5, 5), NOV)
@@ -246,6 +254,41 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual((tt_user['down'], tt_user['up']), (900, 100))
         self.assertEqual((awg_user['down'], awg_user['up']), (70, 500))
         self.assertTrue(any(a[-1] == 'transfer' for a in seen))
+
+    def test_container_awg_replacement_is_a_new_generation(self):
+        saved = dict(adopted=True, clients=[dict(id='u1', publicKey='K1=')])
+        started, transfers, seen = ['2026-11-01T00:00:00Z'], [], []
+
+        class Out:
+            def __init__(self, data): self.stdout = data
+
+        def run(argv, **kwargs):
+            seen.append(argv[1])
+            if argv[1] == 'inspect':
+                return Out(('c' * 64 + '/' + started[0] + '\n').encode())
+            return Out(transfers.pop(0))
+
+        def reading():
+            with patch('managed_existing.source_of', lambda *a: dict(name='awg0', container='c' * 64)), \
+                    patch.object(traffic.shutil, 'which', lambda name: '/usr/bin/docker'), patch('sysutil.run', run):
+                return traffic.read_awg(self.store, '1' * 32, saved)['u1']
+
+        e = {}
+        # The (10, 100) then (20, 140) readings of the report, rx first.
+        transfers.append(b'K1=\t100\t10\n'); traffic.fold(e, reading(), NOV)
+        started[0] = '2026-11-02T00:00:00Z'  # Container replaced: larger new counters.
+        transfers.append(b'K1=\t140\t20\n'); traffic.fold(e, reading(), NOV + 60)
+        self.assertEqual(e['t'], [30, 240])
+        self.assertEqual(seen, ['inspect', 'exec', 'inspect'] * 2)
+        # Replaced during the read: which counters is unknown.
+        def restart_during_read(argv, **kwargs):
+            if argv[1] == 'exec': started[0] = '2026-11-03T00:00:00Z'
+            return run(argv, **kwargs)
+        transfers.append(b'K1=\t1\t1\n')
+        with patch('managed_existing.source_of', lambda *a: dict(name='awg0', container='c' * 64)), \
+                patch.object(traffic.shutil, 'which', lambda name: '/usr/bin/docker'), \
+                patch('sysutil.run', restart_during_read), self.assertRaises(traffic.Unavailable):
+            traffic.read_awg(self.store, '1' * 32, saved)
 
     def test_rpc_read_is_validated_and_answers(self):
         self.panel_rows((1, 'ar_' + self.vless + '_u1', 1, 2))
