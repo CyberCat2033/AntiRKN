@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -7,6 +6,7 @@ import 'package:antirkn_integrations/antirkn_integrations.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'google_account_operation_queue.dart';
 import 'google_session_store.dart';
 import 'shared_access_token.dart';
 
@@ -166,7 +166,7 @@ final class DesktopGoogleAccountService
   _Session? _session;
   String? _stored, _accountKey;
   late final _access = SharedAccessToken(now: _now);
-  Future<void>? _pending;
+  final _operations = GoogleAccountOperationQueue();
   GoogleOAuthCancellation? _cancellation;
   bool _closed = false;
   @override
@@ -178,49 +178,21 @@ final class DesktopGoogleAccountService
       _accountKey ??
       (throw const SyncTransportFailure(SyncTransportIssue.unauthorized));
 
+  void _checkOpen() {
+    if (_closed) {
+      throw const GoogleAccountFailure(GoogleAccountIssue.unavailable);
+    }
+  }
+
   Future<T> _operation<T>(
     Future<T> Function() action, {
     bool interactive = false,
   }) async {
-    if (_closed) {
-      throw const GoogleAccountFailure(GoogleAccountIssue.unavailable);
-    }
-    if (interactive && _pending != null) {
-      throw const GoogleAccountFailure(GoogleAccountIssue.busy);
-    }
-    final previous = _pending;
-    final done = Completer<void>();
-    _pending = done.future;
-    if (previous != null) {
-      try {
-        await previous;
-      } catch (_) {}
-    }
-    if (_closed) {
-      if (identical(_pending, done.future)) {
-        _pending = null;
-      }
-      done.complete();
-      throw const GoogleAccountFailure(GoogleAccountIssue.unavailable);
-    }
-    try {
-      return await action();
-    } on GoogleAccountFailure {
-      rethrow;
-    } on SyncTransportFailure catch (error) {
-      throw GoogleAccountFailure(switch (error.issue) {
-        SyncTransportIssue.unauthorized => GoogleAccountIssue.reauthorize,
-        SyncTransportIssue.forbidden => GoogleAccountIssue.denied,
-        _ => GoogleAccountIssue.network,
-      });
-    } catch (_) {
-      throw const GoogleAccountFailure(GoogleAccountIssue.storage);
-    } finally {
-      if (identical(_pending, done.future)) {
-        _pending = null;
-      }
-      done.complete();
-    }
+    _checkOpen();
+    return _operations.run(() {
+      _checkOpen();
+      return action();
+    }, interactive: interactive);
   }
 
   Future<void> _remember(_Session? value, String? encoded) async {
@@ -410,7 +382,7 @@ final class DesktopGoogleAccountService
   Future<void> close() async {
     _closed = true;
     cancelSignIn();
-    await _pending;
+    await _operations.pending;
     await _remember(null, null);
   }
 }

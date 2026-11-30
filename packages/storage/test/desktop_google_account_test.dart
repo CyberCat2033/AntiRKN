@@ -40,6 +40,7 @@ class OAuth implements GoogleDesktopOAuth, GooglePublicationOAuth {
   GoogleAccountIssue? error;
   int authorizations = 0, refreshes = 0;
   Future<void> Function(GoogleOAuthCancellation)? waiting;
+  Future<void>? refreshGate;
   final refreshArguments = <String>[];
   final clients = <String>[];
   @override
@@ -62,6 +63,7 @@ class OAuth implements GoogleDesktopOAuth, GooglePublicationOAuth {
     refreshes++;
     refreshArguments.add(token);
     clients.add('refresh ${client.clientId} ${client.clientSecret}');
+    if (refreshGate case final gate?) await gate;
     if (error != null) throw GoogleAccountFailure(error!);
     return tokens!;
   }
@@ -556,20 +558,103 @@ void main() {
     },
   );
 
+  test('concurrent accessToken calls queue and share one refresh', () async {
+    final auth = service();
+    await auth.signIn();
+    now = now.add(const Duration(hours: 2));
+    final gate = Completer<void>();
+    oauth.refreshGate = gate.future;
+    final results = Future.wait([auth.accessToken(), auth.accessToken()]);
+    await Future<void>.delayed(Duration.zero);
+    expect(oauth.refreshes, 1);
+
+    gate.complete();
+    expect(await results, ['public-fixture-token', 'public-fixture-token']);
+    expect(oauth.refreshes, 1);
+    await auth.close();
+  });
+
   test(
-    'concurrent accessToken calls queue and succeed without throwing busy',
+    'refresh rejects interactive sign-in and releases restore after an exception',
     () async {
       final auth = service();
       await auth.signIn();
       now = now.add(const Duration(hours: 2));
-      final first = auth.accessToken();
-      final second = auth.accessToken();
-      final results = await Future.wait([first, second]);
-      expect(results[0], isNotEmpty);
-      expect(results[1], equals(results[0]));
+      final gate = Completer<void>();
+      oauth.refreshGate = gate.future;
+      final refresh = expectLater(
+        auth.accessToken(),
+        throwsA(issue(GoogleAccountIssue.storage)),
+      );
+      var restoreCompleted = false;
+      final restore = auth.restore().then((account) {
+        restoreCompleted = true;
+        return account;
+      });
+      await expectLater(auth.signIn(), throwsA(issue(GoogleAccountIssue.busy)));
+      expect(restoreCompleted, isFalse);
+      expect(oauth.authorizations, 1);
+      expect(oauth.refreshes, 1);
+
+      gate.completeError(StateError('fixture'));
+      await refresh;
+      expect((await restore)?.permissionId, 'public-account');
+      oauth.refreshGate = null;
+      expect(await auth.accessToken(), 'public-fixture-token');
       await auth.close();
     },
   );
+
+  test('close waits for a refresh and rejects queued and new calls', () async {
+    final auth = service();
+    await auth.signIn();
+    now = now.add(const Duration(hours: 2));
+    final gate = Completer<void>();
+    oauth.refreshGate = gate.future;
+    final refresh = auth.accessToken();
+    await Future<void>.delayed(Duration.zero);
+    expect(oauth.refreshes, 1);
+    final queued = expectLater(
+      auth.signOut(),
+      throwsA(issue(GoogleAccountIssue.unavailable)),
+    );
+    var closeCompleted = false;
+    final close = auth.close().then((_) {
+      closeCompleted = true;
+    });
+    await expectLater(
+      auth.signIn(),
+      throwsA(issue(GoogleAccountIssue.unavailable)),
+    );
+    expect(closeCompleted, isFalse);
+
+    gate.complete();
+    expect(await refresh, 'public-fixture-token');
+    await queued;
+    await close;
+    expect(auth.account, isNull);
+    expect(store.value, isNotNull);
+  });
+
+  test('sign-out waits for a refresh', () async {
+    final auth = service();
+    await auth.signIn();
+    now = now.add(const Duration(hours: 2));
+    final gate = Completer<void>();
+    oauth.refreshGate = gate.future;
+    final refresh = auth.accessToken();
+    final signOut = auth.signOut();
+    await Future<void>.delayed(Duration.zero);
+    expect(oauth.refreshes, 1);
+    expect(store.value, isNotNull);
+
+    gate.complete();
+    expect(await refresh, 'public-fixture-token');
+    await signOut;
+    expect(auth.account, isNull);
+    expect(store.value, isNull);
+    await auth.close();
+  });
 
   test(
     'encrypted file: restart, wrong key, corruption, stale writer, and logout tombstone',

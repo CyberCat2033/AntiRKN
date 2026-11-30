@@ -1,10 +1,10 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:antirkn_integrations/antirkn_integrations.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/services.dart';
+import 'google_account_operation_queue.dart';
 import 'secret_vault.dart';
 import 'shared_access_token.dart';
 
@@ -123,10 +123,7 @@ final class AndroidGoogleAccountService
   @override
   GoogleDriveAccount? get account => _account;
 
-  /// The running operation. Background ones (restore, silent renewal,
-  /// sign-out) queue behind it; only an interactive sign-in is refused as
-  /// busy, so a slow renewal never makes a stored account look signed out.
-  Future<void>? _pending;
+  final _operations = GoogleAccountOperationQueue();
   @override
   bool publicationAuthorized = false;
 
@@ -134,39 +131,6 @@ final class AndroidGoogleAccountService
   String get accountKey =>
       _accountKey ??
       (throw const SyncTransportFailure(SyncTransportIssue.unauthorized));
-
-  Future<T> _operation<T>(
-    Future<T> Function() action, {
-    bool interactive = false,
-  }) async {
-    if (interactive && _pending != null) {
-      throw const GoogleAccountFailure(GoogleAccountIssue.busy);
-    }
-    final previous = _pending;
-    final done = Completer<void>();
-    _pending = done.future;
-    if (previous != null) {
-      try {
-        await previous;
-      } catch (_) {}
-    }
-    try {
-      return await action();
-    } on GoogleAccountFailure {
-      rethrow;
-    } on SyncTransportFailure catch (error) {
-      throw GoogleAccountFailure(switch (error.issue) {
-        SyncTransportIssue.unauthorized => GoogleAccountIssue.reauthorize,
-        SyncTransportIssue.forbidden => GoogleAccountIssue.denied,
-        _ => GoogleAccountIssue.network,
-      });
-    } catch (_) {
-      throw const GoogleAccountFailure(GoogleAccountIssue.storage);
-    } finally {
-      if (identical(_pending, done.future)) _pending = null;
-      done.complete();
-    }
-  }
 
   void _checkConfiguration() {
     if (!supported) {
@@ -195,7 +159,7 @@ final class AndroidGoogleAccountService
   }
 
   @override
-  Future<GoogleDriveAccount?> restore() => _operation(() async {
+  Future<GoogleDriveAccount?> restore() => _operations.run(() async {
     if (!supported) return null;
     final text = await _keys.read(_storageId);
     if (text == null) {
@@ -237,7 +201,7 @@ final class AndroidGoogleAccountService
   @override
   Future<GoogleDriveAccount?> authorizePublications() => _signIn(true);
   Future<GoogleDriveAccount?> _signIn(bool publications) =>
-      _operation(() async {
+      _operations.run(() async {
         _checkConfiguration();
         final token = publications
             ? await (_bridge as PublicationGoogleAuthorizationBridge)
@@ -254,7 +218,7 @@ final class AndroidGoogleAccountService
   /// Concurrent callers share one silent renewal and one identity check.
   @override
   Future<String> accessToken() => _token.get(
-    () => _operation(() async {
+    () => _operations.run(() async {
       _checkConfiguration();
       final account = _account;
       if (account == null) {
@@ -304,7 +268,7 @@ final class AndroidGoogleAccountService
   }
 
   @override
-  Future<void> signOut() => _operation(() async {
+  Future<void> signOut() => _operations.run(() async {
     await _keys.delete(_storageId);
     await _remember(null);
     publicationAuthorized = false;

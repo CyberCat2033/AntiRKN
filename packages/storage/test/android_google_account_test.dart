@@ -41,13 +41,12 @@ class Bridge
   String? email;
   int cleared = 0;
 
-  /// Play services that never answers a silent request.
-  bool hang = false;
+  Future<String?>? silentResult;
   @override
   Future<String?> authorize({required bool interactive, String? email}) async {
     calls.add(interactive);
     this.email = email;
-    if (hang && !interactive) return Completer<String?>().future;
+    if (silentResult case final result? when !interactive) return result;
     return token;
   }
 
@@ -176,12 +175,15 @@ void main() {
       expect(await auth.signIn(), isNull);
       expect(keys.data.values.single, previous);
       bridge.token = 'PRIVATE-ANDROID-TOKEN-FIXTURE';
-      http.status = 503;
-      await expectLater(
-        auth.signIn(),
-        throwsA(issue(GoogleAccountIssue.network)),
-      );
-      expect(keys.data.values.single, previous);
+      for (final (status, accountIssue) in [
+        (401, GoogleAccountIssue.reauthorize),
+        (403, GoogleAccountIssue.denied),
+        (503, GoogleAccountIssue.network),
+      ]) {
+        http.status = status;
+        await expectLater(auth.signIn(), throwsA(issue(accountIssue)));
+        expect(keys.data.values.single, previous);
+      }
       http.status = 200;
       keys.fail = true;
       await expectLater(
@@ -309,10 +311,16 @@ void main() {
       await auth.signIn();
       bridge.calls.clear();
       final requests = http.requests;
-      final tokens = await Future.wait([
+      final result = Completer<String?>();
+      bridge.silentResult = result.future;
+      final tokens = Future.wait([
         for (var index = 0; index < 4; index++) auth.accessToken(),
       ]);
-      expect(tokens.toSet(), {'PRIVATE-ANDROID-TOKEN-FIXTURE'});
+      expect(bridge.calls, [false]);
+      expect(http.requests, requests);
+
+      result.complete(bridge.token);
+      expect(await tokens, List.filled(4, bridge.token));
       expect(bridge.calls, [false]);
       expect(http.requests, requests + 1);
     },
@@ -357,34 +365,58 @@ void main() {
         authorizationTimeout: const Duration(milliseconds: 100),
       );
       await auth.signIn();
-      bridge.hang = true;
+      bridge.silentResult = Completer<String?>().future;
       await expectLater(
         auth.accessToken(),
         throwsA(issue(GoogleAccountIssue.network)),
       );
-      bridge.hang = false;
+      bridge.silentResult = null;
       expect(await auth.accessToken(), 'PRIVATE-ANDROID-TOKEN-FIXTURE');
     },
   );
   test(
-    'a slow silent renewal queues restore instead of reporting sign-out',
+    'silent renewal rejects interactive sign-in and releases restore after an exception',
     () async {
-      final auth = service(
-        authorizationTimeout: const Duration(milliseconds: 200),
-      );
+      final auth = service();
       await auth.signIn();
-      bridge.hang = true;
+      final result = Completer<String?>();
+      bridge.silentResult = result.future;
       final renewal = expectLater(
         auth.accessToken(),
-        throwsA(issue(GoogleAccountIssue.network)),
+        throwsA(issue(GoogleAccountIssue.storage)),
       );
-      await Future<void>.delayed(Duration.zero);
+      var restoreCompleted = false;
+      final restore = auth.restore().then((account) {
+        restoreCompleted = true;
+        return account;
+      });
       await expectLater(auth.signIn(), throwsA(issue(GoogleAccountIssue.busy)));
-      final restored = await auth.restore();
-      expect(restored?.permissionId, '123456');
+      expect(restoreCompleted, isFalse);
+      expect(bridge.calls, [true, false]);
+
+      result.completeError(StateError('fixture'));
       await renewal;
-      bridge.hang = false;
+      expect((await restore)?.permissionId, '123456');
+      bridge.silentResult = null;
       expect(await auth.accessToken(), 'PRIVATE-ANDROID-TOKEN-FIXTURE');
     },
   );
+  test('sign-out waits for a silent renewal', () async {
+    final auth = service();
+    await auth.signIn();
+    final result = Completer<String?>();
+    bridge.silentResult = result.future;
+    final renewal = auth.accessToken();
+    final signOut = auth.signOut();
+    await Future<void>.delayed(Duration.zero);
+    expect(keys.data, isNotEmpty);
+    expect(bridge.cleared, 0);
+
+    result.complete(bridge.token);
+    expect(await renewal, bridge.token);
+    await signOut;
+    expect(auth.account, isNull);
+    expect(keys.data, isEmpty);
+    expect(bridge.cleared, 1);
+  });
 }
