@@ -23,6 +23,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- After restarting the server from the Ubuntu card in "Updates", the "Restart server" button no longer stays on the card until the next check: it goes away as soon as the server is back.
 - While the server applies a change to a VLESS inbound, an AmneziaWG interface or a TrustTunnel endpoint, a separate strip with a status, a "0 / 3" counter and a cancel button no longer appears under the list for a couple of seconds. The job's progress, its current step and "Cancel server job" are now shown by the same "Applying changes…" banner at the top of the page, which no longer disappears when the request becomes a job.
 - A protocol that is being installed no longer offers to install it again. The card on the server page stayed busy only until you left the page: after coming back, tapping it asked "Install?" a second time while the installation was still running. The card now stays busy for the whole installation — while it waits its turn, runs, and until the server's software list shows the protocol — for VLESS, AmneziaWG and TrustTunnel alike.
 - Client statistics: traffic that went through a newly created protocol before its counters were first read was added to "All time" only, so the total exceeded the only month. It now counts for the current month. Traffic already counted that way stays in the total only. Server runner v101.

@@ -543,8 +543,9 @@ class AptMaintenanceView extends StatelessWidget {
         job.terminal &&
         const {'failed', 'partially_applied', 'cancelled'}.contains(job.status);
     final event = job?.events.lastOrNull;
+    // A restart that went through leaves nothing to offer.
     final restart =
-        job?.kind == 'server_reboot' ||
+        job?.kind == 'server_reboot' && job!.status != 'succeeded' ||
         job?.kind == 'apt_upgrade' &&
             job!.status == 'succeeded' &&
             job.events.any((e) => e.code == 'apt_reboot_required');
