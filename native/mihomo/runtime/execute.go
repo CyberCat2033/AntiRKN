@@ -9,13 +9,9 @@ import (
 	"github.com/metacubex/mihomo/component/dialer"
 	"github.com/metacubex/mihomo/component/resolver"
 	C "github.com/metacubex/mihomo/constant"
-	"github.com/metacubex/mihomo/log"
-	"github.com/sirupsen/logrus"
-	"io"
 	"net"
 	"net/netip"
 	"os"
-	"runtime/debug"
 	"time"
 )
 
@@ -24,9 +20,7 @@ func Execute(input []byte, directory string) (result any) {
 	if len(input) > validator.MaxInput*4 || json.Unmarshal(input, &request) != nil || request.Mode == "" {
 		return validator.Validate(input, directory)
 	}
-	log.SetLevel(log.SILENT)
-	logrus.SetOutput(io.Discard)
-	debug.SetMemoryLimit(192 * 1024 * 1024)
+	validator.PrepareProcess()
 	result = probe.Result{Status: "not_tested", Code: "core_failure", Version: validator.Version, Revision: validator.Revision}
 	defer func() {
 		if recover() != nil {

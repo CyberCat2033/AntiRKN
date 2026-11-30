@@ -64,6 +64,13 @@ def restore_backup(path, restore, max_size=16777216):
 
 
 def atomic_file(path, data, mode=0o600):
+    _atomic_write(path, mode, lambda stream: stream.write(data))
+
+
+def _atomic_write(path, mode, fill, owner=None):
+    """The one commit sequence of atomic_file and atomic_copy: fill(stream)
+    writes the content to a temporary file that is then made durable and
+    renamed over path; on any failure it is removed and path is untouched."""
     # A unique, exclusively created name: the RPC process and the daemon may
     # write the same record at once, and a fixed name let them interleave.
     # The suffix stays, staging scans skip files ending with it.
@@ -72,8 +79,10 @@ def atomic_file(path, data, mode=0o600):
     fd = os.open(str(temp), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode)
     try:
         with os.fdopen(fd, 'wb') as stream:
-            stream.write(data)
+            fill(stream)
             stream.flush()
+            if owner is not None:
+                os.fchown(stream.fileno(), owner[0], owner[1])
             os.fchmod(stream.fileno(), mode)
             os.fsync(stream.fileno())
         os.replace(str(temp), str(path))
@@ -97,24 +106,10 @@ def sync_directory(path):
 def atomic_copy(source, path, mode=0o600, owner=None):
     """atomic_file for large files: streamed, never read whole into memory.
     owner=(uid, gid) restores the original ownership of a replaced file."""
-    temp = path.with_name('.' + path.name + '.' + secrets.token_hex(8) + '.antirkn-tmp')
-    fd = os.open(str(temp), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode)
-    try:
-        with os.fdopen(fd, 'wb') as stream, open(str(source), 'rb') as origin:
+    def copy(stream):
+        with open(str(source), 'rb') as origin:
             shutil.copyfileobj(origin, stream, 1048576)
-            stream.flush()
-            if owner is not None:
-                os.fchown(stream.fileno(), owner[0], owner[1])
-            os.fchmod(stream.fileno(), mode)
-            os.fsync(stream.fileno())
-        os.replace(str(temp), str(path))
-    except BaseException:
-        try:
-            os.unlink(str(temp))
-        except OSError:
-            pass
-        raise
-    sync_directory(path.parent)
+    _atomic_write(path, mode, copy, owner)
 
 
 SAFE_ENV = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LANG': 'C.UTF-8'}

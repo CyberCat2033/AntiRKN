@@ -773,6 +773,20 @@ class RunnerCoreTests(unittest.TestCase):
         self.assertIn('n', json.loads(target.read_text()))
         self.assertEqual([p.name for p in self.directory.iterdir() if p.name.endswith('.antirkn-tmp')], [])
 
+    def test_atomic_copy_replaces_with_mode_and_owner_and_failure_keeps_target(self):
+        from panel import atomic_copy
+        source, target = self.directory / 'source.bin', self.directory / 'target.bin'
+        source.write_bytes(b'x' * 3000000)
+        target.write_bytes(b'old')
+        atomic_copy(source, target, 0o755, (os.getuid(), os.getgid()))
+        self.assertEqual(target.read_bytes(), source.read_bytes())
+        self.assertEqual(target.stat().st_mode & 0o777, 0o755)
+        self.assertEqual(target.stat().st_uid, os.getuid())
+        with self.assertRaises(FileNotFoundError):
+            atomic_copy(self.directory / 'missing.bin', target)
+        self.assertEqual(target.read_bytes(), source.read_bytes())
+        self.assertEqual([p.name for p in self.directory.iterdir() if p.name.endswith('.antirkn-tmp')], [])
+
 
 if __name__ == '__main__':
     unittest.main()

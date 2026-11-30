@@ -48,6 +48,14 @@ type Result struct {
 	Path          string `json:"path,omitempty"`
 }
 
+// PrepareProcess bounds the worker's memory and silences Mihomo's loggers,
+// whose lines may quote secrets. Every entry point calls it first.
+func PrepareProcess() {
+	debug.SetMemoryLimit(192 * 1024 * 1024)
+	log.SetLevel(log.SILENT)
+	logrus.SetOutput(io.Discard)
+}
+
 // Raw upstream errors may contain UUIDs, URLs, keys and whole YAML lines.
 // Only our own codes and numeric locations cross the process boundary.
 func Validate(input []byte, directory string) (result Result) {
@@ -59,9 +67,7 @@ func Validate(input []byte, directory string) (result Result) {
 			result.Path = ""
 		}
 	}()
-	debug.SetMemoryLimit(192 * 1024 * 1024)
-	log.SetLevel(log.SILENT)
-	logrus.SetOutput(io.Discard)
+	PrepareProcess()
 	var request Request
 	if len(input) > MaxInput*4 || json.Unmarshal(input, &request) != nil {
 		return
