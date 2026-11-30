@@ -113,7 +113,7 @@ class AppUpdateCard extends StatelessWidget {
   const AppUpdateCard({
     required this.controller,
     this.embedded = false,
-    this.expandedChanges = false,
+    this.changesInEveryState = false,
     super.key,
   });
   final AppUpdateController controller;
@@ -121,8 +121,9 @@ class AppUpdateCard extends StatelessWidget {
   /// Inside a sheet: no card of its own.
   final bool embedded;
 
-  /// The changelog open instead of behind a disclosure.
-  final bool expandedChanges;
+  /// The changelog disclosure stays through download and install, not only
+  /// while the update is offered. It starts collapsed either way.
+  final bool changesInEveryState;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -135,7 +136,7 @@ class AppUpdateCard extends StatelessWidget {
       title: 'AntiRKN',
       subtitle: _AppUpdateBody(
         controller: controller,
-        expandedChanges: expandedChanges,
+        changesInEveryState: changesInEveryState,
       ),
     ),
   );
@@ -144,10 +145,10 @@ class AppUpdateCard extends StatelessWidget {
 class _AppUpdateBody extends StatelessWidget {
   const _AppUpdateBody({
     required this.controller,
-    required this.expandedChanges,
+    required this.changesInEveryState,
   });
   final AppUpdateController controller;
-  final bool expandedChanges;
+  final bool changesInEveryState;
 
   @override
   Widget build(BuildContext context) {
@@ -324,34 +325,25 @@ class _AppUpdateBody extends StatelessWidget {
     }
     final changes = c.changes(Localizations.localeOf(context).languageCode);
     final showChanges =
-        changes.isNotEmpty && (state is AppUpdateAvailable || expandedChanges);
+        changes.isNotEmpty &&
+        (state is AppUpdateAvailable || changesInEveryState);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ...lines,
         if (showChanges)
           Padding(
+            // Keyed so the open state survives step lines coming and going.
+            key: const ValueKey('app-update-changes-section'),
             padding: const EdgeInsets.only(top: AppLayout.smallGap),
-            child: expandedChanges
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        l.appUpdateWhatsNew(offer!.payload.version),
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
-                      const SizedBox(height: 4),
-                      AppUpdateChangelog(entries: changes),
-                    ],
-                  )
-                : AppExpansionTile(
-                    key: const ValueKey('app-update-changes'),
-                    tilePadding: EdgeInsets.zero,
-                    childrenPadding: const EdgeInsets.only(bottom: 8),
-                    expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-                    title: Text(l.appUpdateWhatsNew(offer!.payload.version)),
-                    children: [AppUpdateChangelog(entries: changes)],
-                  ),
+            child: AppExpansionTile(
+              key: const ValueKey('app-update-changes'),
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(bottom: 8),
+              expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+              title: Text(l.appUpdateWhatsNew(offer!.payload.version)),
+              children: [AppUpdateChangelog(entries: changes)],
+            ),
           ),
         if (actions.isNotEmpty)
           Padding(
@@ -472,7 +464,7 @@ Future<void> showAppUpdateDetails(
   builder: (context) => AppUpdateCard(
     controller: controller,
     embedded: true,
-    expandedChanges: true,
+    changesInEveryState: true,
   ),
 );
 

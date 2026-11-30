@@ -394,16 +394,22 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(BottomSheet), sheet ? findsOneWidget : findsNothing);
         expect(find.byType(Dialog), sheet ? findsNothing : findsOneWidget);
+        // The changelog starts collapsed and opens on a tap.
         expect(find.text("What's new in 1.3.0"), findsOneWidget);
+        expect(find.text('Client traffic'), findsNothing);
+        await tester.tap(find.text("What's new in 1.3.0"));
+        await tester.pumpAndSettle();
         expect(find.text('Client traffic'), findsOneWidget);
 
-        // Progress follows the controller while the sheet stays open.
+        // Progress follows the controller while the sheet stays open, and
+        // the opened changelog stays open through the new step.
         h.downloader.gate = Completer();
         await tester.tap(
           find.byKey(const ValueKey('app-update-download')).last,
         );
         await tester.pump();
         expect(find.byKey(const ValueKey('app-update-stop')), findsOneWidget);
+        expect(find.text('Client traffic'), findsOneWidget);
         h.controller.cancel();
         await tester.runAsync(() => Future<void>.delayed(Duration.zero));
         await tester.pumpAndSettle();
