@@ -29,6 +29,8 @@ import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'template_settings.dart';
 import 'appearance_settings.dart';
 import 'about_settings.dart';
+import 'app_failure_journal.dart';
+import 'app_failure_report.dart';
 import 'sync/sync_diag.dart';
 import 'backup/backup_panel.dart';
 import 'runner/component_updates_controller.dart';
@@ -49,7 +51,10 @@ import 'update/app_update_platform.dart';
 import 'update/app_update_view.dart';
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  final binding = WidgetsFlutterBinding.ensureInitialized();
+  final failures = AppFailureJournal();
+  installAppFailureHandlers(failures, binding.platformDispatcher);
+  unawaited(failures.initialise());
   registerAppLicenses();
   // Config checks a crash or kill interrupted left their temporary
   // directories on Linux and Windows (Android sweeps its own).
@@ -58,7 +63,12 @@ Future<void> main() async {
   // launch background until then: the frame waits for the saved theme, so a
   // dark app on a light system does not open with a light screen.
   WidgetsBinding.instance.deferFirstFrame();
-  runApp(const WorkspaceLauncher(firstFrameDeferred: true));
+  runApp(
+    AppFailureScope(
+      journal: failures,
+      child: const WorkspaceLauncher(firstFrameDeferred: true),
+    ),
+  );
 }
 
 /// The launch waits at most this long for the cloud before opening local data.
@@ -203,7 +213,16 @@ class _WorkspaceLauncherState extends State<WorkspaceLauncher>
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      AppFailureScope.read(context)?.flush();
+    }
+  }
+
+  @override
   Future<AppExitResponse> didRequestAppExit() async {
+    AppFailureScope.read(context)?.flush();
     await _sync?.flushOnExit();
     return AppExitResponse.exit;
   }
@@ -212,6 +231,7 @@ class _WorkspaceLauncherState extends State<WorkspaceLauncher>
   /// close, then the sync session, Google sign-in and workspace database are
   /// closed so no write is cut off by the exit. Each step is independent.
   Future<void> _prepareExit() async {
+    AppFailureScope.read(context)?.flush();
     final sync = _sync, google = _google, database = _database;
     Future<void> step(Future<void> Function() work) async {
       try {
@@ -466,19 +486,25 @@ class _WorkspaceLauncherState extends State<WorkspaceLauncher>
                       padding: const EdgeInsets.all(AppLayout.gap),
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 560),
-                        child: AppNotice(
-                          message: AppLocalizations.of(
-                            context,
-                          ).databaseOpenError,
-                          error: true,
-                          margin: EdgeInsets.zero,
-                          action: FilledButton(
-                            key: const ValueKey('database-open-retry'),
-                            onPressed: _retryLoad,
-                            child: Text(
-                              AppLocalizations.of(context).vaultRetry,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            AppNotice(
+                              message: AppLocalizations.of(
+                                context,
+                              ).databaseOpenError,
+                              error: true,
+                              action: FilledButton(
+                                key: const ValueKey('database-open-retry'),
+                                onPressed: _retryLoad,
+                                child: Text(
+                                  AppLocalizations.of(context).vaultRetry,
+                                ),
+                              ),
                             ),
-                          ),
+                            const AppStartupFailureNotice(),
+                          ],
                         ),
                       ),
                     )
@@ -584,6 +610,9 @@ class _AntiRknAppState extends State<AntiRknApp> {
       unawaited(
         create(settings).then((controller) async {
           if (_disposed) return controller.dispose();
+          if (AppFailureScope.read(context) case final journal?) {
+            journal.appVersion = controller.installed?.version;
+          }
           setState(() => _appUpdates = controller);
           await controller.load();
         }),
@@ -1266,9 +1295,10 @@ class _ManagerShellState extends State<ManagerShell>
 
   /// A top-level page under its own title row, as in Settings: the row sits
   /// beside the navigation and changes with its page.
-  Widget _withHeader(String title, Widget page) => Column(
+  Widget _withHeader(String title, Widget page, {Widget? notice}) => Column(
     children: [
       AppPageHeader(title: Text(title)),
+      ?notice,
       Expanded(child: page),
     ],
   );
@@ -1281,7 +1311,10 @@ class _ManagerShellState extends State<ManagerShell>
         _catalogTitle(title),
         Padding(
           padding: AppLayout.screenPadding(context).copyWith(top: 0, bottom: 0),
-          child: const AppUpdateBanner(),
+          child: const Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [AppStartupFailureNotice(), AppUpdateBanner()],
+          ),
         ),
       ],
     ),
@@ -1412,6 +1445,7 @@ class _ManagerShellState extends State<ManagerShell>
                                         ssh: _sshController,
                                       )
                                     : Center(child: Text(l.noServers)),
+                                notice: const AppStartupFailureNotice(),
                               ),
                             // The clients page carries its own header: its
                             // add and menu actions belong to its state.

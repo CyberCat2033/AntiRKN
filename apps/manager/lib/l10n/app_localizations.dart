@@ -9739,6 +9739,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'## What happened?\n\n## What were you doing before the failure?\n\n## AntiRKN summary\n\nPaste the copied summary.'**
   String get githubIssueTemplate;
+
+  /// No description provided for @appFailureStartupNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'AntiRKN recorded an error during a previous run. You can review the local report.'**
+  String get appFailureStartupNotice;
+
+  /// No description provided for @appFailureViewReport.
+  ///
+  /// In en, this message translates to:
+  /// **'Open report'**
+  String get appFailureViewReport;
+
+  /// No description provided for @appFailureDismiss.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get appFailureDismiss;
+
+  /// No description provided for @appFailureHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent errors'**
+  String get appFailureHistory;
+
+  /// No description provided for @appFailureFlutter.
+  ///
+  /// In en, this message translates to:
+  /// **'Flutter error'**
+  String get appFailureFlutter;
+
+  /// No description provided for @appFailureDart.
+  ///
+  /// In en, this message translates to:
+  /// **'Unhandled Dart error'**
+  String get appFailureDart;
+
+  /// No description provided for @appFailureAboutHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Local error history and a report for GitHub'**
+  String get appFailureAboutHelp;
 }
 
 class _AppLocalizationsDelegate

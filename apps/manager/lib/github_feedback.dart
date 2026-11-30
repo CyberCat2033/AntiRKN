@@ -19,10 +19,16 @@ String githubIssueSummary({
   bool? sshConnected,
   bool runnerStateCurrent = false,
   ({RunnerIncident event, int count})? latestFailure,
+  Iterable<AppFailure> appFailures = const [],
 }) {
   final data = {
     'appVersion': ?RunnerIncidentReport.validatedAppVersion(appVersion),
     'platform': defaultTargetPlatform.name,
+    if (appFailures.isNotEmpty)
+      'appFailures': appFailures
+          .take(5)
+          .map((failure) => failure.summary)
+          .toList(),
     'runnerVersion': ?runner?.version,
     'sshConnected': ?sshConnected,
     'runnerState': ?(runnerStateCurrent ? runner?.state : null),

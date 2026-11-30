@@ -5651,4 +5651,27 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get githubIssueTemplate =>
       '## What happened?\n\n## What were you doing before the failure?\n\n## AntiRKN summary\n\nPaste the copied summary.';
+
+  @override
+  String get appFailureStartupNotice =>
+      'AntiRKN recorded an error during a previous run. You can review the local report.';
+
+  @override
+  String get appFailureViewReport => 'Open report';
+
+  @override
+  String get appFailureDismiss => 'Dismiss';
+
+  @override
+  String get appFailureHistory => 'Recent errors';
+
+  @override
+  String get appFailureFlutter => 'Flutter error';
+
+  @override
+  String get appFailureDart => 'Unhandled Dart error';
+
+  @override
+  String get appFailureAboutHelp =>
+      'Local error history and a report for GitHub';
 }

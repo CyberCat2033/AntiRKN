@@ -2039,5 +2039,12 @@
   "githubIssueBrowserFailed": "Summary copied. Open AntiRKN Issues in your browser to paste it.",
   "githubIssueAppTitle": "[Bug] AntiRKN app",
   "githubIssueRunnerTitle": "[Bug] Runner service",
-  "githubIssueTemplate": "## What happened?\n\n## What were you doing before the failure?\n\n## AntiRKN summary\n\nPaste the copied summary."
+  "githubIssueTemplate": "## What happened?\n\n## What were you doing before the failure?\n\n## AntiRKN summary\n\nPaste the copied summary.",
+  "appFailureStartupNotice": "AntiRKN recorded an error during a previous run. You can review the local report.",
+  "appFailureViewReport": "Open report",
+  "appFailureDismiss": "Dismiss",
+  "appFailureHistory": "Recent errors",
+  "appFailureFlutter": "Flutter error",
+  "appFailureDart": "Unhandled Dart error",
+  "appFailureAboutHelp": "Local error history and a report for GitHub"
 }

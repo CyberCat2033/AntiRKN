@@ -25,6 +25,8 @@ The app connects only to:
 
 There is no analytics or telemetry.
 
+The app keeps up to 16 groups of unhandled Flutter and Dart errors on the device, outside the workspace, synchronization and backups. Entries contain a predefined error code, time, count and, when available, the app version and a component and line number from the app’s code. The optional GitHub summary includes up to five groups without their timestamps. Exception messages and raw stack traces are excluded from the journal and the summary.
+
 The managed server retains up to 30 service failures in a private journal. The manager reads this history over SSH. An optional, user-initiated JSON export includes timestamps, application and runner versions, SSH availability, service state and allowed failure codes. The device's file picker lets you choose where to save it and you decide whether to share it. The feedback action copies a short summary to the clipboard and opens a GitHub issue form with a standard title and prompts in the browser. You decide which details to paste and publish in the public issue.
 
 ## Your choices and deletion

@@ -1966,5 +1966,12 @@
   "githubIssueBrowserFailed": "Сводка скопирована. Откройте Issues AntiRKN в браузере, чтобы её вставить.",
   "githubIssueAppTitle": "[Баг] Приложение AntiRKN",
   "githubIssueRunnerTitle": "[Баг] Служба runner",
-  "githubIssueTemplate": "## Что произошло?\n\n## Что вы делали перед сбоем?\n\n## Сводка из AntiRKN\n\nВставьте скопированную сводку."
+  "githubIssueTemplate": "## Что произошло?\n\n## Что вы делали перед сбоем?\n\n## Сводка из AntiRKN\n\nВставьте скопированную сводку.",
+  "appFailureStartupNotice": "При предыдущем запуске произошла ошибка AntiRKN. Можно открыть локальный отчёт.",
+  "appFailureViewReport": "Открыть отчёт",
+  "appFailureDismiss": "Скрыть",
+  "appFailureHistory": "Последние ошибки",
+  "appFailureFlutter": "Ошибка Flutter",
+  "appFailureDart": "Необработанная ошибка Dart",
+  "appFailureAboutHelp": "Локальный журнал ошибок и отчёт для GitHub"
 }

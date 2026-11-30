@@ -5671,4 +5671,27 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get githubIssueTemplate =>
       '## Что произошло?\n\n## Что вы делали перед сбоем?\n\n## Сводка из AntiRKN\n\nВставьте скопированную сводку.';
+
+  @override
+  String get appFailureStartupNotice =>
+      'При предыдущем запуске произошла ошибка AntiRKN. Можно открыть локальный отчёт.';
+
+  @override
+  String get appFailureViewReport => 'Открыть отчёт';
+
+  @override
+  String get appFailureDismiss => 'Скрыть';
+
+  @override
+  String get appFailureHistory => 'Последние ошибки';
+
+  @override
+  String get appFailureFlutter => 'Ошибка Flutter';
+
+  @override
+  String get appFailureDart => 'Необработанная ошибка Dart';
+
+  @override
+  String get appFailureAboutHelp =>
+      'Локальный журнал ошибок и отчёт для GitHub';
 }
