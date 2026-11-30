@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
-import '../vpn/adopt_resource.dart';
+import '../vpn/adoption_spec.dart';
 import '../vpn/connection_checks.dart';
 import '../vpn/external_connection_check.dart';
 import '../vpn/vpn_controller.dart';
