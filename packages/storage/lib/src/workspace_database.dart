@@ -244,18 +244,20 @@ final class WorkspaceDatabase
   @override
   bool needsLegacyPassword = false;
 
-  Future<T> _serial<T>(FutureOr<T> Function() action) {
-    final next = _pending.then((_) async {
-      if (_closed || _restored) {
-        throw const VaultFailure(VaultIssue.unavailable);
-      }
-      if (!_initialized) {
-        await _journal.initialize();
-        _vpnOverlay.initialize();
-        _initialized = true;
-      }
-      return action();
-    });
+  Future<T> _serial<T>(FutureOr<T> Function() action) => _enqueue(() async {
+    if (_closed || _restored) {
+      throw const VaultFailure(VaultIssue.unavailable);
+    }
+    if (!_initialized) {
+      await _journal.initialize();
+      _vpnOverlay.initialize();
+      _initialized = true;
+    }
+    return action();
+  });
+
+  Future<T> _enqueue<T>(FutureOr<T> Function() action) {
+    final next = _pending.then((_) => action());
     _pending = next.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     return next;
   }
@@ -1039,13 +1041,7 @@ final class WorkspaceDatabase
   }
 
   Future<void> inspectLegacy() async {
-    if (_dbWorker != null
-        ? await _remoteCall<bool>('legacyMigrated')
-        : _db
-              .select("SELECT id FROM migrations WHERE id = 'legacy-vault-v1'")
-              .isNotEmpty) {
-      return;
-    }
+    if (await _checkLegacyMigration()) return;
     try {
       needsLegacyPassword =
           await _legacy?.inspect() == VaultMode.masterPassword;
@@ -1065,52 +1061,49 @@ final class WorkspaceDatabase
   @override
   Future<void> migrateLegacy({String? password}) => _dbWorker != null
       ? _migrateLegacyRemote(password)
-      : _serial(() async {
-          if (_legacyMigrationDone()) {
-            needsLegacyPassword = false;
-            return;
-          }
-          final legacy = _legacy;
-          SshProfile? profile;
-          try {
-            if (legacy != null && await legacy.inspect() != null) {
-              await legacy.unlock(password: password);
-              profile = legacy.profile;
-            }
-            await _importLegacyProfile(profile);
-          } finally {
-            legacy?.lock();
-          }
-        });
+      : _serial(() => _migrateLegacy(password, _importLegacyProfile));
+
+  FutureOr<bool> _checkLegacyMigration() => _dbWorker != null
+      ? _remoteCall<bool>('legacyMigrated')
+      : _legacyMigrationDone();
 
   bool _legacyMigrationDone() => _db
       .select("SELECT 1 FROM migrations WHERE id = 'legacy-vault-v1'")
       .isNotEmpty;
 
-  Future<void> _migrateLegacyRemote(String? password) async {
-    if (await _remoteCall<bool>('legacyMigrated')) {
-      needsLegacyPassword = false;
-      return;
-    }
+  // The legacy vault lives on the caller isolate and can only be unlocked by
+  // one migration at a time, even though SQLite serializes the imports.
+  Future<void> _migrateLegacyRemote(String? password) => _enqueue(
+    () => _migrateLegacy(
+      password,
+      (profile) => _remoteCall<void>('importLegacyProfile', [profile]),
+    ),
+  );
+
+  Future<void> _migrateLegacy(
+    String? password,
+    Future<void> Function(SshProfile?) importProfile,
+  ) async {
     final legacy = _legacy;
     SshProfile? profile;
     try {
+      if (await _checkLegacyMigration()) {
+        needsLegacyPassword = false;
+        return;
+      }
       if (legacy != null && await legacy.inspect() != null) {
         await legacy.unlock(password: password);
         profile = legacy.profile;
       }
-      await _remoteCall<void>('importLegacyProfile', [profile]);
-      needsLegacyPassword = false;
     } finally {
       legacy?.lock();
     }
+    await importProfile(profile);
+    needsLegacyPassword = false;
   }
 
   Future<void> _importLegacyProfile(SshProfile? profile) async {
-    if (_legacyMigrationDone()) {
-      needsLegacyPassword = false;
-      return;
-    }
+    if (_legacyMigrationDone()) return;
     final id = newServerId();
     final source = profile == null
         ? null
@@ -1131,7 +1124,6 @@ final class WorkspaceDatabase
       _db.execute("INSERT INTO migrations VALUES ('legacy-vault-v1')");
       _journal.record({}, after);
     });
-    needsLegacyPassword = false;
   }
 
   @override

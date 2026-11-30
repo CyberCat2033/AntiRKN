@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:antirkn_domain/antirkn_domain.dart';
@@ -21,8 +22,14 @@ class _Files implements VaultFileStore {
 
 class _Keys implements VaultKeyStore {
   final data = <String, String>{};
+  Future<void> Function()? beforeRead;
+
   @override
-  Future<String?> read(String id) async => data[id];
+  Future<String?> read(String id) async {
+    await beforeRead?.call();
+    return data[id];
+  }
+
   @override
   Future<void> write(String id, String value) async {
     data[id] = value;
@@ -457,64 +464,152 @@ void main() {
     },
   );
 
-  for (final mode in VaultMode.values) {
-    test(
-      'legacy $mode migration is atomic, repeatable and keeps old encrypted file',
-      () async {
+  for (final isolated in [false, true]) {
+    group('legacy migration (isolated=$isolated)', () {
+      Future<WorkspaceDatabase> openWithLegacy(SecretVault legacy) async {
+        if (!isolated) return open(legacy: legacy);
+        final db = await WorkspaceDatabase.openIsolated(
+          path,
+          key: SecretKeyData(List.filled(32, 7)),
+          legacy: legacy,
+        );
+        databases.add(db);
+        return db;
+      }
+
+      for (final mode in VaultMode.values) {
+        test('$mode imports once and keeps the old encrypted file', () async {
+          final files = _Files();
+          final legacy = EncryptedSecretVault(files: files, keys: _Keys());
+          const password = 'fixture-master-password';
+          await legacy.create(mode, password: password);
+          await legacy.saveProfile(
+            profile('legacy.example', name: 'Old server'),
+          );
+          legacy.lock();
+          final original = files.value;
+          final db = await openWithLegacy(legacy);
+          await db.inspectLegacy();
+          if (mode == VaultMode.masterPassword) {
+            expect(db.needsLegacyPassword, isTrue);
+            await expectLater(
+              db.migrateLegacy(password: 'incorrect'),
+              throwsA(
+                isA<VaultFailure>().having(
+                  (error) => error.issue,
+                  'issue',
+                  VaultIssue.incorrectPasswordOrDamaged,
+                ),
+              ),
+            );
+            expect(legacy.isUnlocked, isFalse);
+            expect(db.needsLegacyPassword, isTrue);
+            expect(await db.listServers(), isEmpty);
+            await db.migrateLegacy(password: password);
+          }
+          final migrated = (await db.listServers()).single;
+          expect(migrated.profile.name, 'Old server');
+          expect(migrated.profile.secrets, profile('legacy.example').secrets);
+          expect(
+            migrated.profile.hostKey!.fingerprint,
+            'SHA256:legacy.example',
+          );
+          expect(db.needsLegacyPassword, isFalse);
+          expect(legacy.isUnlocked, isFalse);
+
+          await db.migrateLegacy(password: 'incorrect');
+          expect((await db.listServers()).single.id, migrated.id);
+          final handle = await db.openServer(migrated.id);
+          await handle.saveProfile(null);
+          await db.close();
+          final reopened = await openWithLegacy(legacy);
+          await reopened.inspectLegacy();
+          expect(await reopened.listServers(), isEmpty);
+          expect(files.value, original);
+        });
+      }
+
+      test('an empty legacy vault is marked as migrated', () async {
+        final legacy = EncryptedSecretVault(files: _Files(), keys: _Keys());
+        await legacy.create(VaultMode.system);
+        legacy.lock();
+        final db = await openWithLegacy(legacy);
+        await db.migrateLegacy();
+        expect(await db.listServers(), isEmpty);
+        expect(legacy.isUnlocked, isFalse);
+        expect(db.needsLegacyPassword, isFalse);
+        await db.close();
+
+        await legacy.unlock();
+        await legacy.saveProfile(profile('added-to-legacy.example'));
+        legacy.lock();
+        final reopened = await openWithLegacy(legacy);
+        await reopened.migrateLegacy();
+        expect(await reopened.listServers(), isEmpty);
+      });
+
+      test('concurrent calls on one database share the legacy vault', () async {
+        final keys = _Keys();
+        final legacy = EncryptedSecretVault(files: _Files(), keys: keys);
+        await legacy.create(VaultMode.system);
+        await legacy.saveProfile(profile('legacy.example'));
+        legacy.lock();
+        final db = await openWithLegacy(legacy);
+        final unlockStarted = Completer<void>();
+        final allowUnlock = Completer<void>();
+        keys.beforeRead = () {
+          unlockStarted.complete();
+          return allowUnlock.future;
+        };
+
+        final first = db.migrateLegacy();
+        await unlockStarted.future;
+        final migrations = Future.wait([first, db.migrateLegacy()]);
+        try {
+          // Let a second marker request complete while the caller's vault
+          // is busy, without waiting on the vault from inside the worker.
+          if (isolated) await db.listServers();
+        } finally {
+          allowUnlock.complete();
+        }
+        await migrations;
+        expect((await db.listServers()).single.profile.host, 'legacy.example');
+        expect(legacy.isUnlocked, isFalse);
+      });
+
+      test('concurrent database connections import only once', () async {
         final files = _Files(), keys = _Keys();
         final legacy = EncryptedSecretVault(files: files, keys: keys);
-        const password = 'fixture-master-password';
-        await legacy.create(mode, password: password);
-        await legacy.saveProfile(profile('legacy.example', name: 'Old server'));
+        final otherLegacy = EncryptedSecretVault(files: files, keys: keys);
+        await legacy.create(VaultMode.system);
+        await legacy.saveProfile(profile('legacy.example'));
         legacy.lock();
-        final original = files.value;
-        final db = open(legacy: legacy);
-        await db.inspectLegacy();
-        if (mode == VaultMode.masterPassword) {
-          expect(db.needsLegacyPassword, isTrue);
-          await expectLater(
-            db.migrateLegacy(password: 'incorrect'),
-            throwsA(isA<VaultFailure>()),
-          );
-          expect(await db.listServers(), isEmpty);
-        }
-        await db.migrateLegacy(password: password);
-        final migrated = (await db.listServers()).single;
-        expect(migrated.profile.name, 'Old server');
-        expect(migrated.profile.secrets, profile('legacy.example').secrets);
-        expect(migrated.profile.hostKey!.fingerprint, 'SHA256:legacy.example');
-        expect(db.needsLegacyPassword, isFalse);
-        await db.migrateLegacy(password: password);
-        expect((await db.listServers()).single.id, migrated.id);
-        final handle = await db.openServer(migrated.id);
-        await handle.saveProfile(null);
-        await db.close();
-        final reopened = open(legacy: legacy);
-        await reopened.inspectLegacy();
-        expect(await reopened.listServers(), isEmpty);
-        expect(files.value, original);
-      },
-    );
-  }
+        final db = await openWithLegacy(legacy);
+        final other = await openWithLegacy(otherLegacy);
+        await db.readWorkspaceIdentity();
+        await other.readWorkspaceIdentity();
+        final heads = journalHeads(path);
 
-  test(
-    'isolated database migrates the legacy vault on the caller isolate',
-    () async {
-      final legacy = EncryptedSecretVault(files: _Files(), keys: _Keys());
-      await legacy.create(VaultMode.system);
-      await legacy.saveProfile(profile('legacy.example', name: 'Old server'));
-      legacy.lock();
-      final db = await WorkspaceDatabase.openIsolated(
-        path,
-        key: SecretKeyData(List.filled(32, 51)),
-        legacy: legacy,
-      );
-      addTearDown(db.close);
-      await db.inspectLegacy();
-      expect((await db.listServers()).single.profile.name, 'Old server');
-      expect(db.needsLegacyPassword, isFalse);
-    },
-  );
+        final bothUnlocking = Completer<void>();
+        var unlocks = 0;
+        keys.beforeRead = () {
+          // Both connections pass the first marker check before either imports.
+          if (++unlocks == 2) bothUnlocking.complete();
+          return bothUnlocking.future;
+        };
+        await Future.wait([db.migrateLegacy(), other.migrateLegacy()]);
+
+        final imported = (await db.listServers()).single;
+        expect(imported.profile.host, 'legacy.example');
+        expect((await other.listServers()).single.id, imported.id);
+        expect(movedHeads(heads, journalHeads(path)), {
+          'server:${imported.id}',
+        });
+        expect(legacy.isUnlocked, isFalse);
+        expect(otherLegacy.isUnlocked, isFalse);
+      });
+    });
+  }
 
   test(
     'migration rollback cannot leave an imported server without its marker',

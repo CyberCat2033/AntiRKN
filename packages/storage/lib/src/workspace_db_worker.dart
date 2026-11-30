@@ -330,11 +330,7 @@ Future<Object?> _dispatchDatabase(
   'approveRestoredTargets' => await _unit(
     db.approveRestoredTargets(args[0] as List<String>),
   ),
-  'legacyMigrated' => await db._serial(
-    () => db._db
-        .select("SELECT 1 FROM migrations WHERE id='legacy-vault-v1'")
-        .isNotEmpty,
-  ),
+  'legacyMigrated' => await db._serial(db._legacyMigrationDone),
   'importLegacyProfile' => await _unit(
     db._serial(() => db._importLegacyProfile(args[0] as SshProfile?)),
   ),
