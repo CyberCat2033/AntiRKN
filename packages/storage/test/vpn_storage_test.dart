@@ -8,6 +8,86 @@ import 'package:sqlite3/sqlite3.dart';
 import 'fixtures/journal_data.dart';
 
 void main() {
+  for (final isolated in [false, true]) {
+    test(
+      'first point profile write on a v1 VPN document (isolated=$isolated)',
+      () async {
+        final temp = await Directory.systemTemp.createTemp(
+          'vpn-legacy-profile-',
+        );
+        addTearDown(() => temp.delete(recursive: true));
+        final path = '${temp.path}/workspace.sqlite';
+        final key = fixtureKey();
+        final db = isolated
+            ? await WorkspaceDatabase.openIsolated(path, key: key)
+            : WorkspaceDatabase.open(path, key: key);
+        addTearDown(db.close);
+        final id = (await db.readWorkspaceIdentity()).workspaceId;
+        final user = VpnUser(
+          id: fixtureUserId,
+          login: 'legacy',
+          name: 'Legacy',
+        );
+        final source = jsonEncode({
+          'version': 1,
+          'id': id,
+          'users': [user.toJson()],
+          'inbounds': <Map<String, dynamic>>[],
+          'servers': <String, Map<String, dynamic>>{},
+        });
+        expect(await db.writeVpn(source, expectedRevision: 0), 1);
+        final initial = await db.readVpn();
+        expect(initial.source, source);
+        expect(VpnWorkspace.decode(initial.source!).profiles, isEmpty);
+
+        final profile = {
+          'yaml': 'legacy-profile',
+          'publicationWorkspaceId': fixtureWorkspaceId,
+        };
+        expect(
+          await db.upsertVpnProfile(user.id, profile, expectedRevision: 1),
+          2,
+        );
+        final saved = await db.readVpn();
+        expect(saved.revision, 2);
+        expect(VpnWorkspace.decode(saved.source!).profiles[user.id], profile);
+
+        final raw = sqlite3.open(path);
+        addTearDown(raw.dispose);
+        final heads = journalHeads(path);
+        raw.execute(
+          "CREATE TRIGGER reject_profile_event BEFORE INSERT ON sync_history BEGIN SELECT RAISE(ABORT, 'fixture'); END",
+        );
+        await expectLater(
+          db.upsertVpnProfile(user.id, {
+            ...profile,
+            'yaml': 'rejected-profile',
+          }, expectedRevision: 2),
+          throwsA(isolated ? isA<VaultFailure>() : isA<SqliteException>()),
+        );
+        final afterFailure = await db.readVpn();
+        expect(afterFailure.revision, 2);
+        expect(afterFailure.source, saved.source);
+        expect(journalHeads(path), heads);
+        expect(
+          raw
+              .select(
+                "SELECT revision FROM documents WHERE id='vpn-workspace-v1'",
+              )
+              .single['revision'],
+          1,
+        );
+        expect(
+          raw.select(
+            'SELECT revision FROM vpn_profile_overlay WHERE user_id=?',
+            [user.id],
+          ).single['revision'],
+          2,
+        );
+      },
+    );
+  }
+
   for (final offload in [false, true]) {
     test(
       'VPN entities and pending intent survive encrypted with CAS (offload=$offload)',
@@ -122,6 +202,67 @@ void main() {
       },
     );
   }
+
+  test('full and point VPN writes enforce the same UTF-8 byte limit', () async {
+    final temp = await Directory.systemTemp.createTemp('vpn-size-limit-');
+    addTearDown(() => temp.delete(recursive: true));
+    final path = '${temp.path}/workspace.sqlite';
+    final db = WorkspaceDatabase.open(path, key: fixtureKey());
+    addTearDown(db.close);
+    final id = (await db.readWorkspaceIdentity()).workspaceId;
+    final user = VpnUser(id: fixtureUserId, login: 'client', name: 'A');
+    final profile = {'publicationWorkspaceId': id, 'yaml': 'a'};
+    final workspace = VpnWorkspace(
+      id: id,
+      users: [user],
+      profiles: {user.id: profile},
+    );
+    const limit = 8 * 1024 * 1024;
+    final remaining = limit - utf8.encode(workspace.encode()).length;
+    final padding = ('é' * (remaining ~/ 2)) + ('x' * (remaining % 2));
+    final source = workspace
+        .copy(
+          profiles: {
+            user.id: {...profile, 'yaml': 'a$padding'},
+          },
+        )
+        .encode();
+    expect(utf8.encode(source).length, limit);
+    final oversized = throwsA(
+      isA<VaultFailure>().having(
+        (failure) => failure.issue,
+        'issue',
+        VaultIssue.writeFailed,
+      ),
+    );
+
+    await expectLater(db.writeVpn('$source ', expectedRevision: 0), oversized);
+    expect(await db.writeVpn(source, expectedRevision: 0), 1);
+    await expectLater(
+      db.upsertVpnUser(user.copyWith(name: 'BC'), expectedRevision: 1),
+      oversized,
+    );
+    expect(
+      await db.upsertVpnUser(user.copyWith(name: 'B'), expectedRevision: 1),
+      2,
+    );
+    final heads = journalHeads(path);
+    await expectLater(
+      db.upsertVpnProfile(user.id, {
+        ...profile,
+        'yaml': 'b${padding}x',
+      }, expectedRevision: 2),
+      oversized,
+    );
+    expect(
+      await db.upsertVpnProfile(user.id, {
+        ...profile,
+        'yaml': 'b$padding',
+      }, expectedRevision: 2),
+      3,
+    );
+    expect(movedHeads(heads, journalHeads(path)), {'profile:${user.id}'});
+  });
 
   test('offloaded VPN write keeps the caller isolate responsive', () async {
     final temp = await Directory.systemTemp.createTemp('vpn-offload-test-');

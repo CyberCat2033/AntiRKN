@@ -892,10 +892,8 @@ final class WorkspaceDatabase
     required int expectedRevision,
     _EntityKey? only,
   }) async {
-    if (utf8.encode(source).length > 8 * 1024 * 1024) {
-      throw const VaultFailure(VaultIssue.writeFailed);
-    }
-    if (VpnWorkspace.decode(source).id != _journal.identity.workspaceId) {
+    final next = _decodeVpnDocumentForWrite(source);
+    if (next.id != _journal.identity.workspaceId) {
       throw const VaultFailure(VaultIssue.corrupt);
     }
     const id = 'vpn-workspace-v1';
@@ -914,7 +912,6 @@ final class WorkspaceDatabase
       });
     }
     if (oldSource != null) {
-      final next = VpnWorkspace.decode(source);
       if (VpnWorkspace.decode(oldSource).users.any(
         (u) => u.deleted && !next.users.any((v) => v.id == u.id && v.deleted),
       )) {

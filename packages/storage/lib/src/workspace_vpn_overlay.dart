@@ -1,5 +1,12 @@
 part of 'workspace_database.dart';
 
+VpnWorkspace _decodeVpnDocumentForWrite(String source) {
+  if (utf8.encode(source).length > 8 * 1024 * 1024) {
+    throw const VaultFailure(VaultIssue.writeFailed);
+  }
+  return VpnWorkspace.decode(source);
+}
+
 final class _VpnProjection {
   const _VpnProjection(
     this.source,
@@ -59,6 +66,17 @@ final class _VpnOverlay {
     if (_baseRevision() != base || _logicalRevision() != logical) {
       throw const VaultFailure(VaultIssue.busy);
     }
+  }
+
+  Map<String, dynamic> _editableProfiles(
+    Map<String, dynamic> document,
+    String source,
+  ) {
+    final profiles = document['profiles'];
+    if (profiles is Map<String, dynamic>) return profiles;
+    // Keep the rest of the raw document intact and let the domain decoder
+    // handle legacy representations of the collection.
+    return Map<String, dynamic>.of(VpnWorkspace.decode(source).profiles);
   }
 
   // Every publication check reads the projection; decrypting the whole
@@ -222,22 +240,25 @@ final class _VpnOverlay {
       }
     }
     value['users'] = users;
-    final profiles = value['profiles'] as Map<String, dynamic>;
-    for (final patch in profilePatches) {
-      final id = patch['user_id'] as String;
-      final revision = patch['revision'] as int;
-      if (revision > logical || revision <= base) {
-        throw const VaultFailure(VaultIssue.corrupt);
+    if (profilePatches.isNotEmpty) {
+      final profiles = _editableProfiles(value, source);
+      for (final patch in profilePatches) {
+        final id = patch['user_id'] as String;
+        final revision = patch['revision'] as int;
+        if (revision > logical || revision <= base) {
+          throw const VaultFailure(VaultIssue.corrupt);
+        }
+        profiles[id] =
+            jsonDecode(
+                  await store._decrypt(
+                    'vpn-profile-overlay:$id',
+                    revision,
+                    patch['payload'] as Uint8List,
+                  ),
+                )
+                as Map<String, dynamic>;
       }
-      profiles[id] =
-          jsonDecode(
-                await store._decrypt(
-                  'vpn-profile-overlay:$id',
-                  revision,
-                  patch['payload'] as Uint8List,
-                ),
-              )
-              as Map<String, dynamic>;
+      value['profiles'] = profiles;
     }
     final projected = jsonEncode(value);
     return (
@@ -270,10 +291,7 @@ final class _VpnOverlay {
     }
     value['users'] = users;
     final nextSource = jsonEncode(value);
-    if (utf8.encode(nextSource).length > 8 * 1024 * 1024) {
-      throw const VaultFailure(VaultIssue.writeFailed);
-    }
-    VpnWorkspace.decode(nextSource);
+    _decodeVpnDocumentForWrite(nextSource);
     // Old snapshots may need namespace repair. That changes other entities,
     // so the regular full-document path must prepare their journal events.
     if (_withAccountNamespaces(nextSource, projection.source) != nextSource) {
@@ -318,16 +336,10 @@ final class _VpnOverlay {
     return store._transaction(() {
       _checkRevision(projection.baseRevision, expectedRevision);
       db.execute(
-        'INSERT INTO vpn_overlay_state VALUES (1,?,?) ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision',
-        [projection.baseRevision, revision],
-      );
-      db.execute(
         'INSERT INTO vpn_user_overlay VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET payload=excluded.payload,revision=excluded.revision',
         [user.id, payload, revision],
       );
-      store._journal.record(before, after);
-      store._documentCache.remove('vpn-workspace-v1');
-      invalidate();
+      _finishCommit(projection.baseRevision, revision, before, after);
       return revision;
     });
   }
@@ -341,18 +353,17 @@ final class _VpnOverlay {
     if (projection.revision != expectedRevision) {
       throw const VaultFailure(VaultIssue.busy);
     }
-    if (projection.source == null) {
+    final source = projection.source;
+    if (source == null) {
       throw const VaultFailure(VaultIssue.corrupt);
     }
-    final value = jsonDecode(projection.source!) as Map<String, dynamic>;
-    final profiles = value['profiles'] as Map<String, dynamic>;
+    final value = jsonDecode(source) as Map<String, dynamic>;
+    final profiles = _editableProfiles(value, source);
     final existed = profiles.containsKey(userId);
     profiles[userId] = profile;
+    value['profiles'] = profiles;
     final nextSource = jsonEncode(value);
-    if (utf8.encode(nextSource).length > 8 * 1024 * 1024) {
-      throw const VaultFailure(VaultIssue.writeFailed);
-    }
-    VpnWorkspace.decode(nextSource);
+    _decodeVpnDocumentForWrite(nextSource);
     if (_withAccountNamespaces(nextSource, projection.source) != nextSource) {
       return store._writeVpnCore(
         nextSource,
@@ -390,18 +401,28 @@ final class _VpnOverlay {
     return store._transaction(() {
       _checkRevision(projection.baseRevision, expectedRevision);
       db.execute(
-        'INSERT INTO vpn_overlay_state VALUES (1,?,?) ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision',
-        [projection.baseRevision, revision],
-      );
-      db.execute(
         'INSERT INTO vpn_profile_overlay VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET payload=excluded.payload,revision=excluded.revision',
         [userId, payload, revision],
       );
-      store._journal.record(before, after);
-      store._documentCache.remove('vpn-workspace-v1');
-      invalidate();
+      _finishCommit(projection.baseRevision, revision, before, after);
       return revision;
     });
+  }
+
+  /// Finishes the overlay write inside the caller's transaction.
+  void _finishCommit(
+    int baseRevision,
+    int revision,
+    _Entities before,
+    _Entities after,
+  ) {
+    db.execute(
+      'INSERT INTO vpn_overlay_state VALUES (1,?,?) ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision',
+      [baseRevision, revision],
+    );
+    store._journal.record(before, after);
+    store._documentCache.remove('vpn-workspace-v1');
+    invalidate();
   }
 
   Future<void> materialize() async {
