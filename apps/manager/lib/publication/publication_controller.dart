@@ -86,7 +86,6 @@ class PublicationController extends ChangeNotifier {
   final Set<String> _completedUserIds = {};
   final Set<String> _failedUserIds = {};
   int _activeSyncTotal = 0;
-  DateTime? _rateLimitedUntil;
   List<Object?>? _profileStamp;
   Map<String, String> _readyProfileHashes = {};
   bool _readyBaselineSet = false;
@@ -677,6 +676,7 @@ class PublicationController extends ChangeNotifier {
     var uploadedCount = 0;
     var upToDateCount = 0;
     var failedCount = 0;
+    var rateLimited = false;
     try {
       final coordinator = PublicationCoordinator(
         repository: repository,
@@ -707,12 +707,9 @@ class PublicationController extends ChangeNotifier {
             rethrow;
           }
           if (nextIndex >= activeUsers.length) return;
-          if (_rateLimitedUntil != null) {
-            final wait = _rateLimitedUntil!.difference(DateTime.now());
-            if (wait > Duration.zero) {
-              await Future<void>.delayed(wait);
-            }
-          }
+          // Drive limits the whole account: after one client is rate limited
+          // the rest wait for the next run instead of hitting the limit too.
+          if (rateLimited) return;
           final userIndex = nextIndex++;
           final user = activeUsers[userIndex];
           _inFlightUserIds.add(user.id);
@@ -737,9 +734,12 @@ class PublicationController extends ChangeNotifier {
             for (var attempt = 0; attempt < 3; attempt++) {
               if (_disposed || _suspended) break;
               try {
+                // [force] here means an explicit request: only it runs before
+                // the coordinator's stored retry time.
                 publishQueue = await coordinator.publish(
                   user.id,
                   force: true,
+                  retryNow: force || forceUpload,
                   forceUpload: forceUpload,
                   cancellation: _cancel,
                 );
@@ -749,6 +749,10 @@ class PublicationController extends ChangeNotifier {
                   _cancel?.cancel();
                   success = false;
                   break;
+                }
+                if (publishQueue?['issue'] ==
+                    PublicationIssue.rateLimited.name) {
+                  rateLimited = true;
                 }
                 if (publishQueue?['issue'] != 'changed' || attempt == 2) {
                   success =
@@ -765,14 +769,9 @@ class PublicationController extends ChangeNotifier {
                   _cancel?.cancel();
                   break;
                 }
-                if (e.issue == PublicationIssue.rateLimited) {
-                  _rateLimitedUntil = DateTime.now().add(
-                    const Duration(seconds: 2),
-                  );
-                }
+                if (e.issue == PublicationIssue.rateLimited) rateLimited = true;
                 final isRetryable =
                     e.issue == PublicationIssue.network ||
-                    e.issue == PublicationIssue.rateLimited ||
                     e.issue == PublicationIssue.unavailable;
                 if (isRetryable && attempt < 2) {
                   final delayMs = 500 * (1 << attempt) + Random().nextInt(300);

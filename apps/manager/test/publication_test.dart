@@ -114,13 +114,18 @@ class Remote implements PublicationRemoteStore {
   int ids = 0, creates = 0;
   bool lost = false;
   PublicationIssue? failWithIssue;
+  Duration? failRetryAfter;
+  int fileReads = 0;
   @override
   String get accountKey => 'account';
   @override
   Future<String> generateFileId() async => 'folder-${++ids}';
   @override
   Future<PublicationFile> getFile(String id) async {
-    if (failWithIssue != null) throw PublicationFailure(failWithIssue!);
+    fileReads++;
+    if (failWithIssue != null) {
+      throw PublicationFailure(failWithIssue!, retryAfter: failRetryAfter);
+    }
     return folders[id] ??
         (throw const PublicationFailure(PublicationIssue.missing));
   }
@@ -381,6 +386,156 @@ void main() {
     expect(c.queues[fixtures.alice]?['status'], 'waiting');
     expect(repo.batchReads, greaterThanOrEqualTo(1));
   });
+  test('a rate-limited client waits for Retry-After unless the retry is '
+      'explicit or follows a sign-in', () async {
+    final vpn = fixtures.controller(fixtures.MemoryVpn(), {});
+    final repo = Repository();
+    final remote = Remote();
+    final account = Account()..publicationAuthorized = true;
+    final c = PublicationController(
+      repository: repo,
+      account: account,
+      remote: () => remote,
+      vpn: vpn,
+    );
+    addTearDown(() {
+      c.dispose();
+      vpn.dispose();
+    });
+    await c.ready;
+    await vpn.load();
+    vpn.serverSyncIssue = 'vpn_connection';
+    final user = VpnUser(id: fixtures.alice, login: 'alice', name: 'Alice');
+    await vpn.saveUser(user);
+    final profile = vpn.workspace.profiles[user.id]!;
+    repo.drafts[user.id] = PublicationDraft(
+      workspaceId: vpn.workspace.id,
+      deviceId: 'b' * 32,
+      userId: user.id,
+      name: user.name,
+      headId: 'head-${user.id}',
+      hash: profile['hash'] as String,
+      stamp: 'stamp-${user.id}',
+      bytes: Uint8List.fromList(utf8.encode(profile['yaml'] as String)),
+      ancestors: {},
+    );
+    repo.docs['settings'] = canonicalJson(
+      const PublicationSettings(
+        accountKey: 'account',
+        folderId: 'folder',
+        folderName: 'Profiles',
+        access: PublicationAccess.private,
+        enabled: true,
+        folderReady: true,
+      ).toJson(),
+    );
+    await c.reload();
+    vpn.serverSyncIssue = null;
+    remote
+      ..failWithIssue = PublicationIssue.rateLimited
+      ..failRetryAfter = const Duration(minutes: 2);
+
+    Future<void> settle() async {
+      for (var i = 0; i < 40; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+        if (!c.hasActiveSync) break;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+    }
+
+    c.request();
+    await settle();
+    final queue = repo.queues[user.id];
+    expect(jsonDecode(queue!)['issue'], 'rateLimited');
+    expect(jsonDecode(queue)['head'], 'head-${user.id}');
+    final calls = remote.fileReads;
+    expect(calls, greaterThan(0));
+
+    c.request();
+    await settle();
+    expect(
+      remote.fileReads,
+      calls,
+      reason: 'the background queue retried before Retry-After',
+    );
+    expect(repo.queues[user.id], queue);
+
+    c.request(force: true);
+    await settle();
+    final explicit = remote.fileReads;
+    expect(explicit, greaterThan(calls), reason: 'explicit retry waited');
+
+    c.accountAuthorizationChanged();
+    await settle();
+    expect(
+      remote.fileReads,
+      greaterThan(explicit),
+      reason: 'the retry after sign-in waited',
+    );
+  });
+
+  test('a rate limit stops the batch: clients not started yet wait for '
+      'the next run', () async {
+    final vpn = fixtures.controller(fixtures.MemoryVpn(), {});
+    final repo = Repository();
+    final remote = Remote();
+    final c = PublicationController(
+      repository: repo,
+      account: Account()..publicationAuthorized = true,
+      remote: () => remote,
+      vpn: vpn,
+    );
+    addTearDown(() {
+      c.dispose();
+      vpn.dispose();
+    });
+    await c.ready;
+    await vpn.load();
+    vpn.serverSyncIssue = 'vpn_connection';
+    for (var i = 1; i <= 6; i++) {
+      final user = VpnUser(id: '$i' * 32, login: 'user$i', name: 'User $i');
+      await vpn.saveUser(user);
+      final profile = vpn.workspace.profiles[user.id]!;
+      repo.drafts[user.id] = PublicationDraft(
+        workspaceId: vpn.workspace.id,
+        deviceId: 'b' * 32,
+        userId: user.id,
+        name: user.name,
+        headId: 'head-$i',
+        hash: profile['hash'] as String,
+        stamp: 'stamp-$i',
+        bytes: Uint8List.fromList(utf8.encode(profile['yaml'] as String)),
+        ancestors: {},
+      );
+    }
+    repo.docs['settings'] = canonicalJson(
+      const PublicationSettings(
+        accountKey: 'account',
+        folderId: 'folder',
+        folderName: 'Profiles',
+        access: PublicationAccess.private,
+        enabled: true,
+        folderReady: true,
+      ).toJson(),
+    );
+    await c.reload();
+    vpn.serverSyncIssue = null;
+    remote
+      ..failWithIssue = PublicationIssue.rateLimited
+      ..failRetryAfter = const Duration(minutes: 2);
+
+    final result = await c.forcePublishAll(force: false);
+
+    // Four workers had already started; the other two clients never hit
+    // the limited account in this run.
+    expect(repo.queues, hasLength(4));
+    for (final source in repo.queues.values) {
+      expect(jsonDecode(source)['issue'], 'rateLimited');
+    }
+    expect(result.failed, 4);
+    expect(result.uploaded, 0);
+  });
+
   test('publishes a profile when server verification becomes ready', () async {
     final vpn = fixtures.controller(fixtures.MemoryVpn(), {});
     final repo = Repository();

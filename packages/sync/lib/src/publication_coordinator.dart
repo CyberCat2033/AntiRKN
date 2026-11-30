@@ -141,12 +141,20 @@ final class PublicationCoordinator {
     _cachedRegistry = (snapshot.$1, _decodeRegistry(snapshot.$2, workspaceId));
   }
 
+  /// Publishes [userId]'s current draft. [force] publishes over a remote head
+  /// that is not an ancestor of the draft. [retryNow] runs before the stored
+  /// `retryAt` and checks an already published draft again; it defaults to
+  /// [force]. This is the only place that decides when a failed publication
+  /// is due again: an explicit retry passes [retryNow], the background queue
+  /// does not.
   Future<Map<String, dynamic>?> publish(
     String userId, {
     bool force = false,
+    bool? retryNow,
     bool forceUpload = false,
     SyncCancellation? cancellation,
   }) async {
+    final due = retryNow ?? force;
     final cancel = cancellation ?? SyncCancellation();
     final settingsSource = await repository.readPublicationDocument('settings');
     if (settingsSource == null) return null;
@@ -166,13 +174,13 @@ final class PublicationCoordinator {
         ? <String, dynamic>{}
         : jsonDecode(queueSource) as Map<String, dynamic>;
     final same = queue['head'] == draft.headId;
-    if (!force &&
+    if (!due &&
         same &&
         queue['status'] == 'published' &&
         queue['hash'] == draft.hash) {
       return queue;
     }
-    if (!force &&
+    if (!due &&
         same &&
         (queue['retryAt'] as int? ?? 0) > now().millisecondsSinceEpoch) {
       return queue;
