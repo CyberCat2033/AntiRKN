@@ -1755,11 +1755,27 @@ class _UserFormState extends State<_UserForm> {
 
 /// The protocols clients can connect through: enabled resources that are
 /// not internal (a relay's own inbound serves no client).
-List<String> clientAccessProtocols(VpnWorkspace w) => [
-  if (w.inbounds.any(
+List<String> clientAccessProtocols(VpnWorkspace w) {
+  final (vless, awg, tt) = _clientAccess(w);
+  return [
+    if (vless.isNotEmpty) 'VLESS',
+    if (awg.isNotEmpty) 'AmneziaWG',
+    if (tt.isNotEmpty) 'TrustTunnel',
+  ];
+}
+
+/// How many resources clients can connect through, of every protocol.
+int clientAccessCount(VpnWorkspace w) {
+  final (vless, awg, tt) = _clientAccess(w);
+  return vless.length + awg.length + tt.length;
+}
+
+(Iterable<Object>, Iterable<Object>, Iterable<Object>) _clientAccess(
+  VpnWorkspace w,
+) => (
+  w.inbounds.where(
     (r) => !r.deleted && r.enabled && r.spec['internal'] != true,
-  ))
-    'VLESS',
-  if (w.awgInterfaces.any((r) => !r.deleted && r.enabled)) 'AmneziaWG',
-  if (w.ttEndpoints.any((r) => !r.deleted && r.enabled)) 'TrustTunnel',
-];
+  ),
+  w.awgInterfaces.where((r) => !r.deleted && r.enabled),
+  w.ttEndpoints.where((r) => !r.deleted && r.enabled),
+);

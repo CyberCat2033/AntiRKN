@@ -5823,19 +5823,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingSettingsHelp =>
-      'Show where to add a server and a client and where backups are';
+      'Step by step, from a server to a client\'s QR code';
 
   @override
-  String get onboardingInviteTitle => 'Show where to start?';
+  String get onboardingInviteTitle => 'Take the guide?';
 
   @override
-  String get onboardingShow => 'Show';
-
-  @override
-  String get onboardingSkip => 'Skip';
-
-  @override
-  String get onboardingHaveBackup => 'I have a backup';
+  String get onboardingShow => 'Start';
 
   @override
   String get onboardingNext => 'Next';
@@ -5845,7 +5839,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingInviteBody =>
-      'Hints lead from signing in to the QR code of your first client. You type and confirm everything yourself.';
+      'Hints lead through the stages — account, server, protocol, client — to a QR code for the phone. You type and confirm everything yourself, and any stage can be skipped.';
 
   @override
   String get onboardingWithoutAccount => 'Without an account';
@@ -5857,10 +5851,58 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingClose => 'Close the guide';
 
   @override
+  String get onboardingLater => 'Not now';
+
+  @override
+  String get onboardingSkipStage => 'Skip stage';
+
+  @override
+  String get onboardingInboundTargetTitle => 'A site to blend in with';
+
+  @override
+  String get onboardingInboundFindBody =>
+      'The inbound cannot be saved without a REALITY target. Press “Find”: the app looks for a suitable site near the server and checks it. You can also type your own in the field.';
+
+  @override
+  String get onboardingInboundTargetBody =>
+      'Another site\'s domain and port, for example www.example.com:443. Or press “Find”.';
+
+  @override
+  String get onboardingRealityStartTitle => 'Start the search';
+
+  @override
+  String get onboardingRealityStartBody =>
+      'Press “Start search”: the app checks sites near the server.';
+
+  @override
+  String get onboardingRealitySearchingTitle => 'Looking for a site…';
+
+  @override
+  String get onboardingRealitySearchingBody =>
+      'This takes a few minutes. The guide goes on once suitable sites are found.';
+
+  @override
+  String get onboardingRealityUseTitle => 'Choose a site';
+
+  @override
+  String get onboardingRealityUseBody =>
+      'The first one in the list fits best: press “Use”. The app puts it into the form and checks it from the server.';
+
+  @override
+  String get onboardingPublicationSetupBody => 'Press “Profile publication”.';
+
+  @override
+  String get onboardingPublicationCloseTitle => 'Publication is on';
+
+  @override
+  String get onboardingPublicationCloseBody => 'Close the window.';
+
+  @override
   String get onboardingPausedTitle => 'Guide paused';
 
   @override
-  String get onboardingPausedBody => 'Continue when you are ready.';
+  String get onboardingPausedBody =>
+      'Continue when you are ready. A closed guide continues from here in Settings.';
 
   @override
   String onboardingStage(String phase, int current, int total) {
@@ -6096,7 +6138,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingInboundSaveBody =>
-      'The fields can stay as they are. After saving, the app applies the change on the server.';
+      'The other fields can stay as they are. After saving, the app applies the change on the server.';
 
   @override
   String get onboardingApplyingTitle => 'Applying the change on the server…';
@@ -6119,6 +6161,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingServerBackTitle => 'Back to the server page';
+
+  @override
+  String get onboardingServerListBackTitle => 'Back to the list of servers';
 
   @override
   String get onboardingBackBody => 'Tap Back.';

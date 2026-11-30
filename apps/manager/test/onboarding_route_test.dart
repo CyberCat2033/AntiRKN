@@ -1,6 +1,8 @@
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:antirkn_manager/onboarding/onboarding_controller.dart';
 import 'package:antirkn_manager/onboarding/onboarding_route.dart';
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 
 GuideServer _server({
@@ -37,13 +39,14 @@ GuideStep _step(
   bool accountAvailable = false,
   bool signedIn = false,
   bool syncWorking = false,
-  bool hasServer = false,
+  int servers = 0,
   GuideServer? server,
-  bool hasProtocols = false,
+  int protocols = 0,
   bool vpnWorking = false,
   bool publicationAvailable = false,
   bool publicationReady = false,
-  bool hasClients = false,
+  int clients = 0,
+  bool? Function(String id)? filled,
 }) => resolveGuideStep(
   GuideWorld(
     shows: shown.contains,
@@ -52,16 +55,20 @@ GuideStep _step(
     accountAvailable: accountAvailable,
     signedIn: signedIn,
     syncWorking: syncWorking,
-    hasServer: hasServer,
+    servers: servers,
     server: server,
-    hasProtocols: hasProtocols,
+    protocols: protocols,
     vpnWorking: vpnWorking,
     publicationAvailable: publicationAvailable,
     publicationReady: publicationReady,
-    hasClients: hasClients,
+    clients: clients,
+    filled: filled ?? (_) => null,
   ),
-  progress ?? GuideProgress(),
+  // A first run: it began on an empty workspace.
+  progress ?? (GuideProgress()..base = _empty),
 );
+
+const GuideCounts _empty = (servers: 0, protocols: 0, clients: 0);
 
 void main() {
   final nav = [for (var i = 0; i < 3; i++) GuideTargets.destination(i)];
@@ -109,7 +116,9 @@ void main() {
         ).kind,
         GuideKind.wait,
       );
-      final skipped = GuideProgress()..accountSkipped = true;
+      final skipped = GuideProgress()
+        ..base = _empty
+        ..stage = GuidePhase.server;
       expect(
         _step(
           {GuideTargets.addServer},
@@ -131,12 +140,13 @@ void main() {
       expect(back.phase, GuidePhase.account);
     });
 
-    test('is not asked for when data is already here', () {
+    test('servers brought by the account pass the server stage', () {
       expect(
         _step(
           {GuideTargets.firstServer},
           accountAvailable: true,
-          hasServer: true,
+          signedIn: true,
+          servers: 1,
         ).id,
         'openServer',
       );
@@ -203,7 +213,7 @@ void main() {
 
   group('connection', () {
     test('waits while connecting, without the veil', () {
-      final step = _step({}, hasServer: true, server: _server(busy: true));
+      final step = _step({}, servers: 1, server: _server(busy: true));
       expect(step.kind, GuideKind.wait);
       expect(step.veiled, isFalse);
     });
@@ -211,14 +221,14 @@ void main() {
     test('a failed connection points back at the secret in the form', () {
       final form = _step(
         {GuideTargets.host, GuideTargets.password, GuideTargets.connect},
-        hasServer: true,
+        servers: 1,
         server: _server(connected: false, error: true),
       );
       expect(form.target, GuideTargets.password);
       expect(form.retry, isTrue);
       final overview = _step(
         {GuideTargets.serverError},
-        hasServer: true,
+        servers: 1,
         server: _server(connected: false, error: true),
       );
       expect(overview.target, GuideTargets.serverError);
@@ -227,7 +237,7 @@ void main() {
     test('host key, sudo and the runner come in that order', () {
       final trust = _step(
         {GuideTargets.trust},
-        hasServer: true,
+        servers: 1,
         server: _server(connected: false, challenge: true),
       );
       expect(trust.target, GuideTargets.trust);
@@ -235,7 +245,7 @@ void main() {
       expect(trust.veiled, isTrue);
       final sudo = _step(
         {GuideTargets.sudo, GuideTargets.sudoCheck},
-        hasServer: true,
+        servers: 1,
         server: _server(privileges: true),
       );
       expect(sudo.target, GuideTargets.sudo);
@@ -243,13 +253,13 @@ void main() {
       expect(
         _step(
           {GuideTargets.privileges},
-          hasServer: true,
+          servers: 1,
           server: _server(privileges: true),
         ).target,
         GuideTargets.privileges,
       );
       expect(
-        _step({}, hasServer: true, server: _server(runnerReady: false)).id,
+        _step({}, servers: 1, server: _server(runnerReady: false)).id,
         'preparing',
       );
     });
@@ -258,7 +268,7 @@ void main() {
       final offline = _server(connected: false);
       final fromClients = _step(
         {...nav},
-        hasServer: true,
+        servers: 1,
         server: offline,
         destination: 1,
       );
@@ -267,7 +277,7 @@ void main() {
       expect(fromClients.phase, GuidePhase.connection);
       final fromPage = _step(
         {...nav, GuideTargets.serverBack},
-        hasServer: true,
+        servers: 1,
         server: offline,
       );
       expect(fromPage.id, 'serverBack');
@@ -275,13 +285,13 @@ void main() {
       expect(
         _step(
           {...nav, GuideTargets.serverBack},
-          hasServer: true,
+          servers: 1,
           server: _server(panelDetected: true),
         ).id,
         'serverBack',
       );
       expect(
-        _step({...nav}, hasServer: true, server: offline).kind,
+        _step({...nav}, servers: 1, server: offline).kind,
         GuideKind.note,
         reason: 'no way to the overview in sight',
       );
@@ -289,7 +299,7 @@ void main() {
 
     test('a saved server that is closed is opened first', () {
       expect(
-        _step({GuideTargets.firstServer}, hasServer: true).target,
+        _step({GuideTargets.firstServer}, servers: 1).target,
         GuideTargets.firstServer,
       );
     });
@@ -299,13 +309,13 @@ void main() {
     test('install, wait, sign in to the panel, add and save', () {
       final s = _server();
       expect(
-        _step({GuideTargets.vless}, hasServer: true, server: s).id,
+        _step({GuideTargets.vless}, servers: 1, server: s).id,
         'installVless',
       );
       expect(
         _step(
           {GuideTargets.vless, GuideTargets.install},
-          hasServer: true,
+          servers: 1,
           server: s,
         ).target,
         GuideTargets.install,
@@ -313,20 +323,20 @@ void main() {
       expect(
         _step(
           {GuideTargets.vless},
-          hasServer: true,
+          servers: 1,
           server: _server(installing: true),
         ).kind,
         GuideKind.wait,
       );
       final ready = _server(panelDetected: true);
       expect(
-        _step({GuideTargets.vless}, hasServer: true, server: ready).id,
+        _step({GuideTargets.vless}, servers: 1, server: ready).id,
         'openVless',
       );
       expect(
         _step(
           {GuideTargets.panelLoginOpen, GuideTargets.inboundAdd},
-          hasServer: true,
+          servers: 1,
           server: ready,
         ).target,
         GuideTargets.panelLoginOpen,
@@ -338,7 +348,7 @@ void main() {
       };
       final user = _step(
         {GuideTargets.inboundAdd, ...panel},
-        hasServer: true,
+        servers: 1,
         server: ready,
       );
       expect(user.target, GuideTargets.panelUser);
@@ -346,7 +356,7 @@ void main() {
       expect(user.nextField, GuideTargets.panelPassword);
       final connect = _step(
         {GuideTargets.inboundAdd, ...panel},
-        hasServer: true,
+        servers: 1,
         server: ready,
         focused: GuideTargets.panelConnect,
       );
@@ -355,20 +365,20 @@ void main() {
       expect(
         _step(
           {GuideTargets.inboundAdd, ...panel},
-          hasServer: true,
+          servers: 1,
           server: _server(panelDetected: true, runnerBusy: true),
         ).kind,
         GuideKind.wait,
         reason: 'the fields are disabled while signing in',
       );
       expect(
-        _step({GuideTargets.inboundAdd}, hasServer: true, server: ready).target,
+        _step({GuideTargets.inboundAdd}, servers: 1, server: ready).target,
         GuideTargets.inboundAdd,
       );
       expect(
         _step(
           {GuideTargets.inboundAdd, GuideTargets.inboundSave},
-          hasServer: true,
+          servers: 1,
           server: ready,
         ).target,
         GuideTargets.inboundSave,
@@ -376,7 +386,7 @@ void main() {
       expect(
         _step(
           {GuideTargets.inboundAdd},
-          hasServer: true,
+          servers: 1,
           server: ready,
           vpnWorking: true,
         ).kind,
@@ -390,8 +400,8 @@ void main() {
       expect(
         _step(
           {...nav},
-          hasServer: true,
-          hasProtocols: true,
+          servers: 1,
+          protocols: 1,
           publicationAvailable: true,
         ).destination,
         2,
@@ -400,8 +410,8 @@ void main() {
         _step(
           {GuideTargets.profiles},
           destination: 2,
-          hasServer: true,
-          hasProtocols: true,
+          servers: 1,
+          protocols: 1,
           publicationAvailable: true,
         ).target,
         GuideTargets.profiles,
@@ -410,8 +420,8 @@ void main() {
         _step(
           {GuideTargets.publicationAuthorize},
           destination: 2,
-          hasServer: true,
-          hasProtocols: true,
+          servers: 1,
+          protocols: 1,
           publicationAvailable: true,
         ).target,
         GuideTargets.publicationAuthorize,
@@ -420,8 +430,8 @@ void main() {
         _step(
           {GuideTargets.publicationEnable},
           destination: 2,
-          hasServer: true,
-          hasProtocols: true,
+          servers: 1,
+          protocols: 1,
           publicationAvailable: true,
         ).target,
         GuideTargets.publicationEnable,
@@ -429,23 +439,23 @@ void main() {
     });
 
     test('a client from the form to the QR code', () {
-      final clients = _step({...nav}, hasServer: true, hasProtocols: true);
+      final clients = _step({...nav}, servers: 1, protocols: 1);
       expect(clients.destination, 1);
       expect(clients.target, GuideTargets.destination(1));
       expect(
         _step(
           {GuideTargets.addClient},
           destination: 1,
-          hasServer: true,
-          hasProtocols: true,
+          servers: 1,
+          protocols: 1,
         ).target,
         GuideTargets.addClient,
       );
       final name = _step(
         {GuideTargets.clientName, GuideTargets.clientSave},
         destination: 1,
-        hasServer: true,
-        hasProtocols: true,
+        servers: 1,
+        protocols: 1,
       );
       expect(name.target, GuideTargets.clientName);
       expect(name.nextField, GuideTargets.clientSave);
@@ -453,29 +463,65 @@ void main() {
         _step(
           {GuideTargets.firstClient},
           destination: 1,
-          hasServer: true,
-          hasProtocols: true,
-          hasClients: true,
+          servers: 1,
+          protocols: 1,
+          clients: 1,
         ).target,
         GuideTargets.firstClient,
       );
       final card = _step(
         {GuideTargets.clientCard},
         destination: 1,
-        hasServer: true,
-        hasProtocols: true,
-        hasClients: true,
+        servers: 1,
+        protocols: 1,
+        clients: 1,
       );
       expect(card.id, 'publishing');
       final qr = _step(
         {GuideTargets.clientCard, GuideTargets.qr},
         destination: 1,
-        hasServer: true,
-        hasProtocols: true,
-        hasClients: true,
+        servers: 1,
+        protocols: 1,
+        clients: 1,
       );
       expect(qr.target, GuideTargets.qr);
       expect(qr.kind, GuideKind.done);
+    });
+
+    test('the publication row on Client profiles opens its setup', () {
+      // Without the row the guide sent the user back and forth between the
+      // menu and this page.
+      expect(
+        _step(
+          {GuideTargets.settingsBack, GuideTargets.publicationSetup},
+          destination: 2,
+          servers: 1,
+          protocols: 1,
+          publicationAvailable: true,
+        ).target,
+        GuideTargets.publicationSetup,
+      );
+      final close = _step(
+        {GuideTargets.publicationClose, ...nav},
+        destination: 2,
+        servers: 1,
+        protocols: 1,
+        publicationAvailable: true,
+        publicationReady: true,
+      );
+      expect(close.id, 'publicationClose');
+      expect(close.phase, GuidePhase.publication);
+      expect(
+        _step(
+          {...nav},
+          destination: 2,
+          servers: 1,
+          protocols: 1,
+          publicationAvailable: true,
+          publicationReady: true,
+        ).phase,
+        GuidePhase.client,
+      );
     });
 
     test('phases list only what this device offers', () {
@@ -494,32 +540,251 @@ void main() {
     });
   });
 
+  group('stages', () {
+    test('a run started over walks through every stage again', () {
+      // Everything exists already; the run began with these counts.
+      final again = GuideProgress()
+        ..base = (servers: 1, protocols: 1, clients: 1);
+      final add = _step(
+        {GuideTargets.addServer, GuideTargets.firstServer},
+        servers: 1,
+        protocols: 1,
+        clients: 1,
+        server: _server(),
+        progress: again,
+      );
+      expect(add.id, 'addServer');
+      expect(add.phase, GuidePhase.server);
+      // One more server ends the stage.
+      expect(
+        _step(
+          {},
+          servers: 2,
+          protocols: 1,
+          clients: 1,
+          server: _server(busy: true),
+          progress: again,
+        ).phase,
+        GuidePhase.connection,
+      );
+    });
+
+    test('a server stage started over on an open server leads to the list', () {
+      final again = GuideProgress()
+        ..base = (servers: 1, protocols: 0, clients: 0);
+      final back = _step(
+        {...nav, GuideTargets.serverListBack},
+        servers: 1,
+        server: _server(),
+        progress: again,
+      );
+      expect(back.id, 'serverListBack');
+      expect(back.target, GuideTargets.serverListBack);
+    });
+
+    test('the stage cursor skips the earlier stages', () {
+      final atClient = GuideProgress()
+        ..base = _empty
+        ..stage = GuidePhase.client;
+      final step = _step({...nav}, progress: atClient);
+      expect(step.phase, GuidePhase.client);
+      expect(step.destination, 1);
+    });
+
+    test('a later stage needs the open server and leads back to it', () {
+      final atProtocol = GuideProgress()
+        ..base = _empty
+        ..stage = GuidePhase.protocol;
+      final open = _step(
+        {GuideTargets.firstServer},
+        servers: 1,
+        progress: atProtocol,
+      );
+      expect(open.id, 'openServer');
+      expect(open.phase, GuidePhase.protocol);
+    });
+  });
+
+  group('inbound form', () {
+    final ready = _server(panelDetected: true);
+    const form = {
+      GuideTargets.inboundTarget,
+      GuideTargets.realityFind,
+      GuideTargets.inboundSave,
+    };
+
+    test('an empty REALITY target points at the search', () {
+      final find = _step(
+        form,
+        servers: 1,
+        server: ready,
+        filled: (id) => id == GuideTargets.inboundTarget ? false : null,
+      );
+      expect(find.id, 'inboundFind');
+      expect(find.target, GuideTargets.realityFind);
+      expect(find.reachable, {GuideTargets.inboundTarget});
+    });
+
+    test('typing in the field follows it; a filled target goes to Save', () {
+      final typing = _step(
+        form,
+        servers: 1,
+        server: ready,
+        focused: GuideTargets.inboundTarget,
+        filled: (_) => false,
+      );
+      expect(typing.target, GuideTargets.inboundTarget);
+      expect(typing.kind, GuideKind.field);
+      expect(typing.nextField, GuideTargets.inboundSave);
+      // Find stays usable while the field holds focus.
+      expect(typing.reachable, {GuideTargets.realityFind});
+      final save = _step(form, servers: 1, server: ready, filled: (_) => true);
+      expect(save.target, GuideTargets.inboundSave);
+      expect(save.kind, GuideKind.tap);
+      // TLS has no target field.
+      expect(
+        _step({GuideTargets.inboundSave}, servers: 1, server: ready).target,
+        GuideTargets.inboundSave,
+      );
+    });
+
+    test('the search: start, wait, use the best site', () {
+      expect(
+        _step(
+          {GuideTargets.realitySearch, GuideTargets.realityStart},
+          servers: 1,
+          server: ready,
+        ).target,
+        GuideTargets.realityStart,
+      );
+      final searching = _step(
+        {
+          GuideTargets.realitySearch,
+          GuideTargets.realityStop,
+          GuideTargets.realityUse,
+        },
+        servers: 1,
+        server: ready,
+      );
+      expect(searching.id, 'realitySearching');
+      expect(searching.kind, GuideKind.wait);
+      expect(
+        _step({GuideTargets.realitySearch}, servers: 1, server: ready).kind,
+        GuideKind.wait,
+      );
+      expect(
+        _step(
+          {
+            GuideTargets.realitySearch,
+            GuideTargets.realityStart,
+            GuideTargets.realityUse,
+          },
+          servers: 1,
+          server: ready,
+        ).target,
+        GuideTargets.realityUse,
+      );
+    });
+  });
+
   group('controller', () {
-    test('pause, resume, skip account and close keep the local mark', () async {
+    Map<String, Object?> saved(_Settings settings) =>
+        jsonDecode(settings.values[OnboardingController.settingKey]!)
+            as Map<String, Object?>;
+
+    test(
+      'pause, resume, skip a stage and finish keep the local mark',
+      () async {
+        final settings = _Settings();
+        final c = OnboardingController(settings: settings);
+        addTearDown(c.dispose);
+        await c.offerOnFirstLaunch(empty: true);
+        expect(c.phase, OnboardingPhase.invite);
+        await c.start();
+        expect(c.phase, OnboardingPhase.tour);
+        c.reached(GuidePhase.account, _empty);
+        const phases = [
+          GuidePhase.account,
+          GuidePhase.server,
+          GuidePhase.connection,
+          GuidePhase.protocol,
+          GuidePhase.client,
+        ];
+        c.skipStage(GuidePhase.account, phases);
+        expect(c.progress.stage, GuidePhase.server);
+        c.skipStage(GuidePhase.protocol, phases);
+        expect(c.progress.stage, GuidePhase.client, reason: 'publication off');
+        c.pause();
+        expect(c.phase, OnboardingPhase.paused);
+        c.resume();
+        expect(c.phase, OnboardingPhase.tour);
+        await Future<void>.delayed(Duration.zero);
+        expect(saved(settings), {
+          'outcome': 'running',
+          'stage': 'client',
+          'base': [0, 0, 0],
+        });
+        // Skipping the last stage finishes the guide.
+        c.skipStage(GuidePhase.client, phases);
+        expect(c.phase, OnboardingPhase.hidden);
+        await Future<void>.delayed(Duration.zero);
+        expect(saved(settings)['outcome'], 'done');
+        // A finished guide starts over.
+        await c.start();
+        expect(c.progress.stage, isNull);
+        expect(c.progress.base, isNull);
+      },
+    );
+
+    test('a closed guide continues from its stage', () async {
       final settings = _Settings();
       final c = OnboardingController(settings: settings);
       addTearDown(c.dispose);
-      await c.offerOnFirstLaunch(empty: true);
-      expect(c.phase, OnboardingPhase.invite);
-      c.start();
-      expect(c.phase, OnboardingPhase.tour);
-      c.skipAccount();
-      expect(c.progress.accountSkipped, isTrue);
-      c.pause();
-      expect(c.phase, OnboardingPhase.paused);
-      c.resume();
-      expect(c.phase, OnboardingPhase.tour);
-      c.close(OnboardingOutcome.done);
+      await c.start();
+      c.reached(GuidePhase.protocol, (servers: 1, protocols: 0, clients: 0));
+      c.close();
       await Future<void>.delayed(Duration.zero);
-      expect(settings.values[OnboardingController.settingKey], 'done');
-      // A new start forgets the skipped account.
-      c.start();
-      expect(c.progress.accountSkipped, isFalse);
+      expect(saved(settings)['outcome'], 'closed');
+      final next = OnboardingController(settings: settings);
+      addTearDown(next.dispose);
+      await next.offerOnFirstLaunch(empty: false);
+      expect(next.phase, OnboardingPhase.hidden, reason: 'closed: not offered');
+      await next.start();
+      expect(next.progress.stage, GuidePhase.protocol);
+      expect(next.progress.base, (servers: 1, protocols: 0, clients: 0));
+    });
+
+    test('a guide the app closed under comes back paused', () async {
+      final settings = _Settings();
+      final c = OnboardingController(settings: settings);
+      await c.start();
+      c.reached(GuidePhase.server, _empty);
+      await Future<void>.delayed(Duration.zero);
+      c.dispose();
+      final next = OnboardingController(settings: settings);
+      addTearDown(next.dispose);
+      await next.offerOnFirstLaunch(empty: false);
+      expect(next.phase, OnboardingPhase.paused);
+      expect(next.progress.stage, GuidePhase.server);
+      await next.start();
+      expect(next.phase, OnboardingPhase.tour);
+    });
+
+    test('an earlier version\'s mark counts as a finished guide', () async {
+      final settings = _Settings()
+        ..values[OnboardingController.settingKey] = 'skipped';
+      final c = OnboardingController(settings: settings);
+      addTearDown(c.dispose);
+      await c.offerOnFirstLaunch(empty: true);
+      expect(c.phase, OnboardingPhase.hidden);
+      await c.start();
+      expect(c.progress.stage, isNull);
     });
 
     test('progress shared with a new shell keeps a running guide', () async {
       final progress = GuideProgress();
-      final first = OnboardingController(progress: progress)..start();
+      final first = OnboardingController(progress: progress);
+      await first.start();
       first.dispose();
       final second = OnboardingController(
         settings: _Settings(),
@@ -536,7 +801,7 @@ void main() {
       addTearDown(c.dispose);
       await c.offerOnFirstLaunch(empty: false);
       expect(c.phase, OnboardingPhase.hidden);
-      expect(settings.values[OnboardingController.settingKey], 'existing');
+      expect(saved(settings), {'outcome': 'existing'});
     });
   });
 }

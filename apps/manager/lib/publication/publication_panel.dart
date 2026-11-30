@@ -66,26 +66,32 @@ class _PublicationSettingsState extends State<PublicationSettingsPanel> {
           l = AppLocalizations.of(context),
           settings = c.settings;
       if (settings == null && !widget.configuration) {
-        final setup = ListTile(
-          leading: const Icon(Icons.folder_outlined),
-          title: Text(l.publicationTitle),
-          subtitle: Text(l.publicationHelp),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => showDialog<void>(
-            context: context,
-            builder: (context) => AppFormDialog(
-              title: Text(l.publicationTitle),
-              content: PublicationSettingsPanel(
-                controller: c,
-                showTitle: false,
-                configuration: true,
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: Text(l.networkClose),
+        final setup = AppSpotlightTarget(
+          id: 'publication-setup',
+          child: ListTile(
+            leading: const Icon(Icons.folder_outlined),
+            title: Text(l.publicationTitle),
+            subtitle: Text(l.publicationHelp),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => showDialog<void>(
+              context: context,
+              builder: (context) => AppFormDialog(
+                title: Text(l.publicationTitle),
+                content: PublicationSettingsPanel(
+                  controller: c,
+                  showTitle: false,
+                  configuration: true,
                 ),
-              ],
+                actions: [
+                  AppSpotlightTarget(
+                    id: 'publication-close',
+                    child: TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: Text(l.networkClose),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         );
