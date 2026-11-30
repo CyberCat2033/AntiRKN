@@ -2811,6 +2811,16 @@ class RunnerController extends ChangeNotifier {
   @visibleForTesting
   static Duration probeBusyRetry = const Duration(seconds: 3);
 
+  /// An "ok" reply that does not report the requested job.
+  static const unconfirmedCode = 'unconfirmed';
+
+  /// The job a reply reports for [id]. A reply about another job, or none,
+  /// says nothing about [id]: submissions and status reads use this one rule.
+  static RunnerJob? _jobFor(RunnerResponse response, String id) =>
+      response.code == 'ok'
+      ? response.jobs.where((job) => job.id == id).firstOrNull
+      : null;
+
   Future<void> _submit(RunnerTransport remote, CancellationToken token) async {
     final request = pending!;
     if (observesOperation) throw const SyncMergeFailure(SyncMergeIssue.changed);
@@ -2849,16 +2859,16 @@ class RunnerController extends ChangeNotifier {
     }
     responseCode = response.code;
     alive = response.alive;
-    if (response.code == 'ok') {
-      final matching =
-          response.jobs.where((j) => j.id == request.id).firstOrNull ??
-          response.jobs.firstOrNull;
-      if (matching != null) {
-        selected = matching;
-        cursor = selected!.sequence;
-        jobs = [selected!, ...jobs.where((j) => j.id != selected!.id)];
-      }
+    final accepted = _jobFor(response, request.id!);
+    if (accepted != null) {
+      selected = accepted;
+      cursor = accepted.sequence;
+      jobs = [accepted, ...jobs.where((j) => j.id != accepted.id)];
       pending = null;
+    } else if (response.code == 'ok') {
+      // An "ok" without this job confirms nothing: the request keeps its ID
+      // and its fate is read back by that ID before anything is sent again.
+      responseCode = unconfirmedCode;
     } else if (const {
       'xray_check_busy',
       'probe_busy',
@@ -2905,10 +2915,8 @@ class RunnerController extends ChangeNotifier {
       }
       return;
     }
-    final job = response.jobs.firstOrNull;
-    if (job == null || job.id != id) {
-      return;
-    }
+    final job = _jobFor(response, id);
+    if (job == null) return;
     if (job.sequence < requestedCursor) {
       cursor = 0;
     }

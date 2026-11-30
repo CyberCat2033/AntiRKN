@@ -64,6 +64,12 @@ class FakeRunnerTransport implements RunnerTransport {
   Completer<void>? submitGate;
   RunnerJob? job;
   List<RunnerJob>? customSubmitJobs;
+
+  /// Other queued jobs a submit reply lists after the submitted one.
+  List<RunnerJob> extraSubmitJobs = const [];
+
+  /// An "ok" status reply with these jobs, whatever was asked.
+  List<RunnerJob>? customStatusJobs;
   Map<String, dynamic>? discovery;
   Map<String, dynamic>? recoveredAccess;
   String panelState = 'missing';
@@ -232,12 +238,14 @@ class FakeRunnerTransport implements RunnerTransport {
           interval: request.json['interval'] as int,
         );
         if (loseSubmitResponse) throw const SshFailure(SshIssue.disconnected);
-        jobs = customSubmitJobs ?? [job!];
+        jobs = customSubmitJobs ?? [job!, ...extraSubmitJobs];
       case 'list':
         jobs = [?job];
       case 'status':
         if (failStatus) throw const RunnerFailure(RunnerIssue.invalidResponse);
-        if (job == null || job!.id != request.id) {
+        if (customStatusJobs != null) {
+          jobs = customStatusJobs!;
+        } else if (job == null || job!.id != request.id) {
           code = 'missing';
         } else {
           final json = job!.toJson();

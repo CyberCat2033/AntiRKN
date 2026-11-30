@@ -515,21 +515,54 @@ void main() {
         interval: 1,
         status: 'planned',
       );
-      remote.customSubmitJobs = [
-        runnerJob(
-          '1' * 32,
-          kind: 'component_upgrade_apply',
-          count: 6,
-          interval: 1,
-          status: 'planned',
-        ),
-        oldJob,
-      ];
+      remote.extraSubmitJobs = [oldJob];
 
       await c.applyComponentUpgrade(plan, candidate);
       expect(c.error, isNull);
       expect(c.pending, isNull);
       expect(c.selected?.kind, equals('component_upgrade_apply'));
+    },
+  );
+
+  for (final (name, reply) in [
+    ('another job', () => [runnerJob('f' * 32)]),
+    ('no job', () => <RunnerJob>[]),
+  ]) {
+    test('an ok submit reply with $name confirms nothing', () async {
+      await install();
+      remote.customSubmitJobs = reply();
+      await c.startDiagnostic();
+      final id = c.pending?.id;
+      expect(id, isNotNull);
+      expect(c.selected, isNull);
+      expect(c.responseCode, RunnerController.unconfirmedCode);
+      expect(c.jobs.map((j) => j.id), isNot(contains('f' * 32)));
+      // The request survives a restart and its fate is read back by its ID.
+      c.dispose();
+      c = create();
+      await c.restoreLocal();
+      expect(c.pending?.id, id);
+      remote.customSubmitJobs = null;
+      await c.retryPending();
+      expect(c.pending, isNull);
+      expect(c.selected?.id, id);
+      expect(remote.submissions, 1);
+    });
+  }
+
+  test(
+    'a status reply about another job is not taken for the read one',
+    () async {
+      await install();
+      await c.startDiagnostic();
+      final id = c.selected!.id;
+      final before = c.selected!.toJson();
+      remote.customStatusJobs = [
+        runnerJob('f' * 32, status: 'succeeded', sequence: 9),
+      ];
+      await c.selectJob(id);
+      expect(c.selected?.toJson(), before);
+      expect(c.jobs.map((j) => j.id), isNot(contains('f' * 32)));
     },
   );
 
