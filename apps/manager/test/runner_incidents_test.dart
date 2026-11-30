@@ -133,6 +133,9 @@ void main() {
           await tester.tap(find.text('Service history'));
           await tester.pumpAndSettle();
           expect(find.text(outage), findsWidgets);
+          expect(find.byType(AppStatusCard), findsOneWidget);
+          expect(find.text('Recent failures'), findsOneWidget);
+          expect(find.text('Unexpected exit'), findsOneWidget);
           final preview = find.text('Report preview');
           await tester.ensureVisible(preview);
           await tester.pumpAndSettle();

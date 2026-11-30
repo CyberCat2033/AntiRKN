@@ -1821,6 +1821,137 @@ class AppEmptyState extends StatelessWidget {
   );
 }
 
+/// How an [AppStatusCard] colours a state.
+enum AppStatusCardTone {
+  /// Works as expected: the icon on the primary container.
+  ok,
+
+  /// Not known or not applicable: muted icon, no colour.
+  neutral,
+
+  /// Failed and needs the person: the whole card on the error container.
+  error,
+}
+
+/// The current state of one thing at the top of its details: an icon in a
+/// circle, the state, when it was read and one action (e.g. check again).
+/// [busy] draws a progress ring around the icon while the state is read, so
+/// the card keeps its size.
+class AppStatusCard extends StatelessWidget {
+  const AppStatusCard({
+    required this.title,
+    required this.icon,
+    this.message,
+    this.tone = AppStatusCardTone.neutral,
+    this.busy = false,
+    this.action,
+    super.key,
+  });
+  final String title;
+  final IconData icon;
+  final String? message;
+  final AppStatusCardTone tone;
+  final bool busy;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final error = tone == AppStatusCardTone.error;
+    final (circle, glyph) = switch (tone) {
+      AppStatusCardTone.ok => (
+        colors.primaryContainer,
+        colors.onPrimaryContainer,
+      ),
+      AppStatusCardTone.neutral => (
+        colors.surfaceContainerHighest,
+        colors.onSurfaceVariant,
+      ),
+      AppStatusCardTone.error => (colors.error, colors.onError),
+    };
+    final foreground = error ? colors.onErrorContainer : colors.onSurface;
+    const size = 48.0;
+    final badge = Container(
+      width: busy ? size - 12 : size,
+      height: busy ? size - 12 : size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: circle, shape: BoxShape.circle),
+      child: Icon(icon, color: glyph, size: busy ? 20 : 24),
+    );
+    return Semantics(
+      container: true,
+      liveRegion: error,
+      child: Material(
+        color: error ? colors.errorContainer : colors.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(AppLayout.radius),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            16,
+            16,
+            action == null ? 16 : 8,
+            16,
+          ),
+          child: Row(
+            children: [
+              ExcludeSemantics(
+                child: SizedBox.square(
+                  dimension: size,
+                  child: busy
+                      ? Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            const Positioned.fill(
+                              child: AppProgressRing(strokeWidth: 3),
+                            ),
+                            badge,
+                          ],
+                        )
+                      : badge,
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: text.titleMedium?.copyWith(color: foreground),
+                    ),
+                    if (message case final message?)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          message,
+                          style: text.bodyMedium?.copyWith(
+                            color: error
+                                ? colors.onErrorContainer
+                                : colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (action case final action?) ...[
+                const SizedBox(width: 4),
+                IconButtonTheme(
+                  data: IconButtonThemeData(
+                    style: IconButton.styleFrom(foregroundColor: foreground),
+                  ),
+                  child: action,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A running operation: what runs, its current step and its actions.
 ///
 /// The icon sits in a progress ring ([value] null: indeterminate), so a

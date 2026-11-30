@@ -5663,19 +5663,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get incidentHistoryUnavailable => 'Failure history is unavailable';
 
   @override
+  String get incidentRecent => 'Recent failures';
+
+  @override
+  String get incidentEmptyHint =>
+      'Crashes, out-of-memory stops and timeouts will show up here.';
+
+  @override
   String incidentObserved(String time) {
     return 'Last checked · $time';
   }
 
   @override
-  String get incidentCrash => 'Unexpected service exit';
+  String get incidentCrash => 'Unexpected exit';
 
   @override
-  String get incidentOutOfMemory =>
-      'Service stopped because it ran out of memory';
+  String get incidentOutOfMemory => 'Out of memory';
 
   @override
-  String get incidentTimeout => 'Service timed out';
+  String get incidentTimeout => 'Timed out';
 
   @override
   String incidentRepeated(String event, int count) {
@@ -5686,6 +5692,17 @@ class AppLocalizationsEn extends AppLocalizations {
       one: '$count time',
     );
     return '$event · $_temp0';
+  }
+
+  @override
+  String incidentTimes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count times',
+      one: '$count time',
+    );
+    return '$_temp0';
   }
 
   @override

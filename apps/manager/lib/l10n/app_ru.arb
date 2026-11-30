@@ -1957,6 +1957,8 @@
   "incidentEmpty": "В журнале пока нет сбоев",
   "incidentUnsupported": "Эта версия службы не ведёт журнал сбоев",
   "incidentHistoryUnavailable": "Журнал сбоев недоступен",
+  "incidentRecent": "Последние сбои",
+  "incidentEmptyHint": "Здесь появятся аварийные завершения, остановки из-за нехватки памяти и зависания.",
   "incidentObserved": "Последняя проверка · {time}",
   "@incidentObserved": {
     "placeholders": {
@@ -1965,9 +1967,9 @@
       }
     }
   },
-  "incidentCrash": "Аварийное завершение службы",
-  "incidentOutOfMemory": "Служба остановлена из-за нехватки памяти",
-  "incidentTimeout": "Истекло время ожидания службы",
+  "incidentCrash": "Аварийное завершение",
+  "incidentOutOfMemory": "Нехватка памяти",
+  "incidentTimeout": "Истекло время ожидания",
   "incidentRepeated": "{event} · {count, plural, one{{count} раз} few{{count} раза} many{{count} раз} other{{count} раза}}",
   "@incidentRepeated": {
     "placeholders": {
@@ -1979,6 +1981,8 @@
       }
     }
   },
+  "incidentTimes": "{count, plural, one{{count} раз} few{{count} раза} many{{count} раз} other{{count} раза}}",
+  "@incidentTimes": {"placeholders": {"count": {"type": "int"}}},
   "incidentRefresh": "Проверить",
   "incidentPreview": "Предпросмотр отчёта",
   "incidentPreviewInfo": "Эти данные будут сохранены в JSON-файле.",

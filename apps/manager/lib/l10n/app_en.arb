@@ -2037,6 +2037,8 @@
   "incidentEmpty": "No failures recorded yet",
   "incidentUnsupported": "This service version does not record failures",
   "incidentHistoryUnavailable": "Failure history is unavailable",
+  "incidentRecent": "Recent failures",
+  "incidentEmptyHint": "Crashes, out-of-memory stops and timeouts will show up here.",
   "incidentObserved": "Last checked · {time}",
   "@incidentObserved": {
     "placeholders": {
@@ -2045,9 +2047,9 @@
       }
     }
   },
-  "incidentCrash": "Unexpected service exit",
-  "incidentOutOfMemory": "Service stopped because it ran out of memory",
-  "incidentTimeout": "Service timed out",
+  "incidentCrash": "Unexpected exit",
+  "incidentOutOfMemory": "Out of memory",
+  "incidentTimeout": "Timed out",
   "incidentRepeated": "{event} · {count, plural, one{{count} time} other{{count} times}}",
   "@incidentRepeated": {
     "placeholders": {
@@ -2059,6 +2061,8 @@
       }
     }
   },
+  "incidentTimes": "{count, plural, one{{count} time} other{{count} times}}",
+  "@incidentTimes": {"placeholders": {"count": {"type": "int"}}},
   "incidentRefresh": "Check",
   "incidentPreview": "Report preview",
   "incidentPreviewInfo": "The JSON file will contain the data shown below.",

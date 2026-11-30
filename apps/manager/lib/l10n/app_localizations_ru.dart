@@ -5682,18 +5682,25 @@ class AppLocalizationsRu extends AppLocalizations {
   String get incidentHistoryUnavailable => 'Журнал сбоев недоступен';
 
   @override
+  String get incidentRecent => 'Последние сбои';
+
+  @override
+  String get incidentEmptyHint =>
+      'Здесь появятся аварийные завершения, остановки из-за нехватки памяти и зависания.';
+
+  @override
   String incidentObserved(String time) {
     return 'Последняя проверка · $time';
   }
 
   @override
-  String get incidentCrash => 'Аварийное завершение службы';
+  String get incidentCrash => 'Аварийное завершение';
 
   @override
-  String get incidentOutOfMemory => 'Служба остановлена из-за нехватки памяти';
+  String get incidentOutOfMemory => 'Нехватка памяти';
 
   @override
-  String get incidentTimeout => 'Истекло время ожидания службы';
+  String get incidentTimeout => 'Истекло время ожидания';
 
   @override
   String incidentRepeated(String event, int count) {
@@ -5706,6 +5713,19 @@ class AppLocalizationsRu extends AppLocalizations {
       one: '$count раз',
     );
     return '$event · $_temp0';
+  }
+
+  @override
+  String incidentTimes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count раза',
+      many: '$count раз',
+      few: '$count раза',
+      one: '$count раз',
+    );
+    return '$_temp0';
   }
 
   @override

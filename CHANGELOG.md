@@ -6,6 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The Service history sheet on Server About is redesigned: a status card with the last check time and a Check button on top, then recent failures with short names and a repeat count, or an empty state. Report preview moves to the bottom and stands out only when the service has failed.
+
 ## [0.1.6] - 2026-11-30
 
 ### Added

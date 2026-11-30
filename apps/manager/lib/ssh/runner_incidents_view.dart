@@ -83,105 +83,154 @@ String _eventLabel(AppLocalizations l, RunnerIncident event) =>
       _ => l.incidentCrash,
     };
 
+IconData _eventIcon(RunnerIncident event) => switch (event.result) {
+  'oom-kill' => Icons.memory,
+  'timeout' || 'watchdog' => Icons.timer_outlined,
+  _ => Icons.warning_amber_outlined,
+};
+
 class _IncidentDetails extends StatelessWidget {
   const _IncidentDetails({required this.controller, this.version});
 
   final SshController controller;
   final String? version;
 
+  void _preview(
+    BuildContext context,
+    ({RunnerIncidentReport report, DateTime at})? snapshot,
+  ) {
+    final l = AppLocalizations.of(context);
+    final stale = controller.incidentSnapshotStale;
+    final captured =
+        snapshot?.report ?? const RunnerIncidentReport.unobserved();
+    final sshConnected = controller.incidentSshConnected;
+    final export = captured.export(
+      observedAt: snapshot?.at ?? DateTime.now(),
+      stale: snapshot != null && stale,
+      sshConnected: sshConnected,
+      appVersion: version,
+    );
+    final summary = githubIssueSummary(
+      appVersion: version,
+      runner: captured,
+      sshConnected: sshConnected,
+      runnerStateCurrent: !stale,
+      latestFailure: _groupEvents(captured.events).firstOrNull,
+    );
+    showAppAdaptiveDetails(
+      context,
+      title: l.incidentPreview,
+      builder: (_) => _ReportPreview(export, summary),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: controller,
     builder: (context, _) {
       final l = AppLocalizations.of(context);
+      final colors = Theme.of(context).colorScheme;
       final snapshot = controller.runnerIncidentSnapshot;
       final report = snapshot?.report;
-      final stale = controller.incidentSnapshotStale;
-      final failed = !stale && report?.state == 'failed';
+      final reading = controller.incidentReading;
+      final connected = controller.incidentSshConnected;
+      final state = connected && !controller.incidentSnapshotStale
+          ? report?.state
+          : null;
+      final failed = state == 'failed';
+      final groups = _groupEvents(report?.events ?? const []).toList();
+      final preview = snapshot != null || controller.error != null;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AppNotice(
-            message: _status(l, controller, report),
-            error: failed,
-            icon: failed ? Icons.error_outline : Icons.info_outline,
+          AppStatusCard(
+            title: _status(l, controller, report),
+            message: snapshot == null
+                ? null
+                : l.incidentObserved(l.formatDateTime(snapshot.at.toLocal())),
+            tone: switch (state) {
+              'active' => AppStatusCardTone.ok,
+              'failed' => AppStatusCardTone.error,
+              _ => AppStatusCardTone.neutral,
+            },
+            icon: switch (state) {
+              _ when !connected => Icons.cloud_off_outlined,
+              'active' => Icons.check,
+              'failed' => Icons.priority_high,
+              'activating' => Icons.hourglass_top,
+              'inactive' || 'deactivating' => Icons.stop,
+              'missing' => Icons.block,
+              _ => Icons.question_mark,
+            },
+            busy: reading,
+            action: IconButton(
+              tooltip: l.incidentRefresh,
+              onPressed:
+                  reading ||
+                      controller.busy ||
+                      controller.runner.pollingPaused ||
+                      controller.needsPrivilegeInput
+                  ? null
+                  : () async {
+                      if (await controller.ensureConnected()) {
+                        await controller.refreshRunnerIncidents();
+                      }
+                    },
+              icon: const Icon(Icons.refresh),
+            ),
           ),
-          if (snapshot != null)
-            Text(
-              l.incidentObserved(l.formatDateTime(snapshot.at.toLocal())),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          if (controller.incidentReading)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: AppLayout.gap),
-              child: LinearProgressIndicator(),
-            ),
-          AppActionRow(
-            children: [
-              TextButton.icon(
-                onPressed:
-                    controller.incidentReading ||
-                        controller.busy ||
-                        controller.runner.pollingPaused ||
-                        controller.needsPrivilegeInput
-                    ? null
-                    : () async {
-                        if (await controller.ensureConnected()) {
-                          await controller.refreshRunnerIncidents();
-                        }
-                      },
-                icon: const Icon(Icons.refresh),
-                label: Text(l.incidentRefresh),
+          const SizedBox(height: AppLayout.gap),
+          AppSectionHeading(
+            title: l.incidentRecent,
+            subheader: true,
+            count: groups.isEmpty ? null : report!.events.length,
+          ),
+          if (groups.isNotEmpty)
+            Card.filled(
+              margin: EdgeInsets.zero,
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  for (final group in groups)
+                    ListTile(
+                      leading: Icon(
+                        _eventIcon(group.event),
+                        color: colors.error,
+                      ),
+                      title: Text(_eventLabel(l, group.event)),
+                      subtitle: Text(
+                        l.formatDateTime(group.event.at.toLocal()),
+                      ),
+                      trailing: group.count == 1
+                          ? null
+                          : AppBadge(label: l.incidentTimes(group.count)),
+                    ),
+                ],
               ),
-              if (snapshot != null || controller.error != null)
-                FilledButton.tonal(
-                  onPressed: () {
-                    final captured =
-                        report ?? const RunnerIncidentReport.unobserved();
-                    final sshConnected = controller.incidentSshConnected;
-                    final export = captured.export(
-                      observedAt: snapshot?.at ?? DateTime.now(),
-                      stale: snapshot != null && stale,
-                      sshConnected: sshConnected,
-                      appVersion: version,
-                    );
-                    final summary = githubIssueSummary(
-                      appVersion: version,
-                      runner: captured,
-                      sshConnected: sshConnected,
-                      runnerStateCurrent: !stale,
-                      latestFailure: _groupEvents(captured.events).firstOrNull,
-                    );
-                    showAppAdaptiveDetails(
-                      context,
-                      title: l.incidentPreview,
-                      builder: (_) => _ReportPreview(export, summary),
-                    );
-                  },
-                  child: Text(l.incidentPreview),
-                ),
-            ],
-          ),
-          if (report?.events.isNotEmpty == true)
-            for (final group in _groupEvents(report!.events))
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.warning_amber_outlined),
-                title: Text(
-                  group.count == 1
-                      ? _eventLabel(l, group.event)
-                      : l.incidentRepeated(
-                          _eventLabel(l, group.event),
-                          group.count,
-                        ),
-                ),
-                subtitle: Text(l.formatDateTime(group.event.at.toLocal())),
-              )
-          else if (!controller.incidentReading)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppLayout.gap),
-              child: Text(_history(l, report)),
+            )
+          else if (!reading)
+            AppEmptyState(
+              icon: report?.history == 'ready'
+                  ? Icons.verified_user_outlined
+                  : Icons.history,
+              title: _history(l, report),
+              message: report?.history == 'ready' ? l.incidentEmptyHint : null,
             ),
+          if (preview) ...[
+            const SizedBox(height: AppLayout.gap),
+            if (failed)
+              FilledButton.tonalIcon(
+                onPressed: () => _preview(context, snapshot),
+                icon: const Icon(Icons.description_outlined),
+                label: Text(l.incidentPreview),
+              )
+            else
+              OutlinedButton.icon(
+                onPressed: () => _preview(context, snapshot),
+                icon: const Icon(Icons.description_outlined),
+                label: Text(l.incidentPreview),
+              ),
+          ],
         ],
       );
     },

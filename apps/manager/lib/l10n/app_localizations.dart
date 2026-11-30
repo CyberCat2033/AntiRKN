@@ -9776,6 +9776,18 @@ abstract class AppLocalizations {
   /// **'Failure history is unavailable'**
   String get incidentHistoryUnavailable;
 
+  /// No description provided for @incidentRecent.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent failures'**
+  String get incidentRecent;
+
+  /// No description provided for @incidentEmptyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Crashes, out-of-memory stops and timeouts will show up here.'**
+  String get incidentEmptyHint;
+
   /// No description provided for @incidentObserved.
   ///
   /// In en, this message translates to:
@@ -9785,19 +9797,19 @@ abstract class AppLocalizations {
   /// No description provided for @incidentCrash.
   ///
   /// In en, this message translates to:
-  /// **'Unexpected service exit'**
+  /// **'Unexpected exit'**
   String get incidentCrash;
 
   /// No description provided for @incidentOutOfMemory.
   ///
   /// In en, this message translates to:
-  /// **'Service stopped because it ran out of memory'**
+  /// **'Out of memory'**
   String get incidentOutOfMemory;
 
   /// No description provided for @incidentTimeout.
   ///
   /// In en, this message translates to:
-  /// **'Service timed out'**
+  /// **'Timed out'**
   String get incidentTimeout;
 
   /// No description provided for @incidentRepeated.
@@ -9805,6 +9817,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{event} · {count, plural, one{{count} time} other{{count} times}}'**
   String incidentRepeated(String event, int count);
+
+  /// No description provided for @incidentTimes.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} time} other{{count} times}}'**
+  String incidentTimes(int count);
 
   /// No description provided for @incidentRefresh.
   ///
