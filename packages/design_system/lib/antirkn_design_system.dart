@@ -4110,9 +4110,19 @@ class AppSpotlight extends StatefulWidget {
 /// focus. On a hidden page ([AppPageVisibility]) or under another route the
 /// control is not a target.
 class AppSpotlightTarget extends StatefulWidget {
-  const AppSpotlightTarget({required this.id, required this.child, super.key});
+  const AppSpotlightTarget({
+    required this.id,
+    required this.child,
+    this.part = false,
+    super.key,
+  });
   final Object id;
   final Widget child;
+
+  /// The child is one piece of a control built elsewhere (the icon and the
+  /// label of a navigation rail destination): the highlight covers all the
+  /// pieces with this [id], and focus goes to the control around them.
+  final bool part;
   @override
   State<AppSpotlightTarget> createState() => _AppSpotlightTargetState();
 }
@@ -4225,14 +4235,36 @@ class _AppSpotlightState extends State<AppSpotlight> {
     if (request != null && request.target == id) request.onTargetUsed?.call();
   }
 
+  /// The registered instances that make up target [id]: the last one, or
+  /// all the pieces of a control assembled from parts.
+  Iterable<_AppSpotlightTargetState> _pieces(Object id) {
+    final targets = _targets[id];
+    final last = targets?.lastOrNull;
+    if (last == null) return const [];
+    return last.widget.part
+        ? targets!.where((target) => target.widget.part)
+        : [last];
+  }
+
   bool _focusTarget(Object id) {
     final target = _targets[id]?.lastOrNull;
-    final node = target?._focus.traversalDescendants
-        .where((node) => node.canRequestFocus)
-        .firstOrNull;
+    final node =
+        target?._focus.traversalDescendants
+            .where((node) => node.canRequestFocus)
+            .firstOrNull ??
+        (target != null && target.widget.part ? _control(target._focus) : null);
     if (node == null) return false;
     node.requestFocus();
     return true;
+  }
+
+  /// The focusable control a part sits in, up to the nearest scope.
+  static FocusNode? _control(FocusNode part) {
+    for (final node in part.ancestors) {
+      if (node is FocusScopeNode) return null;
+      if (node.canRequestFocus && !node.skipTraversal) return node;
+    }
+    return null;
   }
 
   /// Measures the target after the current frame: layout, scrolling, a
@@ -4265,11 +4297,13 @@ class _AppSpotlightState extends State<AppSpotlight> {
     Rect? hole;
     if (id != null) {
       final target = _targets[id]?.lastOrNull;
-      final box = target?.context.findRenderObject();
-      if (target == null ||
-          box is! RenderBox ||
-          !box.attached ||
-          !box.hasSize) {
+      final boxes = [
+        for (final piece in _pieces(id))
+          if (piece.context.findRenderObject() case final RenderBox box
+              when box.attached && box.hasSize)
+            box,
+      ];
+      if (target == null || boxes.isEmpty) {
         if (_lost != id) {
           _lost = id;
           request.onTargetLost?.call();
@@ -4277,7 +4311,13 @@ class _AppSpotlightState extends State<AppSpotlight> {
         return;
       }
       final area = _area.currentContext?.findRenderObject();
-      if (area is RenderBox && area.hasSize) hole = _visible(box, area);
+      if (area is RenderBox && area.hasSize) {
+        for (final box in boxes) {
+          if (_visible(box, area) case final rect?) {
+            hole = hole?.expandToInclude(rect) ?? rect;
+          }
+        }
+      }
       if (_revealed != id) {
         _revealed = id;
         unawaited(_reveal(target.context));

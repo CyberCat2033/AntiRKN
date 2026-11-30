@@ -62,18 +62,18 @@ GuideStep _step(
 );
 
 void main() {
-  const nav = GuideTargets.navigation;
+  final nav = [for (var i = 0; i < 3; i++) GuideTargets.destination(i)];
 
   group('account', () {
     test('leads to the sign-in and lets the user go on without it', () {
       expect(
-        _step({nav}, accountAvailable: true).destination,
+        _step({...nav}, accountAvailable: true).destination,
         2,
         reason: 'from another section: open Settings',
       );
       expect(
         _step(
-          {nav, GuideTargets.sync},
+          {...nav, GuideTargets.sync},
           accountAvailable: true,
           destination: 2,
         ).target,
@@ -181,8 +181,8 @@ void main() {
 
     test('points at Add server or the Servers section first', () {
       expect(_step({GuideTargets.addServer}).target, GuideTargets.addServer);
-      final navigate = _step({nav}, destination: 2);
-      expect(navigate.target, nav);
+      final navigate = _step({...nav}, destination: 2);
+      expect(navigate.target, GuideTargets.destination(0));
       expect(navigate.destination, 0);
       expect(_step({}).kind, GuideKind.note);
     });
@@ -313,7 +313,7 @@ void main() {
     test('publication comes before the client when it is available', () {
       expect(
         _step(
-          {nav},
+          {...nav},
           hasServer: true,
           hasProtocols: true,
           publicationAvailable: true,
@@ -353,7 +353,9 @@ void main() {
     });
 
     test('a client from the form to the QR code', () {
-      expect(_step({nav}, hasServer: true, hasProtocols: true).destination, 1);
+      final clients = _step({...nav}, hasServer: true, hasProtocols: true);
+      expect(clients.destination, 1);
+      expect(clients.target, GuideTargets.destination(1));
       expect(
         _step(
           {GuideTargets.addClient},

@@ -881,6 +881,23 @@ class _ManagerShellState extends State<ManagerShell>
   /// Filled variants for the selected destination, as M3 expects (UI-68).
   static const _selectedIcons = [Icons.dns, Icons.people, Icons.tune];
 
+  /// A rail destination is data, not a widget: the guide highlights its
+  /// icon and label together.
+  static NavigationRailDestination _railDestination(
+    String target,
+    Widget icon,
+    Widget selectedIcon,
+    Widget label,
+  ) {
+    Widget part(Widget child) =>
+        AppSpotlightTarget(id: target, part: true, child: child);
+    return NavigationRailDestination(
+      icon: part(icon),
+      selectedIcon: part(selectedIcon),
+      label: part(label),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -1589,22 +1606,22 @@ class _ManagerShellState extends State<ManagerShell>
             child: Scaffold(
               bottomNavigationBar: rail
                   ? null
-                  : AppSpotlightTarget(
-                      id: GuideTargets.navigation,
-                      child: NavigationBar(
-                        selectedIndex: _index,
-                        onDestinationSelected: _diagnostics.busy
-                            ? null
-                            : _navigate,
-                        destinations: [
-                          for (var i = 0; i < labels.length; i++)
-                            NavigationDestination(
+                  : NavigationBar(
+                      selectedIndex: _index,
+                      onDestinationSelected: _diagnostics.busy
+                          ? null
+                          : _navigate,
+                      destinations: [
+                        for (var i = 0; i < labels.length; i++)
+                          AppSpotlightTarget(
+                            id: GuideTargets.destination(i),
+                            child: NavigationDestination(
                               icon: Icon(_icons[i]),
                               selectedIcon: Icon(_selectedIcons[i]),
                               label: labels[i],
                             ),
-                        ],
-                      ),
+                          ),
+                      ],
                     ),
               body: DesktopBackGesture(
                 canGoBack: () =>
@@ -1620,26 +1637,24 @@ class _ManagerShellState extends State<ManagerShell>
                   child: Row(
                     children: [
                       if (rail)
-                        AppSpotlightTarget(
-                          id: GuideTargets.navigation,
-                          child: NavigationRail(
-                            selectedIndex: _index,
-                            extended: constraints.maxWidth >= AppLayout.large,
-                            labelType: constraints.maxWidth >= AppLayout.large
-                                ? NavigationRailLabelType.none
-                                : NavigationRailLabelType.all,
-                            onDestinationSelected: _diagnostics.busy
-                                ? null
-                                : _navigate,
-                            destinations: [
-                              for (var i = 0; i < labels.length; i++)
-                                NavigationRailDestination(
-                                  icon: Icon(_icons[i]),
-                                  selectedIcon: Icon(_selectedIcons[i]),
-                                  label: Text(labels[i]),
-                                ),
-                            ],
-                          ),
+                        NavigationRail(
+                          selectedIndex: _index,
+                          extended: constraints.maxWidth >= AppLayout.large,
+                          labelType: constraints.maxWidth >= AppLayout.large
+                              ? NavigationRailLabelType.none
+                              : NavigationRailLabelType.all,
+                          onDestinationSelected: _diagnostics.busy
+                              ? null
+                              : _navigate,
+                          destinations: [
+                            for (var i = 0; i < labels.length; i++)
+                              _railDestination(
+                                GuideTargets.destination(i),
+                                Icon(_icons[i]),
+                                Icon(_selectedIcons[i]),
+                                Text(labels[i]),
+                              ),
+                          ],
                         ),
                       Expanded(
                         key: ValueKey('content'),

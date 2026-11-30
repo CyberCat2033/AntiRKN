@@ -5,7 +5,8 @@ import 'onboarding_controller.dart';
 /// The real controls the guide points at. Each is wrapped in an
 /// `AppSpotlightTarget` with this id where it is built.
 abstract final class GuideTargets {
-  static const navigation = 'onboarding-navigation';
+  /// A section of the shell's navigation: 0 servers, 1 clients, 2 settings.
+  static String destination(int index) => 'onboarding-destination-$index';
   // Account.
   static const sync = 'settings-sync';
   static const signInRow = 'google-drive-sign-in';
@@ -174,15 +175,18 @@ GuideStep resolveGuideStep(GuideWorld w, GuideProgress p) {
   GuideStep tap(String id, GuidePhase phase, String target) => shows(target)
       ? GuideStep(id, phase, target: target)
       : GuideStep(id, phase, kind: GuideKind.note);
-  GuideStep navigate(int destination, GuidePhase phase, String note) =>
-      w.destination != destination && shows(GuideTargets.navigation)
-      ? GuideStep(
-          'navigate',
-          phase,
-          target: GuideTargets.navigation,
-          destination: destination,
-        )
-      : GuideStep(note, phase, kind: GuideKind.note);
+  GuideStep navigate(int destination, GuidePhase phase, String note) {
+    final section = GuideTargets.destination(destination);
+    return w.destination != destination && shows(section)
+        ? GuideStep(
+            'navigate',
+            phase,
+            target: section,
+            destination: destination,
+          )
+        : GuideStep(note, phase, kind: GuideKind.note);
+  }
+
   GuideStep form(
     GuidePhase phase,
     List<String> fields, {
