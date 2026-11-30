@@ -1084,6 +1084,107 @@ def vless_hot_clients(ctx, vm, mutation=None):
         ctx.check(all(traffic(after, carol['id'], 'carol-after')), 'added_client_passes')
 
 
+def _tt_payload(users, revoked=()):
+    payload = dict(version=1, protocol='tt', workspaceId=WORKSPACE, panelId=WORKSPACE, resources=[_tt_spec()],
+                   users=[dict(id=u['id'], login=u['login'], enabled=u['enabled']) for u in users])
+    if revoked:
+        payload['revokedUsers'] = list(revoked)
+    return payload
+
+
+def _tt_apply(ctx, payload, label):
+    plan = ctx.rpc(dict(version=1, action='tt_plan', id=WORKSPACE, payload=json.dumps(payload)))
+    ctx.check(plan.get('code') == 'ok', label + '_plan_ok')
+    if plan.get('code') != 'ok':
+        return
+    job = ctx.rpc.run_job(dict(version=1, action='submit', id=secrets.token_hex(16), kind='tt_apply',
+                               count=3, interval=1, payload=json.dumps(payload), fingerprint=plan['tt']['fingerprint']))
+    ctx.check(job['status'] == 'succeeded', label + '_applied')
+
+
+def _tt_endpoint_version():
+    return remote('/usr/local/bin/trusttunnel_endpoint --version', check=False).stdout.decode()
+
+
+def _install_previous_tt(version_dir):
+    """Puts the previous pinned TrustTunnel (1.1.0) back as the active
+    AntiRKN install, exactly as the runner that pinned it recorded it, and
+    restarts the endpoint on it: a server the owner has not updated yet."""
+    previous = json.loads((lib.ROOT / 'schemas/component-test-releases.json').read_text())['trusttunnelPrevious']
+    work = '/var/lib/antirkn-runner/tt-previous'
+    remote('rm -rf %s && mkdir -m 700 -p %s/x' % (work, work))
+    upload(lib.fixture('tt-previous'), work + '/endpoint.tar.gz', mode='600')
+    remote('tar -xzf %s/endpoint.tar.gz -C %s/x' % (work, work))
+    python('\n'.join([
+        'import json, os, shutil, sys',
+        'from pathlib import Path',
+        'sys.path.insert(0, %r)' % ('/usr/local/lib/antirkn-runner/' + version_dir),
+        'from components import digest, encode, release_hash',
+        'release = json.loads(%r)' % json.dumps(previous),
+        'root = Path("/usr/local/lib/antirkn-components/trusttunnel")',
+        'name = release_hash("trusttunnel", release)',
+        'target = root / "versions" / name',
+        'target.mkdir(mode=0o755, exist_ok=True)',
+        'files = {}',
+        'for filename, expected in release["archives"]["endpoint"]["files"].items():',
+        '    [source] = list(Path(%r).glob("*/" + filename))' % (work + '/x'),
+        '    assert digest(source) == expected, filename',
+        '    shutil.copyfile(source, target / filename)',
+        '    os.chmod(target / filename, 0o755 if filename in ("trusttunnel_endpoint", "setup_wizard") else 0o644)',
+        '    files[filename] = expected',
+        'record = dict(component="trusttunnel", version=release["version"], toolsVersion=None, release=name, files=files)',
+        '(target / "manifest.json").write_bytes(encode(record))',
+        'os.chmod(target / "manifest.json", 0o644)',
+        'os.symlink("versions/" + name, root / ".current-previous")',
+        'os.replace(root / ".current-previous", root / "current")',
+    ]))
+    remote('rm -rf %s && systemctl restart antirkn-tt@%s.service' % (work, TT_RES_ID))
+
+
+def tt_component_update(ctx, vm, mutation=None):
+    """A server still on the previous TrustTunnel pin (1.1.0) after the app
+    moved to 1.3.1: runner v97 keeps managing its clients there, the plan
+    offers the update, and the update keeps the endpoint, its clients and a
+    revocation made before it; Mihomo connects on both versions."""
+    disk = _ensure_protocols_disk(ctx, vm)
+    meta = _load_meta()
+    version_dir = ctx.bundle['version']  # 'v<N>'
+    vm.start(lib.new_overlay('tt-component-update', disk))
+    _install_previous_tt(version_dir)
+    ctx.check('1.1.0' in _tt_endpoint_version(), 'previous_endpoint_running')
+    alice, bob = USERS
+    with lib.EchoFixtures(lib.BASE / 'protocols-tls'):
+        before, _, tt_obs, _ = _fetch_live_workspace(ctx, meta)
+        ctx.check(len(tt_obs) == 1 and tt_obs[0]['confirmed'], 'tt_confirmed_on_previous')
+        for index in (0, 1):
+            tcp, udp = _check_traffic(ctx, before, TT_RES_ID, 'tt-previous', user_index=index)
+            ctx.check(tcp and udp, 'tt_traffic_on_previous_u%d' % index)
+        # Managing clients does not wait for the update.
+        _tt_apply(ctx, _tt_payload([alice, dict(bob, enabled=False)], revoked=[bob['id']]), 'revoke_on_previous')
+        ctx.check(not any(_check_traffic(ctx, before, TT_RES_ID, 'tt-previous-revoked', user_index=1,
+                                         timeout=6.0, retries=0)), 'revoked_refused_on_previous')
+        plan = _component_plan(version_dir, 'trusttunnel')
+        ctx.check(plan['state'] == 'update' and plan['installedVersion'] == '1.1.0'
+                  and plan['version'] == '1.3.1', 'update_offered')
+        job_id = secrets.token_hex(16)
+        directory = '/var/lib/antirkn-runner/component-' + job_id
+        remote('mkdir -m 700 -p ' + directory)
+        upload(lib.fixture('tt-endpoint'), directory + '/endpoint.archive', mode='600')
+        job = ctx.rpc.run_job(dict(version=1, action='submit', id=job_id, kind='component_install',
+                                   component='trusttunnel', payload='', count=6, interval=1,
+                                   fingerprint=plan['fingerprint']))
+        ctx.check(job['status'] == 'succeeded', 'updated_to_pin')
+        ctx.check('1.3.1' in _tt_endpoint_version(), 'pinned_endpoint_running')
+        ctx.check(_component_plan(version_dir, 'trusttunnel')['state'] == 'current', 'plan_current_after_update')
+        after, _, tt_obs, _ = _fetch_live_workspace(ctx, meta)
+        ctx.check(len(tt_obs) == 1 and tt_obs[0]['confirmed'], 'tt_confirmed_after_update')
+        tcp, udp = _check_traffic(ctx, after, TT_RES_ID, 'tt-updated', user_index=0)
+        ctx.check(tcp and udp, 'kept_client_passes_after_update')
+        ctx.check(not any(_check_traffic(ctx, before, TT_RES_ID, 'tt-updated-revoked', user_index=1,
+                                         timeout=6.0, retries=0)), 'revoked_stays_refused_after_update')
+        ctx.check(_tt_probe(_tt_spec()) == ['404', '405'], 'updated_probe_sees_web_server')
+
+
 # ---------------------------------------------------------------- xray_cold_start
 
 def _cold_attempt(mihomo, ca_crt, config_path, port, work_dir, timeout):
@@ -1278,11 +1379,12 @@ SCENARIOS = {
     'tt_metrics_upgrade': dict(run=tt_metrics_upgrade, timeout=600, mutations={}),
     'reality_target': dict(run=reality_target, timeout=600, mutations={}),
     'vless_hot_clients': dict(run=vless_hot_clients, timeout=600, mutations={}),
+    'tt_component_update': dict(run=tt_component_update, timeout=900, mutations={}),
     'tt_certificate_takeover': dict(run=tt_certificate_takeover, timeout=600,
                                     mutations={'foreign_certificate_unit': 'certificate_job_takes_over_older_runner_unit'}),
     # Measurement only (--only xray_cold_start), not part of the default order.
     'xray_cold_start': dict(run=xray_cold_start, timeout=1500, mutations={}),
 }
 ORDER = ['runner_upgrade', 'runner_incidents', 'protocols', 'inbound_isolation', 'tt_metrics_upgrade', 'tt_certificate_takeover', 'reality_target',
-         'vless_hot_clients',
+         'vless_hot_clients', 'tt_component_update',
          'upgrade_rollback', 'reboot']

@@ -1215,7 +1215,39 @@ class InstallerChosenReleaseTests(unittest.TestCase):
         self.assertTrue(usable('trusttunnel', {'version': tt['version']}))
         self.assertTrue(usable('trusttunnel', {'version': '1.2.0'}))
         self.assertFalse(usable('trusttunnel', {'version': '1.0.9'}))
+        self.assertFalse(usable('trusttunnel', {'version': '2.0.0'}))
         self.assertFalse(usable('trusttunnel', None))
+
+    def test_a_server_not_yet_updated_to_the_pin_keeps_working(self):
+        # The pin moved to TrustTunnel 1.3.1; 1.1.0 was the previous pin and
+        # servers installed with it are configured until the owner updates.
+        from components import minimum_version, usable, RELEASES
+        from tt_external import supported_version
+        self.assertEqual(RELEASES['trusttunnel']['version'], '1.3.1')
+        self.assertEqual(minimum_version('trusttunnel'), '1.1.0')
+        self.assertEqual(minimum_version('amneziawg'), RELEASES['amneziawg']['version'])
+        self.assertTrue(usable('trusttunnel', {'version': '1.1.0'}))
+        self.assertTrue(supported_version('trusttunnel_endpoint 1.1.0'))
+        self.assertTrue(supported_version('trusttunnel_endpoint 1.3.1'))
+        self.assertFalse(supported_version('trusttunnel_endpoint 1.0.33'))
+        self.assertFalse(supported_version('trusttunnel_endpoint 2.0.0'))
+
+    def test_a_chosen_release_of_the_pinned_version_is_current(self):
+        from components import RELEASES, names, release_hash, release_for, same_release
+        pinned = RELEASES['trusttunnel']
+        endpoint = pinned['archives']['endpoint']
+        files = {n: endpoint['files'][n] for n in names('trusttunnel')}
+        chosen = release_for('trusttunnel', json.dumps({'version': pinned['version'], 'archive': {
+            k: endpoint[k] for k in ('url', 'bytes', 'sha256')}}))
+        record = dict(version=pinned['version'], toolsVersion=None,
+                      release=release_hash('trusttunnel', chosen), files=files)
+        self.assertNotEqual(record['release'], release_hash('trusttunnel', pinned))
+        self.assertTrue(same_release('trusttunnel', record, pinned))
+        self.assertFalse(same_release('trusttunnel', dict(record, version='1.1.0'), pinned))
+        self.assertFalse(same_release('trusttunnel', dict(record, files={n: 'e' * 64 for n in files}), pinned))
+        # A chosen archive has no per-file digests: the pin is never "current"
+        # for it by file comparison, only by its own hash.
+        self.assertFalse(same_release('trusttunnel', dict(record, release='f' * 64), chosen))
 
     def test_failed_start_points_back_to_the_previous_version(self):
         import components

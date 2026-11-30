@@ -61,7 +61,7 @@ void validateRunnerRequest(Map<String, Object?> value) {
 }
 
 const verifiedComponentVersions = <String, String>{
-  "trusttunnel": "1.1.0",
+  "trusttunnel": "1.3.1",
   "amneziawg": "3.1.20260828",
   "panel": "3.11.0",
   "xray": "26.11.9",

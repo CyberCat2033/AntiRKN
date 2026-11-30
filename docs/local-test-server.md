@@ -86,6 +86,7 @@ python3 tool/vm_regression.py --mutation
 - `tt_certificate_takeover`: ~40 с поверх готового `protocols.qcow2` (служба продления сертификатов TrustTunnel, записанная из каталога старого runner `v82`, перенимается повторным заданием `tt_certificate` без `tt_conflict`; таймер активен, поколение пары то же и полное; мутация `foreign_certificate_unit` — изменённая служба по-прежнему блокирует задание).
 - `reality_target`: ~60 с поверх готового `protocols.qcow2` (FR-SNI: временный REALITY inbound `reality_target` — горячее добавление без перезапуска Xray, реальный трафик Mihomo TCP+UDP и 100 КБ через SSH-туннель к временному порту, скрытие из обнаружения, удаление и закрытие порта, неизменность управляемых inbound).
 - `vless_hot_clients`: ~45 с поверх готового `protocols.qcow2` (одно задание `vless_apply` отзывает Bob и добавляет Carol во все управляемые VLESS inbound: PID Xray не меняется, старый профиль Bob не пропускает трафик, Alice и Carol пропускают TCP+UDP).
+- `tt_component_update`: поверх готового `protocols.qcow2` возвращает прежний закреплённый TrustTunnel 1.1.0 (как его записал runner той версии): runner отзывает Bob на 1.1.0, план предлагает обновление, `component_install` ставит 1.3.1; endpoint подтверждён, Alice пропускает TCP+UDP через Mihomo на обеих версиях, Bob остаётся отозванным, проба видит веб-сервер.
 - `upgrade_rollback`: ~150 с.
 - `reboot`: ~90 с.
 - Полный прогон: ~9 мин; полный `--mutation` прогон (6 мутаций): ~10–12 мин.

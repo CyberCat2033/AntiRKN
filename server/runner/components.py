@@ -62,9 +62,17 @@ def release_hash(component, release=None):
     return hashlib.sha256(encode(release or RELEASES[component])).hexdigest()
 
 
+def minimum_version(component):
+    """The oldest release configuration code supports. It stays below the pin
+    after the pin moves, so a server not yet updated keeps working (TrustTunnel
+    1.1.0 while new installs get 1.3.1)."""
+    pinned = RELEASES[component]
+    return pinned.get('minimumVersion', pinned['version'])
+
+
 def usable(component, record):
-    """Configuration code may use this AntiRKN install: the pinned version or
-    a newer one of the same generation (installed by the checked update).
+    """Configuration code may use this AntiRKN install: the supported minimum
+    or a newer release of the same generation (the pin, a checked update).
     Requiring exactly the pinned version made every update break AWG/TT edits.
     """
     if not record:
@@ -73,7 +81,7 @@ def usable(component, record):
     try:
         for key in (('version', 'toolsVersion') if component == 'amneziawg' else ('version',)):
             have = tuple(int(x) for x in record[key].split('.'))
-            want = tuple(int(x) for x in pinned[key].split('.'))
+            want = tuple(int(x) for x in (minimum_version(component) if key == 'version' else pinned[key]).split('.'))
             if have[0] != want[0] or have < want:
                 return False
     except (KeyError, TypeError, ValueError, AttributeError):
@@ -251,6 +259,21 @@ def external_paths(component):
         '/etc/systemd/system/awg-quick@.service', '/lib/systemd/system/awg-quick@.service')]
 
 
+def same_release(component, record, release):
+    """The installed release is the planned one. A version the app chose before
+    it was pinned has another release hash but the same upstream programs: it
+    is current, not an update to the same version."""
+    if record['release'] == release_hash(component, release):
+        return True
+    pinned = {}
+    for archive in release['archives'].values():
+        pinned.update(archive.get('files', {}))
+    files = record.get('files') or {}
+    return (record.get('version') == release['version']
+            and record.get('toolsVersion') == release.get('toolsVersion')
+            and all(name in pinned and files.get(name) == pinned[name] for name in names(component)))
+
+
 def component_plan(component, payload=None):
     if component not in RELEASES:
         raise ComponentError('component_incompatible')
@@ -295,7 +318,8 @@ def component_plan(component, payload=None):
     required = (2000 if component == 'amneziawg' else 150) * 1024 * 1024
     if min(shutil.disk_usage('/usr/local').free, shutil.disk_usage('/var/lib').free) < required:
         missing.append('disk_space')
-    state = 'conflict' if conflict else 'missing' if record is None else 'current' if record['release'] == release_hash(component, release) else 'update'
+    state = ('conflict' if conflict else 'missing' if record is None
+             else 'current' if same_release(component, record, release) else 'update')
     # Never downgrade or cross an unknown generation with a generic updater.
     if state == 'update' and (record['version'].split('.')[0] != release['version'].split('.')[0]
             or tuple(map(int, record['version'].split('.'))) > tuple(map(int, release['version'].split('.')))):

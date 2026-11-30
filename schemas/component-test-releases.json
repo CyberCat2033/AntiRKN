@@ -8,5 +8,24 @@
     "url": "https://codeload.github.com/amnezia-vpn/amneziawg-go/tar.gz/1b86b2ae0e493e7ea93f8c1a0f0cb6735b1551f1",
     "sha256": "bd49bf8ea693b8799d0fd291794bb4e2c8f2c18187ae182c155d8ff3743c1a1c",
     "bytes": 132813
+  },
+  "trusttunnelPrevious": {
+    "version": "1.1.0",
+    "repository": "TrustTunnel/TrustTunnel",
+    "archives": {
+      "endpoint": {
+        "url": "https://github.com/TrustTunnel/TrustTunnel/releases/download/v1.1.0/trusttunnel-v1.1.0-linux-x86_64.tar.gz",
+        "bytes": 10608905,
+        "sha256": "91c2ea3db7416a01b5258a4c047ec22890490bc55e1b194206031aa75144f0e7",
+        "files": {
+          "trusttunnel_endpoint": "9bb15f4e30e2ff196cf0aa387462c42387d9405ddfeb5caad133838560fa33cd",
+          "trusttunnel_endpoint.sig": "2049ddc410c91868fa26cedfbbbf7430bdd84a686d698f0a2bd607e24d4b70ac",
+          "setup_wizard": "6ac3512a2cc0bffc15fcb90c69f49c9e1f8c82ea0d2855effd0b9408e2cbea91",
+          "setup_wizard.sig": "89b38eac2afde2b04f6dda76d031cacd5b871406b29c158c9c365217f9e8f745",
+          "LICENSE": "cd994f29faba128fa963ccab364cdee0b51cdb399f98432c4bb6c7a6d017d3df",
+          "trusttunnel.service.template": "ad1f4025c0817b2cd28112ac3e2d9318d4369b2d7bf19f4937b315c174cbdc61"
+        }
+      }
+    }
   }
 }

@@ -76,7 +76,12 @@ void main() {
           addTearDown(tester.view.resetPhysicalSize);
           final store = MemoryRunnerJournal();
           final remote = FakeRunnerTransport(store)..installed = true;
-          final versions = ['3.7.0', '26.7.28', '1.1.0', '3.1.20260828'];
+          final versions = [
+            '3.7.0',
+            '26.7.28',
+            verifiedComponentVersions['trusttunnel']!,
+            '3.1.20260828',
+          ];
           final c = RunnerController(
             serverId: 'fixture',
             transport: () => remote,
@@ -121,7 +126,7 @@ void main() {
             ..latest = {
               'panel': '3.8.0',
               'xray': '26.8.0',
-              'trusttunnel': '1.1.0',
+              'trusttunnel': verifiedComponentVersions['trusttunnel']!,
               'amneziawg': '3.1.20260828',
             };
           await tester.pumpWidget(

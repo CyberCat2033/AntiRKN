@@ -435,7 +435,7 @@ def _fetch_awg_gomod(source_archive, go_archive, source_sha, go_sha, commit):
     return archive
 
 
-ALL_FIXTURES = ('panel', 'panel-core', 'xray-candidate', 'tt-endpoint', 'awg-source', 'awg-tools', 'awg-go', 'mihomo', 'awg-gomod')
+ALL_FIXTURES = ('panel', 'panel-core', 'xray-candidate', 'tt-endpoint', 'tt-previous', 'awg-source', 'awg-tools', 'awg-go', 'mihomo', 'awg-gomod')
 
 
 def fixture(name, fetch=False):
@@ -454,7 +454,9 @@ def fixture(name, fetch=False):
     if name == 'xray-candidate':
         target = runpy.run_path(str(runner / 'xray_upgrade_release.py'))['TARGET']
         return _download(target['url'], CACHE / 'xray-candidate.zip', target['sha256'], target.get('bytes'), fetch=fetch)
+    previous = json.loads((ROOT / 'schemas/component-test-releases.json').read_text())
     archives = {'tt-endpoint': components['trusttunnel']['archives']['endpoint'],
+                'tt-previous': previous['trusttunnelPrevious']['archives']['endpoint'],
                 'awg-source': components['amneziawg']['archives']['source'],
                 'awg-tools': components['amneziawg']['archives']['tools'],
                 'awg-go': components['amneziawg']['archives']['go']}

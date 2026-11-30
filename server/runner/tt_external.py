@@ -42,10 +42,11 @@ def candidates():
 
 def supported_version(output):
     """The runner configures the pinned TrustTunnel generation: the same major
-    version, the pinned release or newer (as the checked component update
-    installs). Requiring exactly 1.1.0 lost every resource after an update."""
-    from component_releases import RELEASES
-    pinned = tuple(int(x) for x in RELEASES['trusttunnel']['version'].split('.'))
+    version, the supported minimum or newer (an install the owner has not
+    updated to the pin yet, or a newer one). Requiring exactly the pinned
+    release lost every resource after an update."""
+    from components import minimum_version
+    pinned = tuple(int(x) for x in minimum_version('trusttunnel').split('.'))
     match = re.search(r'(?<![0-9.])([0-9]{1,4})\.([0-9]{1,4})\.([0-9]{1,6})(?![0-9])', output)
     if match is None:
         return False
