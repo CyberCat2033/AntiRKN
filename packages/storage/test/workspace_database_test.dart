@@ -6,6 +6,7 @@ import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'fixtures/journal_data.dart';
+import 'fixtures/server_session.dart';
 
 class _Files implements VaultFileStore {
   String? value;
@@ -72,6 +73,10 @@ void main() {
     }
     databases.clear();
     await directory.delete(recursive: true);
+  });
+
+  test('server vault session preserves lock and revision behavior', () async {
+    await expectServerSessionBehavior(open());
   });
 
   test(

@@ -60,42 +60,6 @@ final class _RemoteRestorePlan implements WorkspaceRestorePlan {
   }
 }
 
-final class _RemoteServerStore implements SecretVault {
-  _RemoteServerStore(this.database, this.id, this.record);
-  final WorkspaceDatabase database;
-  final String id;
-  SavedServer? record;
-  bool _unlocked = true;
-  @override
-  bool get isUnlocked => _unlocked;
-  @override
-  SshProfile? get profile => record?.profile;
-  @override
-  Future<VaultMode?> inspect() async => VaultMode.system;
-  @override
-  Future<void> create(VaultMode mode, {String? password}) async {
-    _unlocked = true;
-  }
-
-  @override
-  Future<void> unlock({String? password}) async {
-    _unlocked = true;
-  }
-
-  @override
-  Future<void> saveProfile(SshProfile? profile) async {
-    if (!_unlocked) throw const VaultFailure(VaultIssue.locked);
-    record = await database._remoteCall<SavedServer?>('saveServer', [
-      id,
-      profile,
-      record?.revision ?? 0,
-    ]);
-  }
-
-  @override
-  void lock() => _unlocked = false;
-}
-
 /// The production database has one SQLite owner. Each request is handled in
 /// order, including initialization, backup, restore, and journal operations.
 final class _DbWorkerClient {
@@ -282,8 +246,7 @@ Future<Object?> _dispatchDatabase(
   List<Object?> args,
 ) async => switch (action) {
   'listServers' => await db.listServers(),
-  'openServer' =>
-    (await db.openServer(args[0] as String) as _ServerStore).record,
+  'openServer' => await db._readServer(args[0] as String),
   'saveServer' => await db._save(
     args[0] as String,
     args[1] as SshProfile?,

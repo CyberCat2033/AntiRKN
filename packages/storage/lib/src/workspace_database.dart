@@ -350,18 +350,23 @@ final class WorkspaceDatabase
         });
 
   @override
-  Future<SecretVault> openServer(String id) => _dbWorker != null
-      ? _remoteCall<SavedServer?>('openServer', [
-          id,
-        ]).then((record) => _RemoteServerStore(this, id, record))
-      : _serial(() async {
-          final rows = _db.select('SELECT * FROM servers WHERE id = ?', [id]);
-          return _ServerStore(
-            this,
-            id,
-            rows.isEmpty ? null : await _decode(rows.single),
-          );
-        });
+  Future<SecretVault> openServer(String id) async {
+    if (_dbWorker != null) {
+      final record = await _remoteCall<SavedServer?>('openServer', [id]);
+      return _ServerStore(
+        id,
+        record,
+        (id, profile, expected) =>
+            _remoteCall<SavedServer?>('saveServer', [id, profile, expected]),
+      );
+    }
+    return _ServerStore(id, await _readServer(id), _save);
+  }
+
+  Future<SavedServer?> _readServer(String id) => _serial(() async {
+    final rows = _db.select('SELECT * FROM servers WHERE id = ?', [id]);
+    return rows.isEmpty ? null : await _decode(rows.single);
+  });
 
   Future<SavedServer?> _save(
     String id,
@@ -1272,15 +1277,21 @@ final class WorkspaceDatabase
 /// Session adapter: transparent storage, one stable server ID per SSH editor.
 /// Legacy unlock/create methods remain only for the existing SSH contract.
 final class _ServerStore implements SecretVault {
-  _ServerStore(this.database, this.id, this.record);
-  final WorkspaceDatabase database;
-  final String id;
-  SavedServer? record;
+  _ServerStore(this._id, this._record, this._write);
+
+  final String _id;
+  final Future<SavedServer?> Function(
+    String id,
+    SshProfile? profile,
+    int expected,
+  )
+  _write;
+  SavedServer? _record;
   bool _unlocked = true;
   @override
   bool get isUnlocked => _unlocked;
   @override
-  SshProfile? get profile => record?.profile;
+  SshProfile? get profile => _record?.profile;
   @override
   Future<VaultMode?> inspect() async => VaultMode.system;
   @override
@@ -1296,7 +1307,7 @@ final class _ServerStore implements SecretVault {
   @override
   Future<void> saveProfile(SshProfile? profile) async {
     if (!_unlocked) throw const VaultFailure(VaultIssue.locked);
-    record = await database._save(id, profile, record?.revision ?? 0);
+    _record = await _write(_id, profile, _record?.revision ?? 0);
   }
 
   @override

@@ -7,8 +7,20 @@ import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'fixtures/journal_data.dart';
+import 'fixtures/server_session.dart';
 
 void main() {
+  test('server vault session preserves lock and revision behavior', () async {
+    final temp = await Directory.systemTemp.createTemp('isolated-session-');
+    addTearDown(() => temp.delete(recursive: true));
+    final db = await WorkspaceDatabase.openIsolated(
+      '${temp.path}/workspace.sqlite',
+      key: fixtureKey(),
+    );
+    addTearDown(db.close);
+    await expectServerSessionBehavior(db);
+  });
+
   test('replies of the database isolate are not kept after a call', () async {
     final temp = await Directory.systemTemp.createTemp('isolated-replies-');
     addTearDown(() => temp.delete(recursive: true));
