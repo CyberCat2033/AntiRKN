@@ -369,6 +369,13 @@ class RunnerCompatibilityTests(unittest.TestCase):
         self.assertEqual(actual['release'], manifest['release'])
         self.assertTrue(actual['upgradable'])
 
+    def test_released_v90_is_upgradeable(self):
+        manifest = json.loads((ROOT / 'schemas/runner-predecessor-v90.json').read_text())
+        actual = self._inspect(manifest, version='v90')
+        self.assertEqual(actual['state'], 'installed')
+        self.assertEqual(actual['release'], manifest['release'])
+        self.assertTrue(actual['upgradable'])
+
     def test_released_v89_is_upgradeable(self):
         manifest = json.loads((ROOT / 'schemas/runner-predecessor-v89.json').read_text())
         actual = self._inspect(manifest, version='v89')
