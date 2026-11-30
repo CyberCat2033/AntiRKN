@@ -5,7 +5,6 @@ import '../catalog_selection.dart';
 import 'package:antirkn_design_system/antirkn_design_system.dart';
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import '../busy_reason.dart';
 import '../l10n/app_localizations.dart';
 import '../publication/publication_controller.dart';
@@ -73,9 +72,13 @@ class UsersPage extends StatefulWidget {
     this.title,
     this.selection,
     this.onOpenServer,
+    this.clock = DateTime.now,
     super.key,
   });
   final VpnController controller;
+
+  /// The time the traffic period is read from; one reading per build.
+  final DateTime Function() clock;
   final PublicationController? publications;
 
   /// Per-client traffic for the profile sheet; null: not shown.
@@ -314,10 +317,11 @@ class _UsersPageState extends State<UsersPage> {
   (List<VpnUser>, UserSortField, bool)? _sortedFor;
   ({List<VpnUser> enabled, List<VpnUser> disabled}) _sortedUsers(
     List<VpnUser> users,
+    String month,
   ) {
     // Traffic changes under the same list: that order is not cached.
     if (_sortField == UserSortField.traffic) {
-      final traffic = widget.traffic!, month = trafficMonth(DateTime.now());
+      final traffic = widget.traffic!;
       int bytes(VpnUser u) {
         final usage = traffic.summary(u.id).usage(month);
         return usage.down + usage.up;
@@ -686,13 +690,20 @@ class _UsersPageState extends State<UsersPage> {
     ];
   }
 
-  Widget _row(VpnController c, VpnUser user, bool first, bool wide) => UserTile(
+  Widget _row(
+    VpnController c,
+    VpnUser user,
+    bool first,
+    bool wide,
+    String month,
+  ) => UserTile(
     user: user,
     isFirst: first,
     controller: c,
     selection: selection,
     publications: publications,
     traffic: widget.traffic,
+    month: month,
     motion: motion,
     isOpen: wide && _opened == user.id,
     // Beside the list on a wide window, over it otherwise.
@@ -708,11 +719,17 @@ class _UsersPageState extends State<UsersPage> {
   }
 
   /// The period of the traffic in the rows, and the order of the list.
-  Widget? _listBar(AppLocalizations l, int count, bool onlyFailed) {
+  Widget? _listBar(
+    AppLocalizations l,
+    int count,
+    bool onlyFailed,
+    String month,
+    DateTime now,
+  ) {
     final traffic = widget.traffic;
     final sort = count > 1 ? _sortMenu(l) : null;
     if (traffic == null && sort == null && !onlyFailed) return null;
-    final month = DateFormat.LLLL(l.localeName).format(DateTime.now());
+    final period = trafficMonthName(l, month, now);
     final caption = traffic == null
         ? const SizedBox.shrink()
         : ListenableBuilder(
@@ -720,7 +737,7 @@ class _UsersPageState extends State<UsersPage> {
             builder: (context, _) => traffic.servers().isEmpty
                 ? const SizedBox.shrink()
                 : Text(
-                    l.vpnTrafficFor(month),
+                    l.vpnTrafficFor(period),
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
@@ -767,7 +784,9 @@ class _UsersPageState extends State<UsersPage> {
   Widget _build(BuildContext context, bool wide) {
     final c = controller, l = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final sorted = _sortedUsers(c.workspace.users);
+    // One reading of the clock: the label, the order and the rows agree.
+    final now = widget.clock(), month = trafficMonth(now);
+    final sorted = _sortedUsers(c.workspace.users, month);
     // The filter ends by itself once no client has an error of its own.
     final onlyFailed =
         _onlyFailed && !selection.active && sorted.enabled.any(_hasOwnError);
@@ -796,7 +815,7 @@ class _UsersPageState extends State<UsersPage> {
         _disabledOpen || enabledUsers.isEmpty || query.isNotEmpty;
     final listBar = selection.active || allUsers.isEmpty
         ? null
-        : _listBar(l, allUsers.length, onlyFailed);
+        : _listBar(l, allUsers.length, onlyFailed, month, now);
     Widget column(bool fab) => Column(
       children: [
         _header(context, c, l, ids, addInHeader: !fab && !selection.active),
@@ -903,7 +922,13 @@ class _UsersPageState extends State<UsersPage> {
                                 for (var i = 0; i < enabledUsers.length; i++)
                                   enabledUsers[i].id: item(
                                     enabledUsers[i].id,
-                                    _row(c, enabledUsers[i], i == 0, wide),
+                                    _row(
+                                      c,
+                                      enabledUsers[i],
+                                      i == 0,
+                                      wide,
+                                      month,
+                                    ),
                                   ),
                                 if (disabledUsers.isNotEmpty &&
                                     enabledUsers.isNotEmpty)
@@ -924,6 +949,7 @@ class _UsersPageState extends State<UsersPage> {
                                         disabledUsers[i],
                                         i == 0 && enabledUsers.isEmpty,
                                         wide,
+                                        month,
                                       ),
                                     ),
                               },
@@ -1098,6 +1124,7 @@ class UserTile extends StatelessWidget {
     required this.publications,
     required this.motion,
     this.traffic,
+    this.month,
     required this.onProfile,
     this.isSyncing = false,
     this.isOpen = false,
@@ -1111,6 +1138,9 @@ class UserTile extends StatelessWidget {
 
   /// This month's traffic under the name; null: not shown.
   final ClientTrafficController? traffic;
+
+  /// The period of that traffic (`trafficMonth`); null: the current one.
+  final String? month;
   final MotionPreference motion;
   final void Function(BuildContext, VpnUser) onProfile;
   final bool isSyncing;
@@ -1230,7 +1260,7 @@ class UserTile extends StatelessWidget {
               return !counted
                   ? const SizedBox.shrink()
                   : TrafficUsageText(
-                      summary.usage(trafficMonth(DateTime.now())),
+                      summary.usage(month ?? trafficMonth(DateTime.now())),
                     );
             },
           );
