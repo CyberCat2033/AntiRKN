@@ -125,7 +125,7 @@ class ReviewTests(unittest.TestCase):
             path.write_text(json.dumps(dict(version=1, entries={'vless/r/u': good, 'awg/r/u': None, 'tt/r/u': dict(t='x')},
                                             resources={'vless/r': 5, 'bad': 'x'})))
             path.chmod(0o600)
-            entries, resources = traffic.load(path)
+            entries, resources, _ = traffic.load(path)
         self.assertEqual((list(entries), resources), (['vless/r/u'], {'vless/r': 5}))
 
     def test_version_one_ledger_gets_trusttunnel_directions_swapped(self):
@@ -136,13 +136,13 @@ class ReviewTests(unittest.TestCase):
             for version, expected in [(1, [20, 1]), (2, [1, 20])]:
                 path.write_text(json.dumps(dict(version=version, entries={'tt/r/u': entry(), 'awg/r/u': entry()}, resources={})))
                 path.chmod(0o600)
-                entries, _ = traffic.load(path)
+                entries, _, _ = traffic.load(path)
                 tt, awg = entries['tt/r/u'], entries['awg/r/u']
                 self.assertEqual((tt['t'], tt['l'], tt['m']['2026-11'], tt['m']['2026-10']),
                                  (expected, expected, expected, [0, 3] if version == 2 else [3, 0]))
                 self.assertEqual((awg['t'], awg['l']), ([1, 20], [1, 20]))
             path.write_text(json.dumps(dict(version=3, entries={'tt/r/u': entry()}, resources={})))
-            self.assertEqual(traffic.load(path), ({}, {}))
+            self.assertEqual(traffic.load(path), ({}, {}, None))
 
     def test_live_resource_is_never_forgotten(self):
         old = DEC - 500 * 86400
@@ -338,6 +338,46 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(response['traffic']['resources'][0]['users'][0]['down'], 2)
         with self.assertRaises(ValueError):  # No workspace: rejected by the contract.
             self.store.request(dict(version=1, action='traffic_read'))
+
+    def created(self, rid, **more):
+        save(self.store, 'vless_resources', rid, dict(workspaceId=W, spec=dict(id=rid, enabled=True, deleted=False),
+             clients=[dict(id='u1')], **more))
+
+    def test_resource_created_between_samples_is_this_months(self):
+        # 2026-12-01: a client connected before the first sample of a new
+        # resource, and "all time" showed more than the only month.
+        traffic.read(self.store, W, now=NOV)
+        new = 'd' * 32
+        self.created(new)
+        self.panel_rows((1, 'ar_' + new + '_u1', 3, 40))
+        u1 = self.user(traffic.read(self.store, W, now=NOV + 900), 'vless', new, 'u1')[1]
+        self.assertEqual((u1['down'], u1['months']), (40, [dict(month='2026-11', down=40, up=3)]))
+
+    def test_resource_created_unreadable_is_still_this_months(self):
+        traffic.read(self.store, W, now=NOV)
+        new = 'd' * 32
+        self.created(new)
+        panel = self.panel.read_bytes()
+        self.panel.unlink()
+        traffic.read(self.store, W, now=NOV + 900)
+        self.panel.write_bytes(panel)
+        self.panel_rows((1, 'ar_' + new + '_u1', 3, 40))
+        u1 = self.user(traffic.read(self.store, W, now=NOV + 1800), 'vless', new, 'u1')[1]
+        self.assertEqual(u1['months'], [dict(month='2026-11', down=40, up=3)])
+
+    def test_adopted_or_older_than_the_listing_stays_total_only(self):
+        # A ledger written before resources were listed says nothing of what
+        # was created since; an adopted resource has a history of its own.
+        self.panel_rows((1, 'ar_' + self.vless + '_u1', 3, 40))
+        path = self.root / 'traffic.json'
+        path.write_text(json.dumps(dict(version=2, entries={}, resources={})))
+        path.chmod(0o600)
+        self.assertEqual(self.user(traffic.read(self.store, W, now=NOV), 'vless', self.vless, 'u1')[1]['months'], [])
+        new = 'd' * 32
+        self.created(new, adopted=True)
+        self.panel_rows((1, 'ar_' + self.vless + '_u1', 3, 40), (2, 'ar_' + new + '_u1', 5, 60))
+        u1 = self.user(traffic.read(self.store, W, now=NOV + 900), 'vless', new, 'u1')[1]
+        self.assertEqual((u1['down'], u1['months']), (60, []))
 
     def test_damaged_ledger_restarts_accounting(self):
         (self.root / 'traffic.json').write_text('{broken')

@@ -16,7 +16,14 @@ A counter that disappeared (deleted client, stopped endpoint) is left as it
 was: only a reading that is present updates the ledger. A smaller reading or a
 new counter epoch (3x-ui row id, interface index, service invocation) is a
 restart: the whole reading is new traffic. "down" is what the client
-downloaded, "up" what it uploaded."""
+downloaded, "up" what it uploaded.
+
+What the counters of a resource hold when the accounting first meets it is of
+no known month and goes to the lifetime sum only (a runner upgraded over
+existing resources, an adopted resource). A resource of the runner's own that
+appeared between two samples was created in between, so everything it has
+counted is this month's: the ledger lists the resources of the last sample
+(``present``) to tell the two apart."""
 from __future__ import annotations
 
 import fcntl
@@ -320,7 +327,7 @@ def read_tt(store, rid, saved):
 
 
 def read_all(store):
-    """{(protocol, rid): (state, workspace, {user: (epoch, down, up)})}"""
+    """{(protocol, rid): (state, workspace, {user: (epoch, down, up)}, adopted)}"""
     found = records(store)
     result = {}
     vless = [(rid, saved) for protocol, rid, saved in found if protocol == 'vless'
@@ -331,20 +338,21 @@ def read_all(store):
         counters, vless_state = {}, 'unavailable'
     for protocol, rid, saved in found:
         workspace, spec = saved.get('workspaceId'), saved.get('spec') or {}
+        adopted = bool(saved.get('adopted'))
         if protocol == 'vless' and not saved.get('clients'):
             continue
         if spec.get('enabled') is False:
-            result[(protocol, rid)] = ('disabled', workspace, {})
+            result[(protocol, rid)] = ('disabled', workspace, {}, adopted)
         elif protocol == 'vless':
-            result[(protocol, rid)] = (vless_state, workspace, counters.get(rid, {}))
+            result[(protocol, rid)] = (vless_state, workspace, counters.get(rid, {}), adopted)
         else:
             try:
                 values = (read_awg if protocol == 'awg' else read_tt)(store, rid, saved)
-                result[(protocol, rid)] = ('ok', workspace, values)
+                result[(protocol, rid)] = ('ok', workspace, values, adopted)
             except Off:
-                result[(protocol, rid)] = ('off', workspace, {})
+                result[(protocol, rid)] = ('off', workspace, {}, adopted)
             except Exception:
-                result[(protocol, rid)] = ('unavailable', workspace, {})
+                result[(protocol, rid)] = ('unavailable', workspace, {}, adopted)
     return result
 
 
@@ -422,14 +430,16 @@ def prune(ledger, now, resources=None, live=()):
 
 
 def load(path):
+    """(entries, resources read before, resources of the last sample or None
+    when no sample has listed them yet)."""
     from panel import safe_file
     try:
         safe_file(path, MAX_LEDGER)
         data = json.loads(path.read_bytes())
     except (OSError, ValueError):
-        return {}, {}  # Missing or damaged: the accounting restarts, not the runner.
+        return {}, {}, None  # Missing or damaged: the accounting restarts, not the runner.
     if not isinstance(data, dict) or data.get('version') not in (1, VERSION):
-        return {}, {}
+        return {}, {}, None
     entries, resources = data.get('entries'), data.get('resources')
     entries = {k: v for k, v in (entries.items() if isinstance(entries, dict) else ()) if valid_entry(k, v)}
     if data['version'] == 1:
@@ -443,7 +453,9 @@ def load(path):
                         pair.reverse()
     resources = {k: v for k, v in (resources.items() if isinstance(resources, dict) else ())
                  if isinstance(k, str) and isinstance(v, int)}
-    return entries, resources
+    present = data.get('present')
+    present = set(present) if isinstance(present, list) and all(isinstance(k, str) for k in present) else None
+    return entries, resources, present
 
 
 def _pair(v):
@@ -482,10 +494,14 @@ def sample(store, now=None):
     with _Locked(store.directory):
         now = int(time.time() if now is None else now)
         readings = read_all(store)
-        ledger, seen = load(path)
+        ledger, seen, present = load(path)
         marker = _rewind(store.directory, now)
-        changed = prune(ledger, now, seen, {p + '/' + r for p, r in readings})
-        for (protocol, rid), (state, workspace, values) in readings.items():
+        live = {p + '/' + r for p, r in readings}
+        changed = prune(ledger, now, seen, live) or present != live
+        for (protocol, rid), (state, workspace, values, adopted) in readings.items():
+            if present is not None and not adopted and protocol + '/' + rid not in present | set(seen):
+                # Created since the last sample: its counters started then.
+                seen[protocol + '/' + rid] = now
             if state != 'ok':
                 continue
             known = protocol + '/' + rid in seen
@@ -500,7 +516,8 @@ def sample(store, now=None):
                 changed = True
         if changed:
             from panel import atomic_file
-            atomic_file(path, json.dumps(dict(version=VERSION, entries=ledger, resources=seen), sort_keys=True,
+            atomic_file(path, json.dumps(dict(version=VERSION, entries=ledger, resources=seen, present=sorted(live)),
+                                         sort_keys=True,
                                          separators=(',', ':')).encode())
         if marker is not None and marker['restored'] and any(
                 protocol == marker['protocol'] and value[0] == 'ok' for (protocol, _), value in readings.items()):
