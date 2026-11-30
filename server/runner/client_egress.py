@@ -61,7 +61,9 @@ def remember_tt_forward(path, original):
 
 
 def forward(port):
-    return dict(socks5=dict(address='127.0.0.1:' + str(port), extended_auth=False))
+    """The local override of the common exit on a TrustTunnel endpoint."""
+    from tt_common import forward_protocol
+    return forward_protocol('socks5', '127.0.0.1:' + str(port))
 
 
 def read_template(api):
@@ -201,7 +203,8 @@ def prepare(store, req):
             if old and old.get('enabled') and item['id'] and item['forward'] == forward(old['socksPort']):
                 saved = json.loads(store.db.execute('SELECT data FROM tt_resources WHERE id=?', (item['id'],)).fetchone()[0])
                 spec = saved['spec']
-                original[path] = {'direct': {}} if spec['outbound'] == 'direct' else {'socks5': {'address': spec['socksAddress'], 'extended_auth': False}}
+                from tt_common import forward_protocol
+                original[path] = forward_protocol(spec['outbound'], spec['socksAddress'])
             else: original[path] = item['forward']
         changes.append({**item, 'after': forward(socks_port) if connection else original[path]})
     info = dict(enabled=bool(connection), panelId=p['panelId'], socksPort=socks_port,

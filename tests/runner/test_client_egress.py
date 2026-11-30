@@ -63,6 +63,15 @@ class LinkTests(unittest.TestCase):
         with self.assertRaises(c.EgressError): c.configure(dict(outbounds=[dict(tag=c.TAG)]), c.parse_link(LINK), 1080, 1081)
 
 
+class ForwardTests(unittest.TestCase):
+    def test_one_forward_protocol_for_native_endpoints_and_the_local_exit(self):
+        from tt_common import forward_protocol
+        self.assertEqual(forward_protocol('direct'), {'direct': {}})
+        self.assertEqual(forward_protocol('socks5', '10.0.0.2:1080'),
+                         {'socks5': dict(address='10.0.0.2:1080', extended_auth=False)})
+        self.assertEqual(e.forward(1080), forward_protocol('socks5', '127.0.0.1:1080'))
+
+
 class TransactionTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

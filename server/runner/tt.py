@@ -12,7 +12,7 @@ import socket
 from sysutil import create_key, key_valid
 from components import installed, usable
 from panel import atomic_file, restore_backup
-from tt_common import (ROOT, TtError, active, address, available, canonical, digest,
+from tt_common import (ROOT, TtError, active, address, available, canonical, digest, forward_protocol,
     domain, file_lock, hash_file, identifier, ip, lock, mkdir, read, run, safe_path, split_address,
     toml_bytes, toml_loads)
 from tt_contract import SCHEMA
@@ -133,7 +133,7 @@ def desired(p, spec, old, preview=False):
         connection_establishment_timeout_secs=30, tcp_connections_timeout_secs=604800,
         udp_connections_timeout_secs=300, credentials_file=str(base / 'credentials.toml'),
         listen_protocols=dict(http1={}, http2={}), **PROBE_CODES,
-        forward_protocol={'direct': {}} if spec['outbound']=='direct' else {'socks5': dict(address=spec['socksAddress'], extended_auth=False)})
+        forward_protocol=forward_protocol(spec['outbound'], spec['socksAddress']))
     # Per-client byte counters for the traffic ledger, on a loopback address
     # of this endpoint's own (TrustTunnel 1.1.0+). Clients allowed into
     # private networks could reach that listener and read the other users'

@@ -248,3 +248,11 @@ def toml_read(path):
 
 def hash_file(path):
     return hashlib.sha256(read(path)).hexdigest() if Path(path).exists() else None
+
+
+def forward_protocol(outbound, socks_address=None):
+    """TrustTunnel's forward_protocol for an outbound: direct, or SOCKS5
+    without extended auth. Native endpoints, the common exit's local
+    override and the restore of a native endpoint's own exit share it."""
+    if outbound == 'direct': return {'direct': {}}
+    return {'socks5': dict(address=socks_address, extended_auth=False)}
