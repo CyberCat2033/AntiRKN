@@ -29,6 +29,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Cancelling a system package update while the server's job service is stopped no longer reports it as cancelled when the package manager had already started: it is shown as interrupted with an unknown result, as the status already said.
 - When cancelling a new AmneziaWG or TrustTunnel setup before it changed the server fails to restore the previous state, the server keeps its copy of that state for a repeated attempt instead of deleting it; the job is shown as needing attention.
 - Traffic of AmneziaWG running in a Docker container is no longer undercounted when the container is recreated or restarted and its new counters already exceed the old ones.
+- In the address picker, the last check time changes only when a new measurement of the address arrives, not when a new check merely starts.
+- About shows the installed version and build even when app updates are unavailable.
 
 ### Security
 
