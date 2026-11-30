@@ -45,8 +45,8 @@ void main() {
       );
       final clock = Stopwatch()..start();
       final closing = db.close();
-      // A repeated close joins the first.
-      expect(identical(db.close(), closing), isTrue);
+      // A repeated close returns at once; the first one owns the shutdown.
+      await db.close().timeout(const Duration(milliseconds: 100));
       await closing.timeout(const Duration(seconds: 5));
       expect(clock.elapsed, lessThan(const Duration(seconds: 3)));
       await waiting.timeout(const Duration(seconds: 1));
@@ -59,7 +59,7 @@ void main() {
       expect(await reopened.listServers(), hasLength(1));
     });
 
-    test('an answering worker closes at once and only once', () async {
+    test('an answering worker closes at once', () async {
       final (db, _) = await opened();
       final clock = Stopwatch()..start();
       await Future.wait([db.close(), db.close()]);

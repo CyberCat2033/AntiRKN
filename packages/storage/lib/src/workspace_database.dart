@@ -1251,11 +1251,10 @@ final class WorkspaceDatabase
   @visibleForTesting
   Isolate? get debugWorkerIsolate => _worker?._isolate;
 
-  /// Repeated calls join the first.
-  Future<void> close() => _closing ??= _close();
-  Future<void>? _closing;
-
-  Future<void> _close() async {
+  /// A repeated call returns at once: the first one owns the shutdown. (It
+  /// does not join the first: that may belong to another zone, such as a
+  /// widget test's fake clock, and never complete in the caller's.)
+  Future<void> close() async {
     if (_closed) return;
     if (_dbWorker case final worker?) {
       _closed = true;
