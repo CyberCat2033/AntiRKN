@@ -216,18 +216,10 @@ class EgressFollower extends ChangeNotifier {
     if (source == null) return unreachable;
     // The inbound as it is now: its port may be what changed. A read that
     // was skipped or failed says nothing about the inbound.
-    final before = source.panelDiscovery;
-    await source.discoverPanel();
-    if (identical(source.panelDiscovery, before) ||
-        source.panelDiscovery?['failed'] == true) {
-      return unreachable;
-    }
+    if (!await source.rediscoverPanel()) return unreachable;
     if (!await _idle(source)) return (uri: null, issue: 'busy');
     if (source.panelAccess?.id != origin['panelId']) return missing;
-    final row = source.panels
-        .where((p) => p['port'] == source.panelAccess!.port)
-        .expand((p) => p['inbounds'] as List? ?? const [])
-        .whereType<Map>()
+    final row = source.panelInbounds
         .where((r) => r['id'] == inboundId)
         .firstOrNull;
     if (row == null) return missing;

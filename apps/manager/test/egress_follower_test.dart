@@ -33,6 +33,7 @@ class _Source extends FakeRunnerTransport {
   _Source(super.store);
   String code = 'ok';
   String link = _new;
+  String discoveryCode = 'ok';
   @override
   Future<RunnerResponse> request(
     RunnerRequest request,
@@ -40,6 +41,14 @@ class _Source extends FakeRunnerTransport {
     String? sudoPassword,
   }) async {
     final action = request.json['action'] as String;
+    if (action == 'panel_discover' && discoveryCode != 'ok') {
+      return RunnerResponse.fromJson({
+        'version': 1,
+        'code': discoveryCode,
+        'alive': true,
+        'jobs': <Object?>[],
+      });
+    }
     if (action.startsWith('egress_access_')) {
       requests.add(request);
       return RunnerResponse.fromJson({
@@ -213,6 +222,17 @@ void main() {
       source.requests.where((r) => r.json['action'] == 'egress_access_link');
   Iterable<RunnerRequest> plans() =>
       exit.requests.where((r) => r.json['action'] == 'egress_plan');
+
+  test(
+    'a failed panel read is not taken for a panel without inbounds',
+    () async {
+      expect(await sourceRunner.rediscoverPanel(), isTrue);
+      expect(sourceRunner.panelInbounds.map((r) => r['id']), [5]);
+      source.discoveryCode = 'failed';
+      expect(await sourceRunner.rediscoverPanel(), isFalse);
+      expect(sourceRunner.panelInbounds, isEmpty);
+    },
+  );
 
   test('an edit of the inbound moves the exit to its new link', () async {
     await follower.inboundsChanged('source');

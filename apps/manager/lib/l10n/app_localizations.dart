@@ -7106,6 +7106,18 @@ abstract class AppLocalizations {
   /// **'An unsupported configuration was found. Settings were not changed.'**
   String get egressUnsupported;
 
+  /// No description provided for @egressSourceUnreachable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the panel of the selected server. Check the connection and try again.'**
+  String get egressSourceUnreachable;
+
+  /// No description provided for @egressNoInbound.
+  ///
+  /// In en, this message translates to:
+  /// **'The selected server has no enabled VLESS inbound. Create one or paste a link.'**
+  String get egressNoInbound;
+
   /// No description provided for @egressNamespace.
   ///
   /// In en, this message translates to:

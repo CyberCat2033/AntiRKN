@@ -1515,6 +1515,8 @@
   "egressPanelRequired": "Shared egress requires 3x-ui on this server.",
   "egressInvalid": "Check the VLESS link and connection settings. Unsupported options cannot be applied.",
   "egressUnsupported": "An unsupported configuration was found. Settings were not changed.",
+  "egressSourceUnreachable": "Could not read the panel of the selected server. Check the connection and try again.",
+  "egressNoInbound": "The selected server has no enabled VLESS inbound. Create one or paste a link.",
   "egressNamespace": "AmneziaWG in a separate Docker network is not supported yet. Shared egress requires host networking or a native installation.",
   "settingsChangedRetry": "Settings have changed. Refresh and try again.",
   "egressPortBusy": "The local port is unavailable. Choose another port or automatic selection.",

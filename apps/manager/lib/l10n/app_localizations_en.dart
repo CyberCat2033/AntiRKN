@@ -4058,6 +4058,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'An unsupported configuration was found. Settings were not changed.';
 
   @override
+  String get egressSourceUnreachable =>
+      'Could not read the panel of the selected server. Check the connection and try again.';
+
+  @override
+  String get egressNoInbound =>
+      'The selected server has no enabled VLESS inbound. Create one or paste a link.';
+
+  @override
   String get egressNamespace =>
       'AmneziaWG in a separate Docker network is not supported yet. Shared egress requires host networking or a native installation.';
 

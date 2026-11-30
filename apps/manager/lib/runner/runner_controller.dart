@@ -1737,6 +1737,22 @@ class RunnerController extends ChangeNotifier {
 
   Future<void> discoverPanel() => _run(_discoverPanel);
 
+  /// Reads the panels again. False when the read was skipped or failed:
+  /// [panelDiscovery] then says nothing about the inbounds as they are now.
+  Future<bool> rediscoverPanel() async {
+    final before = panelDiscovery;
+    await discoverPanel();
+    return !identical(panelDiscovery, before) &&
+        panelDiscovery?['failed'] != true;
+  }
+
+  /// Inbounds of the connected panel, as last discovered.
+  List<Map> get panelInbounds => [
+    for (final panel in panels)
+      if (panelAccess != null && panel['port'] == panelAccess!.port)
+        ...(panel['inbounds'] as List? ?? const []).whereType<Map>(),
+  ];
+
   Future<void> _discoverPanel(
     RunnerTransport remote,
     CancellationToken token,

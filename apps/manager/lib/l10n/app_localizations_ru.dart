@@ -4067,6 +4067,14 @@ class AppLocalizationsRu extends AppLocalizations {
       'Обнаружена неподдерживаемая конфигурация. Настройки не изменены.';
 
   @override
+  String get egressSourceUnreachable =>
+      'Не удалось прочитать панель выбранного сервера. Проверьте подключение и попробуйте снова.';
+
+  @override
+  String get egressNoInbound =>
+      'На выбранном сервере нет включённого VLESS inbound. Создайте его или вставьте ссылку.';
+
+  @override
   String get egressNamespace =>
       'AmneziaWG в отдельной Docker-сети пока не поддерживается. Для общего выхода требуется сеть хоста или обычная установка.';
 

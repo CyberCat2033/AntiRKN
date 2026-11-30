@@ -318,19 +318,23 @@ class _ClientEgressFormState extends State<ClientEgressForm> {
           !mounted) {
         return;
       }
-      final session = widget.catalog!.sessionFor(id)!;
-      if (!await showPanelLogin(context, session.runner) || !mounted) return;
+      final runner = widget.catalog!.sessionFor(id)!.runner;
+      // The saved discovery may predate the inbounds or keep a failed read.
+      if (!await runner.rediscoverPanel()) {
+        issue = 'egress_source_unreachable';
+        return;
+      }
+      if (!mounted || !await showPanelLogin(context, runner) || !mounted) {
+        return;
+      }
       inbounds = [
-        for (final panel in session.runner.panels)
-          if (panel['port'] == session.runner.panelAccess?.port)
-            for (final row in panel['inbounds'] as List)
-              if (row['protocol'] == 'vless' && row['enabled'] == true)
-                row as Map,
+        for (final row in runner.panelInbounds)
+          if (row['protocol'] == 'vless' && row['enabled'] == true) row,
       ];
       if (inbounds.isNotEmpty) {
         inbound = inbounds.first['id'] as int;
       } else {
-        issue = 'egress_unsupported';
+        issue = 'egress_no_inbound';
       }
     } finally {
       if (mounted) setState(() => busy = false);
