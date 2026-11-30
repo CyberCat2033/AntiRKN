@@ -73,7 +73,6 @@ class UsersPage extends StatefulWidget {
     this.title,
     this.selection,
     this.onOpenServer,
-    this.onSetUpPublication,
     this.clock = DateTime.now,
     super.key,
   });
@@ -88,9 +87,6 @@ class UsersPage extends StatefulWidget {
 
   /// Opens a server page from a summary that needs the person there.
   final void Function(String serverId)? onOpenServer;
-
-  /// Opens the Drive publication settings; null: no action is offered.
-  final VoidCallback? onSetUpPublication;
   final String Function(String) serverName;
   final ProfileExporter exporter;
   final MotionPreference motion;
@@ -407,6 +403,10 @@ class _UsersPageState extends State<UsersPage> {
         } else if (batchResult?.skipped == PublicationSkip.notConfigured ||
             publications == null) {
           _showNotConfigured(messenger, l);
+        } else if (batchResult?.skipped == PublicationSkip.disabled) {
+          messenger.showSnackBar(
+            SnackBar(content: Text(l.publicationDisabledNotice)),
+          );
         } else if (batchResult?.skipped == PublicationSkip.deferred) {
           messenger.showSnackBar(
             SnackBar(content: Text(l.vpnSyncAndPublishDeferred)),
@@ -538,20 +538,40 @@ class _UsersPageState extends State<UsersPage> {
   }
 
   /// Zero uploads because nothing is set up are not a result: the person is
-  /// told and offered the settings instead.
+  /// told and offered the default setup, which then uploads at once.
   void _showNotConfigured(
     ScaffoldMessengerState messenger,
     AppLocalizations l,
   ) {
-    final setUp = publications == null ? null : widget.onSetUpPublication;
     messenger.showSnackBar(
       SnackBar(
         content: Text(l.publicationNotConfigured),
-        action: setUp == null
+        action: publications == null
             ? null
-            : SnackBarAction(label: l.publicationEnable, onPressed: setUp),
+            : SnackBarAction(
+                label: l.publicationEnable,
+                onPressed: () => unawaited(_setUpPublication()),
+              ),
       ),
     );
+  }
+
+  Future<void> _setUpPublication() async {
+    final c = publications;
+    if (c == null || _syncing) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final l = AppLocalizations.of(context);
+    setState(() => _syncing = true);
+    final ready = await c.setUpDefault();
+    if (!mounted) return;
+    setState(() => _syncing = false);
+    if (ready) {
+      await _syncAndPublish(context);
+    } else if (c.settings?.enabled != true) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(publicationMessage(l, c.error?.name))),
+      );
+    }
   }
 
   bool _syncBusy(VpnController c) =>
@@ -692,7 +712,6 @@ class _UsersPageState extends State<UsersPage> {
       motion: motion,
       embedded: embedded,
       onClose: embedded ? () => setState(() => _opened = null) : null,
-      onSetUpPublication: widget.onSetUpPublication,
       onEdit: (context) => UsersPage.edit(
         context,
         controller,

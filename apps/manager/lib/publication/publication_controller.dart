@@ -11,8 +11,11 @@ import '../vpn/vpn_controller.dart';
 
 /// Why a batch did not look at any client.
 enum PublicationSkip {
-  /// No Drive folder is set up, or publication is not enabled yet.
+  /// No Drive folder is set up yet.
   notConfigured,
+
+  /// The folder is set up, but publication is switched off.
+  disabled,
 
   /// Another edit or apply holds the workspace: a later run publishes.
   deferred,
@@ -36,6 +39,9 @@ class PublicationBatchResult {
 
   static const notConfigured = PublicationBatchResult(
     skipped: PublicationSkip.notConfigured,
+  );
+  static const disabled = PublicationBatchResult(
+    skipped: PublicationSkip.disabled,
   );
   static const deferred = PublicationBatchResult(
     skipped: PublicationSkip.deferred,
@@ -95,9 +101,16 @@ class PublicationController extends ChangeNotifier {
   /// absence says nothing.
   bool settingsRead = false;
 
-  /// Read settings and no enabled folder: nothing is published until the
-  /// person sets publication up.
-  bool get notConfigured => settingsRead && settings?.enabled != true;
+  /// Read settings and no folder set up: nothing is published until the
+  /// person sets publication up ([setUpDefault] or the settings page).
+  bool get notConfigured => settingsRead && settings?.folderReady != true;
+
+  /// A folder is set up, but publication is switched off in the settings.
+  bool get disabled =>
+      settings?.folderReady == true && settings?.enabled != true;
+
+  /// New publications are shared by link (the settings offer no other).
+  static const defaultAccess = PublicationAccess.link;
   bool _disposed = false, _suspended = false, _foreground = true;
   Future<PublicationBatchResult>? _running;
   SyncCancellation? _cancel;
@@ -689,7 +702,10 @@ class PublicationController extends ChangeNotifier {
       _notify();
       return const PublicationBatchResult();
     }
-    if (settings?.enabled != true) return PublicationBatchResult.notConfigured;
+    if (settings?.folderReady != true) {
+      return PublicationBatchResult.notConfigured;
+    }
+    if (settings?.enabled != true) return PublicationBatchResult.disabled;
     if (!vpn.loaded) return PublicationBatchResult.deferred;
     if (vpn.serverSyncIssue != null) {
       return const PublicationBatchResult(failed: 1);
@@ -1209,6 +1225,20 @@ class PublicationController extends ChangeNotifier {
       }, userId: preview.userId ?? preview.draft?.userId);
 
   Future<List<PublicationFile>> folders() => remote().listFolders();
+
+  /// Sets publication up as the settings page would by default: a new
+  /// "AntiRKN profiles" folder shared by link, or the folder of a setup
+  /// that was interrupted. Publication switched off on purpose stays off.
+  /// True once publication is enabled; otherwise [error] says why.
+  Future<bool> setUpDefault() async {
+    if (editing) return false;
+    if (settings == null) {
+      await configure(defaultAccess);
+    } else if (settings?.folderReady != true) {
+      await completeSetup();
+    }
+    return settings?.enabled == true && error == null;
+  }
 
   Future<void> configure(
     PublicationAccess access, {

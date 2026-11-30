@@ -1517,13 +1517,6 @@ class _ManagerShellState extends State<ManagerShell>
       !_controller.savingDraft &&
       !_controller.importing;
 
-  /// The Drive publication is set up on the client profiles settings page.
-  void _openPublicationSettings() {
-    widget.placement?.settingsPage = 'profiles';
-    _navigate(2);
-    _settingsKey.currentState?.openId('profiles');
-  }
-
   void _navigate(int value) {
     if (_diagnostics.busy) return;
     if (value == _index) {
@@ -1728,8 +1721,6 @@ class _ManagerShellState extends State<ManagerShell>
                                       _navigate(0);
                                       _catalog?.select(id);
                                     },
-                                    onSetUpPublication:
-                                        _openPublicationSettings,
                                   )
                                 : _withHeader(
                                     labels[1],

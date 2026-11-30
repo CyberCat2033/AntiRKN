@@ -599,6 +599,7 @@
   "vpnSyncServerUnverified": "Server check failed. Current profiles were not published; the previous verified links remain available.",
   "vpnSyncAndPublishDeferred": "Upload postponed: the app is busy with another action. Try again later.",
   "publicationNotConfigured": "Drive publication is not set up, so profiles are not uploaded.",
+  "publicationDisabledNotice": "Drive publication is switched off in Settings → Client profiles, so profiles are not uploaded.",
   "publicationPreviousVerified": "Current profile is unverified. The previous verified link remains available.",
   "vpnSyncAndPublishFailed": "Failed to fully sync with servers or publish to Drive.",
   "vpnNoUsers": "No clients yet",

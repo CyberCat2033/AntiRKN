@@ -1526,6 +1526,10 @@ class AppLocalizationsRu extends AppLocalizations {
       'Публикация на Диск не настроена: профили не выгружаются.';
 
   @override
+  String get publicationDisabledNotice =>
+      'Публикация на Диск выключена в Настройки → Клиентские профили: профили не выгружаются.';
+
+  @override
   String get publicationPreviousVerified =>
       'Текущий профиль не проверен. Прежняя проверенная ссылка доступна.';
 

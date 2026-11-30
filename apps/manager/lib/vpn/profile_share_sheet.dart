@@ -27,16 +27,12 @@ class ProfileShareSheet extends StatefulWidget {
     this.onDelete,
     this.embedded = false,
     this.onClose,
-    this.onSetUpPublication,
     super.key,
   });
   final VpnController controller;
   final VpnUser user;
   final ProfileExporter exporter;
   final PublicationController? publications;
-
-  /// Opens the Drive publication settings; null: no action is offered.
-  final VoidCallback? onSetUpPublication;
 
   /// Traffic counted for this client on the servers; null: not shown.
   final ClientTrafficController? traffic;
@@ -256,14 +252,6 @@ class _ProfileShareSheetState extends State<ProfileShareSheet> {
                   UserPublicationView(
                     controller: publication,
                     userId: widget.user.id,
-                    onSetUp: widget.onSetUpPublication == null
-                        ? null
-                        : () {
-                            // The settings replace the card: a sheet or
-                            // dialog closes first.
-                            if (!widget.embedded) Navigator.pop(context);
-                            widget.onSetUpPublication!();
-                          },
                   ),
                 if (link != null) ...[
                   const SizedBox(height: AppLayout.gap),

@@ -40,7 +40,7 @@ class PublicationSettingsPanel extends StatefulWidget {
 }
 
 class _PublicationSettingsState extends State<PublicationSettingsPanel> {
-  static const access = PublicationAccess.link;
+  static const access = PublicationController.defaultAccess;
   List<PublicationFile>? folders;
   PublicationFile? folder;
   bool loading = false;
@@ -287,14 +287,16 @@ class UserPublicationView extends StatelessWidget {
   const UserPublicationView({
     required this.controller,
     required this.userId,
-    this.onSetUp,
     super.key,
   });
   final PublicationController controller;
   final String userId;
 
-  /// Opens the publication settings while none are set up.
-  final VoidCallback? onSetUp;
+  /// Sets publication up with the defaults, then publishes every client.
+  Future<void> _setUp() async {
+    if (await controller.setUpDefault()) controller.request(force: true);
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     // Includes batch progress: this client's state changes inside a batch.
@@ -304,17 +306,31 @@ class UserPublicationView extends StatelessWidget {
           queue = controller.queues[userId],
           result = controller.results[userId];
       if (controller.notConfigured) {
+        final failure = controller.error;
         return AppNotice(
           key: ValueKey('publication-not-configured-$userId'),
-          message: l.publicationNotConfigured,
+          message: failure == null
+              ? l.publicationNotConfigured
+              : publicationMessage(l, failure.name),
+          error: failure != null,
           margin: EdgeInsets.zero,
-          action: onSetUp == null
-              ? null
+          action: controller.settingsEditing
+              ? const SizedBox.square(
+                  dimension: 24,
+                  child: AppProgressRing(strokeWidth: 2),
+                )
               : TextButton(
                   key: ValueKey('publication-set-up-$userId'),
-                  onPressed: onSetUp,
+                  onPressed: controller.editing ? null : _setUp,
                   child: Text(l.publicationEnable),
                 ),
+        );
+      }
+      if (controller.disabled) {
+        return AppNotice(
+          key: ValueKey('publication-disabled-$userId'),
+          message: l.publicationDisabledNotice,
+          margin: EdgeInsets.zero,
         );
       }
       if (controller.settings == null) return const SizedBox.shrink();

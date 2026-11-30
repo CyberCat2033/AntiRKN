@@ -1522,6 +1522,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Drive publication is not set up, so profiles are not uploaded.';
 
   @override
+  String get publicationDisabledNotice =>
+      'Drive publication is switched off in Settings → Client profiles, so profiles are not uploaded.';
+
+  @override
   String get publicationPreviousVerified =>
       'Current profile is unverified. The previous verified link remains available.';
 

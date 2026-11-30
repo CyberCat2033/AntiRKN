@@ -2738,6 +2738,12 @@ abstract class AppLocalizations {
   /// **'Drive publication is not set up, so profiles are not uploaded.'**
   String get publicationNotConfigured;
 
+  /// No description provided for @publicationDisabledNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Drive publication is switched off in Settings → Client profiles, so profiles are not uploaded.'**
+  String get publicationDisabledNotice;
+
   /// No description provided for @publicationPreviousVerified.
   ///
   /// In en, this message translates to:
