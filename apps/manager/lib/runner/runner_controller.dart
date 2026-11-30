@@ -2504,6 +2504,8 @@ class RunnerController extends ChangeNotifier {
     String component, {
     Map<String, Object?>? choice,
   }) async {
+    // The outcome of an earlier checked attempt is not this one's.
+    dismissUpgradeChecks();
     await prepareComponent(component, choice: choice);
     final plan = componentPlan;
     if (plan == null || !plan.canApply) return;
@@ -2512,7 +2514,12 @@ class RunnerController extends ChangeNotifier {
       final targets = (await componentVersionPlans([
         component,
       ]))[component]?['deviceChecks'];
-      if (error != null) return;
+      if (error != null) {
+        componentPlan = null;
+        componentRunnerPlan = null;
+        _notify();
+        return;
+      }
       if (targets is Map && _checkedTargets(targets)) {
         // The plan is read again after the leases: they add a temporary
         // client to the configuration the plan's fingerprint covers.

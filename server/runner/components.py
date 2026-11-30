@@ -706,9 +706,17 @@ class ComponentInstaller:
                 with self.store.db:
                     self.store.event(self.request['id'], cause, 5, STEPS)
                 if plan['previous'] and self.restore_previous(plan):
+                    self.close_window()
                     raise ComponentError('upgrade_rolled_back')
                 raise
             return self.checked()
+
+    def close_window(self):
+        """A window armed before the failure (its timer never started)."""
+        from component_upgrade import close_window, upgrade_lock, window_record
+        if window_record(self.store.directory, self.request['id']):
+            with upgrade_lock(self.store.directory, timeout=600):
+                close_window(self.store.directory, self.request['id'])
 
     def checked(self):
         """Step 5 done; a checked update now waits for the device's checks
@@ -817,6 +825,8 @@ class ComponentInstaller:
             shutil.rmtree(str(staging), ignore_errors=True)
         if (self.directory / 'target.json').exists():
             self.switch_back()
+            if not (self.directory / 'target.json').exists():
+                self.close_window()
         # Staging/pointer change may have completed without its checkpoint.
         return 'partially_applied' if (self.directory / 'target.json').exists() else 'cancelled'
 

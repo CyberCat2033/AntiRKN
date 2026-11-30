@@ -696,3 +696,21 @@ class InstallTests(Base):
                 cu.fire_deadman(self.store, self.job_id, wait=False)
         job = self.store.request(dict(version=1, action='status', id=self.job_id, cursor=0))['jobs'][0]
         self.assertEqual((job['status'], job['events'][-1]['code']), ('needs_attention', 'upgrade_rollback_failed'))
+
+    def test_the_window_waits_for_its_own_job_to_finish_its_last_step(self):
+        import components
+        self.resource()
+        request = self.armed(self.lease('1' * 32))
+        with self.store.db:
+            self.store.db.execute("UPDATE jobs SET status='running', checkpoint=5")
+            self.store.db.execute('INSERT OR REPLACE INTO health (id, heartbeat) VALUES (1, ?)', (time.time(),))
+        finished = []
+        def tick_ends_the_job(seconds):
+            with self.store.db:
+                self.store.db.execute("UPDATE jobs SET status='succeeded', checkpoint=6")
+            finished.append(True)
+        with patch.object(components.ComponentInstaller, 'window_rollback'), patch.object(cu.time, 'sleep', tick_ends_the_job):
+            self.assertTrue(cu.fire_deadman(self.store, request['id']))
+        self.assertEqual(finished, [True])
+        job = self.store.request(dict(version=1, action='status', id=self.job_id, cursor=0))['jobs'][0]
+        self.assertEqual(job['status'], 'failed')  # Settled after the job's own tick, never overwritten by it.

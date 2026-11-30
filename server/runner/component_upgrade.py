@@ -1877,14 +1877,7 @@ class ComponentUpgradeJob:
             return False
         with upgrade_lock(self.store.directory, timeout=600):
             self.upgrader.rollback()
-            path = _deadman_path(self.store.directory, self.request['id'])
-            if path.exists():
-                # A window armed before a crash must not roll back a second time.
-                info = json.loads(path.read_text())
-                if not info.get('rolledBack'):
-                    info['rolledBack'] = True
-                    atomic_file(path, json.dumps(info).encode())
-                _stop_deadman_timer(self.request['id'])
+            close_window(self.store.directory, self.request['id'])
         settle_rollback(self.store, self.upgrader.component, self.payload, self.upgrader)
         return True
 
@@ -1934,6 +1927,19 @@ def arm_deadman(store, request, seconds=DEADMAN_SECONDS, checked=False):
         info['checked'] = True
     atomic_file(path, json.dumps(info).encode())
     _start_deadman_timer(request['id'], seconds)
+
+
+def close_window(directory, job_id):
+    """A job rolled back by itself: a window it armed before a crash (or
+    whose timer never started) must not roll back a second time or keep
+    other upgrades waiting. Under upgrade_lock."""
+    path = _deadman_path(directory, job_id)
+    if path.exists():
+        info = json.loads(path.read_text())
+        if not info.get('rolledBack'):
+            info['rolledBack'] = True
+            atomic_file(path, json.dumps(info).encode())
+        _stop_deadman_timer(job_id)
 
 
 def window_record(directory, job_id):
@@ -2192,6 +2198,14 @@ def _wait_for_idle(store, job_id, limit=120):
         time.sleep(5)
 
 
+def _own_job_running(store, job_id):
+    """The job that armed the window still runs under a live worker: its
+    last step (component_install step 5 after a crash) is finishing it."""
+    row = store.db.execute("SELECT 1 FROM jobs WHERE id=? AND status IN ('planned','running')", (job_id,)).fetchone()
+    beat = store.db.execute('SELECT heartbeat FROM health WHERE id=1').fetchone()
+    return bool(row) and beat is not None and 0 <= time.time() - beat[0] < WORKER_ALIVE_WITHIN
+
+
 def _read_window(path):
     safe_file(path, 4096)
     return json.loads(path.read_text())
@@ -2229,7 +2243,12 @@ def fire_deadman(store, job_id, wait=True):
         # Defer while another job runs, however long; the app may still
         # confirm meanwhile. After DEFER_LIMIT the next runner start expires it.
         started = time.monotonic()
-        while not _wait_for_idle(store, job_id):
+        while True:
+            idle = _wait_for_idle(store, job_id)
+            if idle and not _own_job_running(store, job_id):
+                break
+            if idle:
+                time.sleep(2)  # The job's own tick ends it within moments.
             info = _read_window(path)
             if info.get('confirmed') or info.get('rolledBack') or info.get('rollbackFailed'):
                 return False

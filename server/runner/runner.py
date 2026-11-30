@@ -319,6 +319,23 @@ def prune_adoption_intents(store):
                 pass
 
 
+def checks_allow_resume(store, request):
+    """A TrustTunnel/AmneziaWG update is checked from the device around the
+    switch; a resume runs without anyone checking: never for a checked one,
+    nor for an unchecked one that now needs checks (or armed a window)."""
+    if request.get('kind') != 'component_install':
+        return True
+    import upgrade_checks
+    from component_upgrade import window_record
+    try:
+        value = upgrade_checks.subject(request)
+        if 'deviceCheck' in value or window_record(store.directory, request['id']):
+            return False
+        return not upgrade_checks.required(store, request['component'], 'component_install')
+    except Exception:
+        return False
+
+
 def slim_finished_job(directory, job_id):
     """A finished install keeps its small records (ownership, plan) and drops
     archives, extracted trees, the Go toolchain and build cache (hundreds of
@@ -791,9 +808,9 @@ class Store:
                 original = json.loads(row['request'])
                 if original['kind'] not in ('panel_install', 'panel_update', 'vless_apply', 'awg_apply', 'awg_external_edit', 'tt_apply', 'tt_external_edit', 'tt_certificate', 'component_install', 'protocol_remove', 'inbound_update', 'inbound_remove', 'egress_access', 'relay_apply') or row['status'] not in ('failed', 'partially_applied'):
                     code = 'conflict'
-                elif row['checkpoint'] >= original['count']:
-                    # Every step ran: a checked update its window rolled back
-                    # would otherwise "resume" into succeeded with nothing done.
+                elif row['checkpoint'] >= original['count'] or not checks_allow_resume(self, original):
+                    # Every step ran (a window rolled it back), or the update
+                    # needs this device's checks again: a new attempt checks anew.
                     code = 'conflict'
                 elif original['kind'] in WORK_KINDS and work_expired(self.directory, req['id'], original['kind']):
                     # Its downloads and backups are gone: a new plan installs afresh.

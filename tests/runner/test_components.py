@@ -6,6 +6,7 @@ import tarfile
 import tempfile
 import unittest
 import signal
+import subprocess
 from unittest.mock import patch, Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'server/runner'))
@@ -471,3 +472,20 @@ class CheckedInstallTests(unittest.TestCase):
     def test_a_job_whose_steps_all_ran_is_never_resumed(self):
         self.store.db.execute("UPDATE jobs SET status='failed', checkpoint=6"); self.store.db.commit()
         self.assertEqual(self.store.request(dict(version=1, action='resume', id=self.request['id']))['code'], 'conflict')
+
+    def test_a_checked_update_is_never_resumed_without_the_device(self):
+        self.store.db.execute("UPDATE jobs SET status='failed', checkpoint=2"); self.store.db.commit()
+        self.assertEqual(self.store.request(dict(version=1, action='resume', id=self.request['id']))['code'], 'conflict')
+
+    def test_a_window_whose_timer_did_not_start_is_closed_by_the_rollback(self):
+        import component_upgrade
+        def no_timer(job_id, seconds):
+            raise subprocess.CalledProcessError(1, 'systemd-run')
+        with patch.object(component_upgrade, '_start_deadman_timer', no_timer), \
+                patch.object(ComponentInstaller, 'restore_previous', return_value=True):
+            with self.assertRaises(ComponentError) as error:
+                self.step5()
+        self.assertEqual(error.exception.code, 'upgrade_rolled_back')
+        window = json.loads((self.store.directory / ('upgrade-' + self.request['id']) / 'deadman.json').read_text())
+        self.assertTrue(window['rolledBack'])
+        self.assertFalse(component_upgrade.window_open(self.store.directory, self.request['id']))
