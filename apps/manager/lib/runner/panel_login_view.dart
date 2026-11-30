@@ -40,10 +40,13 @@ Future<bool> showPanelLogin(
         context: context,
         builder: (context) => AppFormDialog(
           title: Text(AppLocalizations.of(context).panelConnectTitle),
-          content: PanelLoginView(
-            controller: controller,
-            port: selectedPort,
-            onConnected: () => Navigator.pop(context, true),
+          content: AppSpotlightTarget(
+            id: 'panel-login',
+            child: PanelLoginView(
+              controller: controller,
+              port: selectedPort,
+              onConnected: () => Navigator.pop(context, true),
+            ),
           ),
           actions: [
             TextButton(

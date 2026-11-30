@@ -1,7 +1,7 @@
 import '../runner/xray_upgrade_view.dart';
 import '../drag_select_list.dart';
 import '../catalog_selection.dart';
-import '../onboarding/onboarding_controller.dart';
+import '../onboarding/onboarding_route.dart';
 import 'package:antirkn_design_system/antirkn_design_system.dart';
 import 'package:flutter/material.dart';
 
@@ -384,7 +384,7 @@ class _ServerCatalogState extends State<ServerCatalog> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   AppSpotlightTarget(
-                    id: OnboardingTargets.addServer,
+                    id: GuideTargets.addServer,
                     child: FilledButton.icon(
                       key: const ValueKey('server-add'),
                       onPressed: c.blocking
@@ -524,7 +524,7 @@ class _ServerCatalogState extends State<ServerCatalog> {
                                     clipBehavior: Clip.hardEdge,
                                     child: AppSpotlightTarget(
                                       id: server.id == c.servers.first.id
-                                          ? OnboardingTargets.firstServer
+                                          ? GuideTargets.firstServer
                                           : 'server-${server.id}',
                                       child: ListTile(
                                         key: ValueKey('server-${server.id}'),

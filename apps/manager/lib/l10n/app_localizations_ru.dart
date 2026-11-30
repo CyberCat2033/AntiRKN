@@ -5628,10 +5628,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get onboardingInviteTitle => 'Показать, где начать?';
 
   @override
-  String get onboardingInviteBody =>
-      'Три короткие подсказки прямо в приложении: серверы, клиенты и резервные копии. Ничего не создаётся за вас.';
-
-  @override
   String get onboardingShow => 'Показать';
 
   @override
@@ -5647,53 +5643,332 @@ class AppLocalizationsRu extends AppLocalizations {
   String get onboardingDone => 'Готово';
 
   @override
-  String onboardingProgress(int current, int total) {
-    return 'Шаг $current из $total';
+  String get onboardingInviteBody =>
+      'Подсказки проведут от входа в аккаунт до QR-кода первого клиента. Вводите и подтверждаете вы сами.';
+
+  @override
+  String get onboardingWithoutAccount => 'Без аккаунта';
+
+  @override
+  String get onboardingContinue => 'Продолжить';
+
+  @override
+  String get onboardingClose => 'Закрыть обучение';
+
+  @override
+  String get onboardingPausedTitle => 'Обучение на паузе';
+
+  @override
+  String get onboardingPausedBody => 'Продолжите, когда будете готовы.';
+
+  @override
+  String onboardingStage(String phase, int current, int total) {
+    return '$phase · этап $current из $total';
   }
+
+  @override
+  String get onboardingPhaseAccount => 'Аккаунт';
+
+  @override
+  String get onboardingPhaseServer => 'Сервер';
+
+  @override
+  String get onboardingPhaseConnection => 'Подключение';
+
+  @override
+  String get onboardingPhaseProtocol => 'Протокол';
+
+  @override
+  String get onboardingPhasePublication => 'Публикация';
+
+  @override
+  String get onboardingPhaseClient => 'Клиент';
+
+  @override
+  String onboardingNavigateTitle(String section) {
+    return 'Откройте «$section»';
+  }
+
+  @override
+  String get onboardingNavigateBody => 'Нажмите на раздел в меню.';
+
+  @override
+  String get onboardingAccountTitle => 'Войдите в Google';
+
+  @override
+  String get onboardingAccountBody =>
+      'Если вы уже пользовались AntiRKN, данные придут из аккаунта сами. Без аккаунта — «Без аккаунта».';
+
+  @override
+  String get onboardingAccountSyncBody => 'Нажмите на «Синхронизацию».';
+
+  @override
+  String get onboardingAccountRowBody => 'Нажмите «Google Диск», чтобы войти.';
+
+  @override
+  String get onboardingAccountSignInBody =>
+      'Нажмите «Войти в Google». На компьютере вход продолжится в браузере.';
+
+  @override
+  String get onboardingAccountCloseTitle => 'Аккаунт подключён';
+
+  @override
+  String get onboardingAccountCloseBody =>
+      'Закройте окно. Если в аккаунте есть данные AntiRKN, они загрузятся сами.';
+
+  @override
+  String get onboardingAccountWaitTitle => 'Проверяем данные в аккаунте…';
+
+  @override
+  String get onboardingAccountWaitBody =>
+      'Если там есть ваши серверы, они появятся сами.';
 
   @override
   String get onboardingAddServerTitle => 'Подключите свой сервер';
 
   @override
   String get onboardingAddServerBody =>
-      'Эта кнопка открывает форму для адреса сервера и входа по SSH.';
+      'Нажмите «Добавить сервер» — откроется форма подключения по SSH.';
+
+  @override
+  String get onboardingServerNoteBody =>
+      'Откройте раздел «Серверы» и список серверов.';
+
+  @override
+  String get onboardingHostTitle => 'Адрес сервера';
+
+  @override
+  String get onboardingHostBody =>
+      'IP-адрес или домен VPS из письма хостера, например 203.0.113.10.';
+
+  @override
+  String get onboardingPortTitle => 'Порт SSH';
+
+  @override
+  String get onboardingPortBody =>
+      'Обычно 22. Меняйте, только если хостер указал другой.';
+
+  @override
+  String get onboardingUserTitle => 'Пользователь SSH';
+
+  @override
+  String get onboardingUserBody => 'Обычно root или имя из письма хостера.';
+
+  @override
+  String get onboardingAuthTitle => 'Как вы входите';
+
+  @override
+  String get onboardingAuthBody =>
+      'Паролем или файлом ключа — как указано у хостера.';
+
+  @override
+  String get onboardingPasswordTitle => 'Пароль SSH';
+
+  @override
+  String get onboardingPasswordBody =>
+      'Хранится зашифрованным только на этом устройстве.';
+
+  @override
+  String get onboardingKeyTitle => 'Файл ключа';
+
+  @override
+  String get onboardingKeyBody =>
+      'Выберите файл закрытого ключа. Он хранится зашифрованным только на этом устройстве.';
+
+  @override
+  String get onboardingConnectTitle => 'Сохраните и подключитесь';
+
+  @override
+  String get onboardingConnectBody =>
+      'Имя сервера можно не заполнять. Нажмите «Сохранить и подключиться».';
+
+  @override
+  String get onboardingRetryHint =>
+      'Подключиться не удалось: проверьте это поле и подключитесь снова.';
 
   @override
   String get onboardingOpenServerTitle => 'Откройте сервер';
 
   @override
   String get onboardingOpenServerBody =>
-      'Нажмите на сервер, чтобы открыть подключение и протоколы.';
+      'Нажмите на сервер, чтобы продолжить настройку.';
 
   @override
-  String get onboardingAddClientTitle => 'Здесь появляются клиенты';
+  String get onboardingConnectingTitle => 'Подключаемся к серверу…';
+
+  @override
+  String get onboardingConnectingBody => 'Это займёт несколько секунд.';
+
+  @override
+  String get onboardingTrustTitle => 'Проверьте подлинность сервера';
+
+  @override
+  String get onboardingTrustBody =>
+      'Сверьте отпечаток с консолью VPS. Если совпадает — «Доверять и продолжить».';
+
+  @override
+  String get onboardingServerErrorTitle => 'Подключиться не удалось';
+
+  @override
+  String get onboardingServerErrorBody =>
+      'Нажмите на сообщение: приложение попробует снова или откроет данные подключения.';
+
+  @override
+  String get onboardingReconnectTitle => 'Подключитесь к серверу';
+
+  @override
+  String get onboardingReconnectBody =>
+      'На странице сервера нажмите «Подключиться».';
+
+  @override
+  String get onboardingPrivilegesTitle => 'Нужен пароль sudo';
+
+  @override
+  String get onboardingPrivilegesBody =>
+      'Пользователь не root: нажмите здесь и введите пароль sudo.';
+
+  @override
+  String get onboardingSudoBody => 'Введите пароль sudo и нажмите «Проверить».';
+
+  @override
+  String get onboardingPreparingTitle => 'Готовим сервер…';
+
+  @override
+  String get onboardingPreparingBody =>
+      'Приложение устанавливает на сервер своего помощника. Приложением можно пользоваться.';
+
+  @override
+  String get onboardingInstallVlessTitle => 'Установите VLESS';
+
+  @override
+  String get onboardingInstallVlessBody =>
+      'На странице сервера нажмите на плитку VLESS — приложение предложит установить нужные компоненты.';
+
+  @override
+  String get onboardingInstallTitle => 'Подтвердите установку';
+
+  @override
+  String get onboardingInstallBody =>
+      'Нажмите «Установить». Установка идёт на сервере несколько минут.';
+
+  @override
+  String get onboardingInstallingTitle => 'Устанавливаем компоненты…';
+
+  @override
+  String get onboardingInstallingBody =>
+      'Можно не ждать на этом экране: обучение продолжится, когда установка закончится.';
+
+  @override
+  String get onboardingOpenVlessTitle => 'Откройте VLESS';
+
+  @override
+  String get onboardingOpenVlessBody =>
+      'На странице сервера нажмите на плитку VLESS.';
+
+  @override
+  String get onboardingPanelLoginTitle => 'Войдите в панель';
+
+  @override
+  String get onboardingPanelLoginOpenBody =>
+      'Нажмите на кнопку и введите логин и пароль панели 3x-ui.';
+
+  @override
+  String get onboardingPanelLoginBody => 'Введите логин и пароль панели.';
+
+  @override
+  String get onboardingInboundAddTitle => 'Добавьте inbound';
+
+  @override
+  String get onboardingInboundAddBody => 'Значения по умолчанию уже подобраны.';
+
+  @override
+  String get onboardingInboundSaveTitle => 'Сохраните inbound';
+
+  @override
+  String get onboardingInboundSaveBody =>
+      'Поля можно не менять. После сохранения приложение применит изменения на сервере.';
+
+  @override
+  String get onboardingApplyingTitle => 'Применяем изменения на сервере…';
+
+  @override
+  String get onboardingApplyingBody => 'Обучение продолжится само.';
+
+  @override
+  String get onboardingPublicationTitle => 'Включите публикацию профилей';
+
+  @override
+  String get onboardingPublicationNavBody =>
+      'QR-код клиента — это ссылка на его профиль в Google Диске. Откройте «Настройки».';
+
+  @override
+  String get onboardingPublicationOpenBody => 'Откройте «Клиентские профили».';
+
+  @override
+  String get onboardingSettingsBackTitle => 'Вернитесь в меню настроек';
+
+  @override
+  String get onboardingSettingsBackBody => 'Нажмите «Назад».';
+
+  @override
+  String get onboardingPublicationAuthorizeTitle =>
+      'Разрешите доступ к Google Диску';
+
+  @override
+  String get onboardingPublicationAuthorizeBody =>
+      'Профили клиентов будут храниться в отдельной папке.';
+
+  @override
+  String get onboardingPublicationEnableBody =>
+      'Нажмите «Включить». Папку можно оставить новой.';
+
+  @override
+  String get onboardingAddClientTitle => 'Добавьте клиента';
 
   @override
   String get onboardingAddClientBody =>
-      'Каждый клиент получает личный профиль. QR-код будет в карточке клиента.';
+      'Клиент — человек или устройство. У каждого свой профиль.';
 
   @override
-  String get onboardingNoProtocolBody =>
-      'Сначала откройте сервер и настройте на нём протокол: VLESS, AmneziaWG или TrustTunnel. Затем добавьте клиента здесь — QR-код будет в его карточке.';
+  String get onboardingClientNoteBody => 'Откройте раздел «Клиенты».';
 
   @override
-  String get onboardingOpenClientTitle => 'Найдите QR-код клиента';
+  String get onboardingClientNameTitle => 'Имя клиента';
 
   @override
-  String get onboardingOpenClientBody =>
-      'Нажмите на клиента, чтобы открыть карточку с QR-кодом.';
+  String get onboardingClientNameBody =>
+      'Видно только вам. Например: «Телефон Маши».';
 
   @override
-  String get onboardingRestoreTitle => 'Перенесите свои данные';
+  String get onboardingClientSaveTitle => 'Сохраните';
 
   @override
-  String get onboardingRestoreBody =>
-      'Если у вас есть файл резервной копии, восстановите его в «Резервных копиях».';
+  String get onboardingClientSaveBody =>
+      'Приложение выдаст клиенту доступ на сервере.';
 
   @override
-  String get onboardingBackupTitle => 'Сохраните резервную копию';
+  String get onboardingOpenClientTitle => 'Откройте карточку клиента';
 
   @override
-  String get onboardingBackupBody =>
-      'Здесь можно сохранить данные в файл или восстановить прежнюю копию.';
+  String get onboardingOpenClientBody => 'В ней QR-код профиля.';
+
+  @override
+  String get onboardingPublishingTitle => 'Профиль готовится';
+
+  @override
+  String get onboardingPublishingBody =>
+      'QR-код появится здесь, когда профиль опубликуется.';
+
+  @override
+  String get onboardingQrTitle => 'Готово: QR-код профиля';
+
+  @override
+  String get onboardingQrBody =>
+      'Отсканируйте его в клиенте Mihomo на телефоне. Нажатие на QR копирует ссылку.';
+
+  @override
+  String get onboardingSudoCheckTitle => 'Проверьте права';
+
+  @override
+  String get onboardingSudoCheckBody => 'Нажмите «Проверить».';
 }

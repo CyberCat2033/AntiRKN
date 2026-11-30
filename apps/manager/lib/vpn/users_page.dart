@@ -2,7 +2,7 @@ import 'dart:async';
 import '../publication/publication_binding_dialog.dart';
 import '../drag_select_list.dart';
 import '../catalog_selection.dart';
-import '../onboarding/onboarding_controller.dart';
+import '../onboarding/onboarding_route.dart';
 import 'package:antirkn_design_system/antirkn_design_system.dart';
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:flutter/material.dart';
@@ -592,7 +592,7 @@ class _UsersPageState extends State<UsersPage> {
       actions: [
         if (!selection.active && addInHeader) ...[
           AppSpotlightTarget(
-            id: OnboardingTargets.addClient,
+            id: GuideTargets.addClient,
             child: FilledButton.icon(
               key: const ValueKey('vpn-user-add'),
               onPressed: !c.canMutate || _syncing ? null : () => _add(context),
@@ -659,26 +659,29 @@ class _UsersPageState extends State<UsersPage> {
   }
 
   /// The client's card, in a sheet, a dialog or beside the list.
-  Widget _card(VpnUser user, {bool embedded = false}) => ProfileShareSheet(
-    key: ValueKey('client-card-${user.id}'),
-    controller: controller,
-    user: user,
-    exporter: exporter,
-    publications: publications,
-    traffic: widget.traffic,
-    serverName: widget.serverName,
-    motion: motion,
-    embedded: embedded,
-    onClose: embedded ? () => setState(() => _opened = null) : null,
-    onEdit: (context) => UsersPage.edit(
-      context,
-      controller,
-      motion,
-      controller.workspace.userById(user.id) ?? user,
-      publications,
+  Widget _card(VpnUser user, {bool embedded = false}) => AppSpotlightTarget(
+    id: 'client-card',
+    child: ProfileShareSheet(
+      key: ValueKey('client-card-${user.id}'),
+      controller: controller,
+      user: user,
+      exporter: exporter,
+      publications: publications,
+      traffic: widget.traffic,
+      serverName: widget.serverName,
+      motion: motion,
+      embedded: embedded,
+      onClose: embedded ? () => setState(() => _opened = null) : null,
+      onEdit: (context) => UsersPage.edit(
+        context,
+        controller,
+        motion,
+        controller.workspace.userById(user.id) ?? user,
+        publications,
+      ),
+      onDelete: (context) =>
+          UsersPage.delete(context, controller, [user.id], publications),
     ),
-    onDelete: (context) =>
-        UsersPage.delete(context, controller, [user.id], publications),
   );
 
   /// Protocols through which clients get access, the same for every client.
@@ -691,7 +694,7 @@ class _UsersPageState extends State<UsersPage> {
     bool wide,
     String month,
   ) => AppSpotlightTarget(
-    id: first ? OnboardingTargets.firstClient : 'client-${user.id}',
+    id: first ? GuideTargets.firstClient : 'client-${user.id}',
     child: UserTile(
       user: user,
       isFirst: first,
@@ -979,7 +982,7 @@ class _UsersPageState extends State<UsersPage> {
                   end: AppLayout.gap,
                   bottom: AppLayout.gap,
                   child: AppSpotlightTarget(
-                    id: OnboardingTargets.addClient,
+                    id: GuideTargets.addClient,
                     child: FloatingActionButton.extended(
                       key: const ValueKey('vpn-user-add'),
                       onPressed: !c.canMutate || _syncing
@@ -1502,10 +1505,13 @@ class _UserFormState extends State<_UserForm> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(
-              key: const ValueKey('vpn-user-name'),
-              controller: name,
-              decoration: InputDecoration(labelText: l.vpnName),
+            AppSpotlightTarget(
+              id: 'vpn-user-name',
+              child: TextField(
+                key: const ValueKey('vpn-user-name'),
+                controller: name,
+                decoration: InputDecoration(labelText: l.vpnName),
+              ),
             ),
             AppFormSwitch(
               padding: EdgeInsets.zero,
@@ -1666,10 +1672,13 @@ class _UserFormState extends State<_UserForm> {
             onPressed: saving ? null : () => Navigator.pop(context),
             child: Text(l.sshCancel),
           ),
-          FilledButton(
-            key: const ValueKey('vpn-user-save'),
-            onPressed: saving ? null : _submit,
-            child: Text(l.vpnSave),
+          AppSpotlightTarget(
+            id: 'vpn-user-save',
+            child: FilledButton(
+              key: const ValueKey('vpn-user-save'),
+              onPressed: saving ? null : _submit,
+              child: Text(l.vpnSave),
+            ),
           ),
         ],
       ),

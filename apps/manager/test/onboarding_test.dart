@@ -8,6 +8,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:antirkn_manager/sync/auto_sync_controller.dart';
+
+import 'auto_sync_test.dart' show Settings;
+import 'google_account_test.dart' show AccountService;
 import 'ssh_support.dart';
 
 class _Repository
@@ -107,13 +111,6 @@ const _previous = ValueKey('onboarding-previous');
 const _addServer = ValueKey('server-add');
 const _addClient = ValueKey('vpn-user-add');
 
-/// The real control each step highlights on an empty workspace.
-Finder _stepTarget(int step, AppLocalizations l) => switch (step) {
-  0 => find.byKey(_addServer),
-  1 => find.byKey(_addClient),
-  _ => find.widgetWithText(ListTile, l.backupTitle),
-};
-
 class _Shell {
   _Shell(this.repository, this.backups, this.l);
   final _Repository repository;
@@ -129,6 +126,8 @@ Future<_Shell> _pump(
   double textScale = 1,
   bool disableAnimations = false,
   bool Function()? until,
+  GoogleAccountService? google,
+  AutoSyncController? sync,
 }) async {
   tester.view
     ..physicalSize = size
@@ -156,6 +155,8 @@ Future<_Shell> _pump(
       backupFiles: _Files(),
       onRestored: () async {},
       firstRunGuide: true,
+      googleAccount: google,
+      autoSync: sync,
       ssh: SshDependencies(
         openVault: () async => FakeVault(),
         connector: FakeConnector(),
@@ -180,9 +181,33 @@ Future<_Shell> _pump(
   return _Shell(repo, backups, l);
 }
 
-/// The step's control is highlighted: on screen, reachable through the
-/// veil, not covered by the card; the navigation under the veil is not.
-void _expectHighlighted(WidgetTester tester, Finder target) {
+VlessInbound _inbound(String server) => VlessInbound(
+  serverId: server,
+  spec: {
+    ...VlessInbound.defaults(),
+    'id': '1' * 32,
+    'endpoint': '203.0.113.1',
+    'sni': 'example.com',
+    'target': 'example.com:443',
+  },
+);
+
+/// A saved server with VLESS ready for clients, and [users].
+_Repository _withProtocol({List<VpnUser> users = const []}) => _Repository(
+  vpnSource: VpnWorkspace(
+    id: 'f' * 32,
+    inbounds: [_inbound('a')],
+    users: users,
+  ).encode(),
+)..servers['a'] = _server('a');
+
+/// The highlighted control: on screen, reachable through the veil, not
+/// covered by the card; the navigation under the veil is not reachable.
+void _expectHighlighted(
+  WidgetTester tester,
+  Finder target, {
+  bool navigationVeiled = true,
+}) {
   final screen = Offset.zero & tester.view.physicalSize;
   final card = tester.getRect(find.byKey(_card));
   final rect = tester.getRect(target);
@@ -190,113 +215,181 @@ void _expectHighlighted(WidgetTester tester, Finder target) {
   expect(screen.inflate(0.5).contains(card.bottomRight), isTrue);
   expect(card.overlaps(rect), isFalse, reason: 'card $card covers $rect');
   expect(target.hitTestable(), findsOneWidget);
-  expect(find.byIcon(Icons.dns_outlined).hitTestable(), findsNothing);
-  expect(find.byIcon(Icons.dns).hitTestable(), findsNothing);
+  if (navigationVeiled) {
+    expect(find.byIcon(Icons.people_outline).hitTestable(), findsNothing);
+  }
 }
+
+/// Text of the coach card (a step title can match a field's label).
+Finder _inCard(String text) =>
+    find.descendant(of: find.byKey(_card), matching: find.text(text));
+
+Finder _field(String key) => find.byKey(ValueKey(key));
 
 Future<void> _tap(WidgetTester tester, Key key) async {
   await tester.tap(find.byKey(key));
   await tester.pumpAndSettle();
 }
 
+Future<void> _openSettingsGuide(WidgetTester tester) async {
+  await tester.tap(find.byIcon(Icons.tune));
+  await tester.pumpAndSettle();
+  await tester.scrollUntilVisible(
+    find.byKey(const ValueKey('settings-onboarding')),
+    200,
+    scrollable: find.byType(Scrollable).hitTestable().first,
+  );
+  await _tap(tester, const ValueKey('settings-onboarding'));
+}
+
+bool _focusIn(Finder owner) {
+  final focused = FocusManager.instance.primaryFocus?.context;
+  return focused != null &&
+      find
+          .descendant(of: owner, matching: find.byWidget(focused.widget))
+          .evaluate()
+          .isNotEmpty;
+}
+
 void main() {
   for (final language in [AppLanguage.ru, AppLanguage.en]) {
-    testWidgets('a clean first launch offers three real steps: $language', (
+    testWidgets('a clean launch guides through the server form: $language', (
       tester,
     ) async {
       final shell = await _pump(tester, language: language);
       final l = shell.l;
-      expect(find.text(l.onboardingInviteTitle), findsOneWidget);
+      expect(_inCard(l.onboardingInviteTitle), findsOneWidget);
       expect(find.byKey(_skip), findsOneWidget);
       expect(find.byKey(const ValueKey('onboarding-restore')), findsOneWidget);
-      expect(find.byIcon(Icons.dns_outlined).hitTestable(), findsNothing);
 
       await _tap(tester, const ValueKey('onboarding-start'));
-      expect(find.text(l.onboardingProgress(1, 3)), findsOneWidget);
-      expect(find.text(l.onboardingAddServerTitle), findsOneWidget);
-      expect(find.byKey(_previous), findsNothing);
+      expect(_inCard(l.onboardingAddServerTitle), findsOneWidget);
       _expectHighlighted(tester, find.byKey(_addServer));
 
+      // The real button opens the real form; the guide moves into it.
+      await _tap(tester, _addServer);
+      expect(_inCard(l.onboardingHostTitle), findsOneWidget);
+      _expectHighlighted(tester, _field('ssh-host'));
+      expect(_focusIn(_field('ssh-host')), isTrue);
+      // Next waits for the address.
+      expect(tester.widget<FilledButton>(find.byKey(_next)).onPressed, isNull);
+      await tester.enterText(_field('ssh-host'), '203.0.113.10');
+      await tester.pump();
       await _tap(tester, _next);
-      expect(find.text(l.onboardingProgress(2, 3)), findsOneWidget);
-      // No protocol yet: the step says what to do first.
-      expect(find.text(l.onboardingNoProtocolBody), findsOneWidget);
-      _expectHighlighted(tester, find.byKey(_addClient));
+      expect(_inCard(l.onboardingPortTitle), findsOneWidget);
+      expect(_focusIn(_field('ssh-port')), isTrue);
 
-      await _tap(tester, _next);
-      expect(find.text(l.onboardingRestoreTitle), findsOneWidget);
-      expect(find.text(l.onboardingDone), findsOneWidget);
-      _expectHighlighted(tester, _stepTarget(2, l));
-
+      // Enter moves on like in any form, and the guide follows focus.
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pumpAndSettle();
+      expect(_inCard(l.onboardingUserTitle), findsOneWidget);
+      // A tap on another field of the form (one the card does not cover)
+      // moves the guide there; Back walks the fields in reverse.
+      await tester.tap(_field('ssh-password'));
+      await tester.pumpAndSettle();
+      expect(_inCard(l.onboardingPasswordTitle), findsOneWidget);
       await _tap(tester, _previous);
-      expect(find.text(l.onboardingProgress(2, 3)), findsOneWidget);
-      _expectHighlighted(tester, find.byKey(_addClient));
+      expect(_inCard(l.onboardingAuthTitle), findsOneWidget);
+      await _tap(tester, _previous);
+      expect(_inCard(l.onboardingUserTitle), findsOneWidget);
+      await tester.enterText(_field('ssh-user'), 'root');
+      await tester.pump();
       await _tap(tester, _next);
+      expect(_inCard(l.onboardingAuthTitle), findsOneWidget);
       await _tap(tester, _next);
-      expect(find.byKey(_card), findsNothing);
-      expect(
-        shell.repository.settings[OnboardingController.settingKey],
-        'done',
-      );
-      expect(shell.repository.servers, isEmpty);
-      expect(tester.takeException(), isNull);
-    });
-  }
+      expect(_inCard(l.onboardingPasswordTitle), findsOneWidget);
+      await tester.enterText(_field('ssh-password'), 'test-only');
+      await tester.pump();
+      await _tap(tester, _next);
+      expect(_inCard(l.onboardingConnectTitle), findsOneWidget);
+      _expectHighlighted(tester, find.byKey(const ValueKey('ssh-connect')));
+      expect(find.byKey(_previous), findsOneWidget);
+      await _tap(tester, _previous);
+      expect(_inCard(l.onboardingPasswordTitle), findsOneWidget);
 
-  testWidgets('skip from the offer and every step only closes the guide', (
-    tester,
-  ) async {
-    for (var step = -1; step < 3; step++) {
-      final shell = await _pump(tester, repository: _Repository());
-      if (step >= 0) await _tap(tester, const ValueKey('onboarding-start'));
-      for (var i = 0; i < step; i++) {
-        await _tap(tester, _next);
-      }
-      expect(find.byKey(_card), findsOneWidget);
+      // Skipping leaves the form as it was and saves nothing.
       await _tap(tester, _skip);
-      expect(find.byKey(_card), findsNothing, reason: 'step $step');
+      expect(find.byKey(_card), findsNothing);
       expect(
         shell.repository.settings[OnboardingController.settingKey],
         'skipped',
       );
-      // Nothing was started: no server form, no server, no restore.
       expect(shell.repository.servers, isEmpty);
+      expect(
+        tester.widget<TextField>(_field('ssh-host')).controller!.text,
+        '203.0.113.10',
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('skip from the offer, a step, a field and the pause note', (
+    tester,
+  ) async {
+    for (final stop in ['offer', 'step', 'field', 'paused']) {
+      final shell = await _pump(tester, repository: _Repository());
+      if (stop != 'offer') {
+        await _tap(tester, const ValueKey('onboarding-start'));
+      }
+      if (stop == 'field' || stop == 'paused') await _tap(tester, _addServer);
+      if (stop == 'paused') {
+        expect(await tester.binding.handlePopRoute(), isTrue);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('onboarding-paused')), findsOneWidget);
+      }
+      await _tap(tester, _skip);
+      expect(find.byKey(_card), findsNothing, reason: stop);
+      expect(
+        shell.repository.settings[OnboardingController.settingKey],
+        'skipped',
+      );
+      expect(shell.repository.servers, isEmpty, reason: stop);
       expect(shell.backups.restores, 0);
-      expect(find.byType(TextField), findsNothing);
-      expect(find.byKey(const ValueKey('backup-import')), findsNothing);
       await tester.pumpWidget(const SizedBox());
     }
   });
 
-  testWidgets('Settings reopen the guide after skipping and after finishing', (
+  testWidgets('Back and Escape pause; the app stays usable; Continue goes on', (
+    tester,
+  ) async {
+    final shell = await _pump(tester);
+    final l = shell.l;
+    await _tap(tester, const ValueKey('onboarding-start'));
+    await _tap(tester, _addServer);
+    await tester.enterText(_field('ssh-host'), '203.0.113.10');
+    await tester.pump();
+    await _tap(tester, _next);
+    expect(_inCard(l.onboardingPortTitle), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('onboarding-paused')), findsOneWidget);
+    // No veil: the rest of the app takes input again.
+    expect(find.byIcon(Icons.people_outline).hitTestable(), findsOneWidget);
+    expect(_field('ssh-user').hitTestable(), findsOneWidget);
+    await _tap(tester, const ValueKey('onboarding-continue'));
+    expect(_inCard(l.onboardingPortTitle), findsOneWidget);
+    _expectHighlighted(tester, _field('ssh-port'));
+
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('onboarding-paused')), findsOneWidget);
+    expect(shell.repository.settings, isNot(contains('onboarding')));
+  });
+
+  testWidgets('Settings reopen the guide; it starts from the menu it is in', (
     tester,
   ) async {
     final shell = await _pump(tester);
     final l = shell.l;
     await _tap(tester, _skip);
-    await tester.tap(find.byIcon(Icons.tune));
+    await _openSettingsGuide(tester);
+    // On Settings with no server: the guide points at the Servers section.
+    expect(_inCard(l.onboardingNavigateTitle(l.server)), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.dns_outlined));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('settings-onboarding')),
-      200,
-      scrollable: find.byType(Scrollable).hitTestable().first,
-    );
-    await _tap(tester, const ValueKey('settings-onboarding'));
-    expect(find.text(l.onboardingProgress(1, 3)), findsOneWidget);
+    expect(_inCard(l.onboardingAddServerTitle), findsOneWidget);
     _expectHighlighted(tester, find.byKey(_addServer));
-    await _tap(tester, _next);
-    await _tap(tester, _next);
-    await _tap(tester, _next);
-    expect(find.byKey(_card), findsNothing);
-    expect(shell.repository.settings[OnboardingController.settingKey], 'done');
-
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('settings-onboarding')),
-      200,
-      scrollable: find.byType(Scrollable).hitTestable().first,
-    );
-    await _tap(tester, const ValueKey('settings-onboarding'));
-    expect(find.text(l.onboardingAddServerTitle), findsOneWidget);
 
     // A later launch does not offer it again.
     await tester.pumpWidget(const SizedBox());
@@ -304,169 +397,64 @@ void main() {
     expect(find.byKey(_card), findsNothing);
   });
 
-  testWidgets('system Back and Escape close the guide and stay on the page', (
+  testWidgets('a client is guided through the form dialog above it', (
     tester,
   ) async {
-    final shell = await _pump(tester);
-    await _tap(tester, const ValueKey('onboarding-start'));
-    await _tap(tester, _next);
-    // Android Back: the guide closes, the app and its page stay.
-    expect(await tester.binding.handlePopRoute(), isTrue);
-    await tester.pumpAndSettle();
-    expect(find.byKey(_card), findsNothing);
-    expect(find.byKey(_addClient).hitTestable(), findsOneWidget);
-    expect(
-      shell.repository.settings[OnboardingController.settingKey],
-      'skipped',
-    );
-
-    await tester.tap(find.byIcon(Icons.tune));
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('settings-onboarding')),
-      200,
-      scrollable: find.byType(Scrollable).hitTestable().first,
-    );
-    await _tap(tester, const ValueKey('settings-onboarding'));
-    expect(find.byKey(_card), findsOneWidget);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    expect(find.byKey(_card), findsNothing);
-    expect(find.byKey(_addServer).hitTestable(), findsOneWidget);
-  });
-
-  testWidgets('keyboard: focus stays in the card, Enter steps, Escape skips', (
-    tester,
-  ) async {
-    final shell = await _pump(tester, size: const Size(1000, 800));
-    final l = shell.l;
-    bool focusIn(Finder owner) {
-      final focused = FocusManager.instance.primaryFocus?.context;
-      return focused != null &&
-          find
-              .descendant(of: owner, matching: find.byWidget(focused.widget))
-              .evaluate()
-              .isNotEmpty;
-    }
-
-    bool focusInCard() => focusIn(find.byKey(_card));
-
-    expect(focusInCard(), isTrue);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    expect(find.text(l.onboardingProgress(1, 3)), findsOneWidget);
-    for (var i = 0; i < 6; i++) {
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      await tester.pump();
-      expect(focusInCard(), isTrue, reason: 'tab $i left the card');
-    }
-    // Back on the primary action and forward through the steps.
-    for (var i = 0; i < 6 && !focusIn(find.byKey(_next)); i++) {
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      await tester.pump();
-    }
-    expect(focusIn(find.byKey(_next)), isTrue);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    expect(find.text(l.onboardingProgress(2, 3)), findsOneWidget);
-    expect(focusInCard(), isTrue);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    expect(find.byKey(_card), findsNothing);
-    expect(
-      shell.repository.settings[OnboardingController.settingKey],
-      'skipped',
-    );
-  });
-
-  testWidgets('the highlighted control works and ends the guide', (
-    tester,
-  ) async {
-    final shell = await _pump(tester);
-    await _tap(tester, const ValueKey('onboarding-start'));
-    await _tap(tester, _addServer);
-    expect(find.byKey(_card), findsNothing);
-    expect(shell.repository.settings[OnboardingController.settingKey], 'done');
-    // The real form opened; nothing was saved for the user.
-    expect(find.byType(TextField), findsWidgets);
-    expect(shell.repository.servers, isEmpty);
-  });
-
-  testWidgets('a target that moves is followed, one that disappears ends it', (
-    tester,
-  ) async {
-    final shell = await _pump(tester, size: const Size(390, 844));
-    await _tap(tester, const ValueKey('onboarding-start'));
-    await _tap(tester, _next);
-    // Compact: the floating button at the bottom.
-    final compact = tester.getRect(find.byKey(_addClient));
-    _expectHighlighted(tester, find.byKey(_addClient));
-    tester.view.physicalSize = const Size(1000, 800);
-    await tester.pumpAndSettle();
-    // Wide: the button moved into the header.
-    final wide = tester.getRect(find.byKey(_addClient));
-    expect(wide.top, lessThan(compact.top));
-    _expectHighlighted(tester, find.byKey(_addClient));
-
-    // The step's page is replaced: the guide ends instead of pointing at
-    // nothing.
-    await _tap(tester, _previous);
-    _expectHighlighted(tester, find.byKey(_addServer));
-    final element = tester.element(find.byKey(_addServer));
-    final catalog = find.ancestor(
-      of: find.byWidget(element.widget),
-      matching: find.byType(Navigator),
-    );
-    expect(catalog, findsWidgets);
-    tester
-        .state<NavigatorState>(catalog.first)
-        .push(MaterialPageRoute<void>(builder: (_) => const Scaffold()));
-    await tester.pumpAndSettle();
-    expect(find.byKey(_card), findsNothing);
-    expect(
-      shell.repository.settings[OnboardingController.settingKey],
-      'skipped',
-    );
-  });
-
-  testWidgets('an existing workspace never offers the guide', (tester) async {
-    final repo = _Repository(
-      vpnSource: VpnWorkspace(
-        id: 'f' * 32,
-        users: [VpnUser(id: 'a' * 32, login: 'phone', name: 'Phone')],
-      ).encode(),
-    )..servers['a'] = _server('a');
+    final repo = _withProtocol();
     final shell = await _pump(tester, repository: repo);
     final l = shell.l;
     expect(find.byKey(_card), findsNothing);
     expect(repo.settings[OnboardingController.settingKey], 'existing');
-
-    // From Settings it points at what is there: a server, a client.
-    await tester.tap(find.byIcon(Icons.tune));
+    await _openSettingsGuide(tester);
+    expect(_inCard(l.onboardingNavigateTitle(l.vpnUsers)), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.people_outline));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('settings-onboarding')),
-      200,
-      scrollable: find.byType(Scrollable).hitTestable().first,
-    );
-    await _tap(tester, const ValueKey('settings-onboarding'));
-    expect(find.text(l.onboardingOpenServerTitle), findsOneWidget);
-    _expectHighlighted(tester, find.byKey(const ValueKey('server-a')));
-    await _tap(tester, _next);
-    expect(find.text(l.onboardingOpenClientTitle), findsOneWidget);
-    _expectHighlighted(tester, find.text('Phone'));
-    await _tap(tester, _next);
-    expect(find.text(l.onboardingBackupTitle), findsOneWidget);
-    expect(find.byKey(const ValueKey('onboarding-restore')), findsNothing);
+    expect(_inCard(l.onboardingAddClientTitle), findsOneWidget);
+    _expectHighlighted(tester, find.byKey(_addClient));
 
-    // Everything deleted later: still not offered on launch.
-    await tester.pumpWidget(const SizedBox());
-    repo
-      ..servers.clear()
-      ..vpnSource = null;
-    await _pump(tester, repository: repo);
+    await _tap(tester, _addClient);
+    // The dialog's field, highlighted above the dialog route.
+    expect(_inCard(l.onboardingClientNameTitle), findsOneWidget);
+    _expectHighlighted(tester, _field('vpn-user-name'));
+    expect(_focusIn(_field('vpn-user-name')), isTrue);
+    await tester.enterText(_field('vpn-user-name'), 'Phone');
+    await _tap(tester, _next);
+    expect(_inCard(l.onboardingClientSaveTitle), findsOneWidget);
+    _expectHighlighted(tester, find.byKey(const ValueKey('vpn-user-save')));
+
+    // Skip does not submit the form.
+    await _tap(tester, _skip);
     expect(find.byKey(_card), findsNothing);
+    expect(find.byKey(const ValueKey('vpn-user-save')), findsOneWidget);
+    expect(
+      VpnWorkspace.decode(repo.vpnSource!).users.where((u) => !u.deleted),
+      isEmpty,
+    );
   });
+
+  for (final size in const [Size(390, 844), Size(1000, 800)]) {
+    testWidgets('the guide ends at the client card: ${size.width}', (
+      tester,
+    ) async {
+      final repo = _withProtocol(
+        users: [VpnUser(id: 'a' * 32, login: 'phone', name: 'Phone')],
+      );
+      final shell = await _pump(tester, repository: repo, size: size);
+      final l = shell.l;
+      await _openSettingsGuide(tester);
+      await tester.tap(find.byIcon(Icons.people_outline));
+      await tester.pumpAndSettle();
+      expect(_inCard(l.onboardingOpenClientTitle), findsOneWidget);
+      _expectHighlighted(tester, find.text('Phone'));
+      await tester.tap(find.text('Phone'));
+      await tester.pumpAndSettle();
+      // No Drive publication here: the card says where the QR comes from.
+      expect(_inCard(l.onboardingPublishingTitle), findsOneWidget);
+      await _tap(tester, const ValueKey('onboarding-done'));
+      expect(find.byKey(_card), findsNothing);
+      expect(repo.settings[OnboardingController.settingKey], 'done');
+    });
+  }
 
   testWidgets('the offer leads to the regular backup restore', (tester) async {
     final shell = await _pump(tester);
@@ -476,12 +464,23 @@ void main() {
       shell.repository.settings[OnboardingController.settingKey],
       'restore',
     );
-    expect(find.text(shell.l.backupTitle), findsWidgets);
     expect(
       find.byKey(const ValueKey('backup-import')).hitTestable(),
       findsOneWidget,
     );
     expect(shell.backups.restores, 0);
+  });
+
+  testWidgets('everything deleted later still does not offer it', (
+    tester,
+  ) async {
+    final repo = _Repository()..servers['a'] = _server('a');
+    await _pump(tester, repository: repo);
+    expect(repo.settings[OnboardingController.settingKey], 'existing');
+    await tester.pumpWidget(const SizedBox());
+    repo.servers.clear();
+    await _pump(tester, repository: repo);
+    expect(find.byKey(_card), findsNothing);
   });
 
   for (final size in const [
@@ -492,28 +491,130 @@ void main() {
   ]) {
     for (final textScale in const [1.0, 2.0]) {
       for (final language in [AppLanguage.ru, AppLanguage.en]) {
-        testWidgets(
-          'every step fits at ${size.width} × text $textScale, $language, '
-          'without animations',
-          (tester) async {
-            final shell = await _pump(
-              tester,
-              size: size,
-              textScale: textScale,
-              language: language,
-              disableAnimations: true,
-            );
-            expect(tester.takeException(), isNull);
-            await _tap(tester, const ValueKey('onboarding-start'));
-            for (var step = 0; step < 3; step++) {
-              expect(tester.takeException(), isNull, reason: 'step $step');
-              _expectHighlighted(tester, _stepTarget(step, shell.l));
-              await _tap(tester, _next);
+        testWidgets('steps fit at ${size.width} × text $textScale, $language, '
+            'without animations', (tester) async {
+          final shell = await _pump(
+            tester,
+            size: size,
+            textScale: textScale,
+            language: language,
+            disableAnimations: true,
+          );
+          expect(tester.takeException(), isNull);
+          await _tap(tester, const ValueKey('onboarding-start'));
+          _expectHighlighted(tester, find.byKey(_addServer));
+          await _tap(tester, _addServer);
+          for (final field in ['ssh-host', 'ssh-port', 'ssh-user']) {
+            expect(tester.takeException(), isNull, reason: field);
+            _expectHighlighted(tester, _field(field));
+            if (field == 'ssh-host') {
+              await tester.enterText(_field(field), '203.0.113.10');
+              await tester.pump();
             }
-            expect(find.byKey(_card), findsNothing);
-          },
-        );
+            await _tap(tester, _next);
+          }
+          expect(_inCard(shell.l.onboardingAuthTitle), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        });
       }
     }
   }
+
+  testWidgets('the guide starts with the Google account', (tester) async {
+    final account = AccountService();
+    final sync = AutoSyncController(
+      accountService: account,
+      settings: Settings(),
+      changes: const Stream<void>.empty(),
+      openSession: () async => _QuietSession(),
+      apply: (_) async => false,
+    );
+    final shell = await _pump(tester, google: account, sync: sync);
+    final l = shell.l;
+    await _tap(tester, const ValueKey('onboarding-start'));
+    expect(_inCard(l.onboardingNavigateTitle(l.settings)), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('onboarding-without-account')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byIcon(Icons.tune));
+    await tester.pumpAndSettle();
+    expect(_inCard(l.onboardingAccountTitle), findsOneWidget);
+    _expectHighlighted(
+      tester,
+      find.byKey(const ValueKey('settings-status')),
+      navigationVeiled: false,
+    );
+    await _tap(tester, const ValueKey('settings-status'));
+    _expectHighlighted(
+      tester,
+      find.byKey(const ValueKey('google-drive-sign-in')),
+      navigationVeiled: false,
+    );
+    await _tap(tester, const ValueKey('google-drive-sign-in'));
+    // The sign-in button inside the dialog.
+    _expectHighlighted(
+      tester,
+      find.byKey(const ValueKey('google-sign-in')),
+      navigationVeiled: false,
+    );
+    await tester.tap(find.byKey(const ValueKey('google-sign-in')));
+    for (var i = 0; i < 20; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    await tester.pumpAndSettle();
+    expect(_inCard(l.onboardingAccountCloseTitle), findsOneWidget);
+    await tester.tap(find.text(l.networkClose));
+    await tester.pumpAndSettle();
+    // Signed in, the cloud had nothing: on to the server.
+    expect(_inCard(l.onboardingNavigateTitle(l.server)), findsOneWidget);
+    expect(sync.account, isNotNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(sync.stop);
+    sync.dispose();
+  });
+
+  testWidgets('the account step can be passed by', (tester) async {
+    final account = AccountService();
+    final sync = AutoSyncController(
+      accountService: account,
+      settings: Settings(),
+      changes: const Stream<void>.empty(),
+      openSession: () async => _QuietSession(),
+      apply: (_) async => false,
+    );
+    final shell = await _pump(tester, google: account, sync: sync);
+    await _tap(tester, const ValueKey('onboarding-start'));
+    await _tap(tester, const ValueKey('onboarding-without-account'));
+    expect(_inCard(shell.l.onboardingAddServerTitle), findsOneWidget);
+    _expectHighlighted(tester, find.byKey(_addServer));
+    expect(account.account, isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(sync.stop);
+    sync.dispose();
+  });
+}
+
+/// A cloud with nothing to receive.
+final class _QuietSession implements AutoSyncSession {
+  @override
+  Future<AutoSyncResult> exchange({
+    required SyncApplyGate apply,
+    required SyncCancellation cancellation,
+    bool forceRecovery = false,
+    bool enter = false,
+  }) async => const AutoSyncResult();
+
+  @override
+  Future<AutoSyncResult> resolve(
+    SyncDivergenceChoice choice, {
+    required SyncApplyGate apply,
+    required SyncCancellation cancellation,
+  }) async => const AutoSyncResult();
+
+  @override
+  Future<void> close() async {}
 }

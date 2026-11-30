@@ -9680,12 +9680,6 @@ abstract class AppLocalizations {
   /// **'Show where to start?'**
   String get onboardingInviteTitle;
 
-  /// No description provided for @onboardingInviteBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Three short hints right in the app: servers, clients and backups. Nothing is created for you.'**
-  String get onboardingInviteBody;
-
   /// No description provided for @onboardingShow.
   ///
   /// In en, this message translates to:
@@ -9716,11 +9710,149 @@ abstract class AppLocalizations {
   /// **'Done'**
   String get onboardingDone;
 
-  /// No description provided for @onboardingProgress.
+  /// No description provided for @onboardingInviteBody.
   ///
   /// In en, this message translates to:
-  /// **'Step {current} of {total}'**
-  String onboardingProgress(int current, int total);
+  /// **'Hints lead from signing in to the QR code of your first client. You type and confirm everything yourself.'**
+  String get onboardingInviteBody;
+
+  /// No description provided for @onboardingWithoutAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Without an account'**
+  String get onboardingWithoutAccount;
+
+  /// No description provided for @onboardingContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get onboardingContinue;
+
+  /// No description provided for @onboardingClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close the guide'**
+  String get onboardingClose;
+
+  /// No description provided for @onboardingPausedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Guide paused'**
+  String get onboardingPausedTitle;
+
+  /// No description provided for @onboardingPausedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue when you are ready.'**
+  String get onboardingPausedBody;
+
+  /// No description provided for @onboardingStage.
+  ///
+  /// In en, this message translates to:
+  /// **'{phase} · stage {current} of {total}'**
+  String onboardingStage(String phase, int current, int total);
+
+  /// No description provided for @onboardingPhaseAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Account'**
+  String get onboardingPhaseAccount;
+
+  /// No description provided for @onboardingPhaseServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Server'**
+  String get onboardingPhaseServer;
+
+  /// No description provided for @onboardingPhaseConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection'**
+  String get onboardingPhaseConnection;
+
+  /// No description provided for @onboardingPhaseProtocol.
+  ///
+  /// In en, this message translates to:
+  /// **'Protocol'**
+  String get onboardingPhaseProtocol;
+
+  /// No description provided for @onboardingPhasePublication.
+  ///
+  /// In en, this message translates to:
+  /// **'Publication'**
+  String get onboardingPhasePublication;
+
+  /// No description provided for @onboardingPhaseClient.
+  ///
+  /// In en, this message translates to:
+  /// **'Client'**
+  String get onboardingPhaseClient;
+
+  /// No description provided for @onboardingNavigateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Open {section}'**
+  String onboardingNavigateTitle(String section);
+
+  /// No description provided for @onboardingNavigateBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the section in the menu.'**
+  String get onboardingNavigateBody;
+
+  /// No description provided for @onboardingAccountTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to Google'**
+  String get onboardingAccountTitle;
+
+  /// No description provided for @onboardingAccountBody.
+  ///
+  /// In en, this message translates to:
+  /// **'If you used AntiRKN before, your data comes from the account by itself. Without an account, tap “Without an account”.'**
+  String get onboardingAccountBody;
+
+  /// No description provided for @onboardingAccountSyncBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap Synchronization.'**
+  String get onboardingAccountSyncBody;
+
+  /// No description provided for @onboardingAccountRowBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap Google Drive to sign in.'**
+  String get onboardingAccountRowBody;
+
+  /// No description provided for @onboardingAccountSignInBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap “Sign in to Google”. On a computer sign-in continues in the browser.'**
+  String get onboardingAccountSignInBody;
+
+  /// No description provided for @onboardingAccountCloseTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Account connected'**
+  String get onboardingAccountCloseTitle;
+
+  /// No description provided for @onboardingAccountCloseBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Close the window. If the account holds AntiRKN data, it loads by itself.'**
+  String get onboardingAccountCloseBody;
+
+  /// No description provided for @onboardingAccountWaitTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking the account…'**
+  String get onboardingAccountWaitTitle;
+
+  /// No description provided for @onboardingAccountWaitBody.
+  ///
+  /// In en, this message translates to:
+  /// **'If your servers are there, they will appear by themselves.'**
+  String get onboardingAccountWaitBody;
 
   /// No description provided for @onboardingAddServerTitle.
   ///
@@ -9731,74 +9863,434 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingAddServerBody.
   ///
   /// In en, this message translates to:
-  /// **'This button opens a form for the server address and SSH sign-in.'**
+  /// **'Tap “Add server”: a form for the SSH connection opens.'**
   String get onboardingAddServerBody;
+
+  /// No description provided for @onboardingServerNoteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the Servers section and the server list.'**
+  String get onboardingServerNoteBody;
+
+  /// No description provided for @onboardingHostTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Server address'**
+  String get onboardingHostTitle;
+
+  /// No description provided for @onboardingHostBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The IP address or domain of the VPS from your hosting provider, for example 203.0.113.10.'**
+  String get onboardingHostBody;
+
+  /// No description provided for @onboardingPortTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'SSH port'**
+  String get onboardingPortTitle;
+
+  /// No description provided for @onboardingPortBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Usually 22. Change it only if the provider gave another one.'**
+  String get onboardingPortBody;
+
+  /// No description provided for @onboardingUserTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'SSH user'**
+  String get onboardingUserTitle;
+
+  /// No description provided for @onboardingUserBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Usually root or the name from the provider\'s email.'**
+  String get onboardingUserBody;
+
+  /// No description provided for @onboardingAuthTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'How you sign in'**
+  String get onboardingAuthTitle;
+
+  /// No description provided for @onboardingAuthBody.
+  ///
+  /// In en, this message translates to:
+  /// **'With a password or a key file, as your provider says.'**
+  String get onboardingAuthBody;
+
+  /// No description provided for @onboardingPasswordTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'SSH password'**
+  String get onboardingPasswordTitle;
+
+  /// No description provided for @onboardingPasswordBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Kept encrypted on this device only.'**
+  String get onboardingPasswordBody;
+
+  /// No description provided for @onboardingKeyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Key file'**
+  String get onboardingKeyTitle;
+
+  /// No description provided for @onboardingKeyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the private key file. It is kept encrypted on this device only.'**
+  String get onboardingKeyBody;
+
+  /// No description provided for @onboardingConnectTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Save and connect'**
+  String get onboardingConnectTitle;
+
+  /// No description provided for @onboardingConnectBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The server name can stay empty. Tap “Save and connect”.'**
+  String get onboardingConnectBody;
+
+  /// No description provided for @onboardingRetryHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The connection failed: check this field and connect again.'**
+  String get onboardingRetryHint;
 
   /// No description provided for @onboardingOpenServerTitle.
   ///
   /// In en, this message translates to:
-  /// **'Open a server'**
+  /// **'Open the server'**
   String get onboardingOpenServerTitle;
 
   /// No description provided for @onboardingOpenServerBody.
   ///
   /// In en, this message translates to:
-  /// **'Tap a server to see its connection and protocols.'**
+  /// **'Tap the server to continue setting it up.'**
   String get onboardingOpenServerBody;
+
+  /// No description provided for @onboardingConnectingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting to the server…'**
+  String get onboardingConnectingTitle;
+
+  /// No description provided for @onboardingConnectingBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This takes a few seconds.'**
+  String get onboardingConnectingBody;
+
+  /// No description provided for @onboardingTrustTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the server\'s identity'**
+  String get onboardingTrustTitle;
+
+  /// No description provided for @onboardingTrustBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare the fingerprint with the VPS console. If it matches, trust it and continue.'**
+  String get onboardingTrustBody;
+
+  /// No description provided for @onboardingServerErrorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'The connection failed'**
+  String get onboardingServerErrorTitle;
+
+  /// No description provided for @onboardingServerErrorBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the message: the app tries again or opens the connection settings.'**
+  String get onboardingServerErrorBody;
+
+  /// No description provided for @onboardingReconnectTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to the server'**
+  String get onboardingReconnectTitle;
+
+  /// No description provided for @onboardingReconnectBody.
+  ///
+  /// In en, this message translates to:
+  /// **'On the server page, tap Connect.'**
+  String get onboardingReconnectBody;
+
+  /// No description provided for @onboardingPrivilegesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'A sudo password is needed'**
+  String get onboardingPrivilegesTitle;
+
+  /// No description provided for @onboardingPrivilegesBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The user is not root: tap here and enter the sudo password.'**
+  String get onboardingPrivilegesBody;
+
+  /// No description provided for @onboardingSudoBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the sudo password and tap Check.'**
+  String get onboardingSudoBody;
+
+  /// No description provided for @onboardingPreparingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing the server…'**
+  String get onboardingPreparingTitle;
+
+  /// No description provided for @onboardingPreparingBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The app installs its helper on the server. You can keep using the app.'**
+  String get onboardingPreparingBody;
+
+  /// No description provided for @onboardingInstallVlessTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Install VLESS'**
+  String get onboardingInstallVlessTitle;
+
+  /// No description provided for @onboardingInstallVlessBody.
+  ///
+  /// In en, this message translates to:
+  /// **'On the server page, tap the VLESS tile: the app offers to install what it needs.'**
+  String get onboardingInstallVlessBody;
+
+  /// No description provided for @onboardingInstallTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm the installation'**
+  String get onboardingInstallTitle;
+
+  /// No description provided for @onboardingInstallBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap Install. It runs on the server for a few minutes.'**
+  String get onboardingInstallBody;
+
+  /// No description provided for @onboardingInstallingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Installing components…'**
+  String get onboardingInstallingTitle;
+
+  /// No description provided for @onboardingInstallingBody.
+  ///
+  /// In en, this message translates to:
+  /// **'No need to wait here: the guide continues when the installation ends.'**
+  String get onboardingInstallingBody;
+
+  /// No description provided for @onboardingOpenVlessTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Open VLESS'**
+  String get onboardingOpenVlessTitle;
+
+  /// No description provided for @onboardingOpenVlessBody.
+  ///
+  /// In en, this message translates to:
+  /// **'On the server page, tap the VLESS tile.'**
+  String get onboardingOpenVlessBody;
+
+  /// No description provided for @onboardingPanelLoginTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to the panel'**
+  String get onboardingPanelLoginTitle;
+
+  /// No description provided for @onboardingPanelLoginOpenBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the button and enter the 3x-ui panel\'s login and password.'**
+  String get onboardingPanelLoginOpenBody;
+
+  /// No description provided for @onboardingPanelLoginBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the panel\'s login and password.'**
+  String get onboardingPanelLoginBody;
+
+  /// No description provided for @onboardingInboundAddTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add an inbound'**
+  String get onboardingInboundAddTitle;
+
+  /// No description provided for @onboardingInboundAddBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Its default values are already chosen.'**
+  String get onboardingInboundAddBody;
+
+  /// No description provided for @onboardingInboundSaveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Save the inbound'**
+  String get onboardingInboundSaveTitle;
+
+  /// No description provided for @onboardingInboundSaveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The fields can stay as they are. After saving, the app applies the change on the server.'**
+  String get onboardingInboundSaveBody;
+
+  /// No description provided for @onboardingApplyingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Applying the change on the server…'**
+  String get onboardingApplyingTitle;
+
+  /// No description provided for @onboardingApplyingBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The guide continues by itself.'**
+  String get onboardingApplyingBody;
+
+  /// No description provided for @onboardingPublicationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on profile publishing'**
+  String get onboardingPublicationTitle;
+
+  /// No description provided for @onboardingPublicationNavBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A client\'s QR code is the link to their profile on Google Drive. Open Settings.'**
+  String get onboardingPublicationNavBody;
+
+  /// No description provided for @onboardingPublicationOpenBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Client profiles.'**
+  String get onboardingPublicationOpenBody;
+
+  /// No description provided for @onboardingSettingsBackTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to the settings menu'**
+  String get onboardingSettingsBackTitle;
+
+  /// No description provided for @onboardingSettingsBackBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap Back.'**
+  String get onboardingSettingsBackBody;
+
+  /// No description provided for @onboardingPublicationAuthorizeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow access to Google Drive'**
+  String get onboardingPublicationAuthorizeTitle;
+
+  /// No description provided for @onboardingPublicationAuthorizeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Client profiles are kept in a separate folder.'**
+  String get onboardingPublicationAuthorizeBody;
+
+  /// No description provided for @onboardingPublicationEnableBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap Turn on. A new folder is fine.'**
+  String get onboardingPublicationEnableBody;
 
   /// No description provided for @onboardingAddClientTitle.
   ///
   /// In en, this message translates to:
-  /// **'Clients appear here'**
+  /// **'Add a client'**
   String get onboardingAddClientTitle;
 
   /// No description provided for @onboardingAddClientBody.
   ///
   /// In en, this message translates to:
-  /// **'Each client gets a personal profile. Its QR code is on the client\'s card.'**
+  /// **'A client is a person or a device. Each one gets their own profile.'**
   String get onboardingAddClientBody;
 
-  /// No description provided for @onboardingNoProtocolBody.
+  /// No description provided for @onboardingClientNoteBody.
   ///
   /// In en, this message translates to:
-  /// **'First open a server and set up a protocol on it: VLESS, AmneziaWG or TrustTunnel. Then add a client here; its QR code will be on the client\'s card.'**
-  String get onboardingNoProtocolBody;
+  /// **'Open the Clients section.'**
+  String get onboardingClientNoteBody;
+
+  /// No description provided for @onboardingClientNameTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Client name'**
+  String get onboardingClientNameTitle;
+
+  /// No description provided for @onboardingClientNameBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Only you see it, for example “Masha\'s phone”.'**
+  String get onboardingClientNameBody;
+
+  /// No description provided for @onboardingClientSaveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get onboardingClientSaveTitle;
+
+  /// No description provided for @onboardingClientSaveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The app gives the client access on the server.'**
+  String get onboardingClientSaveBody;
 
   /// No description provided for @onboardingOpenClientTitle.
   ///
   /// In en, this message translates to:
-  /// **'Find a client\'s QR code'**
+  /// **'Open the client\'s card'**
   String get onboardingOpenClientTitle;
 
   /// No description provided for @onboardingOpenClientBody.
   ///
   /// In en, this message translates to:
-  /// **'Tap a client to open its card with the QR code.'**
+  /// **'Its profile\'s QR code is there.'**
   String get onboardingOpenClientBody;
 
-  /// No description provided for @onboardingRestoreTitle.
+  /// No description provided for @onboardingPublishingTitle.
   ///
   /// In en, this message translates to:
-  /// **'Bring your data along'**
-  String get onboardingRestoreTitle;
+  /// **'The profile is on its way'**
+  String get onboardingPublishingTitle;
 
-  /// No description provided for @onboardingRestoreBody.
+  /// No description provided for @onboardingPublishingBody.
   ///
   /// In en, this message translates to:
-  /// **'If you have a backup file, restore it in Backups.'**
-  String get onboardingRestoreBody;
+  /// **'The QR code appears here once the profile is published.'**
+  String get onboardingPublishingBody;
 
-  /// No description provided for @onboardingBackupTitle.
+  /// No description provided for @onboardingQrTitle.
   ///
   /// In en, this message translates to:
-  /// **'Keep a backup'**
-  String get onboardingBackupTitle;
+  /// **'Done: the profile\'s QR code'**
+  String get onboardingQrTitle;
 
-  /// No description provided for @onboardingBackupBody.
+  /// No description provided for @onboardingQrBody.
   ///
   /// In en, this message translates to:
-  /// **'Save your data to a file here or restore an earlier copy.'**
-  String get onboardingBackupBody;
+  /// **'Scan it in a Mihomo client on the phone. Tapping the QR copies the link.'**
+  String get onboardingQrBody;
+
+  /// No description provided for @onboardingSudoCheckTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the rights'**
+  String get onboardingSudoCheckTitle;
+
+  /// No description provided for @onboardingSudoCheckBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap Check.'**
+  String get onboardingSudoCheckBody;
 }
 
 class _AppLocalizationsDelegate

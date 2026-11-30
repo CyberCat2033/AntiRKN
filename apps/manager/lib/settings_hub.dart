@@ -135,11 +135,14 @@ class SettingsHubState extends State<SettingsHub> {
         children: [
           AppPageHeader(
             leading: selected > 0
-                ? IconButton(
-                    key: const ValueKey('settings-back'),
-                    tooltip: l.uiBack,
-                    onPressed: () => open(0),
-                    icon: const Icon(Icons.arrow_back),
+                ? AppSpotlightTarget(
+                    id: 'settings-back',
+                    child: IconButton(
+                      key: const ValueKey('settings-back'),
+                      tooltip: l.uiBack,
+                      onPressed: () => open(0),
+                      icon: const Icon(Icons.arrow_back),
+                    ),
                   )
                 : null,
             title: Text(
@@ -159,13 +162,16 @@ class SettingsHubState extends State<SettingsHub> {
                   if (widget.status != null)
                     AppSettingsSection(
                       title: l.uiMyData,
-                      child: InkWell(
-                        key: const ValueKey('settings-status'),
-                        borderRadius: BorderRadius.circular(AppLayout.radius),
-                        onTap: widget.statusDestinationId == null
-                            ? null
-                            : () => openId(widget.statusDestinationId!),
-                        child: widget.status!,
+                      child: AppSpotlightTarget(
+                        id: 'settings-${widget.statusDestinationId}',
+                        child: InkWell(
+                          key: const ValueKey('settings-status'),
+                          borderRadius: BorderRadius.circular(AppLayout.radius),
+                          onTap: widget.statusDestinationId == null
+                              ? null
+                              : () => openId(widget.statusDestinationId!),
+                          child: widget.status!,
+                        ),
                       ),
                     ),
                   AppSettingsSection(

@@ -112,11 +112,14 @@ class _PublicationSettingsState extends State<PublicationSettingsPanel> {
         children: [
           if (settings == null) Text(l.publicationHelp),
           if (needsAuthorization)
-            FilledButton.icon(
-              key: const ValueKey('publication-authorize'),
-              onPressed: c.editing ? null : c.authorize,
-              icon: const Icon(Icons.add_link),
-              label: Text(l.publicationAuthorize),
+            AppSpotlightTarget(
+              id: 'publication-authorize',
+              child: FilledButton.icon(
+                key: const ValueKey('publication-authorize'),
+                onPressed: c.editing ? null : c.authorize,
+                icon: const Icon(Icons.add_link),
+                label: Text(l.publicationAuthorize),
+              ),
             ),
           if (c.editing) const AppProgressBar(),
           // An unauthorized error and the account error read the same:
@@ -179,13 +182,16 @@ class _PublicationSettingsState extends State<PublicationSettingsPanel> {
                     },
               child: Text(l.publicationChooseFolder),
             ),
-            FilledButton(
-              key: const ValueKey('publication-configure'),
-              style: enableStyle,
-              onPressed: c.editing
-                  ? null
-                  : () => c.configure(access, folder: folder),
-              child: Text(l.publicationEnable),
+            AppSpotlightTarget(
+              id: 'publication-configure',
+              child: FilledButton(
+                key: const ValueKey('publication-configure'),
+                style: enableStyle,
+                onPressed: c.editing
+                    ? null
+                    : () => c.configure(access, folder: folder),
+                child: Text(l.publicationEnable),
+              ),
             ),
           ],
           if (settings != null) ...[

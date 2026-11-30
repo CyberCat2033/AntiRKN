@@ -43,38 +43,42 @@ class _SshPanelState extends State<SshPanel> {
     String? id,
     String? hint,
     TextInputType? type,
-  }) => TextField(
-    key: ValueKey(id ?? label),
-    controller: controller,
-    enabled: enabled,
-    obscureText: secret && !_visibleSecrets.contains(id ?? label),
-    autocorrect: false,
-    enableSuggestions: false,
-    enableIMEPersonalizedLearning: false,
-    keyboardType: type,
-    maxLength: secret ? 1024 : 253,
-    decoration: InputDecoration(
-      labelText: label,
-      hintText: hint,
-      counterText: '',
-      suffixIcon: secret
-          ? IconButton(
-              key: ValueKey('show-${id ?? label}'),
-              tooltip: _visibleSecrets.contains(id ?? label)
-                  ? AppLocalizations.of(context).hidePassword
-                  : AppLocalizations.of(context).showPassword,
-              onPressed: () => setState(() {
-                if (!_visibleSecrets.add(id ?? label)) {
-                  _visibleSecrets.remove(id ?? label);
-                }
-              }),
-              icon: Icon(
-                _visibleSecrets.contains(id ?? label)
-                    ? Icons.visibility_off_outlined
-                    : Icons.visibility_outlined,
-              ),
-            )
-          : null,
+  }) => AppSpotlightTarget(
+    id: id ?? label,
+    child: TextField(
+      key: ValueKey(id ?? label),
+      textInputAction: TextInputAction.next,
+      controller: controller,
+      enabled: enabled,
+      obscureText: secret && !_visibleSecrets.contains(id ?? label),
+      autocorrect: false,
+      enableSuggestions: false,
+      enableIMEPersonalizedLearning: false,
+      keyboardType: type,
+      maxLength: secret ? 1024 : 253,
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        counterText: '',
+        suffixIcon: secret
+            ? IconButton(
+                key: ValueKey('show-${id ?? label}'),
+                tooltip: _visibleSecrets.contains(id ?? label)
+                    ? AppLocalizations.of(context).hidePassword
+                    : AppLocalizations.of(context).showPassword,
+                onPressed: () => setState(() {
+                  if (!_visibleSecrets.add(id ?? label)) {
+                    _visibleSecrets.remove(id ?? label);
+                  }
+                }),
+                icon: Icon(
+                  _visibleSecrets.contains(id ?? label)
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                ),
+              )
+            : null,
+      ),
     ),
   );
 
@@ -197,68 +201,77 @@ class _SshPanelState extends State<SshPanel> {
     final previous = c.replacingServer && c.verifyingProfile?.id == c.serverId
         ? c.trustedKey
         : null;
-    return SectionCard(
-      title: l.sshTrustTitle,
-      subheader: true,
-      child: _group([
-        if (c.replacingServer && c.verifyingProfile?.id == c.serverId)
-          Text(l.sshReplaceServerHelp),
-        if (previous != null)
+    return AppSpotlightTarget(
+      id: 'ssh-trust',
+      child: SectionCard(
+        title: l.sshTrustTitle,
+        subheader: true,
+        child: _group([
+          if (c.replacingServer && c.verifyingProfile?.id == c.serverId)
+            Text(l.sshReplaceServerHelp),
+          if (previous != null)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(l.sshTrustedKey, style: heading),
+                const SizedBox(height: 4),
+                SelectableText(
+                  '${previous.algorithm}\n${previous.fingerprint}',
+                ),
+              ],
+            ),
+          Text(l.sshTrustHelp),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(l.sshTrustedKey, style: heading),
+              Text(
+                c.verifyingProfile?.displayName ?? c.displayName,
+                style: heading,
+              ),
+              Text(
+                '${c.verifyingProfile?.host ?? c.host.text}:${c.verifyingProfile?.port ?? c.port.text}',
+              ),
               const SizedBox(height: 4),
-              SelectableText('${previous.algorithm}\n${previous.fingerprint}'),
+              SelectableText('${key.algorithm}\n${key.fingerprint}'),
             ],
           ),
-        Text(l.sshTrustHelp),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              c.verifyingProfile?.displayName ?? c.displayName,
-              style: heading,
-            ),
-            Text(
-              '${c.verifyingProfile?.host ?? c.host.text}:${c.verifyingProfile?.port ?? c.port.text}',
-            ),
-            const SizedBox(height: 4),
-            SelectableText('${key.algorithm}\n${key.fingerprint}'),
-          ],
-        ),
-        Wrap(
-          spacing: AppLayout.smallGap,
-          runSpacing: AppLayout.smallGap,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            FilledButton(
-              key: const ValueKey('ssh-trust-accept'),
-              onPressed: () => c.decide(true),
-              child: Text(l.sshTrustAccept),
-            ),
-            TextButton(
-              key: const ValueKey('ssh-trust-reject'),
-              onPressed: () => c.decide(false),
-              child: Text(l.sshTrustReject),
-            ),
-          ],
-        ),
-      ]),
+          Wrap(
+            spacing: AppLayout.smallGap,
+            runSpacing: AppLayout.smallGap,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              FilledButton(
+                key: const ValueKey('ssh-trust-accept'),
+                onPressed: () => c.decide(true),
+                child: Text(l.sshTrustAccept),
+              ),
+              TextButton(
+                key: const ValueKey('ssh-trust-reject'),
+                onPressed: () => c.decide(false),
+                child: Text(l.sshTrustReject),
+              ),
+            ],
+          ),
+        ]),
+      ),
     );
   }
 
-  Widget _connectButton(SshController c, AppLocalizations l) => FilledButton(
-    key: const ValueKey('ssh-connect'),
-    onPressed: c.editing
-        ? () async {
-            final adding = !c.hasSavedProfile;
-            await c.connect();
-            if (adding && c.hasSavedProfile) AppHaptics.added();
-          }
-        : null,
-    child: Text(c.saved ? l.sshConnect : l.sshSaveAndConnect),
-  );
+  Widget _connectButton(SshController c, AppLocalizations l) =>
+      AppSpotlightTarget(
+        id: 'ssh-connect',
+        child: FilledButton(
+          key: const ValueKey('ssh-connect'),
+          onPressed: c.editing
+              ? () async {
+                  final adding = !c.hasSavedProfile;
+                  await c.connect();
+                  if (adding && c.hasSavedProfile) AppHaptics.added();
+                }
+              : null,
+          child: Text(c.saved ? l.sshConnect : l.sshSaveAndConnect),
+        ),
+      );
 
   /// One filled action per state; the others are text buttons (M3).
   Widget _editorActions(BuildContext context, SshController c) {
@@ -381,17 +394,20 @@ class _SshPanelState extends State<SshPanel> {
         title: l.uiAuthentication,
         subheader: true,
         child: _group([
-          AppChoice<SshAuthMethod>(
-            keyPrefix: 'ssh-auth',
-            value: c.authMethod,
-            options: [
-              for (final method in SshAuthMethod.values)
-                if (method != SshAuthMethod.agent ||
-                    c.agentAvailable ||
-                    c.authMethod == method)
-                  (method, _authLabel(l, method)),
-            ],
-            onChanged: c.editing ? c.setAuth : null,
+          AppSpotlightTarget(
+            id: 'ssh-auth',
+            child: AppChoice<SshAuthMethod>(
+              keyPrefix: 'ssh-auth',
+              value: c.authMethod,
+              options: [
+                for (final method in SshAuthMethod.values)
+                  if (method != SshAuthMethod.agent ||
+                      c.agentAvailable ||
+                      c.authMethod == method)
+                    (method, _authLabel(l, method)),
+              ],
+              onChanged: c.editing ? c.setAuth : null,
+            ),
           ),
           if (c.authMethod == SshAuthMethod.password)
             _field(
@@ -421,11 +437,14 @@ class _SshPanelState extends State<SshPanel> {
                   runSpacing: AppLayout.smallGap,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    OutlinedButton.icon(
-                      key: const ValueKey('ssh-pick-key'),
-                      onPressed: c.editing ? c.importKey : null,
-                      icon: const Icon(Icons.file_open_outlined),
-                      label: Text(l.sshPickKey),
+                    AppSpotlightTarget(
+                      id: 'ssh-pick-key',
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('ssh-pick-key'),
+                        onPressed: c.editing ? c.importKey : null,
+                        icon: const Icon(Icons.file_open_outlined),
+                        label: Text(l.sshPickKey),
+                      ),
                     ),
                     if (c.picking)
                       TextButton(
@@ -600,12 +619,15 @@ class _SshPanelState extends State<SshPanel> {
                     const SizedBox(height: AppLayout.gap),
                     Text(l.privilegesScope),
                     const SizedBox(height: AppLayout.gap),
-                    FilledButton.tonal(
-                      key: const ValueKey('sudo-check'),
-                      onPressed: c.canCheckPrivileges
-                          ? c.checkPrivileges
-                          : null,
-                      child: Text(l.privilegesCheck),
+                    AppSpotlightTarget(
+                      id: 'sudo-check',
+                      child: FilledButton.tonal(
+                        key: const ValueKey('sudo-check'),
+                        onPressed: c.canCheckPrivileges
+                            ? c.checkPrivileges
+                            : null,
+                        child: Text(l.privilegesCheck),
+                      ),
                     ),
                   ],
                 ),

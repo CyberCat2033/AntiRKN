@@ -4,8 +4,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// A page with a target button, a plain button and a focusable field; the
-/// spotlight shows while [active] is set.
+/// A page with a target button, a plain button and two fields; the
+/// spotlight above the navigator shows what [request] returns.
 class _Harness extends StatefulWidget {
   const _Harness({required this.events});
   final List<String> events;
@@ -14,78 +14,126 @@ class _Harness extends StatefulWidget {
 }
 
 class _HarnessState extends State<_Harness> {
-  bool active = false, showTarget = true, hidden = false;
-  double offset = 40;
+  final spotlight = AppSpotlightController();
   final field = FocusNode(debugLabel: 'field');
+  bool active = false, showTarget = true, hidden = false, veil = true;
+  Object target = 'target';
+  AppSpotlightFocus focus = AppSpotlightFocus.card;
+  Set<Object> reachable = const {};
+  double offset = 40, top = 0;
+  bool above = false;
+
+  @override
+  void initState() {
+    super.initState();
+    spotlight.source = (context) => !active
+        ? null
+        : AppSpotlightRequest(
+            target: target,
+            veil: veil,
+            focus: focus,
+            reachable: reachable,
+            above: above,
+            card: AppCoachCard(
+              semanticsLabel: 'Guide',
+              title: 'Title',
+              message: 'Message',
+              actions: [
+                FilledButton(
+                  key: const ValueKey('card-next'),
+                  autofocus: focus == AppSpotlightFocus.card,
+                  onPressed: () => widget.events.add('next'),
+                  child: const Text('Next'),
+                ),
+              ],
+            ),
+            onTargetUsed: () {
+              widget.events.add('used');
+              set(() => active = false);
+            },
+            onTargetLost: () {
+              widget.events.add('lost');
+              set(() => active = false);
+            },
+            onDismiss: () {
+              widget.events.add('dismiss');
+              set(() => active = false);
+            },
+          );
+  }
 
   @override
   void dispose() {
     field.dispose();
+    spotlight.dispose();
     super.dispose();
   }
 
-  void set(VoidCallback change) => setState(change);
+  void set(VoidCallback change) {
+    setState(change);
+    spotlight.refresh();
+  }
 
   @override
   Widget build(BuildContext context) {
     final events = widget.events;
     return MaterialApp(
-      home: AppSpotlight(
-        target: 'target',
-        card: active
-            ? AppCoachCard(
-                semanticsLabel: 'Guide',
-                title: 'Title',
-                message: 'Message',
-                actions: [
-                  FilledButton(
-                    key: const ValueKey('card-next'),
-                    autofocus: true,
-                    onPressed: () => events.add('next'),
-                    child: const Text('Next'),
+      builder: (context, child) =>
+          AppSpotlight(controller: spotlight, child: child!),
+      home: Scaffold(
+        body: AppPageSwitch(
+          index: hidden ? 1 : 0,
+          children: [
+            ListView(
+              children: [
+                SizedBox(height: top),
+                AppSpotlightTarget(
+                  id: 'field',
+                  child: TextField(
+                    key: const ValueKey('field'),
+                    focusNode: field,
                   ),
-                ],
-              )
-            : null,
-        onTargetUsed: () {
-          events.add('used');
-          setState(() => active = false);
-        },
-        onTargetLost: () {
-          events.add('lost');
-          setState(() => active = false);
-        },
-        onDismiss: () {
-          events.add('dismiss');
-          setState(() => active = false);
-        },
-        child: Scaffold(
-          body: AppPageSwitch(
-            index: hidden ? 1 : 0,
-            children: [
-              ListView(
-                children: [
-                  TextField(focusNode: field),
-                  SizedBox(height: offset),
-                  if (showTarget)
-                    AppSpotlightTarget(
-                      id: 'target',
-                      child: FilledButton(
-                        key: const ValueKey('target'),
-                        onPressed: () => events.add('target pressed'),
-                        child: const Text('Target'),
-                      ),
+                ),
+                const AppSpotlightTarget(
+                  id: 'second',
+                  child: TextField(key: ValueKey('second')),
+                ),
+                SizedBox(height: offset),
+                if (showTarget)
+                  AppSpotlightTarget(
+                    id: 'target',
+                    child: FilledButton(
+                      key: const ValueKey('target'),
+                      onPressed: () => events.add('target pressed'),
+                      child: const Text('Target'),
                     ),
-                  TextButton(
+                  ),
+                Builder(
+                  builder: (context) => TextButton(
                     key: const ValueKey('behind'),
-                    onPressed: () => events.add('behind pressed'),
+                    onPressed: () {
+                      events.add('behind pressed');
+                      showDialog<void>(
+                        context: context,
+                        builder: (_) => AlertDialog(
+                          content: AppSpotlightTarget(
+                            id: 'dialog',
+                            child: TextButton(
+                              key: const ValueKey('dialog-button'),
+                              onPressed: () => events.add('dialog pressed'),
+                              child: const Text('In dialog'),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
                     child: const Text('Behind'),
                   ),
-                ],
-              ),
-              const SizedBox(),
-            ],
-          ),
+                ),
+              ],
+            ),
+            const SizedBox(),
+          ],
         ),
       ),
     );
@@ -101,6 +149,8 @@ Future<_HarnessState> _pump(WidgetTester tester, List<String> events) async {
   return tester.state<_HarnessState>(find.byType(_Harness));
 }
 
+const _card = ValueKey('app-coach-card');
+
 void main() {
   testWidgets('the target takes the press, everything else is veiled', (
     tester,
@@ -115,7 +165,30 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('target')));
     await tester.pumpAndSettle();
     expect(events, ['used', 'target pressed']);
-    expect(find.byKey(const ValueKey('app-coach-card')), findsNothing);
+    expect(find.byKey(_card), findsNothing);
+  });
+
+  testWidgets('a target inside a dialog is highlighted above it', (
+    tester,
+  ) async {
+    final events = <String>[];
+    final harness = await _pump(tester, events);
+    await tester.tap(find.byKey(const ValueKey('behind')));
+    await tester.pumpAndSettle();
+    harness.set(() {
+      harness.target = 'dialog';
+      harness.active = true;
+    });
+    await tester.pumpAndSettle();
+    expect(harness.spotlight.shows('dialog'), isTrue);
+    // The page under the dialog is not a target while the dialog is up.
+    expect(harness.spotlight.shows('target'), isFalse);
+    final card = tester.getRect(find.byKey(_card));
+    final target = tester.getRect(find.byKey(const ValueKey('dialog-button')));
+    expect(card.overlaps(target), isFalse);
+    await tester.tap(find.byKey(const ValueKey('dialog-button')));
+    await tester.pumpAndSettle();
+    expect(events, ['behind pressed', 'used', 'dialog pressed']);
   });
 
   testWidgets('a moved target is followed and the card avoids it', (
@@ -129,7 +202,7 @@ void main() {
       harness.set(() => harness.offset = offset);
       await tester.pumpAndSettle();
       final target = tester.getRect(find.byKey(const ValueKey('target')));
-      final card = tester.getRect(find.byKey(const ValueKey('app-coach-card')));
+      final card = tester.getRect(find.byKey(_card));
       expect(
         find.byKey(const ValueKey('target')).hitTestable(),
         findsOneWidget,
@@ -139,9 +212,7 @@ void main() {
     expect(events, isEmpty);
   });
 
-  testWidgets('a removed or hidden target ends the spotlight once', (
-    tester,
-  ) async {
+  testWidgets('a removed or hidden target is reported once', (tester) async {
     final events = <String>[];
     final harness = await _pump(tester, events);
     harness.set(() => harness.active = true);
@@ -149,7 +220,7 @@ void main() {
     harness.set(() => harness.showTarget = false);
     await tester.pumpAndSettle();
     expect(events, ['lost']);
-    expect(find.byKey(const ValueKey('app-coach-card')), findsNothing);
+    expect(find.byKey(_card), findsNothing);
 
     harness.set(() {
       harness.showTarget = true;
@@ -160,6 +231,56 @@ void main() {
     harness.set(() => harness.hidden = true);
     await tester.pumpAndSettle();
     expect(events, ['lost', 'lost']);
+  });
+
+  testWidgets('a field step focuses the field and keeps the form reachable', (
+    tester,
+  ) async {
+    final events = <String>[];
+    final harness = await _pump(tester, events);
+    harness.set(() {
+      harness.target = 'field';
+      harness.focus = AppSpotlightFocus.target;
+      harness.reachable = {'field', 'second'};
+      harness.above = true;
+      harness.top = 400;
+      harness.active = true;
+    });
+    await tester.pumpAndSettle();
+    // Above the field: the next field below stays free.
+    expect(
+      tester.getRect(find.byKey(_card)).bottom,
+      lessThanOrEqualTo(
+        tester.getRect(find.byKey(const ValueKey('field'))).top,
+      ),
+    );
+    expect(harness.field.hasFocus, isTrue);
+    expect(harness.spotlight.focusedTarget, 'field');
+    await tester.enterText(find.byKey(const ValueKey('field')), 'typed');
+    expect(find.text('typed'), findsOneWidget);
+    // The other field takes a tap; the plain button does not.
+    expect(find.byKey(const ValueKey('second')).hitTestable(), findsOneWidget);
+    expect(find.byKey(const ValueKey('behind')).hitTestable(), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('second')));
+    await tester.pump();
+    expect(harness.spotlight.focusedTarget, 'second');
+    expect(harness.spotlight.focusTarget('field'), isTrue);
+    await tester.pump();
+    expect(harness.spotlight.focusedTarget, 'field');
+  });
+
+  testWidgets('a docked note leaves the whole app usable', (tester) async {
+    final events = <String>[];
+    final harness = await _pump(tester, events);
+    harness.set(() {
+      harness.veil = false;
+      harness.focus = AppSpotlightFocus.keep;
+      harness.active = true;
+    });
+    await tester.pumpAndSettle();
+    expect(find.byKey(_card), findsOneWidget);
+    expect(find.byKey(const ValueKey('behind')).hitTestable(), findsOneWidget);
+    expect(find.byKey(const ValueKey('target')).hitTestable(), findsOneWidget);
   });
 
   testWidgets('focus moves into the card and returns after Escape', (
@@ -187,22 +308,7 @@ void main() {
     expect(harness.field.hasFocus, isTrue);
   });
 
-  testWidgets('system Back dismisses instead of leaving the route', (
-    tester,
-  ) async {
-    final events = <String>[];
-    final harness = await _pump(tester, events);
-    harness.set(() => harness.active = true);
-    await tester.pumpAndSettle();
-    expect(await tester.binding.handlePopRoute(), isTrue);
-    await tester.pumpAndSettle();
-    expect(events, ['dismiss']);
-    expect(find.byKey(const ValueKey('target')), findsOneWidget);
-  });
-
-  testWidgets('screen readers get the card, not the veiled page', (
-    tester,
-  ) async {
+  testWidgets('screen readers get the card with its heading', (tester) async {
     final semantics = tester.ensureSemantics();
     List<String> labels() {
       final found = <String>[];
@@ -224,10 +330,8 @@ void main() {
 
     final events = <String>[];
     final harness = await _pump(tester, events);
-    expect(labels(), contains('Behind'));
     harness.set(() => harness.active = true);
     await tester.pumpAndSettle();
-    expect(labels(), isNot(contains('Behind')));
     expect(labels(), containsAll(['Guide', 'Title', 'Message', 'Next']));
     semantics.dispose();
   });

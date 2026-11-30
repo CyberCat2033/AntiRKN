@@ -46,6 +46,7 @@ import 'vpn/vpn_controller.dart';
 import 'vpn/users_page.dart';
 import 'onboarding/onboarding_controller.dart';
 import 'onboarding/onboarding_guide.dart';
+import 'onboarding/onboarding_route.dart';
 import 'update/app_update_controller.dart';
 import 'update/app_update_platform.dart';
 import 'update/app_update_view.dart';
@@ -93,6 +94,10 @@ class ShellPlacement {
 
   /// The open settings page; null is the settings menu.
   String? settingsPage;
+
+  /// The guide's progress: a cloud copy received after signing in reopens
+  /// the shell, and the guide continues there.
+  GuideProgress? guide;
 }
 
 /// Why VPN work cannot use [target]'s server through [session] right now,
@@ -583,6 +588,9 @@ class _AntiRknAppState extends State<AntiRknApp> {
   late final ComponentUpdatesController _updates;
   AppUpdateController? _appUpdates;
   bool _disposed = false;
+
+  /// The guide's coach marks above every route, dialogs included.
+  final _spotlight = AppSpotlightController();
   @override
   void initState() {
     super.initState();
@@ -609,6 +617,7 @@ class _AntiRknAppState extends State<AntiRknApp> {
   @override
   void dispose() {
     _disposed = true;
+    _spotlight.dispose();
     _updates.dispose();
     _appUpdates?.dispose();
     super.dispose();
@@ -638,14 +647,18 @@ class _AntiRknAppState extends State<AntiRknApp> {
     builder: (context, _) => _appThemes(
       (light, dark) => MaterialApp(
         navigatorKey: _navigatorKey,
-        builder: (context, child) => Listener(
-          behavior: HitTestBehavior.translucent,
-          onPointerDown: (event) {
-            if ((event.buttons & kBackMouseButton) != 0) {
-              _navigatorKey.currentState?.maybePop();
-            }
-          },
-          child: child ?? const SizedBox.shrink(),
+        builder: (context, child) => AppSpotlight(
+          controller: _spotlight,
+          motion: _motion,
+          child: Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: (event) {
+              if ((event.buttons & kBackMouseButton) != 0) {
+                _navigatorKey.currentState?.maybePop();
+              }
+            },
+            child: child ?? const SizedBox.shrink(),
+          ),
         ),
         title: 'AntiRKN',
         debugShowCheckedModeBanner: false,
@@ -712,6 +725,7 @@ class _AntiRknAppState extends State<AntiRknApp> {
                     }),
                     onMotion: (_) {},
                     firstRunGuide: widget.firstRunGuide,
+                    spotlight: _spotlight,
                   ),
                 ),
               ),
@@ -748,12 +762,16 @@ class ManagerShell extends StatefulWidget {
     required this.onTheme,
     required this.onMotion,
     this.firstRunGuide = false,
+    this.spotlight,
     super.key,
   });
   final LanguageController languages;
 
   /// See [AntiRknApp.firstRunGuide].
   final bool firstRunGuide;
+
+  /// Shows the guide above every route; null turns the guide off.
+  final AppSpotlightController? spotlight;
   final String source;
   final Future<ImportedTemplate?> Function()? pickTemplate;
   final CoreConfigValidator? templateValidator;
@@ -802,7 +820,13 @@ class _ManagerShellState extends State<ManagerShell>
   ComponentUpdatesController? _diagnosticUpdates;
   late final IpDiagnosticsController _diagnostics;
   String _serverNameSnapshot = '';
-  late final _guide = OnboardingController(settings: widget.settings);
+  late final _guide = OnboardingController(
+    settings: widget.settings,
+    progress: widget.placement == null
+        ? null
+        : (widget.placement!.guide ??= GuideProgress()),
+  );
+  OnboardingGuide? _guideView;
   static const _icons = [Icons.dns_outlined, Icons.people_outline, Icons.tune];
 
   /// Filled variants for the selected destination, as M3 expects (UI-68).
@@ -970,6 +994,7 @@ class _ManagerShellState extends State<ManagerShell>
         _vpn!.deletePublishedFile = _publications!.deleteClientFile;
       }
     }
+    _attachGuide();
   }
 
   Future<void> _loadVpnAfterCatalog(Future<void>? catalogReady) async {
@@ -993,27 +1018,113 @@ class _ManagerShellState extends State<ManagerShell>
         !vpn.loaded) {
       return;
     }
-    final facts = _guideFacts();
+    final world = _guideWorld();
     unawaited(
-      _guide.offerOnFirstLaunch(empty: !facts.hasServers && !facts.hasClients),
+      _guide.offerOnFirstLaunch(empty: !world.hasServer && !world.hasClients),
     );
   }
 
-  OnboardingFacts _guideFacts() {
-    final vpn = _vpn;
+  /// The guide draws above every route through the app's spotlight; it
+  /// reads the app state on each change of what it depends on.
+  void _attachGuide() {
+    final spotlight = widget.spotlight;
+    if (spotlight == null) return;
+    final view = _guideView = OnboardingGuide(
+      controller: _guide,
+      spotlight: spotlight,
+      world: _guideWorld,
+      onRestore: () => _hasBackups ? _restoreFromGuide : null,
+      formChanges: () {
+        final session = _catalog?.selected;
+        return session == null
+            ? null
+            : Listenable.merge([
+                session.host,
+                session.username,
+                session.password,
+                session,
+              ]);
+      },
+      filled: (field) {
+        final session = _catalog?.selected;
+        if (session == null) return true;
+        return switch (field) {
+          GuideTargets.host => session.host.text.trim().isNotEmpty,
+          GuideTargets.user => session.username.text.trim().isNotEmpty,
+          GuideTargets.password => session.password.text.isNotEmpty,
+          GuideTargets.key => session.keyName != null,
+          _ => true,
+        };
+      },
+      dockInset: (context) =>
+          MediaQuery.sizeOf(context).width < AppLayout.compact ? 80 : 0,
+    );
+    spotlight.source = view.request;
+    for (final listenable in _guideSources) {
+      listenable?.addListener(spotlight.refresh);
+    }
+    spotlight.refresh();
+  }
+
+  List<Listenable?> get _guideSources => [
+    _guide,
+    _catalog,
+    _vpn,
+    widget.autoSync,
+    _publications,
+  ];
+
+  void _detachGuide() {
+    final spotlight = widget.spotlight;
+    if (spotlight == null || _guideView == null) return;
+    for (final listenable in _guideSources) {
+      listenable?.removeListener(spotlight.refresh);
+    }
+    if (spotlight.source == _guideView!.request) spotlight.source = null;
+    spotlight.refresh();
+  }
+
+  GuideWorld _guideWorld() {
+    final spotlight = widget.spotlight;
+    final catalog = _catalog, vpn = _vpn, sync = widget.autoSync;
+    final session = catalog?.selected;
+    final runner = session?.runner;
     final workspace = vpn != null && vpn.loaded ? vpn.workspace : null;
-    return (
-      hasServers: _catalog?.servers.isNotEmpty ?? false,
-      hasClients: workspace?.users.any((user) => !user.deleted) ?? false,
+    return GuideWorld(
+      shows: (id) => spotlight?.shows(id) ?? false,
+      destination: _index,
+      focused: spotlight?.focusedTarget,
+      accountAvailable: widget.googleAccount?.supported == true && sync != null,
+      signedIn: sync?.account != null,
+      syncWorking:
+          sync?.phase == AutoSyncPhase.syncing ||
+          sync?.phase == AutoSyncPhase.waiting,
+      hasServer:
+          (catalog?.servers.isNotEmpty ?? false) ||
+          (session?.hasSavedProfile ?? false),
+      server: session == null || runner == null
+          ? null
+          : (
+              saved: session.hasSavedProfile,
+              busy: session.busy,
+              connected: session.stage == SshStage.connected,
+              error: session.error != null,
+              challenge: session.challenge != null,
+              privileges: session.showPrivilegePrompt,
+              runnerReady: runner.installed,
+              installing:
+                  runner.queuedInstalls.contains('panel') ||
+                  (runner.hasUnfinishedJob && !runner.panelDetected),
+              panelDetected: runner.panelDetected,
+              auth: session.authMethod,
+            ),
       hasProtocols:
           workspace != null && clientAccessProtocols(workspace).isNotEmpty,
+      vpnWorking: vpn?.hasRunning ?? false,
+      publicationAvailable: _publications != null,
+      publicationReady: _publications?.settings != null,
+      hasClients: workspace?.users.any((user) => !user.deleted) ?? false,
     );
-  }
-
-  /// Opens the page of guide step [step]: the step is the destination.
-  void _showGuideStep(int step) {
-    if (step != _index) _navigate(step);
-    if (step == 2) _settingsKey.currentState?.showRoot();
   }
 
   /// From the offer: the regular restore on the Backups page.
@@ -1126,6 +1237,7 @@ class _ManagerShellState extends State<ManagerShell>
 
   @override
   void dispose() {
+    _detachGuide();
     _guide.dispose();
     _diagnostics.removeListener(_shellChanged);
     _diagnostics.dispose();
@@ -1332,6 +1444,7 @@ class _ManagerShellState extends State<ManagerShell>
     }
     widget.placement?.destination = value;
     setState(() => _index = value);
+    widget.spotlight?.refresh();
   }
 
   /// A top-level page under its own title row, as in Settings: the row sits
@@ -1397,8 +1510,20 @@ class _ManagerShellState extends State<ManagerShell>
             canPop:
                 !_applyingSync &&
                 !_diagnostics.busy &&
+                _guide.phase != OnboardingPhase.invite &&
+                _guide.phase != OnboardingPhase.tour &&
                 !(_index < 2 && _selection.active),
             onPopInvokedWithResult: (didPop, _) {
+              // Back steps out of the guide first: the offer closes, a
+              // running guide pauses.
+              if (!didPop && _guide.phase == OnboardingPhase.invite) {
+                _guide.close(OnboardingOutcome.skipped);
+                return;
+              }
+              if (!didPop && _guide.phase == OnboardingPhase.tour) {
+                _guide.pause();
+                return;
+              }
               if (!didPop && _diagnostics.busy) _diagnostics.stop();
               if (!didPop &&
                   !_applyingSync &&
@@ -1407,17 +1532,12 @@ class _ManagerShellState extends State<ManagerShell>
                 _selection.exit();
               }
             },
-            child: OnboardingGuide(
-              controller: _guide,
-              facts: _guideFacts,
-              dependencies: [_catalog, _vpn],
-              onShowStep: _showGuideStep,
-              onRestore: _hasBackups ? _restoreFromGuide : null,
-              motion: widget.motion,
-              child: Scaffold(
-                bottomNavigationBar: rail
-                    ? null
-                    : NavigationBar(
+            child: Scaffold(
+              bottomNavigationBar: rail
+                  ? null
+                  : AppSpotlightTarget(
+                      id: GuideTargets.navigation,
+                      child: NavigationBar(
                         selectedIndex: _index,
                         onDestinationSelected: _diagnostics.busy
                             ? null
@@ -1431,21 +1551,24 @@ class _ManagerShellState extends State<ManagerShell>
                             ),
                         ],
                       ),
-                body: DesktopBackGesture(
-                  canGoBack: () =>
-                      !_applyingSync &&
-                      (Navigator.of(context).canPop() ||
-                          _index == 0 && _catalog?.selectedId != null ||
-                          _index == 2 &&
-                              (_settingsKey.currentState?.canGoBack ?? false) ||
-                          _index < 2 && _selection.active),
-                  onBack: () => Navigator.of(context).maybePop(),
-                  motion: widget.motion,
-                  child: SafeArea(
-                    child: Row(
-                      children: [
-                        if (rail)
-                          NavigationRail(
+                    ),
+              body: DesktopBackGesture(
+                canGoBack: () =>
+                    !_applyingSync &&
+                    (Navigator.of(context).canPop() ||
+                        _index == 0 && _catalog?.selectedId != null ||
+                        _index == 2 &&
+                            (_settingsKey.currentState?.canGoBack ?? false) ||
+                        _index < 2 && _selection.active),
+                onBack: () => Navigator.of(context).maybePop(),
+                motion: widget.motion,
+                child: SafeArea(
+                  child: Row(
+                    children: [
+                      if (rail)
+                        AppSpotlightTarget(
+                          id: GuideTargets.navigation,
+                          child: NavigationRail(
                             selectedIndex: _index,
                             extended: constraints.maxWidth >= AppLayout.large,
                             labelType: constraints.maxWidth >= AppLayout.large
@@ -1463,220 +1586,212 @@ class _ManagerShellState extends State<ManagerShell>
                                 ),
                             ],
                           ),
-                        Expanded(
-                          key: ValueKey('content'),
-                          child: AppPageSwitch(
-                            motion: widget.motion,
-                            index: _index,
-                            children: [
-                              if (_catalog != null)
-                                ServerCatalog(
-                                  controller: _catalog!,
-                                  diagnostics: _diagnostics,
-                                  selection: _serverSelection,
-                                  motion: widget.motion,
-                                  vpn: _vpn,
-                                  cacheRefresh: _cacheRefresh,
-                                  header: _catalogHeader(labels[0]),
-                                )
-                              else
-                                _withHeader(
-                                  labels[0],
-                                  _sshController != null
-                                      ? NetworkWorkbench(
-                                          controller: _networkController,
-                                          motion: widget.motion,
-                                          ssh: _sshController,
-                                        )
-                                      : Center(child: Text(l.noServers)),
-                                ),
-                              // The clients page carries its own header: its
-                              // add and menu actions belong to its state.
-                              _vpn != null
-                                  ? UsersPage(
-                                      controller: _vpn!,
-                                      title: labels[1],
-                                      traffic: _traffic,
-                                      selection: _clientSelection,
-                                      publications: _publications,
-                                      serverName: (id) =>
-                                          _catalog?.serverDisplayName(id) ?? id,
-                                      exporter: SystemProfileExporter(),
-                                      motion: widget.motion,
-                                      onOpenServer: (id) {
-                                        _navigate(0);
-                                        _catalog?.select(id);
-                                      },
-                                    )
-                                  : _withHeader(
-                                      labels[1],
-                                      Center(child: Text(l.vpnNoUsers)),
-                                    ),
-                              SettingsHub(
-                                key: _settingsKey,
-                                motion: widget.motion,
-                                initialId: widget.placement?.settingsPage,
-                                onOpened: (id) =>
-                                    widget.placement?.settingsPage = id,
-                                footer: AppSettingsSection(
-                                  title: l.onboardingSettingsSection,
-                                  child: ListTile(
-                                    key: const ValueKey('settings-onboarding'),
-                                    leading: const Icon(Icons.tour_outlined),
-                                    title: Text(l.onboardingTitle),
-                                    subtitle: Text(l.onboardingSettingsHelp),
-                                    onTap: () {
-                                      _showGuideStep(0);
-                                      _guide.start();
-                                    },
-                                  ),
-                                ),
-                                error: widget.settingsError
-                                    ? AppNotice(
-                                        message: l.settingsSaveError,
-                                        error: true,
-                                      )
-                                    : null,
-                                statusDestinationId: 'sync',
-                                status: widget.autoSync == null
-                                    ? null
-                                    : ListenableBuilder(
-                                        listenable: widget.autoSync!,
-                                        builder: (context, _) => ListTile(
-                                          leading: const Icon(
-                                            Icons.cloud_done_outlined,
-                                          ),
-                                          title: Text(l.uiSynchronization),
-                                          trailing: const Icon(
-                                            Icons.chevron_right,
-                                          ),
-                                          subtitle: Text(
-                                            syncStatusLabel(
-                                              l,
-                                              widget.autoSync!,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                destinations: [
-                                  SettingsDestination(
-                                    id: 'interface',
-                                    title: l.uiInterface,
-                                    subtitle:
-                                        '${switch (widget.theme) {
-                                          ThemeMode.system => l.system,
-                                          ThemeMode.light => l.light,
-                                          ThemeMode.dark => l.dark,
-                                        }} · ${switch (widget.languages.language) {
-                                          AppLanguage.system => l.languageSystem,
-                                          AppLanguage.ru => l.languageRussian,
-                                          AppLanguage.en => l.languageEnglish,
-                                        }}',
-                                    icon: Icons.palette_outlined,
-                                    content: AppearanceSettings(
-                                      languages: widget.languages,
-                                      theme: widget.theme,
-                                      motion: widget.motion,
-                                      onTheme: widget.onTheme,
-                                      onMotion: widget.onMotion,
-                                    ),
-                                  ),
-                                  if (widget.googleAccount?.supported == true)
-                                    SettingsDestination(
-                                      id: 'sync',
-                                      title: l.uiSynchronization,
-                                      subtitle: l.uiSyncHelp,
-                                      icon: Icons.sync,
-                                      // The page title names the section
-                                      // (UI-50).
-                                      content: AppSettingsSection(
-                                        child: Column(
-                                          children: [
-                                            GoogleAccountPanel(
-                                              showTitle: false,
-                                              service: widget.googleAccount!,
-                                              sync: widget.autoSync,
-                                              beforeAccountChange:
-                                                  _publications?.suspend,
-                                              afterAccountChange: (signedIn) {
-                                                _publications?.resume();
-                                                if (signedIn) {
-                                                  _publications
-                                                      ?.accountAuthorizationChanged();
-                                                }
-                                              },
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  SettingsDestination(
-                                    id: 'profiles',
-                                    title: l.uiClientProfiles,
-                                    subtitle: l.uiClientProfilesHelp,
-                                    icon: Icons.description_outlined,
-                                    // Base YAML and its publication are two
-                                    // things: two headed groups (Profiles A).
-                                    content: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        // The row names the file, so the
-                                        // heading names what it is.
-                                        AppSettingsSection(
-                                          title: l.source,
-                                          child: TemplateSettings(
-                                            controller: _controller,
-                                            grouped: true,
-                                          ),
-                                        ),
-                                        if (_publications != null)
-                                          AppSettingsSection(
-                                            title: l.publicationDriveTitle,
-                                            child: PublicationSettingsPanel(
-                                              controller: _publications!,
-                                              showTitle: false,
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                  if (_hasBackups)
-                                    SettingsDestination(
-                                      id: 'backup',
-                                      title: l.backupTitle,
-                                      subtitle: l.uiBackupHelp,
-                                      icon: Icons.history,
-                                      content: BackupPanel(
-                                        store: widget.backups!,
-                                        files: widget.backupFiles!,
-                                        onRestored: widget.onRestored!,
-                                        canRestore: _canReplace,
-                                      ),
-                                    ),
-                                  SettingsDestination(
-                                    id: 'updates',
-                                    title: l.uiUpdatesShort,
-                                    subtitle: l.uiUpdatesHelp,
-                                    icon: Icons.system_update_alt,
-                                    content: const AppUpdateSettings(),
-                                  ),
-                                  SettingsDestination(
-                                    id: 'about',
-                                    title: l.uiAbout,
-                                    subtitle: l.uiAboutHelp,
-                                    icon: Icons.info_outline,
-                                    content: AboutSettings(
-                                      motion: widget.motion,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
                         ),
-                      ],
-                    ),
+                      Expanded(
+                        key: ValueKey('content'),
+                        child: AppPageSwitch(
+                          motion: widget.motion,
+                          index: _index,
+                          children: [
+                            if (_catalog != null)
+                              ServerCatalog(
+                                controller: _catalog!,
+                                diagnostics: _diagnostics,
+                                selection: _serverSelection,
+                                motion: widget.motion,
+                                vpn: _vpn,
+                                cacheRefresh: _cacheRefresh,
+                                header: _catalogHeader(labels[0]),
+                              )
+                            else
+                              _withHeader(
+                                labels[0],
+                                _sshController != null
+                                    ? NetworkWorkbench(
+                                        controller: _networkController,
+                                        motion: widget.motion,
+                                        ssh: _sshController,
+                                      )
+                                    : Center(child: Text(l.noServers)),
+                              ),
+                            // The clients page carries its own header: its
+                            // add and menu actions belong to its state.
+                            _vpn != null
+                                ? UsersPage(
+                                    controller: _vpn!,
+                                    title: labels[1],
+                                    traffic: _traffic,
+                                    selection: _clientSelection,
+                                    publications: _publications,
+                                    serverName: (id) =>
+                                        _catalog?.serverDisplayName(id) ?? id,
+                                    exporter: SystemProfileExporter(),
+                                    motion: widget.motion,
+                                    onOpenServer: (id) {
+                                      _navigate(0);
+                                      _catalog?.select(id);
+                                    },
+                                  )
+                                : _withHeader(
+                                    labels[1],
+                                    Center(child: Text(l.vpnNoUsers)),
+                                  ),
+                            SettingsHub(
+                              key: _settingsKey,
+                              motion: widget.motion,
+                              initialId: widget.placement?.settingsPage,
+                              onOpened: (id) =>
+                                  widget.placement?.settingsPage = id,
+                              footer: AppSettingsSection(
+                                title: l.onboardingSettingsSection,
+                                child: ListTile(
+                                  key: const ValueKey('settings-onboarding'),
+                                  leading: const Icon(Icons.tour_outlined),
+                                  title: Text(l.onboardingTitle),
+                                  subtitle: Text(l.onboardingSettingsHelp),
+                                  onTap: _guide.start,
+                                ),
+                              ),
+                              error: widget.settingsError
+                                  ? AppNotice(
+                                      message: l.settingsSaveError,
+                                      error: true,
+                                    )
+                                  : null,
+                              statusDestinationId: 'sync',
+                              status: widget.autoSync == null
+                                  ? null
+                                  : ListenableBuilder(
+                                      listenable: widget.autoSync!,
+                                      builder: (context, _) => ListTile(
+                                        leading: const Icon(
+                                          Icons.cloud_done_outlined,
+                                        ),
+                                        title: Text(l.uiSynchronization),
+                                        trailing: const Icon(
+                                          Icons.chevron_right,
+                                        ),
+                                        subtitle: Text(
+                                          syncStatusLabel(l, widget.autoSync!),
+                                        ),
+                                      ),
+                                    ),
+                              destinations: [
+                                SettingsDestination(
+                                  id: 'interface',
+                                  title: l.uiInterface,
+                                  subtitle:
+                                      '${switch (widget.theme) {
+                                        ThemeMode.system => l.system,
+                                        ThemeMode.light => l.light,
+                                        ThemeMode.dark => l.dark,
+                                      }} · ${switch (widget.languages.language) {
+                                        AppLanguage.system => l.languageSystem,
+                                        AppLanguage.ru => l.languageRussian,
+                                        AppLanguage.en => l.languageEnglish,
+                                      }}',
+                                  icon: Icons.palette_outlined,
+                                  content: AppearanceSettings(
+                                    languages: widget.languages,
+                                    theme: widget.theme,
+                                    motion: widget.motion,
+                                    onTheme: widget.onTheme,
+                                    onMotion: widget.onMotion,
+                                  ),
+                                ),
+                                if (widget.googleAccount?.supported == true)
+                                  SettingsDestination(
+                                    id: 'sync',
+                                    title: l.uiSynchronization,
+                                    subtitle: l.uiSyncHelp,
+                                    icon: Icons.sync,
+                                    // The page title names the section
+                                    // (UI-50).
+                                    content: AppSettingsSection(
+                                      child: Column(
+                                        children: [
+                                          GoogleAccountPanel(
+                                            showTitle: false,
+                                            service: widget.googleAccount!,
+                                            sync: widget.autoSync,
+                                            beforeAccountChange:
+                                                _publications?.suspend,
+                                            afterAccountChange: (signedIn) {
+                                              _publications?.resume();
+                                              if (signedIn) {
+                                                _publications
+                                                    ?.accountAuthorizationChanged();
+                                              }
+                                            },
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                SettingsDestination(
+                                  id: 'profiles',
+                                  title: l.uiClientProfiles,
+                                  subtitle: l.uiClientProfilesHelp,
+                                  icon: Icons.description_outlined,
+                                  // Base YAML and its publication are two
+                                  // things: two headed groups (Profiles A).
+                                  content: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      // The row names the file, so the
+                                      // heading names what it is.
+                                      AppSettingsSection(
+                                        title: l.source,
+                                        child: TemplateSettings(
+                                          controller: _controller,
+                                          grouped: true,
+                                        ),
+                                      ),
+                                      if (_publications != null)
+                                        AppSettingsSection(
+                                          title: l.publicationDriveTitle,
+                                          child: PublicationSettingsPanel(
+                                            controller: _publications!,
+                                            showTitle: false,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                if (_hasBackups)
+                                  SettingsDestination(
+                                    id: 'backup',
+                                    title: l.backupTitle,
+                                    subtitle: l.uiBackupHelp,
+                                    icon: Icons.history,
+                                    content: BackupPanel(
+                                      store: widget.backups!,
+                                      files: widget.backupFiles!,
+                                      onRestored: widget.onRestored!,
+                                      canRestore: _canReplace,
+                                    ),
+                                  ),
+                                SettingsDestination(
+                                  id: 'updates',
+                                  title: l.uiUpdatesShort,
+                                  subtitle: l.uiUpdatesHelp,
+                                  icon: Icons.system_update_alt,
+                                  content: const AppUpdateSettings(),
+                                ),
+                                SettingsDestination(
+                                  id: 'about',
+                                  title: l.uiAbout,
+                                  subtitle: l.uiAboutHelp,
+                                  icon: Icons.info_outline,
+                                  content: AboutSettings(motion: widget.motion),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
