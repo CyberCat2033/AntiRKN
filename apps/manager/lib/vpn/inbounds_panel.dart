@@ -1331,16 +1331,21 @@ class _InboundFormState extends State<InboundForm> {
               if (!tls) ...[
                 // A failed scan is a quiet field error, not the loudest
                 // element of the form.
-                field(
-                  'target',
-                  l.vpnTarget,
-                  error: scanFailed ? l.realityScanFailed : null,
+                AppSpotlightTarget(
+                  id: 'vpn-inbound-target',
+                  filled: fields['target']!.text.trim().isNotEmpty,
+                  child: field(
+                    'target',
+                    l.vpnTarget,
+                    error: scanFailed ? l.realityScanFailed : null,
+                  ),
                 ),
                 AppFormActionRow(
                   actions: [
                     if (widget.findTarget != null)
                       AppFormAction(
                         buttonKey: const ValueKey('vpn-reality-find'),
+                        spotlight: 'vpn-reality-find',
                         icon: Icons.travel_explore,
                         label: l.realitySearchFind,
                         tooltip: l.realitySearchFindHelp,

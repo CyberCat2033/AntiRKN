@@ -23,6 +23,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The guide now walks through filling in the VLESS inbound: without a REALITY target it could not be saved, yet the hint said the fields could stay as they were. It highlights Find, then Start search and Use on the best site found; your own address can be typed in the field. At the publication stage the hint no longer sends you back and forth between the Settings menu and Client profiles: it highlights the Profile publication row and, once publication is on, Close.
+- The guide opened from Settings continues from the stage where it was closed, and a finished guide starts over instead of jumping to a stage this device has not reached. Skip stage moves on to the next stage; the close button in the hint's corner ends the guide. If the app closed in the middle of the guide, the next launch shows the paused note.
+- The invitation to the guide is redesigned: an icon, a short text about the stages and two buttons, Not now and Start. The I have a backup button is gone. Hint buttons wrap into rows instead of a column, so the hint covers less of the form.
 - The first-run guide's "Open Servers / Clients / Settings" steps outline the section to tap, not the whole navigation bar or rail; keyboard focus lands on that section.
 - The first-run guide no longer leaves server steps (connect, sudo, host key, VLESS) without a highlight when you are in another section or on another page of the server: it points at Servers or at Back first. On a settings page other than Sync, the account step points at Back.
 - The guide walks the 3x-ui panel sign-in field by field (login, password, Connect) instead of outlining the whole dialog. On the changed host key card nothing is focused in advance, so Enter does not trust the new key.

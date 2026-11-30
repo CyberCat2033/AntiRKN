@@ -379,11 +379,16 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
 
   Widget _progress(AppLocalizations l) {
     final s = c.state;
-    final start = FilledButton.icon(
-      key: const ValueKey('reality-search-start'),
-      onPressed: c.running || plan == null ? null : () => c.start(plan!),
-      icon: const Icon(Icons.travel_explore),
-      label: Text(s == null ? l.realitySearchStart : l.realitySearchRestart),
+    final ready = !c.running && plan != null;
+    final start = AppSpotlightTarget(
+      // A disabled button is no step for a guide to point at.
+      id: ready ? 'reality-search-start' : 'reality-search-start-off',
+      child: FilledButton.icon(
+        key: const ValueKey('reality-search-start'),
+        onPressed: ready ? () => c.start(plan!) : null,
+        icon: const Icon(Icons.travel_explore),
+        label: Text(s == null ? l.realitySearchStart : l.realitySearchRestart),
+      ),
     );
     if (s == null) {
       return Padding(
@@ -450,16 +455,25 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
       step: total > 0 ? '${s.processed}/$total' : null,
       status: status,
       actions: [
-        OutlinedButton(
-          key: const ValueKey('reality-search-stop'),
-          onPressed: c.stop,
-          child: Text(l.realitySearchStop),
+        AppSpotlightTarget(
+          id: 'reality-search-stop',
+          child: OutlinedButton(
+            key: const ValueKey('reality-search-stop'),
+            onPressed: c.stop,
+            child: Text(l.realitySearchStop),
+          ),
         ),
       ],
     );
   }
 
-  Widget _card(AppLocalizations l, RealityCandidate candidate, bool wide) {
+  /// [first]: the best suitable site, the one the guide points at.
+  Widget _card(
+    AppLocalizations l,
+    RealityCandidate candidate,
+    bool wide, {
+    bool first = false,
+  }) {
     final theme = Theme.of(context);
     final reasons = [
       for (final r in _cardReasons)
@@ -550,10 +564,15 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
               ),
               if (candidate.suitable) ...[
                 const SizedBox(height: 8),
-                FilledButton.tonal(
-                  key: ValueKey('reality-use-${candidate.target.key}'),
-                  onPressed: () => _use(candidate),
-                  child: Text(l.realitySearchUse),
+                AppSpotlightTarget(
+                  id: first
+                      ? 'reality-use-first'
+                      : 'reality-use-${candidate.target.key}',
+                  child: FilledButton.tonal(
+                    key: ValueKey('reality-use-${candidate.target.key}'),
+                    onPressed: () => _use(candidate),
+                    child: Text(l.realitySearchUse),
+                  ),
                 ),
               ],
             ],
@@ -855,7 +874,7 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
     return [
       if (best.isNotEmpty) ...[
         AppSectionHeading(title: l.realitySearchRecommended),
-        for (final x in best) _card(l, x, wide),
+        for (final x in best) _card(l, x, wide, first: x == best.first),
       ] else if (s.phase == RealitySearchPhase.done)
         AppEmptyState(
           title: l.realitySearchNothing,
@@ -884,7 +903,11 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
                   onPressed: () => Navigator.of(context).maybePop(),
                   icon: const Icon(Icons.arrow_back),
                 ),
-                title: Text(l.realitySearchTitle),
+                // Tells a guide that the search is open.
+                title: AppSpotlightTarget(
+                  id: 'reality-search',
+                  child: Text(l.realitySearchTitle),
+                ),
                 actions: [
                   if (c.candidates.isNotEmpty)
                     AppMoreMenu(

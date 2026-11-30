@@ -2531,6 +2531,7 @@ class AppFormAction extends StatelessWidget {
     this.busy = false,
     this.tooltip,
     this.buttonKey,
+    this.spotlight,
     super.key,
   });
   final IconData icon;
@@ -2541,6 +2542,9 @@ class AppFormAction extends StatelessWidget {
   final bool busy;
   final String? tooltip;
   final Key? buttonKey;
+
+  /// The [AppSpotlightTarget.id] a guide highlights this action by.
+  final Object? spotlight;
 
   @override
   Widget build(BuildContext context) =>
@@ -2560,6 +2564,9 @@ class AppFormAction extends StatelessWidget {
     );
     if (tooltip case final message?) {
       button = Tooltip(message: message, child: button);
+    }
+    if (spotlight case final id?) {
+      button = AppSpotlightTarget(id: id, child: button);
     }
     return button;
   }
@@ -4117,6 +4124,10 @@ class AppSpotlightController extends ChangeNotifier {
   /// the current route.
   bool shows(Object id) => _host?._targets[id]?.isNotEmpty ?? false;
 
+  /// Whether field target [id] holds a value ([AppSpotlightTarget.filled]);
+  /// null when it is not on screen or is not a field.
+  bool? filled(Object id) => _host?._targets[id]?.lastOrNull?.widget.filled;
+
   /// Focuses the first focusable control inside target [id]; false when it
   /// is not on screen or holds nothing focusable.
   bool focusTarget(Object id) => _host?._focusTarget(id) ?? false;
@@ -4162,10 +4173,15 @@ class AppSpotlightTarget extends StatefulWidget {
     required this.id,
     required this.child,
     this.part = false,
+    this.filled,
     super.key,
   });
   final Object id;
   final Widget child;
+
+  /// A field's target: whether it holds a value, for a guide that waits
+  /// for it ([AppSpotlightController.filled]); null for other controls.
+  final bool? filled;
 
   /// The child is one piece of a control built elsewhere (the icon and the
   /// label of a navigation rail destination): the highlight covers all the
@@ -4509,8 +4525,14 @@ class _AppSpotlightState extends State<AppSpotlight> {
               },
               child: widget.child,
             ),
+            // Its own overlay: the card sits above the navigator, and the
+            // tooltips of its buttons need one.
             if (request != null)
-              Positioned.fill(child: RepaintBoundary(child: _overlay(request))),
+              Positioned.fill(
+                child: RepaintBoundary(
+                  child: Overlay.wrap(child: _overlay(request)),
+                ),
+              ),
           ],
         ),
       ),
@@ -4555,6 +4577,12 @@ class _AppSpotlightTargetState extends State<AppSpotlightTarget> {
   void didUpdateWidget(AppSpotlightTarget oldWidget) {
     super.didUpdateWidget(oldWidget);
     _attach();
+    // The guide may wait for this field: let it read again.
+    if (oldWidget.filled != widget.filled && _scope != null) {
+      _scope!
+        .._targetsChanged = true
+        .._schedule();
+    }
   }
 
   @override
@@ -4757,6 +4785,9 @@ class AppCoachCard extends StatelessWidget {
     this.step,
     this.steps,
     this.progress,
+    this.icon,
+    this.onClose,
+    this.closeTooltip,
     this.semanticsLabel,
     super.key,
   });
@@ -4767,6 +4798,13 @@ class AppCoachCard extends StatelessWidget {
   final int? step, steps;
   final String? progress;
 
+  /// An offer's icon above a centred title, as in an M3 dialog.
+  final IconData? icon;
+
+  /// A close button in the card's top corner, named by [closeTooltip].
+  final VoidCallback? onClose;
+  final String? closeTooltip;
+
   /// Names the card for screen readers.
   final String? semanticsLabel;
 
@@ -4774,7 +4812,27 @@ class AppCoachCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final step = this.step, steps = this.steps;
+    final step = this.step, steps = this.steps, icon = this.icon;
+    final indicator = step != null && steps != null;
+    final close = onClose == null
+        ? null
+        : IconButton(
+            key: const ValueKey('app-coach-close'),
+            tooltip: closeTooltip,
+            onPressed: onClose,
+            icon: const Icon(Icons.close),
+          );
+    final heading = Semantics(
+      header: true,
+      liveRegion: true,
+      child: Text(
+        title,
+        textAlign: icon == null ? TextAlign.start : TextAlign.center,
+        style: icon == null
+            ? theme.textTheme.titleMedium
+            : theme.textTheme.headlineSmall,
+      ),
+    );
     return Semantics(
       container: true,
       explicitChildNodes: true,
@@ -4792,81 +4850,104 @@ class AppCoachCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppLayout.radius),
         ),
         // The text scrolls when large type needs more room than the side
-        // of the target has; the actions always stay in view.
-        child: Padding(
-          padding: const EdgeInsets.all(AppLayout.gap + 4),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Flexible(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (step != null && steps != null) ...[
-                        Wrap(
-                          spacing: AppLayout.smallGap,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            ExcludeSemantics(
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
+        // of the target has; the actions always stay in view. The close
+        // button sits in the corner, over the padding.
+        child: Stack(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(AppLayout.gap + 4),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (indicator) ...[
+                            Padding(
+                              // Room for the close button in the corner.
+                              padding: EdgeInsetsDirectional.only(
+                                end: close == null ? 0 : 36,
+                              ),
+                              child: Wrap(
+                                spacing: AppLayout.smallGap,
+                                crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
-                                  for (var i = 0; i < steps; i++)
-                                    Container(
-                                      width: 14,
-                                      height: 4,
-                                      margin: const EdgeInsetsDirectional.only(
-                                        end: 4,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: i <= step
-                                            ? scheme.primary
-                                            : scheme.outlineVariant,
-                                        borderRadius: BorderRadius.circular(2),
-                                      ),
+                                  ExcludeSemantics(
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        for (var i = 0; i < steps; i++)
+                                          Container(
+                                            width: 14,
+                                            height: 4,
+                                            margin:
+                                                const EdgeInsetsDirectional.only(
+                                                  end: 4,
+                                                ),
+                                            decoration: BoxDecoration(
+                                              color: i <= step
+                                                  ? scheme.primary
+                                                  : scheme.outlineVariant,
+                                              borderRadius:
+                                                  BorderRadius.circular(2),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (progress != null)
+                                    Text(
+                                      progress!,
+                                      style: theme.textTheme.labelMedium
+                                          ?.copyWith(
+                                            color: scheme.onSurfaceVariant,
+                                          ),
                                     ),
                                 ],
                               ),
                             ),
-                            if (progress != null)
-                              Text(
-                                progress!,
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              ),
+                            const SizedBox(height: 12),
                           ],
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-                      Semantics(
-                        header: true,
-                        liveRegion: true,
-                        child: Text(title, style: theme.textTheme.titleMedium),
+                          if (icon != null) ...[
+                            Icon(icon, size: 24, color: scheme.secondary),
+                            const SizedBox(height: AppLayout.gap),
+                          ],
+                          Padding(
+                            padding: EdgeInsetsDirectional.only(
+                              end: close != null && !indicator ? 36 : 0,
+                            ),
+                            child: heading,
+                          ),
+                          SizedBox(height: icon == null ? 6 : AppLayout.gap),
+                          Text(
+                            message,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        message,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
+                  const SizedBox(height: AppLayout.gap),
+                  // Rows rather than a column of buttons: the card stays
+                  // short and keeps the form under it in view.
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: AppLayout.smallGap,
+                    runSpacing: AppLayout.smallGap,
+                    children: actions,
+                  ),
+                ],
               ),
-              const SizedBox(height: AppLayout.gap),
-              OverflowBar(
-                alignment: MainAxisAlignment.end,
-                overflowAlignment: OverflowBarAlignment.end,
-                spacing: AppLayout.smallGap,
-                overflowSpacing: AppLayout.smallGap,
-                children: actions,
-              ),
-            ],
-          ),
+            ),
+            if (close != null)
+              PositionedDirectional(top: 4, end: 4, child: close),
+          ],
         ),
       ),
     );

@@ -10025,32 +10025,20 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingSettingsHelp.
   ///
   /// In en, this message translates to:
-  /// **'Show where to add a server and a client and where backups are'**
+  /// **'Step by step, from a server to a client\'s QR code'**
   String get onboardingSettingsHelp;
 
   /// No description provided for @onboardingInviteTitle.
   ///
   /// In en, this message translates to:
-  /// **'Show where to start?'**
+  /// **'Take the guide?'**
   String get onboardingInviteTitle;
 
   /// No description provided for @onboardingShow.
   ///
   /// In en, this message translates to:
-  /// **'Show'**
+  /// **'Start'**
   String get onboardingShow;
-
-  /// No description provided for @onboardingSkip.
-  ///
-  /// In en, this message translates to:
-  /// **'Skip'**
-  String get onboardingSkip;
-
-  /// No description provided for @onboardingHaveBackup.
-  ///
-  /// In en, this message translates to:
-  /// **'I have a backup'**
-  String get onboardingHaveBackup;
 
   /// No description provided for @onboardingNext.
   ///
@@ -10067,7 +10055,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingInviteBody.
   ///
   /// In en, this message translates to:
-  /// **'Hints lead from signing in to the QR code of your first client. You type and confirm everything yourself.'**
+  /// **'Hints lead through the stages — account, server, protocol, client — to a QR code for the phone. You type and confirm everything yourself, and any stage can be skipped.'**
   String get onboardingInviteBody;
 
   /// No description provided for @onboardingWithoutAccount.
@@ -10088,6 +10076,90 @@ abstract class AppLocalizations {
   /// **'Close the guide'**
   String get onboardingClose;
 
+  /// No description provided for @onboardingLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get onboardingLater;
+
+  /// No description provided for @onboardingSkipStage.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip stage'**
+  String get onboardingSkipStage;
+
+  /// No description provided for @onboardingInboundTargetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'A site to blend in with'**
+  String get onboardingInboundTargetTitle;
+
+  /// No description provided for @onboardingInboundFindBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The inbound cannot be saved without a REALITY target. Press “Find”: the app looks for a suitable site near the server and checks it. You can also type your own in the field.'**
+  String get onboardingInboundFindBody;
+
+  /// No description provided for @onboardingInboundTargetBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Another site\'s domain and port, for example www.example.com:443. Or press “Find”.'**
+  String get onboardingInboundTargetBody;
+
+  /// No description provided for @onboardingRealityStartTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Start the search'**
+  String get onboardingRealityStartTitle;
+
+  /// No description provided for @onboardingRealityStartBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Press “Start search”: the app checks sites near the server.'**
+  String get onboardingRealityStartBody;
+
+  /// No description provided for @onboardingRealitySearchingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Looking for a site…'**
+  String get onboardingRealitySearchingTitle;
+
+  /// No description provided for @onboardingRealitySearchingBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This takes a few minutes. The guide goes on once suitable sites are found.'**
+  String get onboardingRealitySearchingBody;
+
+  /// No description provided for @onboardingRealityUseTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a site'**
+  String get onboardingRealityUseTitle;
+
+  /// No description provided for @onboardingRealityUseBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The first one in the list fits best: press “Use”. The app puts it into the form and checks it from the server.'**
+  String get onboardingRealityUseBody;
+
+  /// No description provided for @onboardingPublicationSetupBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Press “Profile publication”.'**
+  String get onboardingPublicationSetupBody;
+
+  /// No description provided for @onboardingPublicationCloseTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Publication is on'**
+  String get onboardingPublicationCloseTitle;
+
+  /// No description provided for @onboardingPublicationCloseBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Close the window.'**
+  String get onboardingPublicationCloseBody;
+
   /// No description provided for @onboardingPausedTitle.
   ///
   /// In en, this message translates to:
@@ -10097,7 +10169,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingPausedBody.
   ///
   /// In en, this message translates to:
-  /// **'Continue when you are ready.'**
+  /// **'Continue when you are ready. A closed guide continues from here in Settings.'**
   String get onboardingPausedBody;
 
   /// No description provided for @onboardingStage.
@@ -10511,7 +10583,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingInboundSaveBody.
   ///
   /// In en, this message translates to:
-  /// **'The fields can stay as they are. After saving, the app applies the change on the server.'**
+  /// **'The other fields can stay as they are. After saving, the app applies the change on the server.'**
   String get onboardingInboundSaveBody;
 
   /// No description provided for @onboardingApplyingTitle.
@@ -10555,6 +10627,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Back to the server page'**
   String get onboardingServerBackTitle;
+
+  /// No description provided for @onboardingServerListBackTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to the list of servers'**
+  String get onboardingServerListBackTitle;
 
   /// No description provided for @onboardingBackBody.
   ///
