@@ -1288,12 +1288,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get componentsPassword => 'Panel password';
 
   @override
-  String get componentsHidePassword => 'Hide password';
-
-  @override
-  String get componentsShowPassword => 'Show password';
-
-  @override
   String componentsVerified(String time) {
     return 'API verified through SSH: $time';
   }
@@ -2482,12 +2476,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get backupPasswordMismatch =>
       'Enter at least 12 characters; both fields must match when creating a backup.';
-
-  @override
-  String get backupShowPassword => 'Show password';
-
-  @override
-  String get backupHidePassword => 'Hide password';
 
   @override
   String get backupInvalid =>
@@ -5034,9 +5022,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appUpdateDetailBuild => 'Build';
-
-  @override
-  String get appUpdateDetailCommit => 'Commit';
 
   @override
   String get appUpdateDetailFile => 'File';

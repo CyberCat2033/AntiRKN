@@ -201,9 +201,7 @@ class _BackupDialogState extends State<_BackupDialog> {
                         onPressed: c.busy
                             ? null
                             : () => setState(() => _visible = !_visible),
-                        tooltip: _visible
-                            ? l.backupHidePassword
-                            : l.backupShowPassword,
+                        tooltip: _visible ? l.hidePassword : l.showPassword,
                         icon: Icon(
                           _visible ? Icons.visibility_off : Icons.visibility,
                         ),

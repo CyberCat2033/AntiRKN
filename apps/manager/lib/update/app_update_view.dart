@@ -376,7 +376,7 @@ class _AppUpdateBody extends StatelessWidget {
         row(l.appUpdateDetailCode, code),
         if (offer != null) ...[
           row(l.appUpdateDetailBuild, '${offer.payload.build}'),
-          row(l.appUpdateDetailCommit, offer.payload.commit),
+          row(l.aboutCommit, offer.payload.commit),
         ],
         if (artifact != null) ...[
           row(l.appUpdateDetailFile, artifact.fileName),

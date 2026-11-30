@@ -2348,18 +2348,6 @@ abstract class AppLocalizations {
   /// **'Panel password'**
   String get componentsPassword;
 
-  /// No description provided for @componentsHidePassword.
-  ///
-  /// In en, this message translates to:
-  /// **'Hide password'**
-  String get componentsHidePassword;
-
-  /// No description provided for @componentsShowPassword.
-  ///
-  /// In en, this message translates to:
-  /// **'Show password'**
-  String get componentsShowPassword;
-
   /// No description provided for @componentsVerified.
   ///
   /// In en, this message translates to:
@@ -4405,18 +4393,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter at least 12 characters; both fields must match when creating a backup.'**
   String get backupPasswordMismatch;
-
-  /// No description provided for @backupShowPassword.
-  ///
-  /// In en, this message translates to:
-  /// **'Show password'**
-  String get backupShowPassword;
-
-  /// No description provided for @backupHidePassword.
-  ///
-  /// In en, this message translates to:
-  /// **'Hide password'**
-  String get backupHidePassword;
 
   /// No description provided for @backupInvalid.
   ///
@@ -8695,12 +8671,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Build'**
   String get appUpdateDetailBuild;
-
-  /// No description provided for @appUpdateDetailCommit.
-  ///
-  /// In en, this message translates to:
-  /// **'Commit'**
-  String get appUpdateDetailCommit;
 
   /// No description provided for @appUpdateDetailFile.
   ///

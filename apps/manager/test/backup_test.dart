@@ -240,4 +240,28 @@ void main() {
       expect(store.plan.disposed, isTrue);
     },
   );
+
+  testWidgets('the password toggle names both of its states', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: BackupPanel(
+            store: Store(),
+            files: Files(),
+            onRestored: () async {},
+            canRestore: () => true,
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('backup-export')));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Show password'), findsOneWidget);
+    await tester.tap(find.byTooltip('Show password'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Hide password'), findsOneWidget);
+    expect(find.byTooltip('Show password'), findsNothing);
+  });
 }

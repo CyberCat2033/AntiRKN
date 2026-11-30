@@ -1292,12 +1292,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get componentsPassword => 'Пароль панели';
 
   @override
-  String get componentsHidePassword => 'Скрыть пароль';
-
-  @override
-  String get componentsShowPassword => 'Показать пароль';
-
-  @override
   String componentsVerified(String time) {
     return 'API проверен через SSH: $time';
   }
@@ -2487,12 +2481,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get backupPasswordMismatch =>
       'Введите пароль от 12 символов; при создании оба поля должны совпадать.';
-
-  @override
-  String get backupShowPassword => 'Показать пароль';
-
-  @override
-  String get backupHidePassword => 'Скрыть пароль';
 
   @override
   String get backupInvalid =>
@@ -5052,9 +5040,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get appUpdateDetailBuild => 'Сборка';
-
-  @override
-  String get appUpdateDetailCommit => 'Коммит';
 
   @override
   String get appUpdateDetailFile => 'Файл';

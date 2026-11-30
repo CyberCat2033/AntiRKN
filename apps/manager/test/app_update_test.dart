@@ -350,6 +350,8 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('app-update-details')));
       await tester.pumpAndSettle();
       expect(find.text(AppUpdateCode.signerMismatch), findsOneWidget);
+      expect(find.text('Commit'), findsOneWidget);
+      expect(find.text('c' * 40), findsOneWidget);
       android.controller.dispose();
     });
 
