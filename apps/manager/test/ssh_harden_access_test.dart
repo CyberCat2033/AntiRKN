@@ -119,6 +119,76 @@ void main() {
       expect(connector.authentications, 1);
     },
   );
+  group('route hops', () {
+    late RouteRepository repository;
+    late FakeConnector connector;
+    late SshController c;
+    final target = profile('target', jump: 'b');
+    setUp(() {
+      repository = RouteRepository();
+      repository.add(profile('a'));
+      repository.add(profile('b', jump: 'a'));
+      connector = FakeConnector();
+      c = controller(FakeVault(), connector, repository: repository);
+      addTearDown(c.dispose);
+      addTearDown(c.network.dispose);
+    });
+    bool locked() => repository.vaults.values.every((v) => !v.isUnlocked);
+
+    test('both hops are read in route order and closed afterwards', () async {
+      final connection = await c.openHardenConnection(
+        target,
+        CancellationToken(),
+      );
+      connection.close();
+      expect(connector.lastJumps.map((p) => p.id), ['a', 'b']);
+      expect(repository.opened, ['a', 'b']);
+      expect(locked(), isTrue);
+    });
+    test('a failure on the second hop closes the first vault', () async {
+      repository.vaults['b']!.saved = null;
+      await expectLater(
+        c.openHardenConnection(target, CancellationToken()),
+        throwsA(
+          isA<SshFailure>().having(
+            (e) => e.issue,
+            'issue',
+            SshIssue.invalidJumpRoute,
+          ),
+        ),
+      );
+      expect(repository.opened, ['a', 'b']);
+      expect(connector.calls, 0);
+      expect(locked(), isTrue);
+    });
+    test('a route changed between the reads is refused', () async {
+      repository.vaults['b']!.saved = profile('b', jump: 'other');
+      await expectLater(
+        c.openHardenConnection(target, CancellationToken()),
+        throwsA(isA<SshFailure>()),
+      );
+      expect(connector.calls, 0);
+      expect(locked(), isTrue);
+    });
+    test('a cancelled verification connects nothing and closes', () async {
+      final token = CancellationToken()..cancel();
+      await expectLater(
+        c.openHardenConnection(target, token),
+        throwsA(anything),
+      );
+      expect(connector.calls, 0);
+      expect(locked(), isTrue);
+    });
+    test('the wizard refuses a hop without a known host key', () async {
+      repository.vaults['a']!.saved = profile('a').withHostKey(null);
+      await expectLater(
+        c.openHardenConnection(target, CancellationToken()),
+        throwsA(isA<SshFailure>()),
+      );
+      expect(connector.calls, 0);
+      expect(locked(), isTrue);
+    });
+  });
   test('hardened reconnect forgets the root observation', () async {
     final vault = FakeVault(), connector = FakeConnector();
     var uid = '0';

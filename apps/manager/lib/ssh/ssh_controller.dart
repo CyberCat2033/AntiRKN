@@ -657,35 +657,57 @@ class SshController extends ChangeNotifier {
       throw const SshFailure(SshIssue.hostKeyRejected);
     }
     final candidates = await repository?.listServers() ?? jumpCandidates;
-    final route = resolveSshRoute(target, candidates.map((s) => s.profile));
-    final vaults = <SecretVault>[];
+    final hops = await _openRouteHops(
+      target,
+      candidates.map((s) => s.profile),
+      cancellation,
+      requireHostKeys: true,
+    );
     try {
-      final jumps = <SshProfile>[];
+      return await connector.connect(
+        target,
+        cancellation: cancellation,
+        jumpHosts: hops.jumps,
+        verifyHostKey: (key) async => target.hostKey!.matches(key),
+        verifyJumpHostKey: (hop, key) async => hop.hostKey!.matches(key),
+      );
+    } finally {
+      hops.close();
+    }
+  }
+
+  /// Opens the vault of every jump hop on the planned route to [target] and
+  /// reads the hops' current profiles, each checked against the plan (id and
+  /// `jumpServerId`; with [requireHostKeys] also an already known host key).
+  /// A failure or cancellation closes the vaults opened so far; on success
+  /// the caller closes them with [_RouteHops.close].
+  Future<_RouteHops> _openRouteHops(
+    SshProfile target,
+    Iterable<SshProfile> known,
+    CancellationToken cancellation, {
+    bool requireHostKeys = false,
+  }) async {
+    final route = resolveSshRoute(target, known);
+    final hops = _RouteHops();
+    try {
       for (final hop in route.take(route.length - 1)) {
         final vault = await repository!.openServer(hop.id);
-        vaults.add(vault);
+        hops.vaults[hop.id] = vault;
         if (!vault.isUnlocked) await vault.unlock();
         final profile = vault.profile;
         if (profile == null ||
             profile.id != hop.id ||
             profile.jumpServerId != hop.jumpServerId ||
-            profile.hostKey == null) {
+            requireHostKeys && profile.hostKey == null) {
           throw const SshFailure(SshIssue.invalidJumpRoute);
         }
-        jumps.add(profile);
+        hops.jumps.add(profile);
       }
       cancellation.check();
-      return await connector.connect(
-        target,
-        cancellation: cancellation,
-        jumpHosts: jumps,
-        verifyHostKey: (key) async => target.hostKey!.matches(key),
-        verifyJumpHostKey: (hop, key) async => hop.hostKey!.matches(key),
-      );
-    } finally {
-      for (final vault in vaults) {
-        vault.lock();
-      }
+      return hops;
+    } catch (_) {
+      hops.close();
+      rethrow;
     }
   }
 
@@ -913,7 +935,7 @@ class SshController extends ChangeNotifier {
     _notify();
     final cancellation = CancellationToken();
     _cancellation = cancellation;
-    final jumpVaults = <String, SecretVault>{};
+    _RouteHops? hops;
     try {
       if (!replaceServer && _vault!.profile?.hardenRecovery != null) {
         await _recoverHardenedAccess(cancellation);
@@ -923,26 +945,12 @@ class SshController extends ChangeNotifier {
       cancellation.check();
       final profile = _vault!.profile!;
       jumpCandidates = await repository?.listServers() ?? [];
-      final route = resolveSshRoute(
+      hops = await _openRouteHops(
         profile,
         jumpCandidates.map((s) => s.profile),
+        cancellation,
       );
-      final jumps = <SshProfile>[];
-      for (final jump in route.take(route.length - 1)) {
-        final vault = await repository!.openServer(jump.id);
-        jumpVaults[jump.id] = vault;
-        if (!vault.isUnlocked) await vault.unlock();
-        if (vault.profile == null) {
-          throw const SshFailure(SshIssue.invalidJumpRoute);
-        }
-        final current = vault.profile!;
-        if (current.id != jump.id ||
-            current.jumpServerId != jump.jumpServerId) {
-          throw const SshFailure(SshIssue.invalidJumpRoute);
-        }
-        jumps.add(current);
-      }
-      cancellation.check();
+      final jumps = hops.jumps;
       // The observation belongs to the account it was read with. The
       // hardening wizard saves the new account before reconnecting, so the
       // vault alone cannot tell that a root observation is stale.
@@ -959,7 +967,7 @@ class SshController extends ChangeNotifier {
         verifyJumpHostKey: (jump, key) => _verifyKey(
           jump,
           key,
-          jumpVaults[jump.id]!,
+          hops!.vaults[jump.id]!,
           cancellation,
           isJump: true,
           interactive: interactive,
@@ -1026,9 +1034,7 @@ class SshController extends ChangeNotifier {
         _connection = null;
       }
     } finally {
-      for (final vault in jumpVaults.values) {
-        vault.lock();
-      }
+      hops?.close();
       if (!_disposed && generation == _generation) {
         if (_connection == null) {
           stage = SshStage.idle;
@@ -1450,5 +1456,18 @@ class SshController extends ChangeNotifier {
       field.dispose();
     }
     super.dispose();
+  }
+}
+
+/// The jump hops of one planned route: their current profiles and the open
+/// vaults those were read from.
+class _RouteHops {
+  final jumps = <SshProfile>[];
+  final vaults = <String, SecretVault>{};
+
+  void close() {
+    for (final vault in vaults.values) {
+      vault.lock();
+    }
   }
 }

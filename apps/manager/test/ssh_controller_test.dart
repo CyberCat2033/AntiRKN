@@ -751,4 +751,87 @@ void main() {
       expect(c.password.text, 'fixture-password-only');
     },
   );
+
+  group('jump route hops', () {
+    late RouteRepository repository;
+    late FakeConnector connector;
+    late FakeVault vault;
+    late SshController c;
+    SshProfile hop(String id, {String? jump, bool pinned = true}) => SshProfile(
+      id: id,
+      host: '$id.example',
+      port: 22,
+      username: 'root',
+      authMethod: SshAuthMethod.password,
+      jumpServerId: jump,
+      hostKey: pinned ? connector.key : null,
+      secrets: const {ServerSecret.sshPassword: 'fixture-password-only'},
+    );
+    Future<void> ready() async {
+      c = controller(vault, connector, repository: repository);
+      addTearDown(c.dispose);
+      addTearDown(c.network.dispose);
+      await prepare(c);
+      c.jumpServerId = 'b';
+      await c.save();
+      vault.saved = vault.saved!.withHostKey(connector.key);
+    }
+
+    bool locked() => repository.vaults.entries
+        .where((e) => e.key != SshProfile.serverId)
+        .every((e) => !e.value.isUnlocked);
+
+    setUp(() {
+      repository = RouteRepository();
+      connector = FakeConnector();
+      vault = repository.vaults[SshProfile.serverId] = FakeVault();
+    });
+
+    test('hops without a pinned key are trusted on first connect', () async {
+      repository.add(hop('a', pinned: false));
+      repository.add(hop('b', jump: 'a', pinned: false));
+      await ready();
+      await c.connect();
+      expect(c.stage, SshStage.connected);
+      expect(connector.lastJumps.map((p) => p.id), ['a', 'b']);
+      expect(repository.vaults['a']!.saved!.hostKey, connector.key);
+      expect(repository.vaults['b']!.saved!.hostKey, connector.key);
+      expect(locked(), isTrue);
+    });
+
+    test('a failure on the second hop closes the first vault', () async {
+      repository.add(hop('a'));
+      repository.add(hop('b', jump: 'a'));
+      await ready();
+      repository.vaults['b']!.saved = null;
+      await c.connect();
+      expect(c.error, SshIssue.invalidJumpRoute);
+      expect(connector.calls, 0);
+      expect(locked(), isTrue);
+    });
+
+    test('a route changed between the reads is refused', () async {
+      repository.add(hop('a'));
+      repository.add(hop('b', jump: 'a'));
+      await ready();
+      repository.vaults['b']!.saved = hop('b', jump: 'other');
+      await c.connect();
+      expect(c.error, SshIssue.invalidJumpRoute);
+      expect(connector.calls, 0);
+      expect(locked(), isTrue);
+    });
+
+    test('a changed hop key is refused and the vaults are closed', () async {
+      repository.add(hop('a'));
+      repository.add(hop('b', jump: 'a'));
+      await ready();
+      connector.jumpKeys['a'] = const TrustedHostKey(
+        'ssh-ed25519',
+        'SHA256:changed',
+      );
+      await c.connect();
+      expect(c.error, SshIssue.jumpHostKeyChanged);
+      expect(locked(), isTrue);
+    });
+  });
 }

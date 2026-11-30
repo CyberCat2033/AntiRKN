@@ -174,3 +174,29 @@ Future<void> prepare(SshController c) async {
   c.username.text = 'root';
   c.password.text = 'fixture-password-only';
 }
+
+/// Servers by id: [listed] is what the route is planned from, the vaults
+/// hold what a hop's profile is when it is read again.
+class RouteRepository implements ServerRepository {
+  final listed = <String, SshProfile>{};
+  final vaults = <String, FakeVault>{};
+  final opened = <String>[];
+
+  FakeVault add(SshProfile profile) {
+    listed[profile.id] = profile;
+    return vaults[profile.id] = FakeVault()..saved = profile;
+  }
+
+  @override
+  Future<List<SavedServer>> listServers() async => [
+    for (final e in listed.entries) SavedServer(e.key, e.value, 1),
+  ];
+  @override
+  Future<SecretVault> openServer(String id) async {
+    opened.add(id);
+    return vaults.putIfAbsent(id, FakeVault.new);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
