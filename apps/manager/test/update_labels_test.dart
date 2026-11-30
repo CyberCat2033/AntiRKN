@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:antirkn_manager/l10n/app_localizations.dart';
 import 'package:antirkn_manager/runner/runner_panel.dart';
+import 'package:antirkn_manager/vpn/vpn_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'runner_support.dart';
@@ -113,6 +114,47 @@ void main() {
           expect(runnerCodeLabel(l, key), value, reason: key);
           expect(runnerEventLabel(l, key), value, reason: key);
         }
+      }
+    });
+
+    test('known errors, progress stages and unknown codes, RU and EN', () {
+      for (final l in [en, ru]) {
+        // Errors read the same as a response code and as a job event.
+        final errors = {
+          'protocol_remove_conflict': l.uiRemoveProtocolConflict,
+          'protocol_remove_unsupported': l.uiRemoveProtocolUnsupported,
+          'protocol_remove_failed': l.uiRemoveProtocolFailed,
+          'ssh_harden_conflict': l.sshHardenConflict,
+          'ssh_harden_invalid': l.sshHardenInvalid,
+          'ssh_harden_port_busy': l.sshHardenPortBusy,
+          'ssh_harden_failed': l.sshHardenFailed,
+          'sync_conflict': l.syncEffectsBlocked,
+          'egress_conflict': l.egressConflict,
+          'tt_conflict': vpnMessage(l, 'tt_conflict'),
+        };
+        for (final MapEntry(:key, :value) in errors.entries) {
+          expect(runnerKnownErrorLabel(l, key), value, reason: key);
+          expect(runnerCodeLabel(l, key), value, reason: key);
+          expect(runnerEventLabel(l, key), value, reason: key);
+        }
+        // A progress stage wins over the prefix errors and is no error.
+        final stages = {
+          'egress_preparing': l.egressPreparing,
+          'egress_applying': l.egressApplying,
+          'egress_checking': l.egressChecking,
+          'relay_preparing': l.relayPreparing,
+          'relay_applying': l.relayApplying,
+          'relay_checking': l.egressChecking,
+          'ssh_harden_testing': l.sshHardenTesting,
+        };
+        for (final MapEntry(:key, :value) in stages.entries) {
+          expect(runnerEventLabel(l, key), value, reason: key);
+        }
+        expect(runnerKnownErrorLabel(l, 'ssh_harden_testing'), isNull);
+        // Unknown: no shared answer, each caller keeps its own default.
+        expect(runnerKnownErrorLabel(l, 'no_such_code'), isNull);
+        expect(runnerCodeLabel(l, 'no_such_code'), l.runnerInvalidResponse);
+        expect(runnerEventLabel(l, 'no_such_code'), l.runnerAttention);
       }
     });
   });

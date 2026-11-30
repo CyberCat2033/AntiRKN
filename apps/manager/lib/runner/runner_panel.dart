@@ -276,42 +276,54 @@ String runnerIssueLabel(AppLocalizations l, RunnerIssue issue) =>
       RunnerIssue.unavailable => l.runnerUnavailable,
       RunnerIssue.storage => l.runnerStorage,
     };
-String runnerCodeLabel(AppLocalizations l, String code) => switch (code) {
-  final String v when v.startsWith('egress_') => egressIssue(l, v),
-  final String v when v.startsWith('relay_') => relayIssue(l, v),
-  'protocol_remove_conflict' => l.uiRemoveProtocolConflict,
-  'protocol_remove_unsupported' => l.uiRemoveProtocolUnsupported,
-  'protocol_remove_failed' => l.uiRemoveProtocolFailed,
-  'ssh_harden_conflict' => l.sshHardenConflict,
-  'ssh_harden_invalid' => l.sshHardenInvalid,
-  'ssh_harden_port_busy' => l.sshHardenPortBusy,
-  'ssh_harden_failed' => l.sshHardenFailed,
-  'sync_conflict' => l.syncEffectsBlocked,
-  final String v when v.startsWith('tt_') => vpnMessage(l, v),
-  'panel_auth_failed' => l.panelAuthFailed,
-  'panel_unreachable' => l.panelUnreachable,
-  'panel_connect_unsupported' => l.panelConnectUnsupported,
-  'panel_login_limited' => l.panelLoginLimited,
-  'panel_api_failed' => l.componentsApiFailed,
-  'panel_update_incompatible' || 'incompatible' => l.runnerIncompatible,
-  'panel_conflict' || 'conflict' => l.runnerConflict,
-  'panel_prerequisites' || 'prerequisites' => l.runnerPrerequisites,
-  'vless_conflict' || 'awg_conflict' => l.vpnConflict,
-  'vless_port_busy' || 'awg_port_busy' => l.vpnPortBusy,
-  'vless_invalid' || 'awg_invalid' => l.vpnInvalid,
-  'vless_api_failed' || 'awg_failed' => l.vpnFailed,
-  final String v when v.startsWith('apt_') =>
-    aptIssueLabel(l, v) ?? l.aptFailed,
-  // A response code is never progress: unknown upgrade codes are failures.
-  final String v when v.startsWith('upgrade_') =>
-    upgradeOutcomeLabel(l, v) ?? l.runnerUpgradeFailedGeneric,
-  'failed' => l.runnerFailed,
-  'busy' => l.runnerBusy,
-  'probe_busy' => l.runnerProbeBusy,
-  'missing' => l.runnerMissing,
-  'capacity' => l.runnerCapacity,
-  _ => l.runnerInvalidResponse,
-};
+
+/// Errors that are the same as a response code and as a job event: the
+/// `egress_`, `relay_` and `tt_` families go to their own translators.
+/// Null for anything else, so each caller keeps its own default and a
+/// specific progress event can be matched before this.
+String? runnerKnownErrorLabel(AppLocalizations l, String code) =>
+    switch (code) {
+      final String v when v.startsWith('egress_') => egressIssue(l, v),
+      final String v when v.startsWith('relay_') => relayIssue(l, v),
+      'protocol_remove_conflict' => l.uiRemoveProtocolConflict,
+      'protocol_remove_unsupported' => l.uiRemoveProtocolUnsupported,
+      'protocol_remove_failed' => l.uiRemoveProtocolFailed,
+      'ssh_harden_conflict' => l.sshHardenConflict,
+      'ssh_harden_invalid' => l.sshHardenInvalid,
+      'ssh_harden_port_busy' => l.sshHardenPortBusy,
+      'ssh_harden_failed' => l.sshHardenFailed,
+      'sync_conflict' => l.syncEffectsBlocked,
+      final String v when v.startsWith('tt_') => vpnMessage(l, v),
+      _ => null,
+    };
+
+String runnerCodeLabel(AppLocalizations l, String code) =>
+    runnerKnownErrorLabel(l, code) ??
+    switch (code) {
+      'panel_auth_failed' => l.panelAuthFailed,
+      'panel_unreachable' => l.panelUnreachable,
+      'panel_connect_unsupported' => l.panelConnectUnsupported,
+      'panel_login_limited' => l.panelLoginLimited,
+      'panel_api_failed' => l.componentsApiFailed,
+      'panel_update_incompatible' || 'incompatible' => l.runnerIncompatible,
+      'panel_conflict' || 'conflict' => l.runnerConflict,
+      'panel_prerequisites' || 'prerequisites' => l.runnerPrerequisites,
+      'vless_conflict' || 'awg_conflict' => l.vpnConflict,
+      'vless_port_busy' || 'awg_port_busy' => l.vpnPortBusy,
+      'vless_invalid' || 'awg_invalid' => l.vpnInvalid,
+      'vless_api_failed' || 'awg_failed' => l.vpnFailed,
+      final String v when v.startsWith('apt_') =>
+        aptIssueLabel(l, v) ?? l.aptFailed,
+      // A response code is never progress: unknown upgrade codes are failures.
+      final String v when v.startsWith('upgrade_') =>
+        upgradeOutcomeLabel(l, v) ?? l.runnerUpgradeFailedGeneric,
+      'failed' => l.runnerFailed,
+      'busy' => l.runnerBusy,
+      'probe_busy' => l.runnerProbeBusy,
+      'missing' => l.runnerMissing,
+      'capacity' => l.runnerCapacity,
+      _ => l.runnerInvalidResponse,
+    };
 
 /// APT failures, both as `apt_plan` response codes and as job events.
 /// Matched by string: `apt_dpkg_interrupted` comes with newer runners.
@@ -403,15 +415,6 @@ String runnerEventLabel(AppLocalizations l, String code) =>
       'relay_preparing' => l.relayPreparing,
       'relay_applying' => l.relayApplying,
       'relay_checking' => l.egressChecking,
-      final String v when v.startsWith('egress_') => egressIssue(l, v),
-      final String v when v.startsWith('relay_') => relayIssue(l, v),
-      'protocol_remove_conflict' => l.uiRemoveProtocolConflict,
-      'protocol_remove_unsupported' => l.uiRemoveProtocolUnsupported,
-      'protocol_remove_failed' => l.uiRemoveProtocolFailed,
-      'ssh_harden_conflict' => l.sshHardenConflict,
-      'ssh_harden_invalid' => l.sshHardenInvalid,
-      'ssh_harden_port_busy' => l.sshHardenPortBusy,
-      'ssh_harden_failed' => l.sshHardenFailed,
       'ssh_harden_preparing' => l.sshHardenPreparing,
       'ssh_harden_user_created' => l.sshHardenUserCreated,
       'ssh_harden_sudoers_configured' => l.sshHardenSudoersConfigured,
@@ -420,7 +423,9 @@ String runnerEventLabel(AppLocalizations l, String code) =>
       'ssh_harden_testing' => l.sshHardenTesting,
       'ssh_harden_confirmed' => l.sshHardenConfirmed,
       'ssh_harden_aborted' => l.sshHardenAborted,
-      final String v when v.startsWith('tt_') => vpnMessage(l, v),
+      // After the progress events above, before the prefix errors.
+      final String v when runnerKnownErrorLabel(l, v) != null =>
+        runnerKnownErrorLabel(l, v)!,
       'apt_updating' => l.aptUpdating,
       'apt_upgrading' => l.aptUpgrading,
       'apt_checked' => l.runnerSucceeded,
