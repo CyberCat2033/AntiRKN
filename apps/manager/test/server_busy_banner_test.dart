@@ -128,12 +128,26 @@ void main() {
         ),
       );
       await tester.pump(const Duration(seconds: 1));
-      // A running job's view is the tab's indicator; otherwise the banner.
+      // One banner either way: it carries a running job's step, progress
+      // and cancellation, and no second strip appears under it.
       expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.text(l.serverBusyApplying), findsOneWidget);
+      expect(find.text('1 / 3'), findsNothing);
       expect(
-        find.text(l.serverBusyApplying),
-        running ? findsNothing : findsOneWidget,
+        find.byKey(const ValueKey('server-busy-cancel')),
+        running ? findsOneWidget : findsNothing,
       );
+      if (running) {
+        expect(find.text(l.runnerRunning), findsOneWidget);
+        expect(
+          tester
+              .widget<LinearProgressIndicator>(
+                find.byType(LinearProgressIndicator),
+              )
+              .value,
+          closeTo(1 / 3, 0.001),
+        );
+      }
       vpn.upgradeBusy = false;
       await release(tester);
     });

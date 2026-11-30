@@ -2,7 +2,7 @@ import 'package:antirkn_design_system/antirkn_design_system.dart';
 import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../vpn/vpn_controller.dart';
-import '../vpn/vpn_plan_view.dart';
+import '../vpn/vpn_strings.dart';
 import 'ssh_controller.dart';
 import 'ssh_panel.dart';
 
@@ -25,7 +25,8 @@ class ServerBusyBanner extends StatelessWidget {
   final VpnController? vpn;
   final MotionPreference motion;
 
-  /// The VPN target whose job view shares this page (see [showsVpnWork]).
+  /// The VPN target of this page: while its server job runs, the banner
+  /// shows the job's step and progress and offers to cancel it.
   final String? jobTarget;
 
   /// False on pages that show the connection themselves (overview, access).
@@ -40,6 +41,8 @@ class ServerBusyBanner extends StatelessWidget {
     builder: (context, _) {
       final l = AppLocalizations.of(context);
       final s = session, runner = session.runner, vpn = this.vpn;
+      final target = jobTarget;
+      final job = target == null ? null : vpn?.currentJob(target);
       final AppStatusBanner? banner;
       if (showConnection && s.challenge != null) {
         banner = AppStatusBanner(
@@ -75,12 +78,40 @@ class ServerBusyBanner extends StatelessWidget {
           key: const ValueKey('server-busy-loading'),
           title: l.uiBusyLoading,
         );
+      } else if (vpn != null && target != null && job?.terminal == false) {
+        final state = vpnMessage(
+          l,
+          job!.cancelRequested ? 'cancel_requested' : job.status,
+        );
+        final step = job.cancelRequested || job.events.isEmpty
+            ? state
+            : vpnMessage(l, job.events.last.code);
+        banner = AppStatusBanner(
+          // The same banner as the change that started the job: it stays
+          // in place while the request turns into a job.
+          key: const ValueKey('server-busy-applying'),
+          title: l.serverBusyApplying,
+          message: step,
+          // A queued job has not started: no fraction to show yet.
+          progress: job.status == 'planned' || job.count <= 0
+              ? null
+              : job.checkpoint / job.count,
+          actions: [
+            TextButton(
+              key: const ValueKey('server-busy-cancel'),
+              onPressed: !vpn.canMutate || job.cancelRequested
+                  ? null
+                  : () => vpn.cancel(target),
+              child: Text(l.runnerCancel),
+            ),
+          ],
+        );
       } else if (runner.busy || runner.actionPending) {
         banner = AppStatusBanner(
           key: const ValueKey('server-busy-request'),
           title: l.serverBusyRequest,
         );
-      } else if (vpn != null && showsVpnWork(vpn, jobTarget)) {
+      } else if (vpn != null && vpn.foregroundBusy) {
         banner = AppStatusBanner(
           key: const ValueKey('server-busy-applying'),
           title: l.serverBusyApplying,
