@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../sync/sync_diag.dart';
 import 'app_update_controller.dart';
+import 'app_update_settings_store.dart';
 
 const _channel = MethodChannel('org.antirkn/app_update');
 
@@ -156,6 +157,8 @@ Future<AppUpdateController> createAppUpdateController(
   SettingsStore settings, {
   Future<void> Function()? prepareExit,
 }) async {
+  final updateSettings = AppUpdateSettingsStore(settings);
+
   Future<void> open(Uri uri) async {
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
@@ -164,11 +167,11 @@ Future<AppUpdateController> createAppUpdateController(
     final installed = await readInstalledApp();
     if (installed == null) {
       syncDiag('app_update unavailable reason=unsupported_platform');
-      return AppUpdateController(settings: settings, openUrl: open);
+      return AppUpdateController(settings: updateSettings, openUrl: open);
     }
     final cache = '${(await getTemporaryDirectory()).path}/antirkn-update';
     return AppUpdateController(
-      settings: settings,
+      settings: updateSettings,
       openUrl: open,
       coordinator: AppUpdateCoordinator(
         installed: installed,
@@ -183,7 +186,7 @@ Future<AppUpdateController> createAppUpdateController(
                 executable: Platform.resolvedExecutable,
                 prepareExit: prepareExit,
               ),
-        store: SettingsAppUpdateStateStore(settings),
+        store: updateSettings,
         core: MihomoWorkerGate.instance,
       ),
     );
@@ -193,6 +196,6 @@ Future<AppUpdateController> createAppUpdateController(
     syncDiag(
       'app_update unavailable reason=${appUpdateUnavailableCode(error)}',
     );
-    return AppUpdateController(settings: settings, openUrl: open);
+    return AppUpdateController(settings: updateSettings, openUrl: open);
   }
 }

@@ -1,36 +1,9 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:flutter/widgets.dart';
 
-/// The update record in the workspace settings: one small JSON value.
-final class SettingsAppUpdateStateStore implements AppUpdateStateStore {
-  const SettingsAppUpdateStateStore(this.settings);
-  final SettingsStore settings;
-  static const key = 'appUpdateState';
-
-  @override
-  Future<AppUpdateRecord> read() async {
-    try {
-      final value = await settings.readSetting(key);
-      return value == null
-          ? const AppUpdateRecord()
-          : AppUpdateRecord.fromJson(jsonDecode(value));
-    } catch (_) {
-      return const AppUpdateRecord();
-    }
-  }
-
-  @override
-  Future<void> write(AppUpdateRecord record) async {
-    try {
-      await settings.writeSetting(key, jsonEncode(record.toJson()));
-    } catch (_) {
-      throw const AppUpdateFailure(AppUpdateCode.storage);
-    }
-  }
-}
+import 'app_update_settings_store.dart';
 
 /// The one view model of the app update for the settings card and the home
 /// banner: preferences, the skipped version and the coordinator's state.
@@ -45,23 +18,12 @@ class AppUpdateController extends ChangeNotifier {
 
   /// Null when this platform or build cannot update itself.
   final AppUpdateCoordinator? coordinator;
-  final SettingsStore? settings;
+  final AppUpdateSettingsStore? settings;
 
   /// Automatic checks at start and periodically; off in widget tests.
   final bool backgroundChecks;
   final Future<void> Function(Uri uri)? openUrl;
   final Duration interval;
-
-  static const automaticKey = 'appUpdatesAutomatic';
-  static const suggestionsKey = 'appUpdatesSuggestions';
-  static const skippedKey = 'appUpdatesSkipped';
-
-  /// The two switches used to govern server component checks; their saved
-  /// values move to the app updater once (UI-61).
-  static const legacyKeys = {
-    automaticKey: 'componentUpdatesAutomatic',
-    suggestionsKey: 'componentUpdatesSuggestions',
-  };
 
   bool automatic = true, suggestions = true, storageFailed = false;
   String? skippedVersion;
@@ -106,12 +68,20 @@ class AppUpdateController extends ChangeNotifier {
       }
       _notify();
     });
-    try {
-      automatic = await _preference(automaticKey);
-      suggestions = await _preference(suggestionsKey);
-      skippedVersion = await settings?.readSetting(skippedKey);
-    } catch (_) {
+    final preferences =
+        await settings?.readPreferences() ??
+        const (
+          automatic: true,
+          suggestions: true,
+          skippedVersion: null,
+          storageFailed: false,
+        );
+    automatic = preferences.automatic ?? automatic;
+    suggestions = preferences.suggestions ?? suggestions;
+    if (preferences.storageFailed) {
       storageFailed = true;
+    } else {
+      skippedVersion = preferences.skippedVersion;
     }
     await coordinator?.confirmStartup();
     if (_disposed) return;
@@ -120,19 +90,6 @@ class AppUpdateController extends ChangeNotifier {
       _timer = Timer.periodic(const Duration(minutes: 30), (_) => maybeCheck());
       maybeCheck();
     }
-  }
-
-  Future<bool> _preference(String key) async {
-    final store = settings;
-    if (store == null) return true;
-    var value = await store.readSetting(key);
-    if (value == null) {
-      value = await store.readSetting(legacyKeys[key]!) == 'false'
-          ? 'false'
-          : 'true';
-      await store.writeSetting(key, value);
-    }
-    return value != 'false';
   }
 
   /// A cheap manifest check at most every [interval] while automatic.
@@ -152,12 +109,10 @@ class AppUpdateController extends ChangeNotifier {
 
   Future<void> setPreference({bool? automatic, bool? suggestions}) async {
     try {
-      if (automatic != null) {
-        await settings?.writeSetting(automaticKey, '$automatic');
-      }
-      if (suggestions != null) {
-        await settings?.writeSetting(suggestionsKey, '$suggestions');
-      }
+      await settings?.writePreferences(
+        automatic: automatic,
+        suggestions: suggestions,
+      );
       this.automatic = automatic ?? this.automatic;
       this.suggestions = suggestions ?? this.suggestions;
       storageFailed = false;
@@ -178,7 +133,7 @@ class AppUpdateController extends ChangeNotifier {
     final version = offer?.payload.version;
     if (version == null) return;
     try {
-      await settings?.writeSetting(skippedKey, version);
+      await settings?.writeSkippedVersion(version);
       skippedVersion = version;
       storageFailed = false;
     } catch (_) {

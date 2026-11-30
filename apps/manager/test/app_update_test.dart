@@ -8,6 +8,7 @@ import 'package:antirkn_manager/l10n/app_localizations.dart';
 import 'package:antirkn_manager/language_controller.dart';
 import 'package:antirkn_manager/main.dart';
 import 'package:antirkn_manager/update/app_update_controller.dart';
+import 'package:antirkn_manager/update/app_update_settings_store.dart';
 import 'package:antirkn_manager/update/app_update_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -127,8 +128,9 @@ final class Core implements CoreLifecycle {
 
 final class Harness {
   Harness({AppUpdatePlatform platform = AppUpdatePlatform.android}) {
+    final updateSettings = AppUpdateSettingsStore(settings);
     controller = AppUpdateController(
-      settings: settings,
+      settings: updateSettings,
       backgroundChecks: false,
       openUrl: (uri) async => opened.add(uri),
       coordinator: AppUpdateCoordinator(
@@ -148,7 +150,7 @@ final class Harness {
         verifier: AcceptAll(),
         downloader: downloader,
         installer: installer,
-        store: SettingsAppUpdateStateStore(settings),
+        store: updateSettings,
         core: Core(),
       ),
     );
@@ -201,18 +203,18 @@ void main() {
       await h.controller.load();
       expect(h.controller.automatic, isFalse);
       expect(h.controller.suggestions, isTrue);
-      expect(h.settings.values[AppUpdateController.automaticKey], 'false');
-      expect(h.settings.values[AppUpdateController.suggestionsKey], 'true');
+      expect(h.settings.values[AppUpdateSettingsStore.automaticKey], 'false');
+      expect(h.settings.values[AppUpdateSettingsStore.suggestionsKey], 'true');
       // The legacy value is read once: later changes there are ignored.
       h.settings.values['componentUpdatesAutomatic'] = 'true';
       final again = AppUpdateController(
-        settings: h.settings,
+        settings: AppUpdateSettingsStore(h.settings),
         backgroundChecks: false,
       );
       await again.load();
       expect(again.automatic, isFalse);
       await again.setPreference(automatic: true);
-      expect(h.settings.values[AppUpdateController.automaticKey], 'true');
+      expect(h.settings.values[AppUpdateSettingsStore.automaticKey], 'true');
       again.dispose();
       h.controller.dispose();
     });
@@ -246,7 +248,7 @@ void main() {
       expect(h.controller.showOnHome, isTrue);
       await h.controller.skip();
       expect(h.controller.showOnHome, isFalse);
-      expect(h.settings.values[AppUpdateController.skippedKey], '1.3.0');
+      expect(h.settings.values[AppUpdateSettingsStore.skippedKey], '1.3.0');
       await h.controller.setPreference(suggestions: false);
       expect(h.controller.showOnHome, isFalse);
       h.controller.dispose();
@@ -267,7 +269,7 @@ void main() {
       final h = Harness();
       await h.controller.load();
       expect(
-        h.settings.values[SettingsAppUpdateStateStore.key],
+        h.settings.values[AppUpdateSettingsStore.recordKey],
         contains('"confirmedBuild":10200'),
       );
       h.controller.dispose();
@@ -315,7 +317,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('app-update-automatic')));
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await tester.pump();
-      expect(h.settings.values[AppUpdateController.automaticKey], 'false');
+      expect(h.settings.values[AppUpdateSettingsStore.automaticKey], 'false');
       h.controller.dispose();
     });
 
@@ -422,7 +424,7 @@ void main() {
         await tester.runAsync(() => Future<void>.delayed(Duration.zero));
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('app-update-banner')), findsNothing);
-        expect(h.settings.values[AppUpdateController.skippedKey], '1.3.0');
+        expect(h.settings.values[AppUpdateSettingsStore.skippedKey], '1.3.0');
         h.controller.dispose();
       }
     });
