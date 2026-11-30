@@ -627,6 +627,16 @@ void main() {
     );
   });
 
+  test('a job the runner no longer has ends the wait for it', () async {
+    await install();
+    await c.startDiagnostic();
+    final id = c.selected!.id;
+    final waiting = c.settled(id, within: const Duration(seconds: 5));
+    remote.job = null;
+    await c.selectJob(id);
+    expect(await waiting, isNull);
+  });
+
   test('test_ui_upgrade_labels_parity resolves all upgrade event codes', () {
     final l = AppLocalizationsEn();
     final codes = [

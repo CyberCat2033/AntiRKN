@@ -154,9 +154,15 @@ class TtCertificates extends StatelessWidget {
     if (ended == null) return 'running';
     if (ended.status != 'succeeded') return ended.status;
     // The controller refreshes the inventory after the job; read it after
-    // that refresh so this read is not refused as busy.
-    await runner.waitUntilIdle();
-    final inventory = await runner.ttRequest('tt_certificates');
+    // that refresh. Another operation may still take the runner first: wait
+    // for it rather than report the removed certificate as an error.
+    var inventory = const RunnerCall<Map<String, dynamic>>.failed(
+      RunnerCall.busy,
+    );
+    for (var i = 0; i < 5 && inventory.code == RunnerCall.busy; i++) {
+      await runner.waitUntilIdle();
+      inventory = await runner.ttRequest('tt_certificates');
+    }
     final listed = inventory.data?['certificates'] as List?;
     if (listed == null) return inventory.code;
     return listed.whereType<Map>().any((c) => c['id'] == id)

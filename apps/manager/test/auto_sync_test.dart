@@ -760,6 +760,20 @@ void main() {
     controller.dispose();
   });
 
+  testWidgets('a dropped command keeps the exchange it replaced', (
+    tester,
+  ) async {
+    final (controller, session) = await started(tester);
+    // A debounced request is waiting; a stale choice arrives meanwhile.
+    controller.request();
+    await pumped(tester, controller.resolve(SyncDivergenceChoice.keepLocal));
+    expect(session.resolved, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+    expect(session.modes, hasLength(2));
+    await tester.runAsync(controller.stop);
+    controller.dispose();
+  });
+
   testWidgets('account row, status with sync now and the device hint', (
     tester,
   ) async {

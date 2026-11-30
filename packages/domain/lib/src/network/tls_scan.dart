@@ -18,9 +18,12 @@ bool isTlsScanSni(String name) =>
 /// One globally reachable IP:port ([IpAddress.isGloballyReachableUnicast]); an empty [sni] probes the default virtual host.
 final class TlsScanTarget {
   TlsScanTarget(String ip, this.port, {this.sni = ''})
+    // A mapped address is sent as its IPv4: the native scanner refuses the
+    // mapped form outright.
     : ip =
-          IpAddress.tryParse(ip) ??
-          (throw const FormatException('tls_scan_target')) {
+          (IpAddress.tryParse(ip) ??
+                  (throw const FormatException('tls_scan_target')))
+              .unmapped {
     if (port < 1 ||
         port > 65535 ||
         sni.isNotEmpty && !isTlsScanSni(sni) ||

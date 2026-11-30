@@ -20,6 +20,8 @@ runner_unit = (ROOT / 'server/runner/antirkn-runner.service').read_text()
 runner_version = re.search(r'/antirkn-runner/v(\d+)/runner\.py daemon', runner_unit)
 if runner_version is None or int(runner_version.group(1)) != runner_lock['version']:
     errors.append('runner service version differs from the release lock')
+elif set(re.findall(r'/antirkn-runner/v(\d+)/', runner_unit)) != {runner_version.group(1)}:
+    errors.append('runner service names more than one runner directory')
 runner_hashes = {
     name: hashlib.sha256((ROOT / 'server/runner' / name).read_bytes()).hexdigest()
     for name in runner_lock['hashes']

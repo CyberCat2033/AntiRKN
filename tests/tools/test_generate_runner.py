@@ -52,6 +52,15 @@ class GenerateRunnerVersionTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('runner_inspect.py names a runner directory', result.stderr)
 
+    def test_a_unit_naming_two_directories_is_refused(self):
+        path = self.root / 'server/runner/antirkn-runner.service'
+        unit = path.read_text()
+        current = re.search(r'/v([0-9]+)/runner\.py', unit).group(1)
+        path.write_text(unit.replace(f'/v{current}/runner_incidents.py', f'/v{int(current) - 1}/runner_incidents.py'))
+        result = self.check()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('names more than one runner directory', result.stderr)
+
     def test_an_unregistered_predecessor_is_refused(self):
         unit = (self.root / 'server/runner/antirkn-runner.service').read_text()
         current = int(re.search(r'/v([0-9]+)/runner\.py', unit).group(1))

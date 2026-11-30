@@ -531,6 +531,10 @@ class AutoSyncController extends ChangeNotifier {
     await ready;
     if (!_allowed) return;
     final epoch = _epoch;
+    // A scheduled exchange or upload is replaced by this one; it is asked
+    // for again if this one does not run.
+    final replaced =
+        (_timer?.isActive ?? false) || (_editTimer?.isActive ?? false);
     _timer?.cancel();
     _cancelEdits();
     final pending = _running;
@@ -542,6 +546,7 @@ class AutoSyncController extends ChangeNotifier {
         (cancelled?.call() ?? false) ||
         _running != null ||
         (choice != null && divergence == null)) {
+      if (replaced && _running == null) request();
       return;
     }
     _timer?.cancel();

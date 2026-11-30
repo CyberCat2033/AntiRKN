@@ -166,6 +166,9 @@ if all((ROOT / 'server/runner' / p).exists() for p in paths):
     # the inspector name its directory only through RUNNER_VERSION, and every
     # earlier version must be a registered, immutable predecessor.
     current = int(runner_version.group(1))
+    unit_text = (ROOT / 'server/runner/antirkn-runner.service').read_text()
+    if set(re.findall(r'/antirkn-runner/v([0-9]+)/', unit_text)) != {str(current)}:
+        sys.exit('antirkn-runner.service names more than one runner directory')
     for name, source in (('install.py', installer), ('runner_inspect.py', probe)):
         if re.search(r"""['"]v[0-9]+['"/]""", source):
             sys.exit(f'{name} names a runner directory; use RUNNER_VERSION')

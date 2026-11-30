@@ -89,6 +89,16 @@ final class IpAddress implements Comparable<IpAddress> {
     return true;
   }
 
+  /// The embedded IPv4 of an IPv4-mapped IPv6 address (`::ffff:a.b.c.d`);
+  /// this address otherwise.
+  IpAddress get unmapped =>
+      family == IpFamily.ipv6 &&
+          bytes.take(10).every((b) => b == 0) &&
+          bytes[10] == 255 &&
+          bytes[11] == 255
+      ? IpAddress._(IpFamily.ipv4, bytes.sublist(12))
+      : this;
+
   /// The one TLS-scan target policy, shared with the native scanner
   /// (`native/mihomo/scanner`): any globally reachable unicast address. An
   /// IPv4-mapped IPv6 address is judged by its embedded IPv4. Unlike
@@ -97,15 +107,7 @@ final class IpAddress implements Comparable<IpAddress> {
   /// 2001::/23, 2620:4f:8000::/48) and 2002::/16, 4000::/3 are accepted.
   /// Both sides read `schemas/fixtures/tls-scan-targets.json`.
   bool get isGloballyReachableUnicast {
-    if (family == IpFamily.ipv6 &&
-        bytes.take(10).every((b) => b == 0) &&
-        bytes[10] == 255 &&
-        bytes[11] == 255) {
-      return IpAddress._(
-        IpFamily.ipv4,
-        bytes.sublist(12),
-      ).isGloballyReachableUnicast;
-    }
+    if (!identical(unmapped, this)) return unmapped.isGloballyReachableUnicast;
     final blocks = family == IpFamily.ipv4 ? _v4NotGlobal : _v6NotGlobal;
     for (final block in blocks) {
       if (inSubnet(block.$1, block.$2)) return false;

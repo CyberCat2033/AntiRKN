@@ -1591,11 +1591,13 @@ class RunnerController extends ChangeNotifier {
       ? selected
       : jobs.where((job) => job.id == id).firstOrNull;
 
-  void _completeSettled() {
+  void _completeSettled({String? missing}) {
     if (_settledWaiters.isEmpty) return;
     for (final id in _settledWaiters.keys.toList()) {
-      final job = _knownJob(id);
-      if (!_disposed && (job == null || !job.terminal)) continue;
+      final job = id == missing ? null : _knownJob(id);
+      if (!_disposed && id != missing && (job == null || !job.terminal)) {
+        continue;
+      }
       for (final waiter in _settledWaiters.remove(id)!) {
         if (!waiter.isCompleted) waiter.complete(_disposed ? null : job);
       }
@@ -2975,6 +2977,8 @@ class RunnerController extends ChangeNotifier {
       if (response.code == 'missing') {
         if (selected?.id == id) selected = null;
         jobs = jobs.where((j) => j.id != id).toList();
+        // The runner no longer has it: nobody will see it end.
+        _completeSettled(missing: id);
       }
       return;
     }

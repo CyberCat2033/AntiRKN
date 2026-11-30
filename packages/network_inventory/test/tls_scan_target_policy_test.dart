@@ -38,6 +38,15 @@ void main() {
     }
   });
 
+  test('a mapped address is sent in the form the native scanner takes', () {
+    // Go's check() refuses an IPv4-mapped IPv6 string for the whole batch.
+    expect(TlsScanTarget('::ffff:8.8.8.8', 443).toJson()['ip'], '8.8.8.8');
+    for (final ip in accept) {
+      final sent = TlsScanTarget(ip, 443).toJson()['ip']! as String;
+      expect(IpAddress.parse(sent).unmapped.canonical, sent, reason: ip);
+    }
+  });
+
   test('suggestion category stays conservative', () {
     expect(IpAddress.parse('192.31.196.1').category, IpCategory.special);
     expect(IpAddress.parse('2002::1').category, IpCategory.special);
