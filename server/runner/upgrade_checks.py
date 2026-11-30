@@ -1,5 +1,9 @@
 """Device connection checks around a 3x-ui, TrustTunnel or AmneziaWG upgrade.
 
+3x-ui upgrades run as component_upgrade_apply; TrustTunnel and AmneziaWG
+installed by AntiRKN update through the component installer
+(component_install), whose payload carries the same deviceCheck.
+
 As for the Xray core (xray_transaction): before submitting the upgrade the
 device checks every enabled resource of the component through a diagnostic
 lease (connectivity_probe) and sends the results with the job. The job keeps
@@ -28,6 +32,8 @@ import connectivity_probe as probes
 
 # Component of an upgrade -> protocol of the leases that cover it.
 CHECKED = {'panel': 'vless', 'trusttunnel': 'tt', 'amneziawg': 'awg'}
+# Job kinds whose payload may carry a deviceCheck.
+KINDS = ('component_upgrade_apply', 'component_install')
 FIELDS = {'leases', 'baseline', 'network', 'keyHash'}
 MAX_LEASES = 32
 # A lease must outlive the whole upgrade: at submission, before the switch
@@ -45,6 +51,23 @@ COMMIT_WAIT = 15
 PANEL_RETRY = 2
 # 3x-ui blocks a login for 15 minutes after 5 failures in 5 minutes.
 LOGIN_ATTEMPTS = 2
+
+
+def subject(request):
+    """{'component', 'deviceCheck'?} of a request of KINDS: the payload of an
+    upgrade, or the component and the deviceCheck of an install."""
+    raw = request.get('payload')
+    if request.get('kind') != 'component_install':
+        return json.loads(raw) if isinstance(raw, str) else raw or {}
+    from components import ComponentError, split_payload
+    try:
+        _, check = split_payload(raw)
+    except ComponentError:
+        raise ComponentUpgradeError('upgrade_checks_coverage') from None
+    value = dict(component=request.get('component'))
+    if check is not None:
+        value['deviceCheck'] = check
+    return value
 
 
 def device_check(payload):
@@ -202,12 +225,20 @@ def targets(store, component):
         return dict(error='upgrade_checks_coverage')
 
 
-def required(store, component):
-    """Whether this upgrade may not run without device checks."""
+def required(store, component, kind='component_upgrade_apply'):
+    """Whether this upgrade may not run without device checks. An install of
+    a component that is not there yet has nothing the device could check."""
     if component not in CHECKED:
         return False
     if component == 'panel':
         return panel_known(store)
+    if kind == 'component_install':
+        from components import installed
+        try:
+            if installed(component) is None:
+                return False
+        except Exception:
+            return False  # Not ours to update: its plan is a conflict.
     return bool(wanted(store, component, None))
 
 
@@ -261,8 +292,8 @@ def verify(store, payload, reserve):
 
 
 def admit(store, req):
-    """At submission of a component_upgrade_apply (under the operation lock)."""
-    payload = json.loads(req['payload']) if isinstance(req.get('payload'), str) else req.get('payload') or {}
+    """At submission of a request of KINDS (under the operation lock)."""
+    payload = subject(req)
     component = payload.get('component')
     if component not in CHECKED:
         if 'deviceCheck' in payload:
@@ -270,7 +301,7 @@ def admit(store, req):
         return
     value = device_check(payload)
     if value is None:
-        if required(store, component):
+        if required(store, component, req.get('kind')):
             raise ComponentUpgradeError('upgrade_checks_required')
         return
     if any(held(store, key) for key in value['leases']):
@@ -282,10 +313,9 @@ def claims(store, request):
     """A submission that brings exactly the live leases as its device checks
     may run while they are live; any other one waits (probe_busy)."""
     try:
-        if request.get('action') != 'submit' or request.get('kind') != 'component_upgrade_apply':
+        if request.get('action') != 'submit' or request.get('kind') not in KINDS:
             return False
-        payload = json.loads(request['payload'])
-        value = payload.get('deviceCheck') or {}
+        value = subject(request).get('deviceCheck') or {}
         live = set()
         for path in probes.directory(store).glob('*.json'):
             info = probes.load(store, path.stem) or {}
@@ -300,12 +330,14 @@ def claims(store, request):
 def held(store, key):
     """Whether an unsettled checked upgrade still needs this lease."""
     for job_id, request, status in store.db.execute(
-            "SELECT id, request, status FROM jobs WHERE status IN ('planned','running','succeeded') AND request LIKE '%component_upgrade_apply%'"):
+            "SELECT id, request, status FROM jobs WHERE status IN ('planned','running','succeeded') "
+            "AND (request LIKE '%component_upgrade_apply%' OR request LIKE '%component_install%')"):
         try:
-            payload = json.loads(json.loads(request)['payload'])
-            if key not in ((payload.get('deviceCheck') or {}).get('leases') or []):
+            request = json.loads(request)
+            if request.get('kind') not in KINDS or \
+                    key not in ((subject(request).get('deviceCheck') or {}).get('leases') or []):
                 continue
-        except (ValueError, KeyError, TypeError):
+        except (ValueError, KeyError, TypeError, ComponentUpgradeError):
             continue
         if status != 'succeeded' or window_open(store.directory, job_id):
             return True
@@ -394,9 +426,9 @@ def job(store, job_id):
     if row is None:
         raise ComponentUpgradeError('upgrade_conflict')
     request = json.loads(row[0])
-    if request.get('kind') != 'component_upgrade_apply':
+    if request.get('kind') not in KINDS:
         raise ComponentUpgradeError('upgrade_conflict')
-    payload = json.loads(request['payload'])
+    payload = subject(request)
     if not checked(payload):
         raise ComponentUpgradeError('upgrade_conflict')
     return request, payload

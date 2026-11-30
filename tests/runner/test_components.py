@@ -13,6 +13,8 @@ import components
 from components import ComponentInstaller, ComponentError, extract
 from contract import validate_request
 from runner import Store
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from runner_helpers import insert_job_row
 
 
 def request():
@@ -352,3 +354,120 @@ class ChosenTrustTunnelLayoutTests(unittest.TestCase):
 
 
 if __name__=='__main__': unittest.main()
+
+
+class CheckedInstallTests(unittest.TestCase):
+    """A TrustTunnel/AmneziaWG update the device checks (upgrade_checks)."""
+    def setUp(self):
+        import component_upgrade
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        (self.root / 'state').mkdir(mode=0o700)
+        self.store = Store(self.root / 'state')
+        self.addCleanup(self.store.close)
+        self.base = self.root / 'components'
+        self.timers = []
+        for target, name, value in [
+                (components, 'BASE', self.base),
+                (component_upgrade, '_start_deadman_timer', lambda job_id, seconds: self.timers.append(seconds)),
+                (component_upgrade, '_stop_deadman_timer', lambda job_id: None)]:
+            p = patch.object(target, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        self.previous = dict(component='trusttunnel', version='1.3.1', release='1' * 64)
+        self.target = dict(component='trusttunnel', version='1.3.2', release='2' * 64)
+        versions = self.base / 'trusttunnel' / 'versions'
+        for record in (self.previous, self.target):
+            (versions / record['release']).mkdir(parents=True)
+            (versions / record['release'] / 'manifest.json').write_text(json.dumps(record))
+        self.point('2' * 64)
+        self.check = dict(leases=['1' * 32], baseline=[dict(lease='1' * 32, tcp=True, udp=True)],
+                          network='e' * 64, keyHash='d' * 64)
+        self.request = dict(request(), payload=json.dumps(dict(deviceCheck=self.check)))
+        insert_job_row(self.store, self.request, status='running', checkpoint=5)
+        work = self.store.directory / ('component-' + self.request['id'])
+        work.mkdir()
+        (work / 'plan.json').write_text(json.dumps(dict(previous=self.previous, activeUnits=['antirkn-tt@x.service'],
+                                                         fingerprint=self.request['fingerprint'])))
+        (work / 'target.json').write_text(json.dumps(self.target))
+        self.work = work
+
+    def point(self, release):
+        pointer = self.base / 'trusttunnel' / 'current'
+        if pointer.is_symlink():
+            pointer.unlink()
+        pointer.symlink_to('versions/' + release)
+
+    def events(self):
+        job = self.store.request(dict(version=1, action='status', id=self.request['id'], cursor=0))['jobs'][0]
+        return [e['code'] for e in job['events']]
+
+    def step5(self, window=lambda store, request, subject: 200):
+        import upgrade_checks
+        installer = ComponentInstaller(self.store, self.request)
+        with patch('components.installed', return_value=self.target), \
+                patch.object(ComponentInstaller, 'verify'), \
+                patch.object(ComponentInstaller, 'connections_kept') as kept, \
+                patch('components.sysutil_run') as systemctl, \
+                patch.object(upgrade_checks, 'readiness_budget', return_value=500), \
+                patch.object(upgrade_checks, 'window', side_effect=window):
+            try:
+                return installer.step(5)
+            finally:
+                self.kept, self.systemctl = kept, systemctl
+
+    def test_device_check_never_changes_the_release(self):
+        choice = dict(version='1.3.2', archive=dict(url='https://github.com/TrustTunnel/TrustTunnel/releases/download/'
+                      'v1.3.2/trusttunnel-v1.3.2-linux-x86_64.tar.gz', bytes=1, sha256='a' * 64))
+        self.assertEqual(components.split_payload(''), (None, None))
+        self.assertEqual(components.split_payload(json.dumps(dict(choice, deviceCheck=self.check))), (choice, self.check))
+        self.assertEqual(components.release_for('trusttunnel', json.dumps(dict(deviceCheck=self.check))),
+                         components.RELEASES['trusttunnel'])
+        self.assertEqual(components.release_for('trusttunnel', json.dumps(dict(choice, deviceCheck=self.check))),
+                         components.release_for('trusttunnel', json.dumps(choice)))
+
+    def test_a_checked_update_waits_for_the_device_after_the_switch(self):
+        self.assertTrue(self.step5())
+        self.kept.assert_called_once_with(500)
+        window = json.loads((self.store.directory / ('upgrade-' + self.request['id']) / 'deadman.json').read_text())
+        self.assertTrue(window['checked'] and not window['confirmed'])
+        self.assertEqual(self.timers, [200])
+        self.assertEqual(self.events()[-2:], ['component_checked', 'upgrade_awaiting_checks'])
+
+    def test_a_repeated_step_after_arming_restarts_nothing(self):
+        self.step5()
+        self.timers.clear()
+        self.assertTrue(self.step5())
+        self.systemctl.assert_not_called()
+        self.assertEqual(self.timers, [])
+
+    def test_no_time_left_for_the_device_rolls_back_before_any_window(self):
+        from component_upgrade import ComponentUpgradeError
+        def late(store, request, subject):
+            raise ComponentUpgradeError('upgrade_checks_timeout')
+        with patch.object(ComponentInstaller, 'restore_previous', return_value=True) as restore:
+            with self.assertRaises(ComponentError) as error:
+                self.step5(late)
+        self.assertEqual(error.exception.code, 'upgrade_rolled_back')
+        restore.assert_called_once()
+        self.assertIn('upgrade_checks_timeout', self.events())
+        self.assertFalse((self.store.directory / ('upgrade-' + self.request['id']) / 'deadman.json').exists())
+
+    def test_the_window_rollback_returns_to_the_previous_version_once_or_again(self):
+        installer = ComponentInstaller(self.store, self.request)
+        for release in ('2' * 64, '1' * 64):  # The new version, or already back after a crash.
+            self.point(release)
+            with patch.object(ComponentInstaller, 'restore_previous', return_value=True) as restore:
+                installer.window_rollback()
+            restore.assert_called_once()
+        self.point('3' * 64)  # Someone else's pointer: never touched.
+        with patch.object(ComponentInstaller, 'restore_previous') as restore:
+            with self.assertRaises(ComponentError) as error:
+                installer.window_rollback()
+        restore.assert_not_called()
+        self.assertEqual(error.exception.code, 'upgrade_rollback_failed')
+
+    def test_a_job_whose_steps_all_ran_is_never_resumed(self):
+        self.store.db.execute("UPDATE jobs SET status='failed', checkpoint=6"); self.store.db.commit()
+        self.assertEqual(self.store.request(dict(version=1, action='resume', id=self.request['id']))['code'], 'conflict')

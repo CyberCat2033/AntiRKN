@@ -244,7 +244,7 @@ if all((ROOT / 'server/runner' / p).exists() for p in paths):
     panel_probe = embedded_inspector(panel_modules, panel_lazy, 'from panel import panel_plan\n')
     panel_probe += "print(json.dumps(dict(version=1,code='ok',alive=False,jobs=[],panelPlan=panel_plan(req['port']))))\n"
     component_probe = embedded_inspector(panel_modules + ['components', 'component_releases'],
-        dict(panel_lazy, components=['component_upgrade']), 'from components import component_plan\n')
+        dict(panel_lazy, components=['component_upgrade', 'upgrade_checks']), 'from components import component_plan\n')
     component_probe += "print(json.dumps(dict(version=1,code='ok',alive=False,jobs=[],componentPlan=component_plan(req['component'], req.get('payload') or None))))\n"
     incident_probe = embedded_inspector(['runner_incidents', 'contract'],
         {'runner_incidents': ['panel']}, 'from runner_incidents import report_response\n')

@@ -106,6 +106,22 @@ def usable(component, record):
     return True
 
 
+def split_payload(payload):
+    """(chosen release or None, deviceCheck or None) of a component_install
+    payload: a release the app chose, the device's checks of an update
+    (upgrade_checks), both, or nothing (the pinned release, unchecked)."""
+    if not payload:
+        return None, None
+    try:
+        value = json.loads(payload) if isinstance(payload, str) else payload
+    except ValueError:
+        raise ComponentError('component_incompatible')
+    if not isinstance(value, dict):
+        raise ComponentError('component_incompatible')
+    choice = {k: v for k, v in value.items() if k != 'deviceCheck'}
+    return choice or None, value.get('deviceCheck')
+
+
 def release_for(component, payload=None):
     """The pinned release, or a newer upstream one the app chose (stable, or a
     TrustTunnel pre-release chosen explicitly with a warning).
@@ -114,14 +130,9 @@ def release_for(component, payload=None):
     fixed per component and its size and SHA-256 are checked on download.
     """
     base = RELEASES[component]
-    if not payload:
+    choice, _ = split_payload(payload)
+    if choice is None:
         return base
-    try:
-        choice = json.loads(payload) if isinstance(payload, str) else payload
-    except ValueError:
-        raise ComponentError('component_incompatible')
-    if not isinstance(choice, dict):
-        raise ComponentError('component_incompatible')
     version, archive = choice.get('version'), choice.get('archive')
     match = VERSION.fullmatch(version) if isinstance(version, str) else None
     if (match is None or match.group(4) is not None and component != 'trusttunnel'
@@ -408,6 +419,16 @@ class ComponentInstaller:
         with self.store.db:
             self.store.checkpoint(self.request['id'], number, code, STEPS)
 
+    def device_checks(self):
+        """(upgrade_checks, subject) when the device checks this update, else
+        None. Imported here only: the plan inspector loads this module alone."""
+        _, check = split_payload(self.payload)
+        if check is None:
+            return None
+        import upgrade_checks
+        subject = upgrade_checks.subject(self.request)
+        return (upgrade_checks, subject) if upgrade_checks.checked(subject) else None
+
     def cancelled(self):
         return bool(self.store.db.execute('SELECT cancel FROM jobs WHERE id=?', (self.request['id'],)).fetchone()[0])
 
@@ -550,6 +571,11 @@ class ComponentInstaller:
                 raise ComponentError()
             if not plan['supported']:
                 raise ComponentError('component_prerequisites')
+            checks = self.device_checks()
+            if checks:
+                from component_upgrade import settle_other_windows
+                checks[0].before_upgrade(self.store, self.request, checks[1])
+                settle_other_windows(self.store, self.request['id'])
             self.directory.mkdir(mode=0o700, exist_ok=True)
             atomic_file(self.directory / 'plan.json', encode(plan))
             self.checkpoint(1, 'component_prepared')
@@ -574,6 +600,10 @@ class ComponentInstaller:
             # directory is private; the published pointer is still unchanged.
             if component_plan(self.component, self.payload)['fingerprint'] != plan['fingerprint']:
                 raise ComponentError()
+            checks = self.device_checks()
+            if checks:
+                # No switch the device's leases could not outlive.
+                checks[0].before_switch(self.store, checks[1])
             backup = self.directory / 'config-backup'
             backup.mkdir(mode=0o700, exist_ok=True)
             for name, entry in plan['config'].items():
@@ -651,21 +681,43 @@ class ComponentInstaller:
             record = installed(self.component)
             if record != json.loads((self.directory / 'target.json').read_text()):
                 raise ComponentError()
+            checks = self.device_checks()
+            from component_upgrade import ComponentUpgradeError, arm_deadman, window_record
+            if checks and window_record(self.store.directory, self.request['id']):
+                # Armed before a crash: the window (or recover_deadmen) owns it now.
+                return self.checked()
             try:
                 self.verify(self.root / 'current')
                 for unit in plan['activeUnits']:
                     sysutil_run(['/usr/bin/systemctl', 'restart', unit], check=True, timeout=90, capture=False, stderr=False)
                     sysutil_run(['/usr/bin/systemctl', 'is-active', '--quiet', unit], check=True, timeout=20)
-                self.connections_kept()
-            except (ComponentError, OSError, subprocess.SubprocessError) as error:
-                cause = error.code if isinstance(error, ComponentError) and error.code == 'upgrade_connectivity_failed' else 'component_check_failed'
+                # With leases the traffic wait and the device's window share their time.
+                self.connections_kept(checks[0].readiness_budget(self.store, checks[1]) if checks else None)
+                if checks:
+                    seconds = checks[0].window(self.store, self.request, checks[1])
+                    arm_deadman(self.store, self.request, seconds, checked=True)
+            except (ComponentError, ComponentUpgradeError, OSError, subprocess.SubprocessError) as error:
+                if isinstance(error, ComponentUpgradeError):
+                    cause = error.code
+                elif isinstance(error, ComponentError) and error.code == 'upgrade_connectivity_failed':
+                    cause = error.code
+                else:
+                    cause = 'component_check_failed'
                 with self.store.db:
                     self.store.event(self.request['id'], cause, 5, STEPS)
                 if plan['previous'] and self.restore_previous(plan):
                     raise ComponentError('upgrade_rolled_back')
                 raise
-            self.checkpoint(6, 'component_checked')
-            return True
+            return self.checked()
+
+    def checked(self):
+        """Step 5 done; a checked update now waits for the device's checks
+        (the same event as a checked component_upgrade_apply)."""
+        with self.store.db:
+            self.store.checkpoint(self.request['id'], 6, 'component_checked', STEPS)
+            if self.device_checks():
+                self.store.event(self.request['id'], 'upgrade_awaiting_checks', 6, STEPS)
+        return True
 
     def probe(self):
         """Real connectivity of what this component serves ({} when unknown)."""
@@ -675,15 +727,16 @@ class ComponentInstaller:
         except Exception:
             return {}
 
-    def connections_kept(self):
-        """Endpoints/interfaces that worked before the switch work after it."""
+    def connections_kept(self, budget=None):
+        """Endpoints/interfaces that worked before the switch work after it,
+        within 30 s (less when the device's leases leave less)."""
         try:
             before = json.loads((self.directory / 'probe-before.json').read_text())
         except (OSError, ValueError):
             return
         if not any(before.values()):
             return
-        deadline = time.monotonic() + 30
+        deadline = time.monotonic() + (30 if budget is None else max(0, min(30, budget)))
         while True:
             after = self.probe()
             if not [k for k, ok in before.items() if ok and not after.get(k)]:
@@ -719,6 +772,21 @@ class ComponentInstaller:
         # Nothing of this operation remains public: the job ends as failed.
         (self.directory / 'target.json').unlink(missing_ok=True)
         return True
+
+    def window_rollback(self):
+        """The confirmation window of a checked update ended without a
+        commit: back to the previous version. Repeating it after a crash
+        (pointer already back) restarts the previous version again; any other
+        pointer, or no previous version, needs a person."""
+        plan = json.loads((self.directory / 'plan.json').read_text())
+        pointer = self.root / 'current'
+        current = os.readlink(pointer) if pointer.is_symlink() else None
+        expected = {'versions/' + plan['previous']['release']} if plan.get('previous') else set()
+        target = self.directory / 'target.json'
+        if target.is_file():
+            expected.add('versions/' + json.loads(target.read_text())['release'])
+        if not plan.get('previous') or current not in expected or not self.restore_previous(plan):
+            raise ComponentError('upgrade_rollback_failed')
 
     def abort(self):
         job_id = self.request['id']

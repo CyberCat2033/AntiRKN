@@ -292,3 +292,15 @@ class TargetProbeTests(unittest.TestCase):
         rows = [dict(port=p) for p in range(*probe.TARGET_PORTS) if p % 2]
         port = probe.free_port(rows)
         self.assertEqual(port % 2, 0)
+
+
+class AwgSyncTests(unittest.TestCase):
+    def test_a_lease_syncs_the_interface_without_awg_quick_fields(self):
+        # It referred to a constant removed from managed_awg: every AWG lease failed.
+        raw = '[Interface]\nPrivateKey = k\nAddress = 10.8.0.1/24\nListenPort = 51820\nPostUp = x\n[Peer]\nPublicKey = p\n'
+        with patch.object(probe, 'command') as command:
+            probe.sync_awg('a' * 32, raw)
+        argv, = command.call_args.args
+        self.assertEqual(argv[1:4], ['syncconf', awg.name_for('a' * 32), '/dev/stdin'])
+        self.assertEqual(command.call_args.kwargs['input_data'],
+                         b'[Interface]\nPrivateKey = k\nListenPort = 51820\n[Peer]\nPublicKey = p\n')

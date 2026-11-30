@@ -1173,14 +1173,20 @@ def tt_component_update(ctx, vm, mutation=None):
         plan = _component_plan(version_dir, 'trusttunnel')
         ctx.check(plan['state'] == 'update' and plan['installedVersion'] == '1.1.0'
                   and plan['version'] == '1.3.1', 'update_offered')
-        job_id = secrets.token_hex(16)
-        directory = '/var/lib/antirkn-runner/component-' + job_id
-        remote('mkdir -m 700 -p ' + directory)
-        upload(lib.fixture('tt-endpoint'), directory + '/endpoint.archive', mode='600')
-        job = ctx.rpc.run_job(dict(version=1, action='submit', id=job_id, kind='component_install',
-                                   component='trusttunnel', payload='', count=6, interval=1,
-                                   fingerprint=plan['fingerprint']))
-        ctx.check(job['status'] == 'succeeded', 'updated_to_pin')
+        unchecked = dict(version=1, action='submit', id=secrets.token_hex(16), kind='component_install',
+                         component='trusttunnel', payload='', count=6, interval=1, fingerprint=plan['fingerprint'])
+        ctx.check(ctx.rpc(unchecked).get('code') == 'upgrade_checks_required', 'update_needs_device_checks')
+
+        def stage(job_id):
+            directory = '/var/lib/antirkn-runner/component-' + job_id
+            remote('mkdir -m 700 -p ' + directory)
+            upload(lib.fixture('tt-endpoint'), directory + '/endpoint.archive', mode='600')
+
+        update = _checked_install(ctx, meta, 'trusttunnel', '', stage, 'pin')
+        ctx.check(update['job']['status'] == 'succeeded' and 'upgrade_awaiting_checks' in lib.codes(update['job']),
+                  'updated_to_pin')
+        ctx.check(_device_commit(ctx, update, 'pin').get('code') == 'ok', 'device_commit_accepted')
+        ctx.check(_end_lease(ctx, update), 'device_lease_ended')
         ctx.check('1.3.1' in _tt_endpoint_version(), 'pinned_endpoint_running')
         ctx.check(_component_plan(version_dir, 'trusttunnel')['state'] == 'current', 'plan_current_after_update')
         after, _, tt_obs, _ = _fetch_live_workspace(ctx, meta)
@@ -1261,15 +1267,73 @@ def _awg_release(version, commit, broken):
     return _choice(version, 'https://codeload.github.com/amnezia-vpn/amneziawg-go/tar.gz/' + commit, data, commit), data
 
 
-def _install_choice(ctx, component, choice, stage, timeout=600):
-    """A component_install of the chosen release, its archives already in
-    the job's directory; returns (job, job id)."""
+# The device's network as the app reports it with its checks (64 hex).
+DEVICE_NETWORK = 'a1' * 32
+PROTOCOL = {'trusttunnel': ('tt', TT_RES_ID, 'tt_spec'), 'amneziawg': ('awg', AWG_RES_ID, 'awg_spec')}
+
+
+def _device_lease(ctx, meta, component):
+    """A diagnostic lease on the component's resource, as the app opens it,
+    and the workspace the device compiles for it: (lease, workspace)."""
+    protocol, resource, spec_key = PROTOCOL[component]
+    spec = meta[spec_key]
+    lease = secrets.token_hex(16)
+    response = ctx.rpc(dict(version=1, action='probe_begin', id=lease, payload=json.dumps(
+        dict(protocol=protocol, resource=resource, workspace=WORKSPACE, spec=spec))))
+    if response.get('code') != 'ok':
+        raise AssertionError('probe_begin: ' + str(response.get('code')))
+    access = response['connectionProbe']
+    workspace = dict(version=3, id=WORKSPACE, users=[dict(access['user'], name='Diagnostic')], inbounds=[],
+                     awgInterfaces=[dict(serverId='fixture', spec=spec)] if protocol == 'awg' else [],
+                     ttEndpoints=[dict(serverId='fixture', spec=spec)] if protocol == 'tt' else [],
+                     servers={protocol + '/fixture': dict(observed=[access['observation']])}, profiles={})
+    return lease, workspace
+
+
+def _device_traffic(ctx, update, label, timeout=10.0, retries=POSITIVE_RETRIES):
+    """(tcp, udp) through the lease, as the device checks it."""
+    work_dir = ctx.run_dir / ('mihomo-' + ctx.name) / label
+    return lib.check_proxy_traffic(update['workspace'], update['lease'], update['resource'],
+                                   lib.BASE / 'protocols-tls/ca.crt', lib.fixture('mihomo'), work_dir,
+                                   timeout=timeout, retries=retries)
+
+
+def _checked_install(ctx, meta, component, choice, stage, label, timeout=600, submit=True):
+    """The app's checked update of a TrustTunnel/AmneziaWG install: a lease
+    and its baseline, then the plan (the lease changes the configuration
+    the plan pins), then the job with the device's checks. Returns the
+    update (with `job`; without `submit` only the `request` to send)."""
+    import hashlib
+    lease, workspace = _device_lease(ctx, meta, component)
+    update = dict(lease=lease, workspace=workspace, resource=PROTOCOL[component][1], key=secrets.token_hex(32),
+                  id=secrets.token_hex(16))
+    tcp, udp = _device_traffic(ctx, update, label + '-baseline')
+    ctx.check(tcp and udp, label + '_device_baseline_passes')
+    value = dict(json.loads(choice) if choice else {}, deviceCheck=dict(
+        leases=[lease], baseline=[dict(lease=lease, tcp=tcp, udp=udp)], network=DEVICE_NETWORK,
+        keyHash=hashlib.sha256(update['key'].encode()).hexdigest()))
     plan = _component_plan(ctx.bundle['version'], component, choice)
-    job_id = secrets.token_hex(16)
-    stage(job_id)
-    job = ctx.rpc.run_job(dict(version=1, action='submit', id=job_id, kind='component_install', component=component,
-                               payload=choice, count=6, interval=1, fingerprint=plan['fingerprint']), timeout=timeout)
-    return job, job_id
+    stage(update['id'])
+    update['request'] = dict(version=1, action='submit', id=update['id'], kind='component_install', component=component,
+                             payload=json.dumps(value), count=6, interval=1, fingerprint=plan['fingerprint'])
+    if submit:
+        update['job'] = ctx.rpc.run_job(update['request'], timeout=timeout)
+    return update
+
+
+def _device_commit(ctx, update, label):
+    """The device's checks after the switch, sent as the commit: the response."""
+    tcp, udp = _device_traffic(ctx, update, label + '-after')
+    if not (tcp or udp):
+        return dict(code='device_check_failed')  # The app aborts instead: no result to send.
+    body = dict(key=update['key'], network=DEVICE_NETWORK, checks=[dict(lease=update['lease'], tcp=tcp, udp=udp)])
+    return ctx.rpc(dict(version=1, action='component_upgrade_commit', id=update['id'], payload=json.dumps(body)))
+
+
+def _end_lease(ctx, update):
+    """probe_end as the app sends it after the update: the access is gone again."""
+    ended = ctx.rpc(dict(version=1, action='probe_end', id=update['lease']))
+    return ended.get('connectionProbe') == dict(closed=True, stable=True)
 
 
 def _confirmed_workspace(ctx, meta, protocol, wait=20):
@@ -1323,9 +1387,11 @@ def tt_update_rollback(ctx, vm, mutation=None):
                   and plan['activeUnits'] == ['antirkn-tt@%s.service' % TT_RES_ID], 'broken_update_offered')
         config = tt_config()
 
-        # (a) Broken release: rolled back by the job itself.
-        job, job_id = _install_choice(ctx, 'trusttunnel', choice, stage)
-        ctx.check(_rolled_back(job), 'broken_update_rolled_back')
+        # (a) Broken release: rolled back by the job itself, before any window.
+        update = _checked_install(ctx, meta, 'trusttunnel', choice, stage, 'broken')
+        ctx.check(_rolled_back(update['job']) and 'upgrade_awaiting_checks' not in lib.codes(update['job']),
+                  'broken_update_rolled_back')
+        ctx.check(_end_lease(ctx, update), 'device_lease_ended')
         ctx.check(_installed_record('trusttunnel') == pinned and pinned['version'] in _tt_endpoint_version(),
                   'previous_version_restored')
         ctx.check(bool(config) and tt_config() == config,
@@ -1338,18 +1404,15 @@ def tt_update_rollback(ctx, vm, mutation=None):
         ctx.check(_component_plan(ctx.bundle['version'], 'trusttunnel')['state'] == 'current', 'pin_current_after_rollback')
 
         # (b) Reboot after the switch, before the check: the job resumes and rolls back.
+        update = _checked_install(ctx, meta, 'trusttunnel', choice, stage, 'reboot', submit=False)
+        job_id = update['id']
         remote('systemctl stop antirkn-runner')
-        job_id = secrets.token_hex(16)
-        stage(job_id)
         reached = json.loads(python('\n'.join([
             'import json, sys',
             'sys.path.insert(0, %r)' % ('/usr/local/lib/antirkn-runner/' + ctx.bundle['version']),
-            'from components import component_plan',
             'from runner import Store, STATE',
-            'choice = %r' % choice,
             'store = Store(STATE)',
-            'req = dict(version=1, action="submit", kind="component_install", component="trusttunnel", id=%r,' % job_id,
-            '           count=6, interval=1, payload=choice, fingerprint=component_plan("trusttunnel", choice)["fingerprint"])',
+            'req = json.loads(%r)' % json.dumps(update['request']),
             'assert store.request(req)["code"] == "ok"',
             'for _ in range(40):',
             '    if store.db.execute("SELECT checkpoint FROM jobs WHERE id=?", (req["id"],)).fetchone()[0] >= 5: break',
@@ -1372,6 +1435,7 @@ def tt_update_rollback(ctx, vm, mutation=None):
         vm.wait_boot(previous_boot, timeout=240)
         job = ctx.rpc.wait_job(job_id, timeout=240)
         ctx.check(_rolled_back(job) and 'recovered' in lib.codes(job), 'reboot_resumes_and_rolls_back')
+        ctx.check(_end_lease(ctx, update), 'device_lease_ended_after_reboot')
         ctx.check(_installed_record('trusttunnel') == pinned, 'previous_version_restored_after_reboot')
         ctx.check(all_pass('tt-after-reboot'), 'tt_passes_after_reboot_rollback')
 
@@ -1412,8 +1476,10 @@ def awg_update_rollback(ctx, vm, mutation=None):
         choice, data = _awg_release('3.1.20260901', '1' * 40, broken=True)
         plan = _component_plan(ctx.bundle['version'], 'amneziawg', choice)
         ctx.check(plan['state'] == 'update' and plan['activeUnits'] == [unit], 'broken_update_offered')
-        job, _ = _install_choice(ctx, 'amneziawg', choice, stage_with(data), timeout=900)
-        ctx.check(_rolled_back(job), 'broken_update_rolled_back')
+        update = _checked_install(ctx, meta, 'amneziawg', choice, stage_with(data), 'broken', timeout=900)
+        ctx.check(_rolled_back(update['job']) and 'upgrade_awaiting_checks' not in lib.codes(update['job']),
+                  'broken_update_rolled_back')
+        ctx.check(_end_lease(ctx, update), 'device_lease_ended')
         ctx.check(_installed_record('amneziawg') == pinned
                   and pinned['version'] in remote('/usr/local/bin/amneziawg-go --version', check=False).stdout.decode(),
                   'previous_version_restored')
@@ -1425,8 +1491,12 @@ def awg_update_rollback(ctx, vm, mutation=None):
 
         # (b) Working release: updated, same clients, real traffic.
         choice, data = _awg_release('3.1.20260902', '2' * 40, broken=False)
-        job, _ = _install_choice(ctx, 'amneziawg', choice, stage_with(data), timeout=900)
-        ctx.check(job['status'] == 'succeeded', 'good_update_succeeded')
+        update = _checked_install(ctx, meta, 'amneziawg', choice, stage_with(data), 'good', timeout=900)
+        ctx.check(update['job']['status'] == 'succeeded' and 'upgrade_awaiting_checks' in lib.codes(update['job']),
+                  'good_update_awaits_device_checks')
+        ctx.check(_device_commit(ctx, update, 'good').get('code') == 'ok', 'device_commit_accepted')
+        ctx.check('upgrade_confirmed' in lib.codes(ctx.rpc.status(update['id'])['jobs'][0]), 'update_confirmed')
+        ctx.check(_end_lease(ctx, update), 'device_lease_ended_after_update')
         record = _installed_record('amneziawg')
         ctx.check(record.get('version') == '3.1.20260902' and '3.1.20260902' in remote(
             '/usr/local/bin/amneziawg-go --version', check=False).stdout.decode(), 'updated_version_running')

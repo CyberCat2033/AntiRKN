@@ -1772,17 +1772,10 @@ class ComponentUpgradeJob:
                 atomic_file(checked, b'{}')
             if upgrade_checks().checked(self.payload):
                 upgrade_checks().before_upgrade(self.store, self.request, self.payload)
-            # Starting another upgrade proves this device controls the server:
-            # it closes any confirmation window that is still open. Only after
-            # the plan check (also on a repeated step): a confirmation keeps a
-            # new snapshot, which is part of the plan's fingerprint.
-            for other in sorted(Path(self.store.directory).glob('upgrade-*/deadman.json')):
-                other_id = other.parent.name[len('upgrade-'):]
-                if other_id != self.request['id'] and window_open(self.store.directory, other_id):
-                    if _read_window(other).get('checked'):
-                        # Only the device's checks may keep that upgrade.
-                        raise ComponentUpgradeError(UpgradeEventCode.CONFLICT)
-                    confirm_upgrade(self.store, other_id)
+            # Only after the plan check (also on a repeated step): a
+            # confirmation keeps a new snapshot, which is part of the plan's
+            # fingerprint.
+            settle_other_windows(self.store, self.request['id'])
         elif checkpoint == 1:
             # Download or use staged archive
             self.archive_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1941,6 +1934,23 @@ def arm_deadman(store, request, seconds=DEADMAN_SECONDS, checked=False):
         info['checked'] = True
     atomic_file(path, json.dumps(info).encode())
     _start_deadman_timer(request['id'], seconds)
+
+
+def window_record(directory, job_id):
+    """Whether this job ever armed a confirmation window."""
+    return _deadman_path(directory, job_id).is_file()
+
+
+def settle_other_windows(store, job_id):
+    """Starting another upgrade proves this device controls the server: it
+    closes any plain confirmation window that is still open. A checked one
+    is kept only by the device's checks: then this upgrade waits (conflict)."""
+    for other in sorted(Path(store.directory).glob('upgrade-*/deadman.json')):
+        other_id = other.parent.name[len('upgrade-'):]
+        if other_id != job_id and window_open(store.directory, other_id):
+            if _read_window(other).get('checked'):
+                raise ComponentUpgradeError(UpgradeEventCode.CONFLICT)
+            confirm_upgrade(store, other_id)
 
 
 def window_open(directory, job_id):
@@ -2227,7 +2237,7 @@ def fire_deadman(store, job_id, wait=True):
                 sys.stderr.write('[runner] upgrade expiry deferred: another job keeps running\n')
                 return False
     request = json.loads(row[0])
-    payload = json.loads(request['payload']) if isinstance(request.get('payload'), str) else request.get('payload', {})
+    payload = json.loads(request.get('payload') or '{}') if isinstance(request.get('payload'), str) else request.get('payload') or {}
     with upgrade_lock(store.directory, timeout=600):
         # Re-read under the lock: a confirmation may have won the race.
         info = _read_window(path)
@@ -2235,9 +2245,15 @@ def fire_deadman(store, job_id, wait=True):
             return False
         info['rollingBack'] = True
         atomic_file(path, json.dumps(info).encode())
-        upgrader = ComponentUpgrader(store, request, payload)
+        upgrader = None
         try:
-            _late_rollback(upgrader, restore_data=bool(info.get('checked')) and upgrader.component == 'panel')
+            if request.get('kind') == 'component_install':
+                # A TrustTunnel/AmneziaWG update: back to the previous immutable version.
+                from components import ComponentInstaller
+                ComponentInstaller(store, request).window_rollback()
+            else:
+                upgrader = ComponentUpgrader(store, request, payload)
+                _late_rollback(upgrader, restore_data=bool(info.get('checked')) and upgrader.component == 'panel')
         except Exception as error:
             # Keep the backup and stop retrying: this needs a person.
             sys.stderr.write(f'[runner] late rollback failed: {type(error).__name__}\n')
@@ -2245,7 +2261,8 @@ def fire_deadman(store, job_id, wait=True):
             atomic_file(path, json.dumps(info).encode())
             _settle_window_job(store, job_id, info)
             raise
-        settle_rollback(store, upgrader.component, payload, upgrader)
+        if upgrader is not None:
+            settle_rollback(store, upgrader.component, payload, upgrader)
         # The window first: a crash before the job update below leaves
         # rolledBack with a succeeded job, which recover_deadmen settles
         # without rolling back a second time.

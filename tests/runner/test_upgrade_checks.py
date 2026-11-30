@@ -591,3 +591,108 @@ class RollbackSettlesTests(Base):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class InstallTests(Base):
+    """TrustTunnel and AmneziaWG updates through the component installer."""
+    def setUp(self):
+        super().setUp()
+        self.record = dict(version='1.3.1')
+        p = patch('components.installed', lambda component: self.record)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def install(self, device_check=None, choice=None, job_id=None):
+        payload = dict(choice or {})
+        if device_check is not None:
+            payload['deviceCheck'] = device_check
+        return {'version': 1, 'action': 'submit', 'id': job_id or self.job_id, 'kind': 'component_install',
+                'component': 'trusttunnel', 'count': 6, 'interval': 1,
+                'payload': json.dumps(payload) if payload else '', 'fingerprint': 'f' * 64}
+
+    def armed(self, key):
+        request = self.install(self.device_check([key]))
+        insert_job_row(self.store, request, status='succeeded', checkpoint=6)
+        cu.arm_deadman(self.store, request, 200, checked=True)
+        self.timers.clear()
+        return request
+
+    def window(self):
+        return json.loads(cu._deadman_path(self.root, self.job_id).read_text())
+
+    def test_the_subject_of_an_install_is_its_component_and_device_check(self):
+        self.assertEqual(checks.subject(self.install()), dict(component='trusttunnel'))
+        choice = dict(version='1.3.2', archive=dict(url='u', bytes=1, sha256='a' * 64))
+        value = self.device_check(['1' * 32])
+        self.assertEqual(checks.subject(self.install(choice=choice)), dict(component='trusttunnel'))
+        self.assertEqual(checks.subject(self.install(value, choice)), dict(component='trusttunnel', deviceCheck=value))
+        self.assertEqual(self.code(checks.subject, dict(self.install(), payload='[1]')), 'upgrade_checks_coverage')
+
+    def test_an_update_with_enabled_resources_needs_checks_a_fresh_install_none(self):
+        checks.admit(self.store, self.install())  # Nothing enabled to check.
+        self.resource()
+        self.assertEqual(self.code(checks.admit, self.store, self.install()), 'upgrade_checks_required')
+        self.record = None  # Not installed yet: nothing serves the resource.
+        checks.admit(self.store, self.install())
+        self.record = dict(version='1.3.1')
+        checks.admit(self.store, self.install(self.device_check([self.lease('1' * 32)])))
+        self.assertEqual(self.code(checks.admit, self.store, self.install(self.device_check([]))), 'upgrade_checks_coverage')
+
+    def test_an_install_claims_and_holds_its_own_leases(self):
+        one = self.lease('1' * 32)
+        mine = self.install(self.device_check([one]))
+        self.assertTrue(checks.claims(self.store, mine))
+        self.assertFalse(checks.claims(self.store, self.install()))
+        insert_job_row(self.store, mine, status='running', checkpoint=3)
+        self.assertTrue(checks.held(self.store, one))
+        self.store.db.execute("UPDATE jobs SET status='succeeded'"); self.store.db.commit()
+        self.assertFalse(checks.held(self.store, one))
+        cu.arm_deadman(self.store, mine, 120, checked=True)
+        self.assertTrue(checks.held(self.store, one))
+
+    def test_only_equal_or_better_checks_keep_an_installed_version(self):
+        self.resource()
+        key = self.lease('1' * 32)
+        self.armed(key)
+        self.assertEqual(self.code(cu.confirm_upgrade, self.store, self.job_id), 'upgrade_checks_required')
+        worse = dict(key=KEY, network=NETWORK, checks=[dict(lease=key, tcp=True, udp=False)])
+        self.assertEqual(self.code(checks.commit, self.store, dict(id=self.job_id, payload=json.dumps(worse))),
+                         'upgrade_checks_failed')
+        self.assertEqual(self.timers, [(self.job_id, 1)])
+        info = self.window(); info['deadline'] = time.time() + 100
+        cu._deadman_path(self.root, self.job_id).write_text(json.dumps(info))
+        same = dict(worse, checks=[dict(lease=key, tcp=True, udp=True)])
+        checks.commit(self.store, dict(id=self.job_id, payload=json.dumps(same)))
+        self.assertTrue(self.window()['confirmed'])
+        self.assertIn('upgrade_confirmed', [e['code'] for e in self.store.request(
+            dict(version=1, action='status', id=self.job_id, cursor=0))['jobs'][0]['events']])
+
+    def test_abort_of_an_install_rolls_back_now(self):
+        self.resource()
+        self.armed(self.lease('1' * 32))
+        checks.abort(self.store, dict(id=self.job_id, payload=json.dumps(dict(key=KEY))))
+        self.assertEqual(self.timers, [(self.job_id, 1)])
+        self.assertLessEqual(self.window()['deadline'], time.time())
+
+    def test_the_window_rolls_an_install_back_through_the_installer(self):
+        import components
+        self.resource()
+        self.armed(self.lease('1' * 32))
+        with patch.object(components.ComponentInstaller, 'window_rollback') as rollback, \
+                patch.object(cu, 'ComponentUpgrader', side_effect=AssertionError('not an upgrade')):
+            self.assertTrue(cu.fire_deadman(self.store, self.job_id, wait=False))
+        rollback.assert_called_once_with()
+        job = self.store.request(dict(version=1, action='status', id=self.job_id, cursor=0))['jobs'][0]
+        self.assertEqual((job['status'], job['events'][-1]['code']), ('failed', 'upgrade_rolled_back'))
+        self.assertTrue(self.window()['rolledBack'])
+
+    def test_a_failed_install_rollback_needs_attention(self):
+        import components
+        self.resource()
+        self.armed(self.lease('1' * 32))
+        with patch.object(components.ComponentInstaller, 'window_rollback',
+                          side_effect=components.ComponentError('upgrade_rollback_failed')):
+            with self.assertRaises(components.ComponentError):
+                cu.fire_deadman(self.store, self.job_id, wait=False)
+        job = self.store.request(dict(version=1, action='status', id=self.job_id, cursor=0))['jobs'][0]
+        self.assertEqual((job['status'], job['events'][-1]['code']), ('needs_attention', 'upgrade_rollback_failed'))

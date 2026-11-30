@@ -582,7 +582,7 @@ class Store:
                 return self.response(error.code if error.code in SCHEMA['codes'] else 'upgrade_failed')
             except Exception:
                 return self.response('upgrade_failed')
-        if (action == 'submit' and req['kind'] == 'component_upgrade_apply' and
+        if (action == 'submit' and req['kind'] in ('component_upgrade_apply', 'component_install') and
                 self.db.execute('SELECT 1 FROM jobs WHERE id=?', (req['id'],)).fetchone() is None):
             import upgrade_checks
             try:
@@ -790,6 +790,10 @@ class Store:
             elif action == 'resume':
                 original = json.loads(row['request'])
                 if original['kind'] not in ('panel_install', 'panel_update', 'vless_apply', 'awg_apply', 'awg_external_edit', 'tt_apply', 'tt_external_edit', 'tt_certificate', 'component_install', 'protocol_remove', 'inbound_update', 'inbound_remove', 'egress_access', 'relay_apply') or row['status'] not in ('failed', 'partially_applied'):
+                    code = 'conflict'
+                elif row['checkpoint'] >= original['count']:
+                    # Every step ran: a checked update its window rolled back
+                    # would otherwise "resume" into succeeded with nothing done.
                     code = 'conflict'
                 elif original['kind'] in WORK_KINDS and work_expired(self.directory, req['id'], original['kind']):
                     # Its downloads and backups are gone: a new plan installs afresh.
@@ -1239,8 +1243,10 @@ class Store:
                     if row['checkpoint'] + 1 < req['count']:
                         return 0.1
                     status, code = 'succeeded', 'succeeded'
-            except (ComponentError, PanelError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
-                code = error.code if isinstance(error, ComponentError) else 'component_partial'
+            except (ComponentError, ComponentUpgradeError, PanelError, OSError, ValueError, KeyError, TypeError,
+                    subprocess.SubprocessError) as error:
+                # A device-check refusal before the switch is its own code (upgrade_checks_*).
+                code = error.code if isinstance(error, (ComponentError, ComponentUpgradeError)) else 'component_partial'
                 status = installer.abort()
                 if status == 'cancelled' and code != 'cancelled':
                     status = 'failed'

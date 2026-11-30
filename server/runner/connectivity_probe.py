@@ -383,9 +383,7 @@ def vless_row(store, info):
 
 
 def sync_awg(rid, data):
-    core = b''.join(line for line in data.encode().splitlines(keepends=True)
-                    if line.split(b'=', 1)[0].strip() not in managed_awg.QUICK)
-    command([awg.AWG, 'syncconf', awg.name_for(rid), '/dev/stdin'], input_data=core)
+    command([awg.AWG, 'syncconf', awg.name_for(rid), '/dev/stdin'], input_data=awg.core(data.encode()))
 
 
 def fingerprint(store, info):
