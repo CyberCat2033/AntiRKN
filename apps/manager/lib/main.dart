@@ -47,6 +47,9 @@ import 'ssh/server_catalog_controller.dart';
 import 'vpn/client_traffic_controller.dart';
 import 'vpn/vpn_controller.dart';
 import 'vpn/users_page.dart';
+import 'onboarding/onboarding_controller.dart';
+import 'onboarding/onboarding_guide.dart';
+import 'onboarding/onboarding_route.dart';
 import 'update/app_update_controller.dart';
 import 'update/app_update_platform.dart';
 import 'update/app_update_view.dart';
@@ -67,7 +70,10 @@ Future<void> main() async {
   runApp(
     AppFailureScope(
       journal: failures,
-      child: const WorkspaceLauncher(firstFrameDeferred: true),
+      child: const WorkspaceLauncher(
+        firstFrameDeferred: true,
+        firstRunGuide: true,
+      ),
     ),
   );
 }
@@ -100,6 +106,10 @@ class ShellPlacement {
 
   /// The open settings page; null is the settings menu.
   String? settingsPage;
+
+  /// The guide's progress: a cloud copy received after signing in reopens
+  /// the shell, and the guide continues there.
+  GuideProgress? guide;
 }
 
 /// Why VPN work cannot use [target]'s server through [session] right now,
@@ -151,9 +161,14 @@ class WorkspaceLauncher extends StatefulWidget {
     this.backupFiles,
     this.firstFrameDeferred = false,
     this.backgroundChecks = true,
+    this.firstRunGuide = false,
     super.key,
   });
   final Future<WorkspaceDatabase> Function() openWorkspace;
+
+  /// Offers the visual guide on a clean first launch; widget tests leave it
+  /// off so it does not cover what they tap.
+  final bool firstRunGuide;
   final BackupFileStore? backupFiles;
 
   /// Release checks of the app and the server components at start and
@@ -413,6 +428,7 @@ class _WorkspaceLauncherState extends State<WorkspaceLauncher>
         pickTemplate: SystemTemplateFilePicker().pick,
         templateValidator: MihomoConfigValidator(),
         backgroundChecks: widget.backgroundChecks,
+        firstRunGuide: widget.firstRunGuide,
         appUpdates: widget.backgroundChecks
             ? (settings) =>
                   createAppUpdateController(settings, prepareExit: _prepareExit)
@@ -562,6 +578,7 @@ class AntiRknApp extends StatefulWidget {
     this.onThemeChanged,
     this.initialMotion = MotionPreference.system,
     this.backgroundChecks = false,
+    this.firstRunGuide = false,
     this.appUpdates,
     super.key,
   });
@@ -572,6 +589,10 @@ class AntiRknApp extends StatefulWidget {
 
   /// Component release checks at start and periodically.
   final bool backgroundChecks;
+
+  /// Offers the visual guide when this device opens an empty workspace for
+  /// the first time.
+  final bool firstRunGuide;
 
   /// Creates the app updater for [settings]; null hides app updates.
   final Future<AppUpdateController> Function(SettingsStore settings)?
@@ -610,6 +631,9 @@ class _AntiRknAppState extends State<AntiRknApp> {
   late final ComponentUpdatesController _updates;
   AppUpdateController? _appUpdates;
   bool _disposed = false;
+
+  /// The guide's coach marks above every route, dialogs included.
+  final _spotlight = AppSpotlightController();
   @override
   void initState() {
     super.initState();
@@ -639,6 +663,7 @@ class _AntiRknAppState extends State<AntiRknApp> {
   @override
   void dispose() {
     _disposed = true;
+    _spotlight.dispose();
     _updates.dispose();
     _appUpdates?.dispose();
     super.dispose();
@@ -668,14 +693,18 @@ class _AntiRknAppState extends State<AntiRknApp> {
     builder: (context, _) => _appThemes(
       (light, dark) => MaterialApp(
         navigatorKey: _navigatorKey,
-        builder: (context, child) => Listener(
-          behavior: HitTestBehavior.translucent,
-          onPointerDown: (event) {
-            if ((event.buttons & kBackMouseButton) != 0) {
-              _navigatorKey.currentState?.maybePop();
-            }
-          },
-          child: child ?? const SizedBox.shrink(),
+        builder: (context, child) => AppSpotlight(
+          controller: _spotlight,
+          motion: _motion,
+          child: Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: (event) {
+              if ((event.buttons & kBackMouseButton) != 0) {
+                _navigatorKey.currentState?.maybePop();
+              }
+            },
+            child: child ?? const SizedBox.shrink(),
+          ),
         ),
         title: 'AntiRKN',
         debugShowCheckedModeBanner: false,
@@ -742,6 +771,8 @@ class _AntiRknAppState extends State<AntiRknApp> {
                       widget.onThemeChanged?.call(value);
                     }),
                     onMotion: (_) {},
+                    firstRunGuide: widget.firstRunGuide,
+                    spotlight: _spotlight,
                   ),
                 ),
               ),
@@ -778,9 +809,17 @@ class ManagerShell extends StatefulWidget {
     required this.motion,
     required this.onTheme,
     required this.onMotion,
+    this.firstRunGuide = false,
+    this.spotlight,
     super.key,
   });
   final LanguageController languages;
+
+  /// See [AntiRknApp.firstRunGuide].
+  final bool firstRunGuide;
+
+  /// Shows the guide above every route; null turns the guide off.
+  final AppSpotlightController? spotlight;
   final String source;
   final String defaultTemplate;
   final Future<ImportedTemplate?> Function()? pickTemplate;
@@ -830,6 +869,13 @@ class _ManagerShellState extends State<ManagerShell>
   ComponentUpdatesController? _diagnosticUpdates;
   late final IpDiagnosticsController _diagnostics;
   String _serverNameSnapshot = '';
+  late final _guide = OnboardingController(
+    settings: widget.settings,
+    progress: widget.placement == null
+        ? null
+        : (widget.placement!.guide ??= GuideProgress()),
+  );
+  OnboardingGuide? _guideView;
   static const _icons = [Icons.dns_outlined, Icons.people_outline, Icons.tune];
 
   /// Filled variants for the selected destination, as M3 expects (UI-68).
@@ -998,6 +1044,7 @@ class _ManagerShellState extends State<ManagerShell>
         _vpn!.deletePublishedFile = _publications!.deleteClientFile;
       }
     }
+    _attachGuide();
   }
 
   Future<void> _loadVpnAfterCatalog(Future<void>? catalogReady) async {
@@ -1007,6 +1054,134 @@ class _ManagerShellState extends State<ManagerShell>
     await _vpn?.recoverHiddenPendingAccessChanges();
     // After a cloud pull, servers without cache here are read in background.
     if (mounted) unawaited(_cacheRefresh?.start());
+    if (mounted && widget.firstRunGuide) _offerGuide();
+  }
+
+  /// A clean first launch offers the guide; a workspace whose data did not
+  /// load decides nothing.
+  void _offerGuide() {
+    final catalog = _catalog, vpn = _vpn;
+    if (catalog == null ||
+        vpn == null ||
+        catalog.loading ||
+        catalog.error != null ||
+        !vpn.loaded) {
+      return;
+    }
+    final world = _guideWorld();
+    unawaited(
+      _guide.offerOnFirstLaunch(empty: !world.hasServer && !world.hasClients),
+    );
+  }
+
+  /// The guide draws above every route through the app's spotlight; it
+  /// reads the app state on each change of what it depends on.
+  void _attachGuide() {
+    final spotlight = widget.spotlight;
+    if (spotlight == null) return;
+    final view = _guideView = OnboardingGuide(
+      controller: _guide,
+      spotlight: spotlight,
+      world: _guideWorld,
+      onRestore: () => _hasBackups ? _restoreFromGuide : null,
+      formChanges: () {
+        final session = _catalog?.selected;
+        return session == null
+            ? null
+            : Listenable.merge([
+                session.host,
+                session.username,
+                session.password,
+                session,
+              ]);
+      },
+      filled: (field) {
+        final session = _catalog?.selected;
+        if (session == null) return true;
+        return switch (field) {
+          GuideTargets.host => session.host.text.trim().isNotEmpty,
+          GuideTargets.user => session.username.text.trim().isNotEmpty,
+          GuideTargets.password => session.password.text.isNotEmpty,
+          GuideTargets.key => session.keyName != null,
+          _ => true,
+        };
+      },
+      dockInset: (context) =>
+          MediaQuery.sizeOf(context).width < AppLayout.compact ? 80 : 0,
+    );
+    spotlight.source = view.request;
+    for (final listenable in _guideSources) {
+      listenable?.addListener(spotlight.refresh);
+    }
+    spotlight.refresh();
+  }
+
+  List<Listenable?> get _guideSources => [
+    _guide,
+    _catalog,
+    _vpn,
+    widget.autoSync,
+    _publications,
+  ];
+
+  void _detachGuide() {
+    final spotlight = widget.spotlight;
+    if (spotlight == null || _guideView == null) return;
+    for (final listenable in _guideSources) {
+      listenable?.removeListener(spotlight.refresh);
+    }
+    if (spotlight.source == _guideView!.request) spotlight.source = null;
+    spotlight.refresh();
+  }
+
+  GuideWorld _guideWorld() {
+    final spotlight = widget.spotlight;
+    final catalog = _catalog, vpn = _vpn, sync = widget.autoSync;
+    final session = catalog?.selected;
+    final runner = session?.runner;
+    final workspace = vpn != null && vpn.loaded ? vpn.workspace : null;
+    return GuideWorld(
+      shows: (id) => spotlight?.shows(id) ?? false,
+      destination: _index,
+      focused: spotlight?.focusedTarget,
+      accountAvailable: widget.googleAccount?.supported == true && sync != null,
+      signedIn: sync?.account != null,
+      syncWorking:
+          sync?.phase == AutoSyncPhase.syncing ||
+          sync?.phase == AutoSyncPhase.waiting,
+      hasServer:
+          (catalog?.servers.isNotEmpty ?? false) ||
+          (session?.hasSavedProfile ?? false),
+      server: session == null || runner == null
+          ? null
+          : (
+              saved: session.hasSavedProfile,
+              busy: session.busy,
+              connected: session.stage == SshStage.connected,
+              error: session.error != null,
+              challenge: session.challenge != null,
+              privileges: session.showPrivilegePrompt,
+              runnerReady: runner.installed,
+              installing:
+                  runner.queuedInstalls.contains('panel') ||
+                  (runner.hasUnfinishedJob && !runner.panelDetected),
+              panelDetected: runner.panelDetected,
+              auth: session.authMethod,
+            ),
+      hasProtocols:
+          workspace != null && clientAccessProtocols(workspace).isNotEmpty,
+      vpnWorking: vpn?.hasRunning ?? false,
+      publicationAvailable: _publications != null,
+      publicationReady: _publications?.settings != null,
+      hasClients: workspace?.users.any((user) => !user.deleted) ?? false,
+    );
+  }
+
+  /// From the offer: the regular restore on the Backups page.
+  void _restoreFromGuide() {
+    _guide.close(OnboardingOutcome.restore);
+    _navigate(2);
+    _settingsKey.currentState?.openId('backup');
   }
 
   void _catalogChanged() {
@@ -1112,6 +1287,8 @@ class _ManagerShellState extends State<ManagerShell>
 
   @override
   void dispose() {
+    _detachGuide();
+    _guide.dispose();
     _diagnostics.removeListener(_shellChanged);
     _diagnostics.dispose();
     _serverSelection.dispose();
@@ -1289,6 +1466,11 @@ class _ManagerShellState extends State<ManagerShell>
     }
   }
 
+  bool get _hasBackups =>
+      widget.backups != null &&
+      widget.backupFiles != null &&
+      widget.onRestored != null;
+
   bool _canReplace() =>
       !_applyingSync &&
       !_diagnosing &&
@@ -1312,6 +1494,7 @@ class _ManagerShellState extends State<ManagerShell>
     }
     widget.placement?.destination = value;
     setState(() => _index = value);
+    widget.spotlight?.refresh();
   }
 
   /// A top-level page under its own title row, as in Settings: the row sits
@@ -1381,8 +1564,20 @@ class _ManagerShellState extends State<ManagerShell>
             canPop:
                 !_applyingSync &&
                 !_diagnostics.busy &&
+                _guide.phase != OnboardingPhase.invite &&
+                _guide.phase != OnboardingPhase.tour &&
                 !(_index < 2 && _selection.active),
             onPopInvokedWithResult: (didPop, _) {
+              // Back steps out of the guide first: the offer closes, a
+              // running guide pauses.
+              if (!didPop && _guide.phase == OnboardingPhase.invite) {
+                _guide.close(OnboardingOutcome.skipped);
+                return;
+              }
+              if (!didPop && _guide.phase == OnboardingPhase.tour) {
+                _guide.pause();
+                return;
+              }
               if (!didPop && _diagnostics.busy) _diagnostics.stop();
               if (!didPop &&
                   !_applyingSync &&
@@ -1394,19 +1589,22 @@ class _ManagerShellState extends State<ManagerShell>
             child: Scaffold(
               bottomNavigationBar: rail
                   ? null
-                  : NavigationBar(
-                      selectedIndex: _index,
-                      onDestinationSelected: _diagnostics.busy
-                          ? null
-                          : _navigate,
-                      destinations: [
-                        for (var i = 0; i < labels.length; i++)
-                          NavigationDestination(
-                            icon: Icon(_icons[i]),
-                            selectedIcon: Icon(_selectedIcons[i]),
-                            label: labels[i],
-                          ),
-                      ],
+                  : AppSpotlightTarget(
+                      id: GuideTargets.navigation,
+                      child: NavigationBar(
+                        selectedIndex: _index,
+                        onDestinationSelected: _diagnostics.busy
+                            ? null
+                            : _navigate,
+                        destinations: [
+                          for (var i = 0; i < labels.length; i++)
+                            NavigationDestination(
+                              icon: Icon(_icons[i]),
+                              selectedIcon: Icon(_selectedIcons[i]),
+                              label: labels[i],
+                            ),
+                        ],
+                      ),
                     ),
               body: DesktopBackGesture(
                 canGoBack: () =>
@@ -1422,23 +1620,26 @@ class _ManagerShellState extends State<ManagerShell>
                   child: Row(
                     children: [
                       if (rail)
-                        NavigationRail(
-                          selectedIndex: _index,
-                          extended: constraints.maxWidth >= AppLayout.large,
-                          labelType: constraints.maxWidth >= AppLayout.large
-                              ? NavigationRailLabelType.none
-                              : NavigationRailLabelType.all,
-                          onDestinationSelected: _diagnostics.busy
-                              ? null
-                              : _navigate,
-                          destinations: [
-                            for (var i = 0; i < labels.length; i++)
-                              NavigationRailDestination(
-                                icon: Icon(_icons[i]),
-                                selectedIcon: Icon(_selectedIcons[i]),
-                                label: Text(labels[i]),
-                              ),
-                          ],
+                        AppSpotlightTarget(
+                          id: GuideTargets.navigation,
+                          child: NavigationRail(
+                            selectedIndex: _index,
+                            extended: constraints.maxWidth >= AppLayout.large,
+                            labelType: constraints.maxWidth >= AppLayout.large
+                                ? NavigationRailLabelType.none
+                                : NavigationRailLabelType.all,
+                            onDestinationSelected: _diagnostics.busy
+                                ? null
+                                : _navigate,
+                            destinations: [
+                              for (var i = 0; i < labels.length; i++)
+                                NavigationRailDestination(
+                                  icon: Icon(_icons[i]),
+                                  selectedIcon: Icon(_selectedIcons[i]),
+                                  label: Text(labels[i]),
+                                ),
+                            ],
+                          ),
                         ),
                       Expanded(
                         key: ValueKey('content'),
@@ -1496,6 +1697,16 @@ class _ManagerShellState extends State<ManagerShell>
                               initialId: widget.placement?.settingsPage,
                               onOpened: (id) =>
                                   widget.placement?.settingsPage = id,
+                              footer: AppSettingsSection(
+                                title: l.onboardingSettingsSection,
+                                child: ListTile(
+                                  key: const ValueKey('settings-onboarding'),
+                                  leading: const Icon(Icons.tour_outlined),
+                                  title: Text(l.onboardingTitle),
+                                  subtitle: Text(l.onboardingSettingsHelp),
+                                  onTap: _guide.start,
+                                ),
+                              ),
                               error: widget.settingsError
                                   ? AppNotice(
                                       message: l.settingsSaveError,
@@ -1603,9 +1814,7 @@ class _ManagerShellState extends State<ManagerShell>
                                     ],
                                   ),
                                 ),
-                                if (widget.backups != null &&
-                                    widget.backupFiles != null &&
-                                    widget.onRestored != null)
+                                if (_hasBackups)
                                   SettingsDestination(
                                     id: 'backup',
                                     title: l.backupTitle,

@@ -29,6 +29,7 @@ class SettingsHub extends StatefulWidget {
     this.error,
     this.initialId,
     this.onOpened,
+    this.footer,
     super.key,
   });
   final List<SettingsDestination> destinations;
@@ -44,6 +45,9 @@ class SettingsHub extends StatefulWidget {
 
   /// The open destination changed; null is the menu.
   final ValueChanged<String?>? onOpened;
+
+  /// Under the destinations on the menu: actions that open no page.
+  final Widget? footer;
   @override
   State<SettingsHub> createState() => SettingsHubState();
 }
@@ -131,11 +135,14 @@ class SettingsHubState extends State<SettingsHub> {
         children: [
           AppPageHeader(
             leading: selected > 0
-                ? IconButton(
-                    key: const ValueKey('settings-back'),
-                    tooltip: l.uiBack,
-                    onPressed: () => open(0),
-                    icon: const Icon(Icons.arrow_back),
+                ? AppSpotlightTarget(
+                    id: 'settings-back',
+                    child: IconButton(
+                      key: const ValueKey('settings-back'),
+                      tooltip: l.uiBack,
+                      onPressed: () => open(0),
+                      icon: const Icon(Icons.arrow_back),
+                    ),
                   )
                 : null,
             title: Text(
@@ -155,13 +162,16 @@ class SettingsHubState extends State<SettingsHub> {
                   if (widget.status != null)
                     AppSettingsSection(
                       title: l.uiMyData,
-                      child: InkWell(
-                        key: const ValueKey('settings-status'),
-                        borderRadius: BorderRadius.circular(AppLayout.radius),
-                        onTap: widget.statusDestinationId == null
-                            ? null
-                            : () => openId(widget.statusDestinationId!),
-                        child: widget.status!,
+                      child: AppSpotlightTarget(
+                        id: 'settings-${widget.statusDestinationId}',
+                        child: InkWell(
+                          key: const ValueKey('settings-status'),
+                          borderRadius: BorderRadius.circular(AppLayout.radius),
+                          onTap: widget.statusDestinationId == null
+                              ? null
+                              : () => openId(widget.statusDestinationId!),
+                          child: widget.status!,
+                        ),
                       ),
                     ),
                   AppSettingsSection(
@@ -171,18 +181,22 @@ class SettingsHubState extends State<SettingsHub> {
                         for (final (n, i) in listed.indexed) ...[
                           if (n > 0)
                             const Divider(height: 1, indent: 16, endIndent: 16),
-                          ListTile(
-                            key: ValueKey('settings-category-$i'),
-                            leading: Icon(widget.destinations[i].icon),
-                            title: Text(widget.destinations[i].title),
-                            subtitle: Text(widget.destinations[i].subtitle),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () => open(i + 1),
+                          AppSpotlightTarget(
+                            id: 'settings-${widget.destinations[i].id}',
+                            child: ListTile(
+                              key: ValueKey('settings-category-$i'),
+                              leading: Icon(widget.destinations[i].icon),
+                              title: Text(widget.destinations[i].title),
+                              subtitle: Text(widget.destinations[i].subtitle),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () => open(i + 1),
+                            ),
                           ),
                         ],
                       ],
                     ),
                   ),
+                  ?widget.footer,
                 ]),
                 for (final destination in widget.destinations)
                   visited.contains(destination.id)

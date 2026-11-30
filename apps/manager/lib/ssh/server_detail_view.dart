@@ -152,9 +152,12 @@ class _ServerDetailViewState extends State<ServerDetailView> {
             onPressed: () => Navigator.pop(context, false),
             child: Text(l.runnerNotNow),
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(l.softwareInstall),
+          AppSpotlightTarget(
+            id: 'protocol-install',
+            child: FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(l.softwareInstall),
+            ),
           ),
         ],
       ),
@@ -345,39 +348,43 @@ class _ServerDetailViewState extends State<ServerDetailView> {
                   children: [
                     // Connect is the only primary action of a disconnected
                     // server; Disconnect and Cancel stay tonal.
-                    (c.busy || connected
-                        ? FilledButton.tonalIcon
-                        : FilledButton.icon)(
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 12,
-                        ),
-                      ),
-                      key: ValueKey(
-                        c.busy
-                            ? 'ssh-cancel'
-                            : connected
-                            ? 'ssh-disconnect'
-                            : 'ssh-connect',
-                      ),
-                      onPressed: c.busy || connected
-                          ? () {
-                              c.disconnect();
-                            }
-                          : c.editing
-                          ? () {
-                              c.connect();
-                            }
-                          : null,
-                      icon: const Icon(Icons.key_outlined),
-                      label: Text(
-                        c.busy
-                            ? l.sshCancel
-                            : connected
-                            ? l.sshDisconnect
-                            : l.sshConnect,
-                      ),
+                    AppSpotlightTarget(
+                      id: 'server-connect',
+                      child:
+                          (c.busy || connected
+                          ? FilledButton.tonalIcon
+                          : FilledButton.icon)(
+                            style: FilledButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 12,
+                              ),
+                            ),
+                            key: ValueKey(
+                              c.busy
+                                  ? 'ssh-cancel'
+                                  : connected
+                                  ? 'ssh-disconnect'
+                                  : 'ssh-connect',
+                            ),
+                            onPressed: c.busy || connected
+                                ? () {
+                                    c.disconnect();
+                                  }
+                                : c.editing
+                                ? () {
+                                    c.connect();
+                                  }
+                                : null,
+                            icon: const Icon(Icons.key_outlined),
+                            label: Text(
+                              c.busy
+                                  ? l.sshCancel
+                                  : connected
+                                  ? l.sshDisconnect
+                                  : l.sshConnect,
+                            ),
+                          ),
                     ),
                     OutlinedButton(
                       key: const ValueKey('server-ssh-access'),
@@ -451,20 +458,23 @@ class _ServerDetailViewState extends State<ServerDetailView> {
                       for (var i = 0; i < widget.sections.length; i++)
                         SizedBox(
                           width: width,
-                          child: _ProtocolTile(
-                            section: widget.sections[i],
-                            motion: widget.motion,
-                            busy: protocolBusy(i),
-                            queued: widget.session.runner.queuedInstalls
-                                .contains(
-                                  protocolComponent(widget.sections[i].name),
-                                ),
-                            onTap: () => openProtocol(i),
-                            onRemove:
-                                widget.sections[i].onRemove == null ||
-                                    !widget.sections[i].detected
-                                ? null
-                                : () => removeProtocol(i),
+                          child: AppSpotlightTarget(
+                            id: 'protocol-${widget.sections[i].name.toLowerCase()}',
+                            child: _ProtocolTile(
+                              section: widget.sections[i],
+                              motion: widget.motion,
+                              busy: protocolBusy(i),
+                              queued: widget.session.runner.queuedInstalls
+                                  .contains(
+                                    protocolComponent(widget.sections[i].name),
+                                  ),
+                              onTap: () => openProtocol(i),
+                              onRemove:
+                                  widget.sections[i].onRemove == null ||
+                                      !widget.sections[i].detected
+                                  ? null
+                                  : () => removeProtocol(i),
+                            ),
                           ),
                         ),
                     ],
@@ -669,31 +679,37 @@ class _ServerDetailViewState extends State<ServerDetailView> {
             // A banner leads to the page that shows the issue; on that page
             // it would repeat it (UI-44).
             if (c.error != null && index != 1)
-              ListTile(
-                leading: Icon(
-                  Icons.error_outline,
-                  color: Theme.of(context).colorScheme.error,
+              AppSpotlightTarget(
+                id: 'server-error',
+                child: ListTile(
+                  leading: Icon(
+                    Icons.error_outline,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                  title: Text(sshIssueLabel(l, c.error!)),
+                  // A lost connection is tried again first; the settings
+                  // open only when that fails.
+                  onTap: c.busy
+                      ? null
+                      : () async {
+                          if (await c.reconnect() || !mounted) return;
+                          open(1);
+                        },
                 ),
-                title: Text(sshIssueLabel(l, c.error!)),
-                // A lost connection is tried again first; the settings
-                // open only when that fails.
-                onTap: c.busy
-                    ? null
-                    : () async {
-                        if (await c.reconnect() || !mounted) return;
-                        open(1);
-                      },
               ),
             if (c.showPrivilegePrompt && index != 1)
-              ListTile(
-                leading: const Icon(Icons.lock_outline),
-                title: Text(
-                  c.privileges == null
-                      ? l.privilegesUnknown
-                      : privilegeStatusLabel(l, c.privileges!.status),
+              AppSpotlightTarget(
+                id: 'server-privileges',
+                child: ListTile(
+                  leading: const Icon(Icons.lock_outline),
+                  title: Text(
+                    c.privileges == null
+                        ? l.privilegesUnknown
+                        : privilegeStatusLabel(l, c.privileges!.status),
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => open(1),
                 ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => open(1),
               ),
             // Closing the failure on its page removes this banner (UI-43).
             if (index != 2 &&

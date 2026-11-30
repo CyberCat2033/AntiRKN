@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 abstract final class AppLayout {
@@ -3834,4 +3835,819 @@ class AppTwoColumn extends StatelessWidget {
       );
     },
   );
+}
+
+/// Where keyboard focus goes while a coach card shows.
+enum AppSpotlightFocus {
+  /// Into the card (an offer, a confirmation): Tab stays in it.
+  card,
+
+  /// Onto the highlighted control (a field to fill, a button to press).
+  target,
+
+  /// Wherever it is.
+  keep,
+}
+
+/// What an [AppSpotlight] shows: a coach [card], usually beside the
+/// [target] it highlights. Without [veil] the card is a docked note and the
+/// whole interface stays usable (a long operation the guide waits for).
+@immutable
+class AppSpotlightRequest {
+  const AppSpotlightRequest({
+    required this.card,
+    this.target,
+    this.veil = true,
+    this.focus = AppSpotlightFocus.card,
+    this.dockInset = 0,
+    this.reachable = const {},
+    this.above = false,
+    this.onTargetUsed,
+    this.onTargetLost,
+    this.onDismiss,
+  });
+  final Widget card;
+
+  /// The [AppSpotlightTarget.id] to highlight; null centres the card.
+  final Object? target;
+  final bool veil;
+  final AppSpotlightFocus focus;
+
+  /// Space kept free under a docked card (a bottom navigation bar).
+  final double dockInset;
+
+  /// Other targets that stay usable under the veil (the other fields of
+  /// the form the target belongs to), without an outline.
+  final Set<Object> reachable;
+
+  /// The card goes above the target when it fits: a form's next fields
+  /// below stay free, and so does the space a keyboard opens over.
+  final bool above;
+
+  /// The highlighted control was pressed; the press still reaches it.
+  final VoidCallback? onTargetUsed;
+
+  /// The target is no longer on screen: its page, dialog or route closed.
+  final VoidCallback? onTargetLost;
+
+  /// Escape.
+  final VoidCallback? onDismiss;
+}
+
+/// Connects an [AppSpotlight] above the app's navigator with the screen
+/// that decides what it shows. [source] is read while the spotlight builds;
+/// [refresh] asks it to read again.
+class AppSpotlightController extends ChangeNotifier {
+  AppSpotlightRequest? Function(BuildContext context)? source;
+  _AppSpotlightState? _host;
+
+  /// The target that holds keyboard focus, if any; listeners hear changes.
+  Object? get focusedTarget => _focusedTarget;
+  Object? _focusedTarget;
+
+  /// Safe to call at any time: a request during a frame's build waits for
+  /// the frame to end.
+  void refresh() {
+    if (_refreshing) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      _refreshing = true;
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        _refreshing = false;
+        notifyListeners();
+      });
+      return;
+    }
+    notifyListeners();
+  }
+
+  bool _refreshing = false, _disposed = false;
+
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  /// Whether target [id] is on screen now: built, on a visible page and on
+  /// the current route.
+  bool shows(Object id) => _host?._targets[id]?.isNotEmpty ?? false;
+
+  /// Focuses the first focusable control inside target [id]; false when it
+  /// is not on screen or holds nothing focusable.
+  bool focusTarget(Object id) => _host?._focusTarget(id) ?? false;
+
+  void _focused(Object? id) {
+    if (_focusedTarget == id) return;
+    _focusedTarget = id;
+    // Targets come and go while the tree builds: tell listeners after it.
+    refresh();
+  }
+}
+
+/// Coach marks over the real interface. Placed above the navigator (for
+/// example in `MaterialApp.builder`), it covers every route, dialogs
+/// included: everything but the highlighted [AppSpotlightTarget] is dimmed,
+/// the target keeps its own look inside a primary outline, and a short card
+/// sits beside it. Only a visible target is highlighted.
+///
+/// A press on the target goes through to it and reports
+/// [AppSpotlightRequest.onTargetUsed]; other pointers stop at the veil.
+/// A target that disappears reports [AppSpotlightRequest.onTargetLost] once.
+/// When a card that held focus closes, focus returns to where it was unless
+/// something else took it meanwhile.
+class AppSpotlight extends StatefulWidget {
+  const AppSpotlight({
+    required this.controller,
+    required this.child,
+    this.motion = MotionPreference.system,
+    super.key,
+  });
+  final AppSpotlightController controller;
+  final Widget child;
+  final MotionPreference motion;
+  @override
+  State<AppSpotlight> createState() => _AppSpotlightState();
+}
+
+/// Marks a real control that an [AppSpotlight] above it can highlight or
+/// focus. On a hidden page ([AppPageVisibility]) or under another route the
+/// control is not a target.
+class AppSpotlightTarget extends StatefulWidget {
+  const AppSpotlightTarget({required this.id, required this.child, super.key});
+  final Object id;
+  final Widget child;
+  @override
+  State<AppSpotlightTarget> createState() => _AppSpotlightTargetState();
+}
+
+class _AppSpotlightScope extends InheritedWidget {
+  const _AppSpotlightScope({required this.state, required super.child});
+  final _AppSpotlightState state;
+  @override
+  bool updateShouldNotify(_AppSpotlightScope oldWidget) =>
+      state != oldWidget.state;
+}
+
+class _AppSpotlightState extends State<AppSpotlight> {
+  final _targets = <Object, List<_AppSpotlightTargetState>>{};
+  final _area = GlobalKey();
+  final _cardScope = FocusScopeNode(debugLabel: 'AppSpotlight card');
+  AppSpotlightRequest? _request;
+  Rect? _hole;
+  List<Rect> _open = const [];
+  bool _scheduled = false, _targetsChanged = false;
+  Object? _revealed, _lost, _focusedFor;
+  FocusNode? _returnFocus;
+
+  bool get _active => _request != null;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller._host = this;
+    widget.controller.addListener(_changed);
+  }
+
+  @override
+  void didUpdateWidget(AppSpotlight oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_changed);
+      if (oldWidget.controller._host == this) oldWidget.controller._host = null;
+      widget.controller._host = this;
+      widget.controller.addListener(_changed);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_changed);
+    if (widget.controller._host == this) widget.controller._host = null;
+    _cardScope.dispose();
+    super.dispose();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  /// Applies the request read in this build: resets per-target work when
+  /// the target changes and keeps the focus to return to.
+  void _apply(AppSpotlightRequest? next) {
+    final previous = _request;
+    _request = next;
+    if (next?.target != previous?.target) {
+      _lost = null;
+      _revealed = null;
+      _focusedFor = null;
+    }
+    if (next == null) {
+      _hole = null;
+      if (previous != null) _restoreFocus();
+      return;
+    }
+    if (previous == null) {
+      final focus = FocusManager.instance.primaryFocus;
+      _returnFocus = focus is FocusScopeNode ? null : focus;
+    }
+    _schedule();
+  }
+
+  /// Back to the control focused before the card, unless the card's end
+  /// already placed focus somewhere specific (an opened form, a dialog).
+  void _restoreFocus() {
+    final previous = _returnFocus;
+    final owner = previous?.context;
+    _returnFocus = null;
+    if (previous == null || owner == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final now = FocusManager.instance.primaryFocus;
+      if (!owner.mounted || (now != null && now is! FocusScopeNode)) return;
+      if (previous.canRequestFocus) previous.requestFocus();
+    });
+  }
+
+  void _register(Object id, _AppSpotlightTargetState target) {
+    (_targets[id] ??= []).add(target);
+    _targetsChanged = true;
+    _schedule();
+  }
+
+  void _unregister(Object id, _AppSpotlightTargetState target) {
+    _targets[id]?.remove(target);
+    if (_targets[id]?.isEmpty ?? false) _targets.remove(id);
+    _targetsChanged = true;
+    if (widget.controller.focusedTarget == id && target._focus.hasFocus) {
+      widget.controller._focused(null);
+    }
+    _schedule();
+  }
+
+  void _used(Object id) {
+    final request = _request;
+    if (request != null && request.target == id) request.onTargetUsed?.call();
+  }
+
+  bool _focusTarget(Object id) {
+    final target = _targets[id]?.lastOrNull;
+    final node = target?._focus.traversalDescendants
+        .where((node) => node.canRequestFocus)
+        .firstOrNull;
+    if (node == null) return false;
+    node.requestFocus();
+    return true;
+  }
+
+  /// Measures the target after the current frame: layout, scrolling, a
+  /// window or text size change and page switches all end up here.
+  void _schedule() {
+    if (_scheduled ||
+        !mounted ||
+        !_active && widget.controller.source == null) {
+      return;
+    }
+    _scheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scheduled = false;
+      _measure();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _measure() {
+    if (!mounted) return;
+    // What is on screen changed: the source may choose another step.
+    if (_targetsChanged) {
+      _targetsChanged = false;
+      setState(() {});
+      return;
+    }
+    final request = _request;
+    if (request == null) return;
+    final id = request.target;
+    Rect? hole;
+    if (id != null) {
+      final target = _targets[id]?.lastOrNull;
+      final box = target?.context.findRenderObject();
+      if (target == null ||
+          box is! RenderBox ||
+          !box.attached ||
+          !box.hasSize) {
+        if (_lost != id) {
+          _lost = id;
+          request.onTargetLost?.call();
+        }
+        return;
+      }
+      final area = _area.currentContext?.findRenderObject();
+      if (area is RenderBox && area.hasSize) hole = _visible(box, area);
+      if (_revealed != id) {
+        _revealed = id;
+        unawaited(_reveal(target.context));
+      }
+      if (request.focus == AppSpotlightFocus.target && _focusedFor != id) {
+        _focusedFor = id;
+        if (!target._focus.hasFocus) _focusTarget(id);
+      }
+    }
+    if (request.focus == AppSpotlightFocus.card &&
+        _cardScope.context != null &&
+        !_cardScope.hasFocus) {
+      _cardScope.requestFocus();
+    }
+    final area = _area.currentContext?.findRenderObject();
+    final open = <Rect>[
+      if (area is RenderBox && area.hasSize)
+        for (final other in request.reachable)
+          if (other != id)
+            for (final target in _targets[other] ?? const [])
+              if (target.context.findRenderObject() case final RenderBox box
+                  when box.attached && box.hasSize)
+                ?_visible(box, area),
+    ];
+    if (hole != _hole || !listEquals(open, _open)) {
+      setState(() {
+        _hole = hole;
+        _open = open;
+      });
+    }
+  }
+
+  /// The part of [box] on screen, in [area] coordinates; null when none is.
+  static Rect? _visible(RenderBox box, RenderBox area) {
+    Rect inArea(RenderBox of) => MatrixUtils.transformRect(
+      of.getTransformTo(area),
+      Offset.zero & of.size,
+    );
+    var rect = inArea(box);
+    final RenderObject? viewport = RenderAbstractViewport.maybeOf(box);
+    if (viewport is RenderBox && viewport.hasSize) {
+      rect = rect.intersect(inArea(viewport));
+    }
+    rect = rect.intersect(Offset.zero & area.size);
+    return rect.width >= 1 && rect.height >= 1 ? rect : null;
+  }
+
+  /// Scrolls the target fully into view, once per step.
+  Future<void> _reveal(BuildContext target) async {
+    final duration = AppMotion.duration(context, widget.motion);
+    for (final policy in [
+      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+    ]) {
+      if (!target.mounted) return;
+      await Scrollable.ensureVisible(
+        target,
+        alignmentPolicy: policy,
+        duration: duration,
+        curve: AppMotion.curve,
+      );
+    }
+  }
+
+  Widget _overlay(AppSpotlightRequest request) {
+    final scheme = Theme.of(context).colorScheme;
+    final insets = MediaQuery.paddingOf(context);
+    final padding = insets + const EdgeInsets.all(AppLayout.gap);
+    final card = request.focus == AppSpotlightFocus.card
+        ? FocusScope(node: _cardScope, child: request.card)
+        : request.card;
+    if (!request.veil) {
+      // A docked note: only the card takes pointers.
+      return Align(
+        alignment: Alignment.bottomCenter,
+        child: Padding(
+          padding: padding.copyWith(bottom: padding.bottom + request.dockInset),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: _CoachLayout.maxWidth),
+            child: card,
+          ),
+        ),
+      );
+    }
+    Widget layers(Rect? hole) => Stack(
+      fit: StackFit.expand,
+      children: [
+        ExcludeSemantics(
+          child: CustomPaint(
+            key: const ValueKey('app-spotlight-veil'),
+            painter: _SpotlightVeil(
+              hole: hole,
+              open: _open,
+              veil: scheme.scrim.withValues(alpha: 0.42),
+              outline: scheme.primary,
+            ),
+          ),
+        ),
+        CustomSingleChildLayout(
+          delegate: _CoachLayout(
+            hole: hole,
+            padding: padding,
+            above: request.above,
+          ),
+          child: card,
+        ),
+      ],
+    );
+    final hole = _hole;
+    // The opening glides from one target to the next; with no target the
+    // card is simply centred.
+    if (hole == null || request.target == null) return layers(null);
+    return TweenAnimationBuilder<Rect?>(
+      tween: RectTween(end: hole),
+      duration: AppMotion.duration(context, widget.motion),
+      curve: AppMotion.curve,
+      builder: (context, rect, _) => layers(rect),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final request = widget.controller.source?.call(context);
+    if (!identical(request, _request)) _apply(request);
+    return _AppSpotlightScope(
+      state: this,
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): ?request?.onDismiss,
+        },
+        child: Stack(
+          key: _area,
+          fit: StackFit.expand,
+          children: [
+            NotificationListener<Notification>(
+              onNotification: (_) {
+                _schedule();
+                return false;
+              },
+              child: widget.child,
+            ),
+            if (request != null)
+              Positioned.fill(child: RepaintBoundary(child: _overlay(request))),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AppSpotlightTargetState extends State<AppSpotlightTarget> {
+  _AppSpotlightState? _scope;
+  Object? _id;
+  final _focus = FocusNode(
+    debugLabel: 'AppSpotlightTarget',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+
+  void _attach() {
+    // A page hidden by the page switch or covered by a pushed route (a
+    // nested navigator's details) keeps its controls built but unseen.
+    final visible =
+        AppPageVisibility.of(context) &&
+        (ModalRoute.of(context)?.isCurrent ?? true);
+    final scope = visible
+        ? context
+              .dependOnInheritedWidgetOfExactType<_AppSpotlightScope>()
+              ?.state
+        : null;
+    if (identical(scope, _scope) && _id == widget.id) return;
+    if (_id case final id?) _scope?._unregister(id, this);
+    _scope = scope;
+    _id = widget.id;
+    scope?._register(widget.id, this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _attach();
+  }
+
+  @override
+  void didUpdateWidget(AppSpotlightTarget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _attach();
+  }
+
+  @override
+  void dispose() {
+    if (_id case final id?) _scope?._unregister(id, this);
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _SpotlightProbe(
+    onChange: () => _scope?._schedule(),
+    child: Focus(
+      focusNode: _focus,
+      onFocusChange: (focused) {
+        final controller = _scope?.widget.controller;
+        if (focused) {
+          controller?._focused(widget.id);
+        } else if (controller?.focusedTarget == widget.id) {
+          controller?._focused(null);
+        }
+      },
+      child: Listener(
+        onPointerUp: (_) => _scope?._used(widget.id),
+        child: widget.child,
+      ),
+    ),
+  );
+}
+
+/// Reports every layout and paint of a target: it may have moved.
+class _SpotlightProbe extends SingleChildRenderObjectWidget {
+  const _SpotlightProbe({required this.onChange, super.child});
+  final VoidCallback onChange;
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderSpotlightProbe(onChange);
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderSpotlightProbe renderObject,
+  ) => renderObject.onChange = onChange;
+}
+
+class _RenderSpotlightProbe extends RenderProxyBox {
+  _RenderSpotlightProbe(this.onChange);
+  VoidCallback onChange;
+  @override
+  void performLayout() {
+    super.performLayout();
+    onChange();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    super.paint(context, offset);
+    onChange();
+  }
+}
+
+/// The dimmed interface with a rounded opening around the target. Pointers
+/// in the opening reach the target; all others stop here.
+class _SpotlightVeil extends CustomPainter {
+  _SpotlightVeil({
+    required this.hole,
+    required this.veil,
+    required this.outline,
+    this.open = const [],
+  });
+  final Rect? hole;
+
+  /// Reachable controls: dimmed like the rest, but they take pointers.
+  final List<Rect> open;
+  final Color veil, outline;
+
+  static const _inset = 4.0;
+
+  RRect? get _opening {
+    final rect = hole?.inflate(_inset);
+    if (rect == null) return null;
+    return RRect.fromRectAndRadius(
+      rect,
+      Radius.circular(
+        math.min(rect.shortestSide / 2, AppLayout.radius + _inset),
+      ),
+    );
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final area = Path()..addRect(Offset.zero & size);
+    final opening = _opening;
+    if (opening == null) {
+      canvas.drawPath(area, Paint()..color = veil);
+      return;
+    }
+    canvas.drawPath(
+      Path.combine(PathOperation.difference, area, Path()..addRRect(opening)),
+      Paint()..color = veil,
+    );
+    canvas.drawRRect(
+      opening.inflate(1),
+      Paint()
+        ..color = outline
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+  }
+
+  @override
+  bool hitTest(Offset position) =>
+      !(_opening?.contains(position) ?? false) &&
+      !open.any((rect) => rect.contains(position));
+
+  @override
+  bool shouldRepaint(_SpotlightVeil oldDelegate) =>
+      hole != oldDelegate.hole ||
+      !listEquals(open, oldDelegate.open) ||
+      veil != oldDelegate.veil ||
+      outline != oldDelegate.outline;
+}
+
+/// Places the coach card below the opening, above it when it does not fit,
+/// otherwise in the larger free side; centred without an opening. The card
+/// never covers the opening while either side has room for it.
+class _CoachLayout extends SingleChildLayoutDelegate {
+  _CoachLayout({required this.hole, required this.padding, this.above = false});
+  final Rect? hole;
+  final EdgeInsets padding;
+  final bool above;
+
+  static const maxWidth = 400.0;
+  static const gap = 12.0;
+
+  /// A side shorter than this is too small for a card.
+  static const minRoom = 120.0;
+
+  ({double above, double below}) _room(Rect area, Rect hole) => (
+    above: hole.top - _SpotlightVeil._inset - gap - area.top,
+    below: area.bottom - hole.bottom - _SpotlightVeil._inset - gap,
+  );
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
+    final area = padding.deflateRect(Offset.zero & constraints.biggest);
+    var height = area.height;
+    if (hole case final hole?) {
+      final room = _room(area, hole);
+      final larger = math.max(room.above, room.below);
+      if (larger >= minRoom) height = larger;
+    }
+    return BoxConstraints(
+      maxWidth: math.max(0, math.min(area.width, maxWidth)),
+      maxHeight: math.max(0, height),
+    );
+  }
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final area = padding.deflateRect(Offset.zero & size);
+    final hole = this.hole;
+    if (hole == null) {
+      return area.center - Offset(childSize.width / 2, childSize.height / 2);
+    }
+    final x = (hole.center.dx - childSize.width / 2)
+        .clamp(area.left, math.max(area.left, area.right - childSize.width))
+        .toDouble();
+    final room = _room(area, hole);
+    final fitsAbove = childSize.height <= room.above;
+    final double y;
+    if (above && fitsAbove) {
+      y = hole.top - _SpotlightVeil._inset - gap - childSize.height;
+    } else if (childSize.height <= room.below) {
+      y = hole.bottom + _SpotlightVeil._inset + gap;
+    } else if (fitsAbove) {
+      y = hole.top - _SpotlightVeil._inset - gap - childSize.height;
+    } else {
+      y = room.below >= room.above ? area.bottom - childSize.height : area.top;
+    }
+    return Offset(
+      x,
+      y.clamp(area.top, math.max(area.top, area.bottom - childSize.height)),
+    );
+  }
+
+  @override
+  bool shouldRelayout(_CoachLayout oldDelegate) =>
+      hole != oldDelegate.hole ||
+      padding != oldDelegate.padding ||
+      above != oldDelegate.above;
+}
+
+/// The short card of a coach mark: optional progress, a title, one or two
+/// sentences and actions that wrap under each other with large text.
+class AppCoachCard extends StatelessWidget {
+  const AppCoachCard({
+    required this.title,
+    required this.message,
+    required this.actions,
+    this.step,
+    this.steps,
+    this.progress,
+    this.semanticsLabel,
+    super.key,
+  });
+  final String title, message;
+  final List<Widget> actions;
+
+  /// The current step, from 0, of [steps]; [progress] says it in words.
+  final int? step, steps;
+  final String? progress;
+
+  /// Names the card for screen readers.
+  final String? semanticsLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final step = this.step, steps = this.steps;
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      scopesRoute: true,
+      namesRoute: true,
+      label: semanticsLabel,
+      child: Material(
+        key: const ValueKey('app-coach-card'),
+        color: scheme.surfaceContainerHigh,
+        elevation: 3,
+        shadowColor: scheme.shadow,
+        surfaceTintColor: Colors.transparent,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppLayout.radius),
+        ),
+        // The text scrolls when large type needs more room than the side
+        // of the target has; the actions always stay in view.
+        child: Padding(
+          padding: const EdgeInsets.all(AppLayout.gap + 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (step != null && steps != null) ...[
+                        Wrap(
+                          spacing: AppLayout.smallGap,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            ExcludeSemantics(
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  for (var i = 0; i < steps; i++)
+                                    Container(
+                                      width: 14,
+                                      height: 4,
+                                      margin: const EdgeInsetsDirectional.only(
+                                        end: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: i <= step
+                                            ? scheme.primary
+                                            : scheme.outlineVariant,
+                                        borderRadius: BorderRadius.circular(2),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            if (progress != null)
+                              Text(
+                                progress!,
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      Semantics(
+                        header: true,
+                        liveRegion: true,
+                        child: Text(title, style: theme.textTheme.titleMedium),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        message,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppLayout.gap),
+              OverflowBar(
+                alignment: MainAxisAlignment.end,
+                overflowAlignment: OverflowBarAlignment.end,
+                spacing: AppLayout.smallGap,
+                overflowSpacing: AppLayout.smallGap,
+                children: actions,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

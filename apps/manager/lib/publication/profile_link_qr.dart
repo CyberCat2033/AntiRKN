@@ -106,31 +106,34 @@ class _ProfileLinkQrState extends State<ProfileLinkQr> {
                           ? Border.all(color: scheme.primary, width: 3)
                           : null,
                     ),
-                    child: Material(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
+                    child: AppSpotlightTarget(
+                      id: 'profile-link-qr',
+                      child: Material(
+                        color: Colors.white,
                         borderRadius: BorderRadius.circular(16),
-                        key: const ValueKey('profile-link-qr'),
-                        onTap: copying ? null : copy,
-                        onFocusChange: (value) =>
-                            setState(() => focused = value),
-                        // The scrim role is dark in both themes, so hover and
-                        // press stay visible on the white background.
-                        overlayColor: WidgetStateProperty.resolveWith(
-                          (states) => states.contains(WidgetState.pressed)
-                              ? scheme.scrim.withValues(alpha: .12)
-                              : states.contains(WidgetState.hovered) ||
-                                    states.contains(WidgetState.focused)
-                              ? scheme.scrim.withValues(alpha: .08)
-                              : null,
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(AppLayout.gap),
-                          child: ExcludeSemantics(
-                            child: RepaintBoundary(
-                              child: ScannableQrImage(data: _cachedLink),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          key: const ValueKey('profile-link-qr'),
+                          onTap: copying ? null : copy,
+                          onFocusChange: (value) =>
+                              setState(() => focused = value),
+                          // The scrim role is dark in both themes, so hover and
+                          // press stay visible on the white background.
+                          overlayColor: WidgetStateProperty.resolveWith(
+                            (states) => states.contains(WidgetState.pressed)
+                                ? scheme.scrim.withValues(alpha: .12)
+                                : states.contains(WidgetState.hovered) ||
+                                      states.contains(WidgetState.focused)
+                                ? scheme.scrim.withValues(alpha: .08)
+                                : null,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(AppLayout.gap),
+                            child: ExcludeSemantics(
+                              child: RepaintBoundary(
+                                child: ScannableQrImage(data: _cachedLink),
+                              ),
                             ),
                           ),
                         ),

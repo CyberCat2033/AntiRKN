@@ -575,19 +575,25 @@ class InboundsPanelState extends State<InboundsPanel> {
                       if (runner != null &&
                           (runner!.panelAccess == null ||
                               runner!.panelLoginRequired))
-                        FilledButton.icon(
-                          key: const ValueKey('vless-panel-login'),
-                          onPressed: runner!.busy || runner!.actionPending
-                              ? null
-                              : () => showPanelLogin(context, runner!),
-                          icon: const Icon(Icons.login),
-                          label: Text(l.panelConnectTitle),
+                        AppSpotlightTarget(
+                          id: 'vless-panel-login',
+                          child: FilledButton.icon(
+                            key: const ValueKey('vless-panel-login'),
+                            onPressed: runner!.busy || runner!.actionPending
+                                ? null
+                                : () => showPanelLogin(context, runner!),
+                            icon: const Icon(Icons.login),
+                            label: Text(l.panelConnectTitle),
+                          ),
                         ),
-                      FilledButton.icon(
-                        key: const ValueKey('vpn-inbound-add'),
-                        onPressed: !c.canMutate ? null : () => _edit(context),
-                        icon: const Icon(Icons.add),
-                        label: Text(l.vpnAddInbound),
+                      AppSpotlightTarget(
+                        id: 'vpn-inbound-add',
+                        child: FilledButton.icon(
+                          key: const ValueKey('vpn-inbound-add'),
+                          onPressed: !c.canMutate ? null : () => _edit(context),
+                          icon: const Icon(Icons.add),
+                          label: Text(l.vpnAddInbound),
+                        ),
                       ),
                     ],
                     others: checkableExternal.length,
@@ -1486,45 +1492,48 @@ class _InboundFormState extends State<InboundForm> {
           onPressed: () => Navigator.pop(context),
           child: Text(l.sshCancel),
         ),
-        FilledButton(
-          key: const ValueKey('vpn-inbound-save'),
-          onPressed: () {
-            try {
-              final port = int.tryParse(fields['port']!.text.trim());
-              final listen = fields['listen']!.text.trim();
-              final defaultHost =
-                  (spec['endpoint'] as String? ?? '').trim().isNotEmpty &&
-                      !['0.0.0.0', '::'].contains(spec['endpoint'])
-                  ? (spec['endpoint'] as String).trim()
-                  : widget.defaultEndpoint.trim();
-              final endpoint = !['0.0.0.0', '::', ''].contains(listen)
-                  ? listen
-                  : defaultHost;
-              final values = <String, Object?>{
-                ...spec,
-                for (final e in fields.entries)
-                  e.key: e.key == 'port' ? port : e.value.text.trim(),
-                'endpoint': endpoint,
-                'externalPort': port,
-              };
-              if (!tls) {
-                values['target'] = normalizeRealityTarget(
-                  values['target'] as String,
+        AppSpotlightTarget(
+          id: 'vpn-inbound-save',
+          child: FilledButton(
+            key: const ValueKey('vpn-inbound-save'),
+            onPressed: () {
+              try {
+                final port = int.tryParse(fields['port']!.text.trim());
+                final listen = fields['listen']!.text.trim();
+                final defaultHost =
+                    (spec['endpoint'] as String? ?? '').trim().isNotEmpty &&
+                        !['0.0.0.0', '::'].contains(spec['endpoint'])
+                    ? (spec['endpoint'] as String).trim()
+                    : widget.defaultEndpoint.trim();
+                final endpoint = !['0.0.0.0', '::', ''].contains(listen)
+                    ? listen
+                    : defaultHost;
+                final values = <String, Object?>{
+                  ...spec,
+                  for (final e in fields.entries)
+                    e.key: e.key == 'port' ? port : e.value.text.trim(),
+                  'endpoint': endpoint,
+                  'externalPort': port,
+                };
+                if (!tls) {
+                  values['target'] = normalizeRealityTarget(
+                    values['target'] as String,
+                  );
+                }
+                if (tls && values['target'] == '') {
+                  values['target'] = '${values['sni']}:443';
+                }
+                final inbound = VlessInbound(
+                  serverId: widget.serverId,
+                  spec: values,
                 );
+                Navigator.pop(context, inbound);
+              } catch (_) {
+                setState(() => invalid = true);
               }
-              if (tls && values['target'] == '') {
-                values['target'] = '${values['sni']}:443';
-              }
-              final inbound = VlessInbound(
-                serverId: widget.serverId,
-                spec: values,
-              );
-              Navigator.pop(context, inbound);
-            } catch (_) {
-              setState(() => invalid = true);
-            }
-          },
-          child: Text(l.vpnSave),
+            },
+            child: Text(l.vpnSave),
+          ),
         ),
       ],
     );

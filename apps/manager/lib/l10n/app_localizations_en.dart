@@ -5760,4 +5760,363 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get appFailureAboutHelp =>
       'Local error history and a report for GitHub';
+
+  @override
+  String get onboardingTitle => 'Getting started';
+
+  @override
+  String get onboardingSettingsSection => 'Help';
+
+  @override
+  String get onboardingSettingsHelp =>
+      'Show where to add a server and a client and where backups are';
+
+  @override
+  String get onboardingInviteTitle => 'Show where to start?';
+
+  @override
+  String get onboardingShow => 'Show';
+
+  @override
+  String get onboardingSkip => 'Skip';
+
+  @override
+  String get onboardingHaveBackup => 'I have a backup';
+
+  @override
+  String get onboardingNext => 'Next';
+
+  @override
+  String get onboardingDone => 'Done';
+
+  @override
+  String get onboardingInviteBody =>
+      'Hints lead from signing in to the QR code of your first client. You type and confirm everything yourself.';
+
+  @override
+  String get onboardingWithoutAccount => 'Without an account';
+
+  @override
+  String get onboardingContinue => 'Continue';
+
+  @override
+  String get onboardingClose => 'Close the guide';
+
+  @override
+  String get onboardingPausedTitle => 'Guide paused';
+
+  @override
+  String get onboardingPausedBody => 'Continue when you are ready.';
+
+  @override
+  String onboardingStage(String phase, int current, int total) {
+    return '$phase · stage $current of $total';
+  }
+
+  @override
+  String get onboardingPhaseAccount => 'Account';
+
+  @override
+  String get onboardingPhaseServer => 'Server';
+
+  @override
+  String get onboardingPhaseConnection => 'Connection';
+
+  @override
+  String get onboardingPhaseProtocol => 'Protocol';
+
+  @override
+  String get onboardingPhasePublication => 'Publication';
+
+  @override
+  String get onboardingPhaseClient => 'Client';
+
+  @override
+  String onboardingNavigateTitle(String section) {
+    return 'Open $section';
+  }
+
+  @override
+  String get onboardingNavigateBody => 'Tap the section in the menu.';
+
+  @override
+  String get onboardingAccountTitle => 'Sign in to Google';
+
+  @override
+  String get onboardingAccountBody =>
+      'If you used AntiRKN before, your data comes from the account by itself. Without an account, tap “Without an account”.';
+
+  @override
+  String get onboardingAccountSyncBody => 'Tap Synchronization.';
+
+  @override
+  String get onboardingAccountRowBody => 'Tap Google Drive to sign in.';
+
+  @override
+  String get onboardingAccountSignInBody =>
+      'Tap “Sign in to Google”. On a computer sign-in continues in the browser.';
+
+  @override
+  String get onboardingAccountCloseTitle => 'Account connected';
+
+  @override
+  String get onboardingAccountCloseBody =>
+      'Close the window. If the account holds AntiRKN data, it loads by itself.';
+
+  @override
+  String get onboardingAccountWaitTitle => 'Checking the account…';
+
+  @override
+  String get onboardingAccountWaitBody =>
+      'If your servers are there, they will appear by themselves.';
+
+  @override
+  String get onboardingAddServerTitle => 'Connect your server';
+
+  @override
+  String get onboardingAddServerBody =>
+      'Tap “Add server”: a form for the SSH connection opens.';
+
+  @override
+  String get onboardingServerNoteBody =>
+      'Open the Servers section and the server list.';
+
+  @override
+  String get onboardingHostTitle => 'Server address';
+
+  @override
+  String get onboardingHostBody =>
+      'The IP address or domain of the VPS from your hosting provider, for example 203.0.113.10.';
+
+  @override
+  String get onboardingPortTitle => 'SSH port';
+
+  @override
+  String get onboardingPortBody =>
+      'Usually 22. Change it only if the provider gave another one.';
+
+  @override
+  String get onboardingUserTitle => 'SSH user';
+
+  @override
+  String get onboardingUserBody =>
+      'Usually root or the name from the provider\'s email.';
+
+  @override
+  String get onboardingAuthTitle => 'How you sign in';
+
+  @override
+  String get onboardingAuthBody =>
+      'With a password or a key file, as your provider says.';
+
+  @override
+  String get onboardingPasswordTitle => 'SSH password';
+
+  @override
+  String get onboardingPasswordBody => 'Kept encrypted on this device only.';
+
+  @override
+  String get onboardingKeyTitle => 'Key file';
+
+  @override
+  String get onboardingKeyBody =>
+      'Choose the private key file. It is kept encrypted on this device only.';
+
+  @override
+  String get onboardingConnectTitle => 'Save and connect';
+
+  @override
+  String get onboardingConnectBody =>
+      'The server name can stay empty. Tap “Save and connect”.';
+
+  @override
+  String get onboardingRetryHint =>
+      'The connection failed: check this field and connect again.';
+
+  @override
+  String get onboardingOpenServerTitle => 'Open the server';
+
+  @override
+  String get onboardingOpenServerBody =>
+      'Tap the server to continue setting it up.';
+
+  @override
+  String get onboardingConnectingTitle => 'Connecting to the server…';
+
+  @override
+  String get onboardingConnectingBody => 'This takes a few seconds.';
+
+  @override
+  String get onboardingTrustTitle => 'Check the server\'s identity';
+
+  @override
+  String get onboardingTrustBody =>
+      'Compare the fingerprint with the VPS console. If it matches, trust it and continue.';
+
+  @override
+  String get onboardingServerErrorTitle => 'The connection failed';
+
+  @override
+  String get onboardingServerErrorBody =>
+      'Tap the message: the app tries again or opens the connection settings.';
+
+  @override
+  String get onboardingReconnectTitle => 'Connect to the server';
+
+  @override
+  String get onboardingReconnectBody => 'On the server page, tap Connect.';
+
+  @override
+  String get onboardingPrivilegesTitle => 'A sudo password is needed';
+
+  @override
+  String get onboardingPrivilegesBody =>
+      'The user is not root: tap here and enter the sudo password.';
+
+  @override
+  String get onboardingSudoBody => 'Enter the sudo password and tap Check.';
+
+  @override
+  String get onboardingPreparingTitle => 'Preparing the server…';
+
+  @override
+  String get onboardingPreparingBody =>
+      'The app installs its helper on the server. You can keep using the app.';
+
+  @override
+  String get onboardingInstallVlessTitle => 'Install VLESS';
+
+  @override
+  String get onboardingInstallVlessBody =>
+      'On the server page, tap the VLESS tile: the app offers to install what it needs.';
+
+  @override
+  String get onboardingInstallTitle => 'Confirm the installation';
+
+  @override
+  String get onboardingInstallBody =>
+      'Tap Install. It runs on the server for a few minutes.';
+
+  @override
+  String get onboardingInstallingTitle => 'Installing components…';
+
+  @override
+  String get onboardingInstallingBody =>
+      'No need to wait here: the guide continues when the installation ends.';
+
+  @override
+  String get onboardingOpenVlessTitle => 'Open VLESS';
+
+  @override
+  String get onboardingOpenVlessBody =>
+      'On the server page, tap the VLESS tile.';
+
+  @override
+  String get onboardingPanelLoginTitle => 'Sign in to the panel';
+
+  @override
+  String get onboardingPanelLoginOpenBody =>
+      'Tap the button and enter the 3x-ui panel\'s login and password.';
+
+  @override
+  String get onboardingPanelLoginBody =>
+      'Enter the panel\'s login and password.';
+
+  @override
+  String get onboardingInboundAddTitle => 'Add an inbound';
+
+  @override
+  String get onboardingInboundAddBody =>
+      'Its default values are already chosen.';
+
+  @override
+  String get onboardingInboundSaveTitle => 'Save the inbound';
+
+  @override
+  String get onboardingInboundSaveBody =>
+      'The fields can stay as they are. After saving, the app applies the change on the server.';
+
+  @override
+  String get onboardingApplyingTitle => 'Applying the change on the server…';
+
+  @override
+  String get onboardingApplyingBody => 'The guide continues by itself.';
+
+  @override
+  String get onboardingPublicationTitle => 'Turn on profile publishing';
+
+  @override
+  String get onboardingPublicationNavBody =>
+      'A client\'s QR code is the link to their profile on Google Drive. Open Settings.';
+
+  @override
+  String get onboardingPublicationOpenBody => 'Open Client profiles.';
+
+  @override
+  String get onboardingSettingsBackTitle => 'Back to the settings menu';
+
+  @override
+  String get onboardingSettingsBackBody => 'Tap Back.';
+
+  @override
+  String get onboardingPublicationAuthorizeTitle =>
+      'Allow access to Google Drive';
+
+  @override
+  String get onboardingPublicationAuthorizeBody =>
+      'Client profiles are kept in a separate folder.';
+
+  @override
+  String get onboardingPublicationEnableBody =>
+      'Tap Turn on. A new folder is fine.';
+
+  @override
+  String get onboardingAddClientTitle => 'Add a client';
+
+  @override
+  String get onboardingAddClientBody =>
+      'A client is a person or a device. Each one gets their own profile.';
+
+  @override
+  String get onboardingClientNoteBody => 'Open the Clients section.';
+
+  @override
+  String get onboardingClientNameTitle => 'Client name';
+
+  @override
+  String get onboardingClientNameBody =>
+      'Only you see it, for example “Masha\'s phone”.';
+
+  @override
+  String get onboardingClientSaveTitle => 'Save';
+
+  @override
+  String get onboardingClientSaveBody =>
+      'The app gives the client access on the server.';
+
+  @override
+  String get onboardingOpenClientTitle => 'Open the client\'s card';
+
+  @override
+  String get onboardingOpenClientBody => 'Its profile\'s QR code is there.';
+
+  @override
+  String get onboardingPublishingTitle => 'The profile is on its way';
+
+  @override
+  String get onboardingPublishingBody =>
+      'The QR code appears here once the profile is published.';
+
+  @override
+  String get onboardingQrTitle => 'Done: the profile\'s QR code';
+
+  @override
+  String get onboardingQrBody =>
+      'Scan it in a Mihomo client on the phone. Tapping the QR copies the link.';
+
+  @override
+  String get onboardingSudoCheckTitle => 'Check the rights';
+
+  @override
+  String get onboardingSudoCheckBody => 'Tap Check.';
 }

@@ -168,12 +168,15 @@ class _GoogleAccountPanelState extends State<GoogleAccountPanel> {
                   ),
           ),
           const SizedBox(height: 16),
-          FilledButton.icon(
-            key: const ValueKey('google-sign-in'),
-            onPressed: _busy ? null : () => _act(true),
-            icon: const Icon(Icons.account_circle_outlined),
-            label: Text(
-              account == null ? l.googleSignIn : l.googleSwitchAccount,
+          AppSpotlightTarget(
+            id: 'google-sign-in',
+            child: FilledButton.icon(
+              key: const ValueKey('google-sign-in'),
+              onPressed: _busy ? null : () => _act(true),
+              icon: const Icon(Icons.account_circle_outlined),
+              label: Text(
+                account == null ? l.googleSignIn : l.googleSwitchAccount,
+              ),
             ),
           ),
           if (_signingIn && desktop) ..._desktopWaiting(l),
@@ -185,42 +188,48 @@ class _GoogleAccountPanelState extends State<GoogleAccountPanel> {
             ),
         ] else if (account == null)
           // Signed out: the row opens the sign-in sheet.
-          ListTile(
-            key: const ValueKey('google-drive-sign-in'),
-            leading: const Icon(Icons.cloud_outlined),
-            title: Text(l.uiGoogleDrive),
-            subtitle: Text(
-              account?.displayName.isNotEmpty == true
-                  ? account!.displayName
-                  : account?.email ?? l.googleSignIn,
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _busy
-                ? null
-                : () async {
-                    await showDialog<void>(
-                      context: context,
-                      builder: (dialogContext) => AppFormDialog(
-                        title: Text(l.uiGoogleDrive),
-                        content: GoogleAccountPanel(
-                          service: widget.service,
-                          sync: sync,
-                          showTitle: false,
-                          accountDetails: true,
-                          beforeAccountChange: widget.beforeAccountChange,
-                          afterAccountChange: widget.afterAccountChange,
-                        ),
-                        // Every dialog can be closed by a button (UI-65).
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.pop(dialogContext),
-                            child: Text(l.networkClose),
+          AppSpotlightTarget(
+            id: 'google-drive-sign-in',
+            child: ListTile(
+              key: const ValueKey('google-drive-sign-in'),
+              leading: const Icon(Icons.cloud_outlined),
+              title: Text(l.uiGoogleDrive),
+              subtitle: Text(
+                account?.displayName.isNotEmpty == true
+                    ? account!.displayName
+                    : account?.email ?? l.googleSignIn,
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _busy
+                  ? null
+                  : () async {
+                      await showDialog<void>(
+                        context: context,
+                        builder: (dialogContext) => AppFormDialog(
+                          title: Text(l.uiGoogleDrive),
+                          content: GoogleAccountPanel(
+                            service: widget.service,
+                            sync: sync,
+                            showTitle: false,
+                            accountDetails: true,
+                            beforeAccountChange: widget.beforeAccountChange,
+                            afterAccountChange: widget.afterAccountChange,
                           ),
-                        ],
-                      ),
-                    );
-                    if (mounted) await _load();
-                  },
+                          // Every dialog can be closed by a button (UI-65).
+                          actions: [
+                            AppSpotlightTarget(
+                              id: 'google-sign-in-close',
+                              child: TextButton(
+                                onPressed: () => Navigator.pop(dialogContext),
+                                child: Text(l.networkClose),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (mounted) await _load();
+                    },
+            ),
           )
         else ...[
           // One row names the account; switching and signing out are its
