@@ -280,7 +280,7 @@ def begin(store,req):
     target,explicit=chosen_target(payload.get('candidate'))
     prune(store)
     if active(store) or store.db.execute("SELECT 1 FROM jobs WHERE status IN ('planned','running')").fetchone():raise UpdateError('xray_check_busy')
-    if payload['core']!='ac017cdd246ce8bd547653d927e7bf77d7ee73d5':raise UpdateError('xray_check_invalid')
+    if payload['core']!='0455d0d28c4526937380505153e65a843d8612e8':raise UpdateError('xray_check_invalid')
     owned=leases(store,payload['leases']);current=snapshot(store,payload['panelId'])
     if vless.digest(current)!=payload['fingerprint']:raise UpdateError('xray_check_changed')
     offer=plan(store,payload['panelId'])

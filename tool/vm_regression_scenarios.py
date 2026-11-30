@@ -34,7 +34,7 @@ VLESS_XHTTP_TLS_ID = '0' * 31 + '3'
 TT_CERT_ID = 'e' * 32
 TT_RES_ID = 'f' * 32
 AWG_RES_ID = 'a' * 32
-XRAY_CORE_REV = 'ac017cdd246ce8bd547653d927e7bf77d7ee73d5'
+XRAY_CORE_REV = '0455d0d28c4526937380505153e65a843d8612e8'
 
 
 def active(unit='antirkn-runner'):

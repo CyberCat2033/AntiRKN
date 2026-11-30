@@ -4,7 +4,7 @@ import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:antirkn_mihomo_runtime/antirkn_mihomo_runtime.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const revision = 'ac017cdd246ce8bd547653d927e7bf77d7ee73d5';
+const revision = '0455d0d28c4526937380505153e65a843d8612e8';
 
 Map<String, dynamic> probe({
   String ip = '8.8.8.8',

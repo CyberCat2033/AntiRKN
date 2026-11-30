@@ -13,7 +13,11 @@ export 'src/native_worker.dart' show sweepStaleWorkerDirectories;
 export 'src/worker_gate.dart' show MihomoWorkerGate;
 
 const mihomoVersion = '1.19.34';
-const _revision = 'ac017cdd246ce8bd547653d927e7bf77d7ee73d5';
+
+/// The upstream commit of the [mihomoVersion] tag; the worker reports it and
+/// the runner's Xray upgrade check expects it. tool/check_workspace.py keeps
+/// it equal to go.mod, the Go worker and tool/build_mihomo.py.
+const mihomoRevision = '0455d0d28c4526937380505153e65a843d8612e8';
 
 /// A worker handles one request, then exits. No user config is ever executed.
 final class MihomoConfigValidator implements CoreConfigValidator {
@@ -84,7 +88,7 @@ final class MihomoConfigValidator implements CoreConfigValidator {
       cancellation.check();
       if (response['hash'] != hash ||
           response['version'] != mihomoVersion ||
-          response['revision'] != _revision) {
+          response['revision'] != mihomoRevision) {
         throw const FormatException('worker_result');
       }
       final status = switch (response['status']) {
@@ -235,7 +239,7 @@ final class MihomoOutboundProbe implements CoreProbeTransport {
       }, token);
       if (result['hash'] != hash ||
           result['version'] != mihomoVersion ||
-          result['revision'] != _revision) {
+          result['revision'] != mihomoRevision) {
         throw const FormatException('worker_result');
       }
       const codes = {
@@ -327,7 +331,7 @@ final class MihomoTlsScanner implements TlsScanTransport {
         outputLimit: 65536,
       );
       if (result['version'] != mihomoVersion ||
-          result['revision'] != _revision) {
+          result['revision'] != mihomoRevision) {
         throw const FormatException('worker_result');
       }
       // The Android bridge passes the observations as JSON text.

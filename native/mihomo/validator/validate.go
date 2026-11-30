@@ -31,7 +31,7 @@ import (
 )
 
 const Version = "1.19.34"
-const Revision = "ac017cdd246ce8bd547653d927e7bf77d7ee73d5"
+const Revision = "0455d0d28c4526937380505153e65a843d8612e8"
 const MaxInput = 4 * 1024 * 1024
 
 type Request struct {

@@ -49,7 +49,7 @@ def begin(plan,keys):
     # while keeping the production digest/extraction/config tests in force.
     remote('cat > /tmp/mihomo-xray-new.zip',Path('/tmp/antirkn-mihomo-xray-new.zip').read_bytes())
     private("path=x.location(s,"+repr(key)+");path.mkdir(mode=0o700);x.atomic_file(path/'candidate.zip',__import__('pathlib').Path('/tmp/mihomo-xray-new.zip').read_bytes())")
-    data=dict(panelId=PANEL,fingerprint=plan['fingerprint'],leases=keys,network='vm-fixture-device',core='ac017cdd246ce8bd547653d927e7bf77d7ee73d5',baseline=[dict(lease=k,tcp=True,udp=True) for k in keys])
+    data=dict(panelId=PANEL,fingerprint=plan['fingerprint'],leases=keys,network='vm-fixture-device',core='0455d0d28c4526937380505153e65a843d8612e8',baseline=[dict(lease=k,tcp=True,udp=True) for k in keys])
     result=rpc('xray_check_begin',key,data)
     for _ in range(90):
         status=rpc('xray_check_status',key)

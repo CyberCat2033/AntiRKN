@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:flutter/foundation.dart';
+import 'package:antirkn_mihomo_runtime/antirkn_mihomo_runtime.dart';
 import '../vpn/vpn_controller.dart';
 import 'device_upgrade_checks.dart';
 import 'runner_controller.dart';
@@ -29,7 +30,6 @@ class XrayUpgradeController extends ChangeNotifier {
   String phase = 'idle', code = '';
   CancellationToken? _token;
   static const terminal = {'committed', 'rolled_back', 'not_changed'};
-  static const revision = 'ac017cdd246ce8bd547653d927e7bf77d7ee73d5';
   void changed() {
     if (!_disposed) notifyListeners();
   }
@@ -256,7 +256,7 @@ class XrayUpgradeController extends ChangeNotifier {
           'fingerprint': plan!['fingerprint'],
           'leases': checks.leases,
           'network': checks.tag,
-          'core': revision,
+          'core': mihomoRevision,
           'candidate': ?candidate,
           'baseline': checks.results('before'),
         });

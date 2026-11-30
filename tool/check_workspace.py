@@ -31,6 +31,27 @@ runner_bundle = (ROOT / 'packages/ssh_transport/lib/src/runner_bundle.g.dart').r
 if f"const runnerRelease =\n    '{runner_lock['release']}';" not in runner_bundle:
     errors.append('bundled runner release differs from the release lock')
 
+# One Mihomo release everywhere: go.mod pins the version, the build stamp
+# names its upstream tag commit, and the worker, client and runner repeat both.
+def mihomo_value(path, pattern):
+    found = re.search(pattern, (ROOT / path).read_text(), re.M)
+    return found.group(1) if found else None
+mihomo_version = mihomo_value('native/mihomo/go.mod', r'github\.com/metacubex/mihomo v(\S+)$')
+mihomo_revision = mihomo_value('tool/build_mihomo.py', r"^REVISION = '([0-9a-f]{40})'")
+for path, pattern, expected in [
+    ('tool/build_mihomo.py', r"^VERSION = '([^']+)'", mihomo_version),
+    ('native/mihomo/validator/validate.go', r'^const Version = "([^"]+)"', mihomo_version),
+    ('native/mihomo/validator/validate.go', r'^const Revision = "([^"]+)"', mihomo_revision),
+    ('native/mihomo/README.md', r'mihomo/tree/v(\S+)$', mihomo_version),
+    ('native/mihomo/README.md', r'^Revision: ([0-9a-f]{40})', mihomo_revision),
+    ('packages/mihomo_runtime/lib/antirkn_mihomo_runtime.dart', r"^const mihomoVersion = '([^']+)'", mihomo_version),
+    ('packages/mihomo_runtime/lib/antirkn_mihomo_runtime.dart', r"^const mihomoRevision = '([^']+)'", mihomo_revision),
+    ('packages/profile_compiler/lib/src/compiler.dart', r"targetCore = 'mihomo-v([^']+)'", mihomo_version),
+    ('server/runner/xray_transaction.py', r"payload\['core'\]!='([0-9a-f]{40})'", mihomo_revision),
+]:
+    if mihomo_version is None or mihomo_revision is None or mihomo_value(path, pattern) != expected:
+        errors.append(f'{path}: Mihomo version or revision differs from go.mod and tool/build_mihomo.py')
+
 arb_root = ROOT / 'apps/manager/lib/l10n'
 catalogs = {lang: json.loads((arb_root / f'app_{lang}.arb').read_text()) for lang in ['en', 'ru']}
 keys = lambda c: {k for k in c if not k.startswith('@')}

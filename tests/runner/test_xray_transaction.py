@@ -66,7 +66,7 @@ class XrayTransactionTests(unittest.TestCase):
     def restart(self,store,info,version):
         self.events.append('restart');self.running=version
     def request(self,candidate=None,**extra):
-        payload=dict(panelId=self.panel,fingerprint=x.vless.digest(self.snapshot()),leases=[self.lease],network='wifi',core='ac017cdd246ce8bd547653d927e7bf77d7ee73d5',baseline=[dict(lease=self.lease,tcp=True,udp=True)],**extra)
+        payload=dict(panelId=self.panel,fingerprint=x.vless.digest(self.snapshot()),leases=[self.lease],network='wifi',core='0455d0d28c4526937380505153e65a843d8612e8',baseline=[dict(lease=self.lease,tcp=True,udp=True)],**extra)
         if candidate is not None:payload['candidate']=candidate
         return dict(id=self.key,payload=json.dumps(payload))
     def begin(self,candidate=None):return x.begin(self.store,self.request(candidate))
