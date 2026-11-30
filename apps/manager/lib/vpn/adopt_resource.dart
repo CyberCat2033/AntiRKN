@@ -43,15 +43,20 @@ Future<void> adoptExistingResource(
     }
     final identity = controller.remote(target)?.identity;
     if (identity == null) throw const FormatException('vpn_connection');
-    final snapshot = protocol == 'vless'
-        ? await runner.readInbound(sourceId as int)
-        : protocol == 'awg'
-        ? await runner.awgRequest('awg_external_read', id: '$sourceId')
-        : await runner.ttRequest('tt_external_read', id: '$sourceId');
-    if (!context.mounted) return;
-    if (snapshot == null) {
-      throw FormatException(runner.responseCode ?? 'vpn_adoption_failed');
+    final Map<String, dynamic>? snapshot;
+    final String code;
+    if (protocol == 'vless') {
+      snapshot = await runner.readInbound(sourceId as int);
+      code = runner.responseCode ?? 'vpn_adoption_failed';
+    } else {
+      final read = protocol == 'awg'
+          ? await runner.awgRequest('awg_external_read', id: '$sourceId')
+          : await runner.ttRequest('tt_external_read', id: '$sourceId');
+      snapshot = read.data;
+      code = read.code;
     }
+    if (!context.mounted) return;
+    if (snapshot == null) throw FormatException(code);
     final spec = adoptionSpec(protocol, snapshot, host);
     if (protocol == 'vless') {
       spec['adoption'] = <String, Object?>{

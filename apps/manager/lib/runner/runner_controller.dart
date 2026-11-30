@@ -6,7 +6,10 @@ import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
+export 'runner_call.dart';
+
 import 'device_upgrade_checks.dart';
+import 'runner_call.dart';
 import 'update_check_schedule.dart';
 
 /// One controller per server. Connection setup prepares the runner; polling
@@ -459,6 +462,7 @@ class RunnerController extends ChangeNotifier {
       !jobs.any((j) => !j.terminal);
 
   void _notify() {
+    _completeSettled();
     if (!_disposed) notifyListeners();
   }
 
@@ -1372,15 +1376,102 @@ class RunnerController extends ChangeNotifier {
   /// With [background] the read does not mark the runner [busy]: the
   /// card's own refresh must not disable its actions; an action waits for
   /// it in [ensureReady].
-  Future<Map<String, dynamic>?> ttRequest(
+  Future<RunnerCall<Map<String, dynamic>>> ttRequest(
     String action, {
     String? id,
     Map<String, Object?>? payload,
     bool background = false,
-  }) async {
-    Map<String, dynamic>? result;
-    await _run((remote, token) async {
+  }) => _protocolRead(
+    action,
+    id: id,
+    payload: payload,
+    background: background,
+    failed: 'tt_failed',
+    pick: (response) => response.tt,
+    accepted: (result, token) async {
+      if (action == 'tt_discover') ttDiscovery = result;
+      if (action != 'tt_certificates') return;
       final current = _identity;
+      if (identity() != current) return;
+      try {
+        if (store != null &&
+            jsonEncode(result) != jsonEncode(_savedTtCertificates)) {
+          await _save(certificateInventory: result);
+        }
+      } on SyncMergeFailure {
+        // Reload the concurrent journal before the next write.
+        _loaded = false;
+      } catch (_) {}
+      token.check();
+      if (identity() == current && _identity == current) {
+        ttCertificates = result;
+      }
+    },
+  );
+
+  Map<String, dynamic>? awgDiscovery;
+  Future<RunnerCall<Map<String, dynamic>>> awgRequest(
+    String action, {
+    String? id,
+    Map<String, Object?>? payload,
+  }) => _protocolRead(
+    action,
+    id: id,
+    payload: payload,
+    failed: 'awg_failed',
+    pick: (response) => response.awgExternal,
+    accepted: (result, _) async {
+      if (action == 'awg_discover') awgDiscovery = result;
+    },
+  );
+
+  /// The plan of a TT change, checked before anything can be applied.
+  Future<RunnerCall<ProtocolPlan>> ttPlan(
+    String action,
+    Map<String, Object?> payload,
+  ) async => _plan(await ttRequest(action, payload: payload), 'tt_failed');
+
+  /// The plan of a change to an AWG interface found on the server.
+  Future<RunnerCall<ProtocolPlan>> awgPlan(
+    Map<String, Object?> payload,
+  ) async => _plan(
+    await awgRequest('awg_external_plan', payload: payload),
+    'awg_failed',
+  );
+
+  static RunnerCall<ProtocolPlan> _plan(
+    RunnerCall<Map<String, dynamic>> read,
+    String failed,
+  ) {
+    final data = read.data;
+    if (data == null) return RunnerCall.failed(read.code);
+    try {
+      return RunnerCall.ok(ProtocolPlan.fromJson(data));
+    } on FormatException {
+      return RunnerCall.failed(failed);
+    }
+  }
+
+  /// One TT/AWG read whose outcome belongs to the call: not sent (no
+  /// connection, another operation), cancelled, refused with the runner's
+  /// code, malformed ([failed]) or the data.
+  Future<RunnerCall<Map<String, dynamic>>> _protocolRead(
+    String action, {
+    String? id,
+    Map<String, Object?>? payload,
+    bool background = false,
+    required String failed,
+    required Map<String, dynamic>? Function(RunnerResponse) pick,
+    required Future<void> Function(Map<String, dynamic>, CancellationToken)
+    accepted,
+  }) async {
+    if (transport() == null) {
+      return const RunnerCall.failed(RunnerCall.notConnected);
+    }
+    RunnerCall<Map<String, dynamic>>? outcome;
+    CancellationToken? used;
+    await _run((remote, token) async {
+      used = token;
       final response = await remote.request(
         RunnerRequest.fromJson({
           'version': 1,
@@ -1393,111 +1484,130 @@ class RunnerController extends ChangeNotifier {
       );
       token.check();
       responseCode = response.code;
-      if (response.code != 'ok' || response.tt == null) return;
-      result = response.tt;
-      if (action == 'tt_discover') ttDiscovery = result;
-      if (action == 'tt_certificates' &&
-          identity() == current &&
-          _identity == current) {
-        try {
-          if (store != null &&
-              jsonEncode(result) != jsonEncode(_savedTtCertificates)) {
-            await _save(certificateInventory: result);
-          }
-        } on SyncMergeFailure {
-          // Reload the concurrent journal before the next write.
-          _loaded = false;
-        } catch (_) {}
-        token.check();
-        if (identity() == current && _identity == current) {
-          ttCertificates = result;
-        }
+      final data = response.code == 'ok' ? pick(response) : null;
+      if (data == null) {
+        outcome = RunnerCall.failed(
+          response.code == 'ok' ? failed : response.code,
+        );
+        return;
       }
+      await accepted(data, token);
+      outcome = RunnerCall.ok(data);
     }, background: background);
-    return result;
+    return outcome ??
+        RunnerCall.failed(switch (used) {
+          null =>
+            transport() == null ? RunnerCall.notConnected : RunnerCall.busy,
+          final token when token.isCancelled => RunnerCall.cancelled,
+          _ when connectionLost => RunnerCall.notConnected,
+          _ => failed,
+        });
   }
 
-  Future<bool> applyTtJob(
+  /// Submits a TT job for [plan]. Success is the job's acceptance by the
+  /// runner, not its effect: [settled] tells how the job ended.
+  Future<RunnerCall<RunnerJob>> applyTtJob(
     Map<String, Object?> payload,
-    String fingerprint, {
+    ProtocolPlan plan, {
     String kind = 'tt_external_edit',
     int count = 3,
-  }) async {
-    if (!canStart || !installed) return false;
-    var success = false;
+  }) => _submitPlanned(kind, count, payload, plan, 'tt_failed');
+
+  /// Submits the edit of an AWG interface found on the server; accepted only.
+  Future<RunnerCall<RunnerJob>> applyExternalAwg(
+    Map<String, Object?> payload,
+    ProtocolPlan plan,
+  ) => _submitPlanned('awg_external_edit', 3, payload, plan, 'awg_failed');
+
+  Future<RunnerCall<RunnerJob>> _submitPlanned(
+    String kind,
+    int count,
+    Map<String, Object?> payload,
+    ProtocolPlan plan,
+    String failed,
+  ) async {
+    if (!canStart || !installed) {
+      return const RunnerCall.failed(RunnerCall.busy);
+    }
+    if (transport() == null) {
+      return const RunnerCall.failed(RunnerCall.notConnected);
+    }
+    String? id;
+    CancellationToken? used;
     await _run((remote, token) async {
+      used = token;
       pending = RunnerRequest.fromJson({
         'version': 1,
         'action': 'submit',
-        'id': newVpnId(),
+        'id': id = newVpnId(),
         'kind': kind,
         'count': count,
         'interval': 1,
         'payload': jsonEncode(payload),
-        'fingerprint': fingerprint,
+        'fingerprint': plan.fingerprint,
       });
       selected = null;
       cursor = 0;
       await _save();
       token.check();
       await _submit(remote, token);
-      success = responseCode == 'ok';
     });
-    return success;
-  }
-
-  Map<String, dynamic>? awgDiscovery;
-  Future<Map<String, dynamic>?> awgRequest(
-    String action, {
-    String? id,
-    Map<String, Object?>? payload,
-  }) async {
-    Map<String, dynamic>? result;
-    await _run((remote, token) async {
-      final response = await remote.request(
-        RunnerRequest.fromJson({
-          'version': 1,
-          'action': action,
-          'id': ?id,
-          if (payload != null) 'payload': jsonEncode(payload),
-        }),
-        token,
-        sudoPassword: password(),
+    if (used == null) {
+      return RunnerCall.failed(
+        transport() == null ? RunnerCall.notConnected : RunnerCall.busy,
       );
-      token.check();
-      responseCode = response.code;
-      if (response.code != 'ok' || response.awgExternal == null) return;
-      result = response.awgExternal;
-      if (action == 'awg_discover') awgDiscovery = result;
-    });
-    return result;
+    }
+    final job = selected;
+    if (job != null && job.id == id) return RunnerCall.ok(job);
+    if (used!.isCancelled) return const RunnerCall.failed(RunnerCall.cancelled);
+    final code = responseCode;
+    return RunnerCall.failed(
+      connectionLost
+          ? RunnerCall.notConnected
+          : code == null || code == 'ok'
+          ? failed
+          : code,
+    );
   }
 
-  Future<bool> applyExternalAwg(
-    Map<String, Object?> payload,
-    String fingerprint,
-  ) async {
-    if (!canStart || !installed) return false;
-    var success = false;
-    await _run((remote, token) async {
-      pending = RunnerRequest.fromJson({
-        'version': 1,
-        'action': 'submit',
-        'id': newVpnId(),
-        'kind': 'awg_external_edit',
-        'count': 3,
-        'interval': 1,
-        'payload': jsonEncode(payload),
-        'fingerprint': fingerprint,
-      });
-      selected = null;
-      cursor = 0;
-      await _save();
-      token.check();
-      await _submit(remote, token);
-      success = responseCode == 'ok';
-    });
-    return success;
+  final _settledWaiters = <String, List<Completer<RunnerJob?>>>{};
+
+  /// The job [id] once it ends, as the ordinary status reads see it; null if
+  /// it is not seen ending within [within] or the controller closes. A job
+  /// accepted by the runner is not yet a job done.
+  Future<RunnerJob?> settled(
+    String id, {
+    Duration within = const Duration(minutes: 3),
+  }) {
+    final known = _knownJob(id);
+    if (known != null && known.terminal) return Future.value(known);
+    if (_disposed) return Future.value();
+    final waiter = Completer<RunnerJob?>();
+    (_settledWaiters[id] ??= []).add(waiter);
+    // The periodic status read only runs while it sees the job unfinished.
+    if (known == null) unawaited(selectJob(id));
+    return waiter.future.timeout(
+      within,
+      onTimeout: () {
+        _settledWaiters[id]?.remove(waiter);
+        return null;
+      },
+    );
+  }
+
+  RunnerJob? _knownJob(String id) => selected?.id == id
+      ? selected
+      : jobs.where((job) => job.id == id).firstOrNull;
+
+  void _completeSettled() {
+    if (_settledWaiters.isEmpty) return;
+    for (final id in _settledWaiters.keys.toList()) {
+      final job = _knownJob(id);
+      if (!_disposed && (job == null || !job.terminal)) continue;
+      for (final waiter in _settledWaiters.remove(id)!) {
+        if (!waiter.isCompleted) waiter.complete(_disposed ? null : job);
+      }
+    }
   }
 
   Future<Map<String, dynamic>?> scanReality(String target, String sni) async {
@@ -3158,6 +3268,7 @@ class RunnerController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _completeSettled();
     _timer?.cancel();
     _token?.cancel();
     xrayRevision.dispose();

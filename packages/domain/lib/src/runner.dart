@@ -618,6 +618,21 @@ final class RunnerResponse {
   final List<RunnerJob> jobs;
 }
 
+/// A TT or AWG change plan from the runner. The fingerprint an apply must
+/// carry is read and checked here, once, before any request is built; the
+/// protocol's own fields stay as the runner sent them.
+final class ProtocolPlan {
+  ProtocolPlan.fromJson(Map<String, dynamic> json)
+    : fingerprint = switch (json['fingerprint']) {
+        final String value when RegExp(r'^[a-f0-9]{64}$').hasMatch(value) =>
+          value,
+        _ => throw const FormatException('protocol_plan'),
+      },
+      fields = Map.unmodifiable(json);
+  final String fingerprint;
+  final Map<String, dynamic> fields;
+}
+
 final class PanelUpdatePlan {
   PanelUpdatePlan.fromJson(Map<String, dynamic> json)
     : panelId = json['panelId'] as String,

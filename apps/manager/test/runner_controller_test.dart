@@ -566,6 +566,67 @@ void main() {
     },
   );
 
+  test('each TT/AWG read keeps its own code', () async {
+    await install();
+    // A refusal of one call is not seen by the next one.
+    final refused = await c.ttRequest('tt_certificates');
+    expect(refused.ok, isFalse);
+    expect(refused.code, 'tt_failed');
+    connected = false;
+    final offline = await c.awgRequest('awg_discover');
+    expect(offline.code, RunnerCall.notConnected);
+    connected = true;
+    // Another operation holds the runner: nothing is sent.
+    remote.submitGate = Completer<void>();
+    final running = c.startDiagnostic();
+    await Future<void>.delayed(Duration.zero);
+    final before = remote.requests.length;
+    final held = await c.awgRequest('awg_discover');
+    expect(held.code, RunnerCall.busy);
+    expect(remote.requests.length, before);
+    remote.submitGate!.complete();
+    await running;
+    // A successful read with data.
+    remote.ttCertificates = {'certificates': <Object?>[]};
+    final read = await c.ttRequest('tt_certificates');
+    expect(read.ok, isTrue);
+    expect(read.data, {'certificates': <Object?>[]});
+  });
+
+  for (final (name, fingerprint, valid) in [
+    ('missing', null, false),
+    ('a number', 7, false),
+    ('not a digest', 'abc', false),
+    ('a digest', 'a' * 64, true),
+  ]) {
+    test('a plan whose fingerprint is $name ${valid ? 'is' : 'is not'} '
+        'accepted', () {
+      final json = <String, dynamic>{
+        'fingerprint': ?fingerprint,
+        'remove': true,
+      };
+      if (valid) {
+        final plan = ProtocolPlan.fromJson(json);
+        expect(plan.fingerprint, 'a' * 64);
+        expect(plan.fields['remove'], isTrue);
+      } else {
+        expect(() => ProtocolPlan.fromJson(json), throwsFormatException);
+      }
+    });
+  }
+
+  test('a malformed TT plan is refused before any request is built', () async {
+    await install();
+    final malformed = _PlanTransport(store, {'fingerprint': 7});
+    remote = malformed;
+    final plan = await c.ttPlan('tt_certificate_plan', {'id': 'x'});
+    expect(plan.code, 'tt_failed');
+    expect(
+      malformed.requests.where((r) => r.json['action'] == 'submit'),
+      isEmpty,
+    );
+  });
+
   test('test_ui_upgrade_labels_parity resolves all upgrade event codes', () {
     final l = AppLocalizationsEn();
     final codes = [
@@ -594,4 +655,30 @@ void main() {
       }
     }
   });
+}
+
+class _PlanTransport extends FakeRunnerTransport {
+  _PlanTransport(super.store, this.plan) {
+    installed = true;
+  }
+  final Map<String, Object?> plan;
+
+  @override
+  Future<RunnerResponse> request(
+    RunnerRequest request,
+    CancellationToken cancellation, {
+    String? sudoPassword,
+  }) async {
+    if (request.json['action'] != 'tt_certificate_plan') {
+      return super.request(request, cancellation, sudoPassword: sudoPassword);
+    }
+    requests.add(request);
+    return RunnerResponse.fromJson({
+      'version': 1,
+      'code': 'ok',
+      'alive': true,
+      'jobs': <Object?>[],
+      'tt': plan,
+    });
+  }
 }

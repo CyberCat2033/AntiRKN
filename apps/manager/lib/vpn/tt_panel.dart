@@ -149,10 +149,10 @@ class _TtPanelState extends State<TtPanel> {
     final r = widget.runner;
     if (r.busy) return null;
     return () async {
-      final snapshot = await r.ttRequest(
+      final snapshot = (await r.ttRequest(
         'tt_external_read',
         id: item['id'] as String,
-      );
+      )).data;
       if (snapshot == null || !context.mounted) return;
       await showDialog<bool>(
         context: context,

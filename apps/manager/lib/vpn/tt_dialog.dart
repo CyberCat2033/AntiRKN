@@ -1,4 +1,5 @@
 import 'package:antirkn_design_system/antirkn_design_system.dart';
+import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../runner/runner_controller.dart';
@@ -14,7 +15,7 @@ mixin TtPlannedState<T extends StatefulWidget> on State<T> {
   Future<Map<String, Object?>> preparePayload() async => buildPayload();
   bool busy = false;
   String? error;
-  Map<String, dynamic>? preview;
+  ProtocolPlan? preview;
   Map<String, Object?>? payload;
   void changed() => setState(() {
     preview = null;
@@ -32,30 +33,28 @@ mixin TtPlannedState<T extends StatefulWidget> on State<T> {
       }
       if (preview == null) {
         final p = await preparePayload();
-        final result = await runner.ttRequest(planAction, payload: p);
+        final plan = await runner.ttPlan(planAction, p);
         if (!mounted) return;
-        if (result == null) {
-          throw FormatException(runner.responseCode ?? 'tt_failed');
-        }
         // Two steps: the plan is shown and waits for "Apply" (UI-61).
         setState(() {
-          preview = result;
+          preview = plan.data;
           payload = p;
+          if (!plan.ok) error = plan.code;
         });
         return;
       }
       {
-        final ok = await runner.applyTtJob(
+        final submitted = await runner.applyTtJob(
           payload!,
-          preview!['fingerprint'] as String,
+          preview!,
           kind: jobKind,
           count: steps,
         );
         if (!mounted) return;
-        if (ok) {
+        if (submitted.ok) {
           Navigator.pop(context, true);
         } else {
-          throw FormatException(runner.responseCode ?? 'tt_failed');
+          throw FormatException(submitted.code);
         }
       }
     } on FormatException catch (e) {
@@ -74,9 +73,9 @@ mixin TtPlannedState<T extends StatefulWidget> on State<T> {
       const Divider(),
       Text(l.vpnPlan, style: Theme.of(context).textTheme.titleMedium),
       Text(l.ttRestartPlan),
-      if (preview!['dns'] case final Map dns)
+      if (preview!.fields['dns'] case final Map dns)
         Text('${l.ttDnsChecked}: ${(dns['addresses'] as List).join(', ')}'),
-      if (preview!['package'] case final Map package)
+      if (preview!.fields['package'] case final Map package)
         Text(
           [
             package['installed'] == true
@@ -85,7 +84,7 @@ mixin TtPlannedState<T extends StatefulWidget> on State<T> {
             if (package['version'] case final Object version) '$version',
           ].join(': '),
         ),
-      if (preview!['preserveUsers'] == true) Text(l.ttPreserveUsers),
+      if (preview!.fields['preserveUsers'] == true) Text(l.ttPreserveUsers),
     ],
   ];
   List<Widget> actions(AppLocalizations l) => [

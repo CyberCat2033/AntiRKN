@@ -1,5 +1,6 @@
 import 'external_connection_check.dart';
 import 'dart:async';
+import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:antirkn_design_system/antirkn_design_system.dart';
 import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
@@ -118,10 +119,10 @@ class _AwgExistingPanelState extends State<AwgExistingPanel> {
     if (r.busy || r.actionPending) return null;
     return () async {
       if (!await r.ensureReady()) return;
-      final snapshot = await r.awgRequest(
+      final snapshot = (await r.awgRequest(
         'awg_external_read',
         id: item['id'] as String,
-      );
+      )).data;
       if (snapshot == null || !context.mounted) return;
       await showDialog<void>(
         context: context,
@@ -222,7 +223,7 @@ class _EditExistingAwgState extends State<_EditExistingAwg> {
   late final fields = {
     for (final e in values.entries) e.key: TextEditingController(text: e.value),
   };
-  Map<String, dynamic>? preview;
+  ProtocolPlan? preview;
   Map<String, Object?>? payload;
   bool busy = false;
   String? error;
@@ -324,32 +325,24 @@ class _EditExistingAwgState extends State<_EditExistingAwg> {
                         'observedHash': snapshot['fingerprint'],
                         'changes': changes,
                       };
-                      final response = await widget.runner.awgRequest(
-                        'awg_external_plan',
-                        payload: p,
-                      );
+                      final plan = await widget.runner.awgPlan(p);
                       if (!mounted) return;
                       // Two steps: the plan waits for "Apply" (UI-61).
                       setState(() {
-                        preview = response;
+                        preview = plan.data;
                         payload = p;
-                        if (response == null) {
-                          error = widget.runner.responseCode ?? 'awg_failed';
-                        }
+                        if (!plan.ok) error = plan.code;
                       });
                     } else {
-                      final success = await widget.runner.applyExternalAwg(
+                      final submitted = await widget.runner.applyExternalAwg(
                         payload!,
-                        preview!['fingerprint'] as String,
+                        preview!,
                       );
                       if (!mounted) return;
-                      if (success) {
+                      if (submitted.ok) {
                         Navigator.pop(context);
                       } else {
-                        setState(
-                          () => error =
-                              widget.runner.responseCode ?? 'awg_failed',
-                        );
+                        setState(() => error = submitted.code);
                       }
                     }
                   } finally {

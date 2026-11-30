@@ -52,8 +52,8 @@ Future<ConnectionTarget?> prepareExternalConnection(
     final snapshot = protocol == 'vless'
         ? await runner.readInbound(source as int)
         : protocol == 'awg'
-        ? await runner.awgRequest('awg_external_read', id: '$source')
-        : await runner.ttRequest('tt_external_read', id: '$source');
+        ? (await runner.awgRequest('awg_external_read', id: '$source')).data
+        : (await runner.ttRequest('tt_external_read', id: '$source')).data;
     if (snapshot == null) return null;
     final spec = adoptionSpec(protocol, snapshot, host)..['id'] = key.resource;
     if (protocol == 'vless') {

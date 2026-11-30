@@ -9,6 +9,8 @@ import 'package:antirkn_manager/runner/runner_controller.dart';
 import 'package:antirkn_manager/vpn/tt_certificates.dart';
 import 'package:antirkn_manager/vpn/tt_panel.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'runner_support.dart';
@@ -21,6 +23,9 @@ class CertificateTransport extends FakeRunnerTransport {
   final certificates = <Map<String, Object?>>[];
   final removed = <String>[];
   String planCode = 'ok';
+
+  /// How a removal job ends; only a succeeded one removes the certificate.
+  String removal = 'succeeded';
 
   @override
   Future<RunnerResponse> request(
@@ -54,18 +59,19 @@ class CertificateTransport extends FakeRunnerTransport {
     }
     if (action == 'submit' && request.json['kind'] == 'tt_certificate') {
       final p = jsonDecode(request.json['payload'] as String) as Map;
-      if (p['remove'] == true) {
+      final status = p['remove'] == true ? removal : 'succeeded';
+      if (p['remove'] != true) {
+        certificates.add({'id': p['id'], 'domain': p['domain']});
+      } else if (status == 'succeeded') {
         removed.add(p['id'] as String);
         certificates.removeWhere((c) => c['id'] == p['id']);
-      } else {
-        certificates.add({'id': p['id'], 'domain': p['domain']});
       }
       job = runnerJob(
         request.id!,
         kind: 'tt_certificate',
         count: 4,
-        progress: 4,
-        status: 'succeeded',
+        progress: status == 'succeeded' ? 4 : 2,
+        status: status,
       );
     }
     return super.request(request, cancellation, sudoPassword: sudoPassword);
@@ -378,4 +384,111 @@ void main() {
       runner.dispose();
     },
   );
+
+  for (final status in ['succeeded', 'failed', 'cancelled', 'running']) {
+    testWidgets('a certificate removal that ends $status '
+        '${status == 'succeeded' ? 'is' : 'is not'} confirmed', (tester) async {
+      final haptics = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'HapticFeedback.vibrate') {
+            haptics.add(call.arguments as String);
+          }
+          return null;
+        },
+      );
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() {
+        debugDefaultTargetPlatformOverride = null;
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        );
+      });
+      final store = MemoryRunnerJournal();
+      final remote = CertificateTransport(store)..removal = status;
+      final runner = RunnerController(
+        serverId: 'fixture',
+        transport: () => remote,
+        identity: () => 'fixture|key',
+        password: () => null,
+        accessFailure: (_) {},
+        store: store,
+      );
+      final network = NetworkController(reader: SampleInventoryReader());
+      addTearDown(network.dispose);
+      await runner.refresh(prepare: true);
+      final certificate = <String, Object?>{
+        'id': 'c' * 32,
+        'domain': 'vpn.example.com',
+        'mode': 'acme',
+        'expiresAt': DateTime.now().millisecondsSinceEpoch ~/ 1000 + 90 * 86400,
+        'configuration': {'domain': 'vpn.example.com'},
+      };
+      remote.certificates.add(certificate);
+      runner.ttCertificates = {
+        'certificates': [certificate],
+      };
+      late AppLocalizations l;
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          theme: AppTheme.create(Brightness.light),
+          home: Builder(
+            builder: (context) {
+              l = AppLocalizations.of(context);
+              return Scaffold(
+                body: SingleChildScrollView(
+                  child: TtCertificates(
+                    runner: runner,
+                    picker: FakeKeyPicker(),
+                    network: network,
+                    motion: MotionPreference.off,
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(ValueKey('tt-certificate-delete-${'c' * 32}')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('tt-certificate-delete-confirm')),
+      );
+      await tester.pumpAndSettle();
+      // Queued is not removed: an unfinished job is waited for, at most
+      // three minutes, and then reported as still running.
+      if (status == 'running') {
+        expect(haptics, isEmpty);
+        await tester.pump(const Duration(minutes: 3));
+        await tester.pumpAndSettle();
+      }
+      if (status == 'succeeded') {
+        expect(haptics, ['HapticFeedbackType.mediumImpact']);
+        expect(find.byType(SnackBar), findsNothing);
+        expect(runner.ttCertificates?['certificates'], isEmpty);
+      } else {
+        expect(haptics, isEmpty);
+        expect(
+          find.text(switch (status) {
+            'failed' => l.vpnFailed,
+            'cancelled' => l.runnerCancelled,
+            _ => l.runnerRunning,
+          }),
+          findsOneWidget,
+        );
+        expect(remote.removed, isEmpty);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      runner.dispose();
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
 }

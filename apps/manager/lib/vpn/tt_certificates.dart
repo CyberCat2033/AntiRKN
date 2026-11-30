@@ -121,26 +121,47 @@ class TtCertificates extends StatelessWidget {
     );
     if (!confirmed) return;
     final payload = <String, Object?>{'id': c['id'], 'remove': true};
-    String code;
+    final String code;
     if (!await runner.ensureReady()) {
       code = 'vpn_connection';
-    } else if (await runner.ttRequest('tt_certificate_plan', payload: payload)
-        case final Map plan) {
-      if (await runner.applyTtJob(
-        payload,
-        plan['fingerprint'] as String,
-        kind: 'tt_certificate',
-        count: 4,
-      )) {
+    } else {
+      final plan = await runner.ttPlan('tt_certificate_plan', payload);
+      final submitted = plan.data == null
+          ? RunnerCall<RunnerJob>.failed(plan.code)
+          : await runner.applyTtJob(
+              payload,
+              plan.data!,
+              kind: 'tt_certificate',
+              count: 4,
+            );
+      code = switch (submitted.data) {
+        null => submitted.code,
+        final job => await _removed(job, c['id']),
+      };
+      if (code == 'ok') {
         AppHaptics.deleted();
-        await runner.ttRequest('tt_certificates');
         return;
       }
-      code = runner.responseCode ?? 'tt_failed';
-    } else {
-      code = runner.responseCode ?? 'tt_failed';
     }
     messenger?.showSnackBar(SnackBar(content: Text(vpnMessage(l, code))));
+  }
+
+  /// A queued removal is not a removal: `ok` only once the job succeeded and
+  /// the certificates read again no longer list [id]; otherwise how the job
+  /// ended (or that it still runs).
+  Future<String> _removed(RunnerJob job, Object? id) async {
+    final ended = await runner.settled(job.id);
+    if (ended == null) return 'running';
+    if (ended.status != 'succeeded') return ended.status;
+    // The controller refreshes the inventory after the job; read it after
+    // that refresh so this read is not refused as busy.
+    await runner.waitUntilIdle();
+    final inventory = await runner.ttRequest('tt_certificates');
+    final listed = inventory.data?['certificates'] as List?;
+    if (listed == null) return inventory.code;
+    return listed.whereType<Map>().any((c) => c['id'] == id)
+        ? 'tt_failed'
+        : 'ok';
   }
 
   @override
