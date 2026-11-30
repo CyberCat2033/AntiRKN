@@ -26,6 +26,19 @@ def payload():
             quic=False,ipv6=False,allowPrivate=False,outbound='direct',socksAddress='127.0.0.1:1080',rotation=0)])
 
 
+class CredentialRuleTests(unittest.TestCase):
+    def test_foreign_filter_and_the_empty_list_sentinel(self):
+        from tt_common import NO_CLIENTS, at_least_one, foreign, own_names
+        own = own_names([dict(id='u1', username='alice'), dict(id='u2')])  # u2: a record before usernames.
+        self.assertEqual(own, {'alice', 'u1', 'u2'})
+        clients = [dict(username='alice'), dict(username='u2'), dict(username=NO_CLIENTS), dict(username='bob', x=1)]
+        self.assertEqual(foreign(clients, own), [dict(username='bob', x=1)])
+        calls = []
+        self.assertEqual(at_least_one([dict(username='alice')], lambda: calls.append(1)), [dict(username='alice')])
+        self.assertEqual(calls, [])  # The sentinel password is derived only when needed.
+        self.assertEqual(at_least_one([], lambda: 'p'), [dict(username=NO_CLIENTS, password='p')])
+
+
 class TrustTunnelTests(unittest.TestCase):
     def test_defaults_use_https_ports_and_do_not_require_udp(self):
         for free, expected, probes in (([True],443,[443]),([False,True],8443,[443,8443]),([False,False],443,[443,8443])):

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import tt_external as external
 import tt_certificates as certificates
-from tt_common import file_lock, lock, read, run, split_address, toml_bytes, toml_loads
+from tt_common import at_least_one, file_lock, foreign as foreign_clients, lock, own_names, read, run, split_address, toml_bytes, toml_loads
 from managed_existing import derive, intent, user_enabled
 from panel import atomic_file, safe_file
 from vless import VlessError, canonical, digest
@@ -54,10 +54,9 @@ def build(store, p, r, old, current, preview=False):
             raise VlessError('tt_login_conflict')
         password = base64.urlsafe_b64encode(derive(store, p, r, 'tt/' + user['id'], preview)).decode().rstrip('=')
         clients.append(dict(id=user['id'], username=username, password=password, enabled=user_enabled(r, user)))
-    credentials['client'] = foreign + [dict(username=c['username'], password=c['password']) for c in clients if c['enabled']]
-    if not credentials['client']:
-        credentials['client'] = [dict(username='_antirkn_no_clients',
-                                      password=derive(store, p, r, 'tt-deny-all', preview).hex())]
+    credentials['client'] = at_least_one(
+        foreign + [dict(username=c['username'], password=c['password']) for c in clients if c['enabled']],
+        lambda: derive(store, p, r, 'tt-deny-all', preview).hex())
     result = intent(old, current, toml_bytes(credentials).decode(), clients,
                     dict(type='trusttunnel', sni=r['domain'], quic=r['quic'], udp=True))
     result['certificate'] = certificate(current, r)
@@ -84,18 +83,14 @@ def reconcile_credentials(current_raw, plan_before_raw, plan_after_raw, record_c
                      if any(b.get('username') == c['username'] for b in before_creds.get('client', [])) and c['username'] not in new_names}
     old_names = {c['username'] for c in before_creds.get('client', []) if c.get('username') not in foreign_names}
 
-    current_foreign = [c for c in current_creds.get('client', [])
-                       if c.get('username') not in old_names and c.get('username') != '_antirkn_no_clients']
+    current_foreign = foreign_clients(current_creds.get('client', []), old_names)
 
     foreign_usernames_lower = {f['username'].lower() for f in current_foreign}
     our_active = [dict(username=c['username'], password=c['password']) for c in record_clients if c.get('enabled', True)]
     if any(c['username'].lower() in foreign_usernames_lower for c in our_active):
         raise VlessError('tt_login_conflict')
 
-    merged = current_foreign + our_active
-    if not merged:
-        merged = [dict(username='_antirkn_no_clients',
-                       password=derive(store, p, r, 'tt-deny-all').hex())]
+    merged = at_least_one(current_foreign + our_active, lambda: derive(store, p, r, 'tt-deny-all').hex())
     merged_creds = dict(current_creds, client=merged)
     return toml_bytes(merged_creds).decode()
 
@@ -182,25 +177,23 @@ def absent(source):
 def drop_foreign(store, record, save):
     """Remove the credentials AntiRKN did not issue from an adopted service."""
     spec = record['spec']
-    names = ({c['username'] for c in record.get('clients', []) if c.get('username')} |
-             {c['id'] for c in record.get('clients', []) if c.get('id')})
+    names = own_names(record.get('clients', []))
     with lock():
         current = snapshot(store, {}, spec)
         resource = current['resource']
         credentials = toml_loads(current['credentials'])
         clients = credentials.get('client', [])
-        foreign = [c for c in clients if c.get('username') not in names and c.get('username') != '_antirkn_no_clients']
-        if not foreign:
+        dropped = foreign_clients(clients, names)
+        if not dropped:
             return 0
-        kept = [c for c in clients if c.get('username') in names]
-        credentials['client'] = kept or [dict(username='_antirkn_no_clients', password=derive(
-            store, dict(workspaceId=record['workspaceId']), spec, 'tt-deny-all').hex())]
+        credentials['client'] = at_least_one([c for c in clients if c.get('username') in names], lambda: derive(
+            store, dict(workspaceId=record['workspaceId']), spec, 'tt-deny-all').hex())
         external.write_existing(Path(resource['credentials']), toml_bytes(credentials), resource['ownerUid'])
         record['observedHash'] = snapshot(store, {}, spec)['fingerprint']
         save(record)
         if resource['active']:
             run(['/usr/bin/systemctl', 'restart', resource['unit']], timeout=60)
-        return len(foreign)
+        return len(dropped)
 
 
 def healthy(current):

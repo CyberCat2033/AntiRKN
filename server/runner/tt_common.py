@@ -256,3 +256,25 @@ def forward_protocol(outbound, socks_address=None):
     override and the restore of a native endpoint's own exit share it."""
     if outbound == 'direct': return {'direct': {}}
     return {'socks5': dict(address=socks_address, extended_auth=False)}
+
+
+NO_CLIENTS = '_antirkn_no_clients'
+
+
+def own_names(clients):
+    """Usernames and (older records) ids of the clients AntiRKN issued."""
+    return ({c['username'] for c in clients if c.get('username')} |
+            {c['id'] for c in clients if c.get('id')})
+
+
+def foreign(clients, own):
+    """Credentials in a file that AntiRKN neither issued nor uses as the
+    empty-list sentinel."""
+    return [c for c in clients if c.get('username') not in own and c.get('username') != NO_CLIENTS]
+
+
+def at_least_one(clients, password):
+    """TrustTunnel 1.1 needs an actual array of tables: with nobody left a
+    non-exported sentinel with an unguessable password keeps authentication
+    on. [password] is called only then; each adapter derives its own."""
+    return clients or [dict(username=NO_CLIENTS, password=password())]

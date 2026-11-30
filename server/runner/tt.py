@@ -12,9 +12,9 @@ import socket
 from sysutil import create_key, key_valid
 from components import installed, usable
 from panel import atomic_file, restore_backup
-from tt_common import (ROOT, TtError, active, address, available, canonical, digest, forward_protocol,
+from tt_common import (ROOT, TtError, active, address, at_least_one, available, canonical, digest, foreign, forward_protocol,
     domain, file_lock, hash_file, identifier, ip, lock, mkdir, read, run, safe_path, split_address,
-    toml_bytes, toml_loads)
+    own_names, toml_bytes, toml_loads)
 from tt_contract import SCHEMA
 from vless_contract import validate_schema
 import tt_certificates as certificates
@@ -150,12 +150,9 @@ def desired(p, spec, old, preview=False):
             raise TtError('tt_certificate_invalid')
         certificates.inspect_pair(cert, keypath, spec['domain'])
     hosts = dict(main_hosts=[dict(hostname=spec['domain'], cert_chain_path=cert, private_key_path=keypath)])
-    creds = dict(client=[dict(username=c['username'], password=c['password']) for c in clients if c['enabled']])
-    if not creds['client']:
-        # TT 1.1 requires an actual array of tables. A non-exported,
-        # cryptographically unguessable sentinel keeps authentication enabled.
-        sentinel = hmac.new(key, ('tt-deny-all/' + p['workspaceId'] + '/' + spec['id']).encode(), hashlib.sha256).hexdigest()
-        creds['client'] = [dict(username='_antirkn_no_clients', password=sentinel)]
+    creds = dict(client=at_least_one(
+        [dict(username=c['username'], password=c['password']) for c in clients if c['enabled']],
+        lambda: hmac.new(key, ('tt-deny-all/' + p['workspaceId'] + '/' + spec['id']).encode(), hashlib.sha256).hexdigest()))
     service = ('[Unit]\nDescription=AntiRKN TrustTunnel endpoint\nAfter=network-online.target\nWants=network-online.target\n'
         '[Service]\nType=simple\nUMask=0077\nWorkingDirectory=' + str(base) + '\n'
         'ExecStart=/usr/local/bin/trusttunnel_endpoint vpn.toml hosts.toml\nRestart=on-failure\nRestartSec=3\n'
@@ -431,8 +428,7 @@ def drop_foreign(store, rid, record, save):
     if record.get('adopted'):
         import managed_tt
         return managed_tt.drop_foreign(store, record, save)
-    names = ({c['username'] for c in record.get('clients', []) if c.get('username')} |
-             {c['id'] for c in record.get('clients', []) if c.get('id')})
+    names = own_names(record.get('clients', []))
     spec_id = record.get('spec', {}).get('id') or rid
     cred_path = ROOT / spec_id / 'credentials.toml'
     if not cred_path.exists():
@@ -440,15 +436,14 @@ def drop_foreign(store, rid, record, save):
     # The certificate watcher also rewrites and restarts these services.
     with lock():
         clients = toml_loads(read(cred_path).decode()).get('client', [])
-        foreign = [c for c in clients if c.get('username') not in names and c.get('username') != '_antirkn_no_clients']
-        if not foreign:
+        dropped = foreign(clients, names)
+        if not dropped:
             return 0
-        kept = [c for c in clients if c.get('username') in names]
-        if not kept:
+
+        def sentinel():
             key = read(KEY) if key_valid(KEY) else secrets.token_bytes(32)
-            sentinel = hmac.new(key, ('tt-deny-all/' + record['workspaceId'] + '/' + spec_id).encode(), hashlib.sha256).hexdigest()
-            kept = [dict(username='_antirkn_no_clients', password=sentinel)]
-        raw = toml_bytes(dict(client=kept))
+            return hmac.new(key, ('tt-deny-all/' + record['workspaceId'] + '/' + spec_id).encode(), hashlib.sha256).hexdigest()
+        raw = toml_bytes(dict(client=at_least_one([c for c in clients if c.get('username') in names], sentinel)))
         with file_lock(cred_path):
             atomic_file(cred_path, raw)
         if len(record.get('hashes', [])) >= 3:
@@ -457,4 +452,4 @@ def drop_foreign(store, rid, record, save):
         unit = 'antirkn-tt@' + spec_id + '.service'
         if active(unit):
             run(['/usr/bin/systemctl', 'restart', unit], timeout=60)
-        return len(foreign)
+        return len(dropped)
