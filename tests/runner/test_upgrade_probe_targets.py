@@ -88,5 +88,57 @@ class TargetTests(unittest.TestCase):
         self.assertEqual(seen['outbounds'][0]['settings']['vnext'][0]['address'], '203.0.113.5')
 
 
+
+class TlsReadyTests(unittest.TestCase):
+    """REALITY readiness: a TLS handshake for the inbound's SNI, retried
+    until a shared deadline."""
+    def test_the_handshake_names_the_sni_and_is_retried_until_it_completes(self):
+        answers = iter([False, False, True])
+        with patch('upgrade_probe._tls_handshake', side_effect=lambda *a, **kw: next(answers)) as handshake, \
+                patch('upgrade_probe.time.sleep'):
+            ready = upgrade_probe.tls_ready('127.0.0.1', 8443, 'alpha.example', upgrade_probe.time.monotonic() + 30)
+        self.assertIsNotNone(ready)
+        self.assertEqual(handshake.call_count, 3)
+        self.assertEqual(handshake.call_args.args[:2], ('127.0.0.1', 8443))
+        self.assertEqual(handshake.call_args.kwargs['server_hostname'], 'alpha.example')
+        self.assertLessEqual(handshake.call_args.kwargs['timeout'], 8)
+
+    def test_a_passed_deadline_answers_none_without_a_handshake(self):
+        with patch('upgrade_probe._tls_handshake') as handshake:
+            self.assertIsNone(upgrade_probe.tls_ready('127.0.0.1', 8443, 'a.example', upgrade_probe.time.monotonic() - 1))
+        handshake.assert_not_called()
+
+    def test_no_attempt_runs_past_the_deadline(self):
+        deadline = upgrade_probe.time.monotonic() + 0.3
+        with patch('upgrade_probe._tls_handshake', return_value=False) as handshake:
+            self.assertIsNone(upgrade_probe.tls_ready('127.0.0.1', 8443, 'a.example', deadline))
+        self.assertTrue(all(c.kwargs['timeout'] <= 0.3 for c in handshake.call_args_list))
+        self.assertGreaterEqual(upgrade_probe.time.monotonic(), deadline)
+
+    def test_the_client_hello_carries_the_sni(self):
+        import socket
+        import threading
+        server = socket.socket()
+        server.bind(('127.0.0.1', 0))
+        server.listen(1)
+        seen = []
+
+        def accept():
+            conn, _ = server.accept()
+            with conn:
+                conn.settimeout(5)
+                seen.append(conn.recv(4096))
+        thread = threading.Thread(target=accept)
+        thread.start()
+        try:
+            # The server closes without a reply: no handshake, but the hello went out.
+            self.assertFalse(upgrade_probe._tls_handshake('127.0.0.1', server.getsockname()[1], timeout=5,
+                                                          server_hostname='alpha.example'))
+        finally:
+            thread.join(5)
+            server.close()
+        self.assertIn(b'alpha.example', seen[0])
+
+
 if __name__ == '__main__':
     unittest.main()

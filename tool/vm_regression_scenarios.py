@@ -999,13 +999,17 @@ def reality_target(ctx, vm, mutation=None):
         ctx.check(all(_check_traffic(ctx, ws, VLESS_RAW_ID, 'managed-before')), 'managed_raw_before')
         pid = _xray_pid()
         try:
+            # The form's port (v104+) is held by a managed inbound here: the
+            # probe falls back to a high port, and begin returns only after a
+            # REALITY handshake through it.
             response = ctx.rpc(dict(version=1, action='probe_begin', id=lease, payload=json.dumps(dict(
-                protocol='reality_target', panel=PANEL_ID, target='vless.test:29443', sni='vless.test'))))
+                protocol='reality_target', panel=PANEL_ID, target='vless.test:29443', sni='vless.test',
+                port=raw['port']))))
             ctx.check(response.get('code') == 'ok', 'begin_ok')
             access = response['connectionProbe']
             observed = access['observation']
             port = observed['spec']['port']
-            ctx.check(20000 <= port < 61000, 'port_in_probe_range')
+            ctx.check(20000 <= port < 61000 and port != raw['port'], 'busy_form_port_falls_back_to_probe_range')
             ctx.check(_xray_pid() == pid, 'xray_not_restarted_by_begin')
             ctx.check([r['port'] for r in _panel_rows(version, 'AntiRKN:probe:')] == [port], 'one_temporary_inbound')
             listed = ctx.rpc(dict(version=1, action='panel_discover'))

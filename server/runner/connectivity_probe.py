@@ -24,6 +24,7 @@ import vless
 import managed_awg
 import managed_existing
 from panel import atomic_file, command, safe_file, PanelError
+from sysutil import port_available
 from tt_common import toml_bytes, toml_loads
 
 TTL = 900
@@ -33,6 +34,8 @@ UNITS = Path('/etc/systemd/system')
 # discovery hides it from the app.
 TARGET_MARK = 'AntiRKN:probe:'
 TARGET_PORTS = (20000, 61000)
+# Seconds a temporary REALITY inbound has to complete its first handshake.
+TARGET_READY = 15
 _HOST = re.compile(r'[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+')
 # A closed record (no credentials left) answers repeated probe_end calls for a
 # while, then goes: every RPC scans this directory.
@@ -211,9 +214,12 @@ def record(store, payload):
 
 
 def target_request(payload):
-    """Exactly {protocol, panel, target, sni}; Target is the SNI with a port."""
-    if (type(payload) is not dict or set(payload) != {'protocol', 'panel', 'target', 'sni'}
+    """{protocol, panel, target, sni} and optionally the port of the future
+    inbound (v104+); Target is the SNI with a port."""
+    if (type(payload) is not dict or set(payload) - {'port'} != {'protocol', 'panel', 'target', 'sni'}
             or payload['protocol'] != 'reality_target'):
+        raise ProbeError('probe_invalid')
+    if 'port' in payload and (type(payload['port']) is not int or not 1 <= payload['port'] <= 65535):
         raise ProbeError('probe_invalid')
     sni, target = payload['sni'], payload['target']
     if type(sni) is not str or type(target) is not str or len(sni) > 253 or not _HOST.fullmatch(sni):
@@ -223,6 +229,16 @@ def target_request(payload):
         raise ProbeError('probe_invalid')
     identifier(payload['panel'])
     return payload
+
+
+def target_port(rows, wanted):
+    """The port the future inbound takes, when 3x-ui and the sockets leave it
+    free now (the same test as a VLESS apply); else a random high one. The
+    reply's observation names the port used."""
+    if (wanted is not None and wanted not in {row.get('port') for row in rows}
+            and port_available('0.0.0.0', wanted)):
+        return wanted
+    return free_port(rows)
 
 
 def free_port(rows):
@@ -247,7 +263,7 @@ def prepare_target(store, request):
     if not isinstance(rows, list):
         raise ProbeError()
     expires = time.time() + TTL
-    spec = dict(id=key, enabled=True, listen='', port=free_port(rows), transport='raw', security='reality',
+    spec = dict(id=key, enabled=True, listen='', port=target_port(rows, payload.get('port')), transport='raw', security='reality',
                 target=payload['target'], sni=payload['sni'], fingerprint='chrome')
     # The same inbound a managed REALITY resource gets, with probe identity.
     wanted = vless.wanted_inbound(dict(workspaceId='probe', users=[dict(id=key, enabled=True)]), spec)
@@ -272,17 +288,15 @@ def target_rows(api, info):
     return [row for row in rows if row.get('remark') == info['wanted']['remark']]
 
 
-def listening(port, timeout=8):
+def reality_ready(port, sni, timeout=TARGET_READY):
     """3x-ui adds an enabled inbound to the running Xray without a restart;
-    the probe never restarts Xray, so other clients stay connected."""
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        try:
-            with socket.create_connection(('127.0.0.1', port), timeout=.5):
-                return
-        except OSError:
-            time.sleep(.25)
-    raise ProbeError('probe_failed')
+    the probe never restarts Xray, so other clients stay connected. A TLS
+    handshake, not a bare connect: a fresh REALITY inbound holds handshakes
+    until its own probe of the target ended, and only then can the device's
+    check pass."""
+    import upgrade_probe
+    if upgrade_probe.tls_ready('127.0.0.1', port, sni, time.monotonic() + timeout) is None:
+        raise ProbeError('probe_failed')
 
 
 def drop_client_record(api, email):
@@ -422,7 +436,7 @@ def apply(store, info):
             rows = target_rows(api, info)
         if len(rows) != 1:
             raise ProbeError()
-        listening(info['port'])
+        reality_ready(info['port'], info['observation']['spec']['sni'])
         info['afterHash'] = vless.digest(vless.normal(rows[0]))
         info['status'] = 'active'
         save(store, info)

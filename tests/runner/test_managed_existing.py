@@ -51,6 +51,7 @@ class AdoptionTests(unittest.TestCase):
             return b''
         self.patches = [patch('vless.panel_for', return_value=self.api), patch('vless.command', side_effect=command),
             patch('managed_existing.safe_file'), patch('awg.routes', return_value=[]),
+            patch('upgrade_probe.tls_ready', return_value=0.0),  # no real REALITY handshakes
             patch('awg.prerequisites', side_effect=AssertionError('must not install')),
             patch('tt.prerequisites', side_effect=AssertionError('must not install')),
             patch('tt.lock', side_effect=contextlib.nullcontext),

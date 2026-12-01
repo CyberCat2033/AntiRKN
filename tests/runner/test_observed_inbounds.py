@@ -41,6 +41,16 @@ class ObservedTests(unittest.TestCase):
         r = dict(version=1, action='submit', id='a'*32, kind='inbound_update', count=3, interval=1, fingerprint=preview['fingerprint'], payload=json.dumps(p))
         self.store.request(r); return r
     def job(self): return self.store.request(dict(version=1, action='status', id='a'*32, cursor=0))['jobs'][0]
+    def test_the_restart_waits_for_reality_and_not_ready_does_not_fail(self):
+        stream = json.loads(self.api.row['streamSettings'])
+        stream['realitySettings']['serverNames'] = ['edit.example']
+        self.api.row['streamSettings'] = json.dumps(stream)
+        self.submit()
+        with patch('upgrade_probe.tls_ready', return_value=None) as ready:
+            for _ in range(3): self.store.tick()
+        self.assertEqual(self.job()['status'], 'succeeded')
+        self.assertEqual(ready.call_args.args[:3], ('127.0.0.1', 45678, 'edit.example'))
+
     def test_view_and_plan_do_not_mutate_or_adopt_and_keep_unknown_fields(self):
         original = copy.deepcopy(self.api.row)
         s = snapshot(self.store, dict(id='b'*32, payload=json.dumps(dict(inboundId=42))))
