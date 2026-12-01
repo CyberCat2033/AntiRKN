@@ -577,6 +577,8 @@ void main() {
             'identity': 'identity-one',
             'observed': <dynamic>[],
             'pending': null,
+            // Sent while the server was away: awaiting its readback.
+            'authorizedPayload': '{}',
             'error': null,
           },
         },

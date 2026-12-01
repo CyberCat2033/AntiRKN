@@ -118,6 +118,15 @@ class RunnerController extends ChangeNotifier {
         installation?.upgradable == true ||
         (bundledRelease != null && installation?.release != bundledRelease)) {
       await refresh(prepare: true);
+    } else if (panelAccess != null &&
+        panelVerifiedAt == null &&
+        !panelLoginRequired) {
+      // A dropped session clears the verification but keeps the access
+      // ([disconnected]); nothing else verifies again, and VPN work refuses
+      // an unverified panel without a word (RU 2026-12-01: an inbound saved
+      // after the SSH session dropped during the SNI search never left the
+      // phone). A rejected login makes [panelLoginRequired] ask for it.
+      await verifyPanel();
     }
     return connected && installed && alive && error == null;
   }
@@ -145,11 +154,33 @@ class RunnerController extends ChangeNotifier {
   @visibleForTesting
   Duration busyRetryDelay = const Duration(seconds: 10);
 
+  /// A confirmed install of [component] is not finished: it waits its turn,
+  /// is being sent, or its server job runs. Read from the journal, so it
+  /// holds after leaving the server page and after a restart.
+  bool installing(String component) {
+    if (queuedInstalls.contains(component) || _installing == component) {
+      return true;
+    }
+    final kind = selected?.terminal == false
+        ? selected!.kind
+        : pending?.json['kind'];
+    return component == 'panel'
+        ? kind == 'panel_install'
+        : kind == 'component_install' && activeComponent == component;
+  }
+
+  /// The install of [component] succeeded and its job is still the shown
+  /// one: until the server's software is read again, the inventory may not
+  /// list the component yet.
+  bool installSucceeded(String component) =>
+      component != 'panel' &&
+      selected?.kind == 'component_install' &&
+      selected?.status == 'succeeded' &&
+      activeComponent == component;
+
   Future<void> installOrUpdate(String component) async {
     // A repeated confirmation of the same install is not a second install.
-    if (queuedInstalls.contains(component) || _installing == component) {
-      return;
-    }
+    if (installing(component)) return;
     queuedInstalls.add(component);
     _notify();
     try {
@@ -1731,6 +1762,22 @@ class RunnerController extends ChangeNotifier {
   });
 
   Future<void> discoverPanel() => _run(_discoverPanel);
+
+  /// Reads the panels again. False when the read was skipped or failed:
+  /// [panelDiscovery] then says nothing about the inbounds as they are now.
+  Future<bool> rediscoverPanel() async {
+    final before = panelDiscovery;
+    await discoverPanel();
+    return !identical(panelDiscovery, before) &&
+        panelDiscovery?['failed'] != true;
+  }
+
+  /// Inbounds of the connected panel, as last discovered.
+  List<Map> get panelInbounds => [
+    for (final panel in panels)
+      if (panelAccess != null && panel['port'] == panelAccess!.port)
+        ...(panel['inbounds'] as List? ?? const []).whereType<Map>(),
+  ];
 
   Future<void> _discoverPanel(
     RunnerTransport remote,

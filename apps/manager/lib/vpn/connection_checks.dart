@@ -196,13 +196,18 @@ class ConnectionChecks extends ChangeNotifier {
 
     final observed = _observed(key);
     if (observed == null || observed['confirmed'] != true) {
-      // The server state was read and this resource is not there: it was
-      // never sent or the server was reinstalled. Waiting will not help.
+      // The server state was read and this resource is not there (lost with
+      // a reinstalled server or removed outside the app), or nothing was
+      // ever sent to this target. Waiting will not help in either case.
       return InboundReadinessResult(
         InboundReadinessState.unconfirmedReadback,
-        observed == null && record?['verifiedAt'] != null
+        observed != null
+            ? pendingReadbackCode(observed)
+            : record?['verifiedAt'] != null
             ? 'vpn_missing'
-            : pendingReadbackCode(observed),
+            : owner.neverSent(key.target)
+            ? 'vpn_not_sent'
+            : pendingReadbackCode(null),
       );
     }
     if (observed['workspaceId'] !=

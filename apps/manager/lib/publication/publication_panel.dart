@@ -40,7 +40,7 @@ class PublicationSettingsPanel extends StatefulWidget {
 }
 
 class _PublicationSettingsState extends State<PublicationSettingsPanel> {
-  static const access = PublicationAccess.link;
+  static const access = PublicationController.defaultAccess;
   List<PublicationFile>? folders;
   PublicationFile? folder;
   bool loading = false;
@@ -66,26 +66,32 @@ class _PublicationSettingsState extends State<PublicationSettingsPanel> {
           l = AppLocalizations.of(context),
           settings = c.settings;
       if (settings == null && !widget.configuration) {
-        final setup = ListTile(
-          leading: const Icon(Icons.folder_outlined),
-          title: Text(l.publicationTitle),
-          subtitle: Text(l.publicationHelp),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => showDialog<void>(
-            context: context,
-            builder: (context) => AppFormDialog(
-              title: Text(l.publicationTitle),
-              content: PublicationSettingsPanel(
-                controller: c,
-                showTitle: false,
-                configuration: true,
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: Text(l.networkClose),
+        final setup = AppSpotlightTarget(
+          id: 'publication-setup',
+          child: ListTile(
+            leading: const Icon(Icons.folder_outlined),
+            title: Text(l.publicationTitle),
+            subtitle: Text(l.publicationHelp),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => showDialog<void>(
+              context: context,
+              builder: (context) => AppFormDialog(
+                title: Text(l.publicationTitle),
+                content: PublicationSettingsPanel(
+                  controller: c,
+                  showTitle: false,
+                  configuration: true,
                 ),
-              ],
+                actions: [
+                  AppSpotlightTarget(
+                    id: 'publication-close',
+                    child: TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: Text(l.networkClose),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         );
@@ -285,6 +291,12 @@ class UserPublicationView extends StatelessWidget {
   });
   final PublicationController controller;
   final String userId;
+
+  /// Sets publication up with the defaults, then publishes every client.
+  Future<void> _setUp() async {
+    if (await controller.setUpDefault()) controller.request(force: true);
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     // Includes batch progress: this client's state changes inside a batch.
@@ -293,6 +305,34 @@ class UserPublicationView extends StatelessWidget {
       final l = AppLocalizations.of(context),
           queue = controller.queues[userId],
           result = controller.results[userId];
+      if (controller.notConfigured) {
+        final failure = controller.error;
+        return AppNotice(
+          key: ValueKey('publication-not-configured-$userId'),
+          message: failure == null
+              ? l.publicationNotConfigured
+              : publicationMessage(l, failure.name),
+          error: failure != null,
+          margin: EdgeInsets.zero,
+          action: controller.settingsEditing
+              ? const SizedBox.square(
+                  dimension: 24,
+                  child: AppProgressRing(strokeWidth: 2),
+                )
+              : TextButton(
+                  key: ValueKey('publication-set-up-$userId'),
+                  onPressed: controller.editing ? null : _setUp,
+                  child: Text(l.publicationEnable),
+                ),
+        );
+      }
+      if (controller.disabled) {
+        return AppNotice(
+          key: ValueKey('publication-disabled-$userId'),
+          message: l.publicationDisabledNotice,
+          margin: EdgeInsets.zero,
+        );
+      }
       if (controller.settings == null) return const SizedBox.shrink();
       final savedHash = controller.savedProfileHashFor(userId);
       final serverUnverified =

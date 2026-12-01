@@ -6,36 +6,30 @@ import '../runner/runner_panel.dart';
 import 'vpn_controller.dart';
 import 'vpn_strings.dart';
 
-/// Whether a page shows [c]'s foreground work itself: while the job of
-/// [jobServerId] runs on the same page, its [VpnJobView] bar is the page's
-/// one indicator instead (UI-40).
-bool showsVpnWork(VpnController c, String? jobServerId) =>
-    c.foregroundBusy &&
-    (jobServerId == null || c.currentJob(jobServerId)?.terminal != false);
-
 class VpnPlanView extends StatelessWidget {
   const VpnPlanView({
     required this.controller,
     required this.serverName,
     this.showProgress = true,
-    this.jobServerId,
     super.key,
   });
   final VpnController controller;
   final String Function(String) serverName;
   final bool showProgress;
-
-  /// The server whose [VpnJobView] sits on the same page: while its job
-  /// runs, that view's bar is the page's one indicator (UI-40).
-  final String? jobServerId;
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    // Rebuilds on its own: a page that passes this view down as a widget
+    // does not necessarily rebuild when the controller's error changes.
+    listenable: controller,
+    builder: (context, _) => _content(context),
+  );
+
+  Widget _content(BuildContext context) {
     final c = controller, l = AppLocalizations.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (showProgress && showsVpnWork(c, jobServerId))
-          const AppProgressBar(),
+        if (showProgress && c.foregroundBusy) const AppProgressBar(),
         if (c.visibleError case final error?)
           Semantics(
             liveRegion: true,
@@ -132,20 +126,14 @@ class VpnJobView extends StatelessWidget {
               label: Text(l.sshRefresh),
             ),
           ),
-        if (job != null) ...[
-          if (job.status != 'succeeded') ...[
-            Text(runnerStateLabel(l, job.status)),
-            if (job.events.isNotEmpty &&
-                vpnMessage(l, job.events.last.code) !=
-                    runnerStateLabel(l, job.status))
-              Text(vpnMessage(l, job.events.last.code)),
-            if (!job.terminal) ...[
-              AppProgressBar(
-                value: job.count > 0 ? job.checkpoint / job.count : null,
-              ),
-              Text('${job.checkpoint} / ${job.count}'),
-            ],
-          ],
+        // A running job is the page banner's (ServerBusyBanner): its step,
+        // progress and cancellation live there, not in a second strip here.
+        if (job != null && job.terminal && job.status != 'succeeded') ...[
+          Text(runnerStateLabel(l, job.status)),
+          if (job.events.isNotEmpty &&
+              vpnMessage(l, job.events.last.code) !=
+                  runnerStateLabel(l, job.status))
+            Text(vpnMessage(l, job.events.last.code)),
         ],
         if (record['pending'] == null &&
             record['paused'] != true &&
@@ -160,7 +148,9 @@ class VpnJobView extends StatelessWidget {
           Wrap(
             spacing: AppLayout.smallGap,
             children: [
-              if (job?.terminal != true)
+              // Shown while nothing runs: the banner cancels a running job
+              // and covers the moment a change is being sent.
+              if (job == null && !c.foregroundBusy)
                 TextButton(
                   onPressed: !c.canMutate ? null : () => c.cancel(serverId),
                   child: Text(l.runnerCancel),

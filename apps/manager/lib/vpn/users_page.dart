@@ -400,6 +400,17 @@ class _UsersPageState extends State<UsersPage> {
               ),
             ),
           );
+        } else if (batchResult?.skipped == PublicationSkip.notConfigured ||
+            publications == null) {
+          _showNotConfigured(messenger, l);
+        } else if (batchResult?.skipped == PublicationSkip.disabled) {
+          messenger.showSnackBar(
+            SnackBar(content: Text(l.publicationDisabledNotice)),
+          );
+        } else if (batchResult?.skipped == PublicationSkip.deferred) {
+          messenger.showSnackBar(
+            SnackBar(content: Text(l.vpnSyncAndPublishDeferred)),
+          );
         } else if (batchResult != null) {
           if (batchResult.failed > 0) {
             messenger.showSnackBar(
@@ -445,14 +456,6 @@ class _UsersPageState extends State<UsersPage> {
               ),
             );
           }
-        } else {
-          messenger.showSnackBar(
-            SnackBar(
-              content: Text(
-                l.vpnSyncAndPublishDone(activeUsers.length, activeUsers.length),
-              ),
-            ),
-          );
         }
       }
     } catch (_) {
@@ -532,6 +535,43 @@ class _UsersPageState extends State<UsersPage> {
         ),
       ],
     );
+  }
+
+  /// Zero uploads because nothing is set up are not a result: the person is
+  /// told and offered the default setup, which then uploads at once.
+  void _showNotConfigured(
+    ScaffoldMessengerState messenger,
+    AppLocalizations l,
+  ) {
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(l.publicationNotConfigured),
+        action: publications == null
+            ? null
+            : SnackBarAction(
+                label: l.publicationEnable,
+                onPressed: () => unawaited(_setUpPublication()),
+              ),
+      ),
+    );
+  }
+
+  Future<void> _setUpPublication() async {
+    final c = publications;
+    if (c == null || _syncing) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final l = AppLocalizations.of(context);
+    setState(() => _syncing = true);
+    final ready = await c.setUpDefault();
+    if (!mounted) return;
+    setState(() => _syncing = false);
+    if (ready) {
+      await _syncAndPublish(context);
+    } else if (c.settings?.enabled != true) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(publicationMessage(l, c.error?.name))),
+      );
+    }
   }
 
   bool _syncBusy(VpnController c) =>
@@ -1755,11 +1795,27 @@ class _UserFormState extends State<_UserForm> {
 
 /// The protocols clients can connect through: enabled resources that are
 /// not internal (a relay's own inbound serves no client).
-List<String> clientAccessProtocols(VpnWorkspace w) => [
-  if (w.inbounds.any(
+List<String> clientAccessProtocols(VpnWorkspace w) {
+  final (vless, awg, tt) = _clientAccess(w);
+  return [
+    if (vless.isNotEmpty) 'VLESS',
+    if (awg.isNotEmpty) 'AmneziaWG',
+    if (tt.isNotEmpty) 'TrustTunnel',
+  ];
+}
+
+/// How many resources clients can connect through, of every protocol.
+int clientAccessCount(VpnWorkspace w) {
+  final (vless, awg, tt) = _clientAccess(w);
+  return vless.length + awg.length + tt.length;
+}
+
+(Iterable<Object>, Iterable<Object>, Iterable<Object>) _clientAccess(
+  VpnWorkspace w,
+) => (
+  w.inbounds.where(
     (r) => !r.deleted && r.enabled && r.spec['internal'] != true,
-  ))
-    'VLESS',
-  if (w.awgInterfaces.any((r) => !r.deleted && r.enabled)) 'AmneziaWG',
-  if (w.ttEndpoints.any((r) => !r.deleted && r.enabled)) 'TrustTunnel',
-];
+  ),
+  w.awgInterfaces.where((r) => !r.deleted && r.enabled),
+  w.ttEndpoints.where((r) => !r.deleted && r.enabled),
+);

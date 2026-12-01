@@ -39,7 +39,11 @@ final class DiagnosticSink {
 
 /// The app's one sink: sync, SSH, VPN and update share it, so a repeat is
 /// dropped only when no other line came in between.
-final _app = DiagnosticSink.platform();
+var _app = DiagnosticSink.platform();
+
+/// Tests read the lines through their own sink.
+@visibleForTesting
+void debugSetSyncDiagSink(DiagnosticSink sink) => _app = sink;
 
 /// Writes [message] to the app's [DiagnosticSink].
 void syncDiag(String message) => _app(message);

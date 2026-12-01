@@ -1518,6 +1518,18 @@ class AppLocalizationsRu extends AppLocalizations {
       'Не удалось проверить сервер. Текущие профили не выгружены; прежние проверенные ссылки доступны.';
 
   @override
+  String get vpnSyncAndPublishDeferred =>
+      'Выгрузка отложена: приложение занято другим действием. Повторите позже.';
+
+  @override
+  String get publicationNotConfigured =>
+      'Публикация на Диск не настроена: профили не выгружаются.';
+
+  @override
+  String get publicationDisabledNotice =>
+      'Публикация на Диск выключена в Настройки → Клиентские профили: профили не выгружаются.';
+
+  @override
   String get publicationPreviousVerified =>
       'Текущий профиль не проверен. Прежняя проверенная ссылка доступна.';
 
@@ -3090,7 +3102,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get publicationBindSetupHelp =>
-      'Сначала настройте и включите публикацию в Настройки → Drive.';
+      'Сначала настройте и включите публикацию в Настройки → Клиентские профили.';
 
   @override
   String get publicationBindInvalid =>
@@ -4067,6 +4079,14 @@ class AppLocalizationsRu extends AppLocalizations {
       'Обнаружена неподдерживаемая конфигурация. Настройки не изменены.';
 
   @override
+  String get egressSourceUnreachable =>
+      'Не удалось прочитать панель выбранного сервера. Проверьте подключение и попробуйте снова.';
+
+  @override
+  String get egressNoInbound =>
+      'На выбранном сервере нет включённого VLESS inbound. Создайте его или вставьте ссылку.';
+
+  @override
   String get egressNamespace =>
       'AmneziaWG в отдельной Docker-сети пока не поддерживается. Для общего выхода требуется сеть хоста или обычная установка.';
 
@@ -4268,6 +4288,9 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get vpnMissingOnServer =>
       'Пока нет на сервере. Приложение отправит само.';
+
+  @override
+  String get vpnNotSent => 'Ещё не отправлено на сервер.';
 
   @override
   String vpnMissingNotice(int count) {
@@ -5842,19 +5865,13 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get onboardingSettingsHelp =>
-      'Показать, где добавить сервер и клиента и где резервные копии';
+      'Пошагово: от сервера до QR-кода клиента';
 
   @override
-  String get onboardingInviteTitle => 'Показать, где начать?';
+  String get onboardingInviteTitle => 'Пройти обучение?';
 
   @override
-  String get onboardingShow => 'Показать';
-
-  @override
-  String get onboardingSkip => 'Пропустить';
-
-  @override
-  String get onboardingHaveBackup => 'У меня есть резервная копия';
+  String get onboardingShow => 'Начать';
 
   @override
   String get onboardingNext => 'Далее';
@@ -5864,7 +5881,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get onboardingInviteBody =>
-      'Подсказки проведут от входа в аккаунт до QR-кода первого клиента. Вводите и подтверждаете вы сами.';
+      'Подсказки проведут по этапам — аккаунт, сервер, протокол, клиент — до QR-кода для телефона. Вводите и подтверждаете вы сами, этапы можно пропускать.';
 
   @override
   String get onboardingWithoutAccount => 'Без аккаунта';
@@ -5876,10 +5893,58 @@ class AppLocalizationsRu extends AppLocalizations {
   String get onboardingClose => 'Закрыть обучение';
 
   @override
+  String get onboardingLater => 'Не сейчас';
+
+  @override
+  String get onboardingSkipStage => 'Пропустить этап';
+
+  @override
+  String get onboardingInboundTargetTitle => 'Сайт для маскировки';
+
+  @override
+  String get onboardingInboundFindBody =>
+      'Без REALITY target inbound не сохранится. Нажмите «Подобрать» — приложение найдёт подходящий сайт рядом с сервером и проверит его. Свой адрес можно ввести в поле.';
+
+  @override
+  String get onboardingInboundTargetBody =>
+      'Домен и порт чужого сайта, например www.example.com:443. Или нажмите «Подобрать».';
+
+  @override
+  String get onboardingRealityStartTitle => 'Запустите подбор';
+
+  @override
+  String get onboardingRealityStartBody =>
+      'Нажмите «Начать подбор»: приложение проверит сайты рядом с сервером.';
+
+  @override
+  String get onboardingRealitySearchingTitle => 'Подбираем сайт…';
+
+  @override
+  String get onboardingRealitySearchingBody =>
+      'Это займёт несколько минут. Обучение продолжится, когда подходящие сайты найдутся.';
+
+  @override
+  String get onboardingRealityUseTitle => 'Выберите сайт';
+
+  @override
+  String get onboardingRealityUseBody =>
+      'Первый в списке подходит лучше всего: нажмите «Использовать». Приложение подставит его в форму и проверит с сервера.';
+
+  @override
+  String get onboardingPublicationSetupBody => 'Нажмите «Публикация профилей».';
+
+  @override
+  String get onboardingPublicationCloseTitle => 'Публикация включена';
+
+  @override
+  String get onboardingPublicationCloseBody => 'Закройте окно.';
+
+  @override
   String get onboardingPausedTitle => 'Обучение на паузе';
 
   @override
-  String get onboardingPausedBody => 'Продолжите, когда будете готовы.';
+  String get onboardingPausedBody =>
+      'Продолжите, когда будете готовы. Закрытое обучение можно продолжить с этого места в настройках.';
 
   @override
   String onboardingStage(String phase, int current, int total) {
@@ -6116,7 +6181,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get onboardingInboundSaveBody =>
-      'Поля можно не менять. После сохранения приложение применит изменения на сервере.';
+      'Остальные поля можно не менять. После сохранения приложение применит изменения на сервере.';
 
   @override
   String get onboardingApplyingTitle => 'Применяем изменения на сервере…';
@@ -6139,6 +6204,9 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get onboardingServerBackTitle => 'Вернитесь на страницу сервера';
+
+  @override
+  String get onboardingServerListBackTitle => 'Вернитесь к списку серверов';
 
   @override
   String get onboardingBackBody => 'Нажмите «Назад».';

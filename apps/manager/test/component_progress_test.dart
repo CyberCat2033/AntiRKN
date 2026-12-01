@@ -435,5 +435,29 @@ void main() {
       c.dispose();
       await tester.pump(const Duration(minutes: 1));
     });
+
+    testWidgets('a restart stays offered until it went through', (
+      tester,
+    ) async {
+      for (final (status, shown) in [('running', true), ('succeeded', false)]) {
+        final c = await pump(
+          tester,
+          runnerJob(
+            'd' * 32,
+            kind: 'server_reboot',
+            status: status,
+            progress: status == 'running' ? 1 : 2,
+            count: 2,
+          ),
+        );
+        expect(
+          find.text('reboot-action'),
+          shown ? findsOneWidget : findsNothing,
+        );
+        await tester.pumpWidget(const SizedBox());
+        c.dispose();
+        await tester.pump(const Duration(minutes: 1));
+      }
+    });
   });
 }

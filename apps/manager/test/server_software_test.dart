@@ -316,6 +316,9 @@ void main() {
         'panelVersion': '3.7.0',
         'xrayVersion': '26.7.28',
       });
+      // Connected and verified, as [RunnerController.connectPanel] leaves it:
+      // an unverified access is verified again before the action.
+      c.panelVerifiedAt = DateTime.now();
       await tester.pumpWidget(
         MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,

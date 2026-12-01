@@ -1110,7 +1110,9 @@ class _ManagerShellState extends State<ManagerShell>
     }
     final world = _guideWorld();
     unawaited(
-      _guide.offerOnFirstLaunch(empty: !world.hasServer && !world.hasClients),
+      _guide.offerOnFirstLaunch(
+        empty: world.servers == 0 && world.clients == 0,
+      ),
     );
   }
 
@@ -1123,7 +1125,6 @@ class _ManagerShellState extends State<ManagerShell>
       controller: _guide,
       spotlight: spotlight,
       world: _guideWorld,
-      onRestore: () => _hasBackups ? _restoreFromGuide : null,
       formChanges: () {
         final session = _catalog?.selected;
         return session == null
@@ -1137,13 +1138,13 @@ class _ManagerShellState extends State<ManagerShell>
       },
       filled: (field) {
         final session = _catalog?.selected;
-        if (session == null) return true;
+        if (session == null) return null;
         return switch (field) {
           GuideTargets.host => session.host.text.trim().isNotEmpty,
           GuideTargets.user => session.username.text.trim().isNotEmpty,
           GuideTargets.password => session.password.text.isNotEmpty,
           GuideTargets.key => session.keyName != null,
-          _ => true,
+          _ => null,
         };
       },
       dockInset: (context) =>
@@ -1189,9 +1190,10 @@ class _ManagerShellState extends State<ManagerShell>
       syncWorking:
           sync?.phase == AutoSyncPhase.syncing ||
           sync?.phase == AutoSyncPhase.waiting,
-      hasServer:
-          (catalog?.servers.isNotEmpty ?? false) ||
-          (session?.hasSavedProfile ?? false),
+      servers: {
+        ...?catalog?.servers.map((server) => server.id),
+        if (session?.hasSavedProfile ?? false) catalog?.selectedId,
+      }.length,
       server: session == null || runner == null
           ? null
           : (
@@ -1209,20 +1211,13 @@ class _ManagerShellState extends State<ManagerShell>
               runnerBusy: runner.busy,
               auth: session.authMethod,
             ),
-      hasProtocols:
-          workspace != null && clientAccessProtocols(workspace).isNotEmpty,
+      protocols: workspace == null ? 0 : clientAccessCount(workspace),
       vpnWorking: vpn?.hasRunning ?? false,
       publicationAvailable: _publications != null,
       publicationReady: _publications?.settings != null,
-      hasClients: workspace?.users.any((user) => !user.deleted) ?? false,
+      clients: workspace?.users.where((user) => !user.deleted).length ?? 0,
+      filled: (id) => spotlight?.filled(id),
     );
-  }
-
-  /// From the offer: the regular restore on the Backups page.
-  void _restoreFromGuide() {
-    _guide.close(OnboardingOutcome.restore);
-    _navigate(2);
-    _settingsKey.currentState?.openId('backup');
   }
 
   void _catalogChanged() {
@@ -1235,7 +1230,7 @@ class _ManagerShellState extends State<ManagerShell>
     final snapshot = entries.join('\u0001');
     if (snapshot == _serverNameSnapshot) return;
     _serverNameSnapshot = snapshot;
-    if (_vpn?.loaded == true) unawaited(_vpn!.refreshProfiles());
+    if (_vpn?.loaded == true) unawaited(_vpn!.refreshProfiles(keepError: true));
   }
 
   Future<void> _repairOrphanedVpnState() async {
@@ -1613,7 +1608,7 @@ class _ManagerShellState extends State<ManagerShell>
               // Back steps out of the guide first: the offer closes, a
               // running guide pauses.
               if (!didPop && _guide.phase == OnboardingPhase.invite) {
-                _guide.close(OnboardingOutcome.skipped);
+                _guide.close();
                 return;
               }
               if (!didPop && _guide.phase == OnboardingPhase.tour) {
@@ -1744,7 +1739,7 @@ class _ManagerShellState extends State<ManagerShell>
                                   leading: const Icon(Icons.tour_outlined),
                                   title: Text(l.onboardingTitle),
                                   subtitle: Text(l.onboardingSettingsHelp),
-                                  onTap: _guide.start,
+                                  onTap: () => unawaited(_guide.start()),
                                 ),
                               ),
                               error: widget.settingsError

@@ -223,11 +223,7 @@ void main() {
               builder: (_, _) => Column(
                 children: [
                   VpnJobView(controller: vpn, serverId: 'one'),
-                  VpnPlanView(
-                    controller: vpn,
-                    serverName: (id) => id,
-                    jobServerId: 'one',
-                  ),
+                  VpnPlanView(controller: vpn, serverName: (id) => id),
                 ],
               ),
             ),

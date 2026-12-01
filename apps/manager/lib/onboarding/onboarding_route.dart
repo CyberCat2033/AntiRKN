@@ -18,6 +18,9 @@ abstract final class GuideTargets {
 
   /// The server page's Back while it leads to the overview, not the list.
   static const serverBack = 'server-back';
+
+  /// The server overview's Back to the list of servers.
+  static const serverListBack = 'server-list-back';
   static const host = 'ssh-host';
   static const port = 'ssh-port';
   static const user = 'ssh-user';
@@ -40,12 +43,25 @@ abstract final class GuideTargets {
   static const panelPassword = 'panel-login-password';
   static const panelConnect = 'panel-login-connect';
   static const inboundAdd = 'vpn-inbound-add';
+  static const inboundTarget = 'vpn-inbound-target';
   static const inboundSave = 'vpn-inbound-save';
+  // The REALITY target search, opened from the inbound form.
+  static const realityFind = 'vpn-reality-find';
+  static const realitySearch = 'reality-search';
+  static const realityStart = 'reality-search-start';
+  static const realityStop = 'reality-search-stop';
+
+  /// "Use" on the best suitable site found.
+  static const realityUse = 'reality-use-first';
   // Publication.
   static const profiles = 'settings-profiles';
   static const settingsBack = 'settings-back';
+
+  /// The Client profiles page's row that opens the publication setup.
+  static const publicationSetup = 'publication-setup';
   static const publicationAuthorize = 'publication-authorize';
   static const publicationEnable = 'publication-configure';
+  static const publicationClose = 'publication-close';
   // Client.
   static const addClient = 'onboarding-add-client';
   static const firstClient = 'onboarding-first-client';
@@ -54,8 +70,6 @@ abstract final class GuideTargets {
   static const clientCard = 'client-card';
   static const qr = 'profile-link-qr';
 }
-
-enum GuidePhase { account, server, connection, protocol, publication, client }
 
 enum GuideKind {
   /// The user presses the highlighted control.
@@ -104,14 +118,17 @@ class GuideWorld {
     this.accountAvailable = false,
     this.signedIn = false,
     this.syncWorking = false,
-    this.hasServer = false,
+    this.servers = 0,
     this.server,
-    this.hasProtocols = false,
+    this.protocols = 0,
     this.vpnWorking = false,
     this.publicationAvailable = false,
     this.publicationReady = false,
-    this.hasClients = false,
+    this.clients = 0,
+    this.filled = _unknown,
   });
+
+  static bool? _unknown(String id) => null;
 
   /// Whether a target is on screen now.
   final bool Function(String id) shows;
@@ -123,12 +140,20 @@ class GuideWorld {
   final Object? focused;
   final bool accountAvailable, signedIn, syncWorking;
 
-  /// A server is saved (the catalogue or the open draft).
-  final bool hasServer;
+  /// Saved servers (the catalogue and the open draft).
+  final int servers;
   final GuideServer? server;
-  final bool hasProtocols, vpnWorking;
+
+  /// Protocols clients can connect with, and clients not deleted.
+  final int protocols, clients;
+  final bool vpnWorking;
   final bool publicationAvailable, publicationReady;
-  final bool hasClients;
+
+  /// Whether a field target on screen holds a value; null when unknown.
+  final bool? Function(String id) filled;
+
+  GuideCounts get counts =>
+      (servers: servers, protocols: protocols, clients: clients);
 
   List<GuidePhase> get phases => [
     if (accountAvailable) GuidePhase.account,
@@ -149,6 +174,7 @@ class GuideStep {
     this.fields = const [],
     this.destination,
     this.retry = false,
+    this.reachable = const {},
   });
 
   /// Names the step's text.
@@ -166,6 +192,9 @@ class GuideStep {
   /// A field step after a failed connection.
   final bool retry;
 
+  /// Other controls that stay usable under the veil.
+  final Set<String> reachable;
+
   bool get veiled =>
       target != null && kind != GuideKind.wait && kind != GuideKind.note;
 
@@ -180,10 +209,14 @@ class GuideStep {
   }
 }
 
-/// The step the app is at now. Waits, errors and the user's own detours
-/// all lead back here: the step follows the state, not a counter.
+/// The step the app is at now: the first stage from the current one that
+/// is not done yet, and within it the step the state calls for. Waits,
+/// errors and the user's own detours all lead back here: the step follows
+/// the state, not a counter. Stages before the current one are done or
+/// skipped and are not looked at again.
 GuideStep resolveGuideStep(GuideWorld w, GuideProgress p) {
   bool shows(String id) => w.shows(id);
+  final base = p.base ?? w.counts;
 
   /// Into section [destination] and back to its first page; a note only
   /// when the guide sees no way there.
@@ -200,6 +233,10 @@ GuideStep resolveGuideStep(GuideWorld w, GuideProgress p) {
           : GuideStep(note, phase, kind: GuideKind.note);
     }
     final (back, id) = switch (destination) {
+      0 when shows(GuideTargets.serverListBack) => (
+        GuideTargets.serverListBack,
+        'serverListBack',
+      ),
       0 => (GuideTargets.serverBack, 'serverBack'),
       2 => (GuideTargets.settingsBack, 'settingsBack'),
       _ => (null, ''),
@@ -224,6 +261,7 @@ GuideStep resolveGuideStep(GuideWorld w, GuideProgress p) {
     List<String> fields, {
     required String start,
     bool retry = false,
+    Set<String> reachable = const {},
   }) {
     final focused = w.focused;
     final field = fields.contains(focused)
@@ -238,52 +276,10 @@ GuideStep resolveGuideStep(GuideWorld w, GuideProgress p) {
       kind: field == fields.last ? GuideKind.tap : GuideKind.field,
       fields: fields,
       retry: retry,
+      reachable: reachable,
     );
   }
 
-  // Account: a returning user's data comes from the cloud.
-  if (w.accountAvailable && !w.hasServer) {
-    if (!w.signedIn && !p.accountSkipped) {
-      if (shows(GuideTargets.signIn)) {
-        return const GuideStep(
-          'accountSignIn',
-          GuidePhase.account,
-          target: GuideTargets.signIn,
-        );
-      }
-      if (shows(GuideTargets.signInRow)) {
-        return const GuideStep(
-          'accountRow',
-          GuidePhase.account,
-          target: GuideTargets.signInRow,
-        );
-      }
-      if (shows(GuideTargets.sync)) {
-        return const GuideStep(
-          'accountSync',
-          GuidePhase.account,
-          target: GuideTargets.sync,
-        );
-      }
-      return navigate(2, GuidePhase.account, 'accountNote');
-    }
-    if (w.signedIn && shows(GuideTargets.signInClose)) {
-      return const GuideStep(
-        'accountClose',
-        GuidePhase.account,
-        target: GuideTargets.signInClose,
-      );
-    }
-    if (w.signedIn && w.syncWorking) {
-      return const GuideStep(
-        'accountWait',
-        GuidePhase.account,
-        kind: GuideKind.wait,
-      );
-    }
-  }
-
-  // Server: the form, field by field.
   final s = w.server;
   final secret = switch (s?.auth ?? SshAuthMethod.password) {
     SshAuthMethod.password => GuideTargets.password,
@@ -298,223 +294,305 @@ GuideStep resolveGuideStep(GuideWorld w, GuideProgress p) {
     ?secret,
     GuideTargets.connect,
   ];
-  if (!w.hasServer) {
+
+  // Account: a returning user's data comes from the cloud.
+  GuideStep? account() {
+    const phase = GuidePhase.account;
+    if (!w.signedIn) {
+      if (shows(GuideTargets.signIn)) {
+        return const GuideStep(
+          'accountSignIn',
+          phase,
+          target: GuideTargets.signIn,
+        );
+      }
+      if (shows(GuideTargets.signInRow)) {
+        return const GuideStep(
+          'accountRow',
+          phase,
+          target: GuideTargets.signInRow,
+        );
+      }
+      if (shows(GuideTargets.sync)) {
+        return const GuideStep('accountSync', phase, target: GuideTargets.sync);
+      }
+      return navigate(2, phase, 'accountNote');
+    }
+    if (shows(GuideTargets.signInClose)) {
+      return const GuideStep(
+        'accountClose',
+        phase,
+        target: GuideTargets.signInClose,
+      );
+    }
+    if (w.syncWorking) {
+      return const GuideStep('accountWait', phase, kind: GuideKind.wait);
+    }
+    return null;
+  }
+
+  // Server: the form, field by field, until one more server is saved.
+  GuideStep? server() {
+    const phase = GuidePhase.server;
+    if (w.servers > base.servers) return null;
     if (shows(GuideTargets.host)) {
-      return form(GuidePhase.server, serverFields, start: GuideTargets.host);
+      return form(phase, serverFields, start: GuideTargets.host);
     }
     if (shows(GuideTargets.addServer)) {
       return const GuideStep(
         'addServer',
-        GuidePhase.server,
+        phase,
         target: GuideTargets.addServer,
       );
     }
-    return navigate(0, GuidePhase.server, 'serverNote');
+    return navigate(0, phase, 'serverNote');
   }
 
-  // Connection and protocol need the server open.
-  if (!w.hasProtocols) {
+  /// The open server, connected with its runner ready; null when it is.
+  /// Later stages need it too and lead back here under their own name.
+  GuideStep? connect(GuidePhase phase) {
     if (s == null || !s.saved) {
       if (shows(GuideTargets.firstServer)) {
-        return const GuideStep(
-          'openServer',
-          GuidePhase.connection,
-          target: GuideTargets.firstServer,
-        );
+        return GuideStep('openServer', phase, target: GuideTargets.firstServer);
       }
-      return navigate(0, GuidePhase.connection, 'serverNote');
+      return navigate(0, phase, 'serverNote');
     }
     if (s.challenge) {
-      return tap(
-        'trust',
-        GuidePhase.connection,
-        GuideTargets.trust,
-        kind: GuideKind.decide,
-      );
+      return tap('trust', phase, GuideTargets.trust, kind: GuideKind.decide);
     }
-    if (s.busy) {
-      return const GuideStep(
-        'connecting',
-        GuidePhase.connection,
-        kind: GuideKind.wait,
-      );
-    }
+    if (s.busy) return GuideStep('connecting', phase, kind: GuideKind.wait);
     if (!s.connected) {
       // The connection settings are open: fix them there.
       if (shows(GuideTargets.host)) {
         return form(
-          GuidePhase.connection,
+          phase,
           serverFields,
           start: secret ?? GuideTargets.host,
           retry: s.error,
         );
       }
       if (s.error && shows(GuideTargets.serverError)) {
-        return const GuideStep(
+        return GuideStep(
           'serverError',
-          GuidePhase.connection,
+          phase,
           target: GuideTargets.serverError,
         );
       }
-      return tap(
-        'reconnect',
-        GuidePhase.connection,
-        GuideTargets.serverConnect,
-      );
+      return tap('reconnect', phase, GuideTargets.serverConnect);
     }
     if (s.privileges) {
       if (shows(GuideTargets.sudo)) {
-        return form(GuidePhase.connection, const [
+        return form(phase, const [
           GuideTargets.sudo,
           GuideTargets.sudoCheck,
         ], start: GuideTargets.sudo);
       }
-      return tap('privileges', GuidePhase.connection, GuideTargets.privileges);
+      return tap('privileges', phase, GuideTargets.privileges);
     }
     if (!s.runnerReady) {
+      return GuideStep('preparing', phase, kind: GuideKind.wait);
+    }
+    return null;
+  }
+
+  // Protocol: one more inbound, saved and applied.
+  GuideStep? protocol() {
+    const phase = GuidePhase.protocol;
+    if (w.protocols > base.protocols) {
+      return w.vpnWorking
+          ? const GuideStep('applying', phase, kind: GuideKind.wait)
+          : null;
+    }
+    if (connect(phase) case final step?) return step;
+    final s = w.server!;
+    // The REALITY target search, above the inbound form.
+    if (shows(GuideTargets.realityStop)) {
+      return const GuideStep('realitySearching', phase, kind: GuideKind.wait);
+    }
+    if (shows(GuideTargets.realityUse)) {
       return const GuideStep(
-        'preparing',
-        GuidePhase.connection,
-        kind: GuideKind.wait,
+        'realityUse',
+        phase,
+        target: GuideTargets.realityUse,
       );
+    }
+    if (shows(GuideTargets.realityStart)) {
+      return const GuideStep(
+        'realityStart',
+        phase,
+        target: GuideTargets.realityStart,
+      );
+    }
+    if (shows(GuideTargets.realitySearch)) {
+      return const GuideStep('realitySearching', phase, kind: GuideKind.wait);
     }
     if (shows(GuideTargets.install)) {
-      return const GuideStep(
-        'install',
-        GuidePhase.protocol,
-        target: GuideTargets.install,
-      );
+      return const GuideStep('install', phase, target: GuideTargets.install);
     }
     if (s.installing) {
-      return const GuideStep(
-        'installing',
-        GuidePhase.protocol,
-        kind: GuideKind.wait,
-      );
+      return const GuideStep('installing', phase, kind: GuideKind.wait);
     }
     if (shows(GuideTargets.panelUser)) {
       // The fields are disabled while the sign-in runs.
       if (s.runnerBusy) {
-        return const GuideStep(
-          'panelSigningIn',
-          GuidePhase.protocol,
-          kind: GuideKind.wait,
-        );
+        return const GuideStep('panelSigningIn', phase, kind: GuideKind.wait);
       }
-      return form(GuidePhase.protocol, const [
+      return form(phase, const [
         GuideTargets.panelUser,
         GuideTargets.panelPassword,
         GuideTargets.panelConnect,
       ], start: GuideTargets.panelUser);
     }
     if (shows(GuideTargets.inboundSave)) {
-      return const GuideStep(
-        'inboundSave',
-        GuidePhase.protocol,
-        target: GuideTargets.inboundSave,
+      // REALITY needs a target before the inbound can be saved: the search
+      // finds and checks one; it can be typed as well.
+      final target = shows(GuideTargets.inboundTarget);
+      final find = target && shows(GuideTargets.realityFind);
+      final empty = target && w.filled(GuideTargets.inboundTarget) == false;
+      if (empty && find && w.focused != GuideTargets.inboundTarget) {
+        return const GuideStep(
+          'inboundFind',
+          phase,
+          target: GuideTargets.realityFind,
+          reachable: {GuideTargets.inboundTarget},
+        );
+      }
+      // Typing in the field, Find stays at hand.
+      return form(
+        phase,
+        [if (target) GuideTargets.inboundTarget, GuideTargets.inboundSave],
+        start: empty ? GuideTargets.inboundTarget : GuideTargets.inboundSave,
+        reachable: {if (find) GuideTargets.realityFind},
       );
     }
     if (w.vpnWorking) {
-      return const GuideStep(
-        'applying',
-        GuidePhase.protocol,
-        kind: GuideKind.wait,
-      );
+      return const GuideStep('applying', phase, kind: GuideKind.wait);
     }
     if (shows(GuideTargets.panelLoginOpen)) {
       return const GuideStep(
         'panelLoginOpen',
-        GuidePhase.protocol,
+        phase,
         target: GuideTargets.panelLoginOpen,
       );
     }
     if (shows(GuideTargets.inboundAdd)) {
       return const GuideStep(
         'inboundAdd',
-        GuidePhase.protocol,
+        phase,
         target: GuideTargets.inboundAdd,
       );
     }
     return tap(
       s.panelDetected ? 'openVless' : 'installVless',
-      GuidePhase.protocol,
+      phase,
       GuideTargets.vless,
-    );
-  }
-  // The new inbound is being applied: clients wait for it.
-  if (w.vpnWorking && !w.hasClients) {
-    return const GuideStep(
-      'applying',
-      GuidePhase.protocol,
-      kind: GuideKind.wait,
     );
   }
 
   // Publication: the QR code is the link to the client's profile on Drive.
-  if (w.publicationAvailable && !w.publicationReady) {
+  GuideStep? publication() {
+    const phase = GuidePhase.publication;
+    if (w.publicationReady) {
+      return shows(GuideTargets.publicationClose)
+          ? const GuideStep(
+              'publicationClose',
+              phase,
+              target: GuideTargets.publicationClose,
+            )
+          : null;
+    }
     if (shows(GuideTargets.publicationEnable)) {
       return const GuideStep(
         'publicationEnable',
-        GuidePhase.publication,
+        phase,
         target: GuideTargets.publicationEnable,
       );
     }
     if (shows(GuideTargets.publicationAuthorize)) {
       return const GuideStep(
         'publicationAuthorize',
-        GuidePhase.publication,
+        phase,
         target: GuideTargets.publicationAuthorize,
+      );
+    }
+    if (shows(GuideTargets.publicationSetup)) {
+      return const GuideStep(
+        'publicationSetup',
+        phase,
+        target: GuideTargets.publicationSetup,
       );
     }
     if (shows(GuideTargets.profiles)) {
       return const GuideStep(
         'publicationOpen',
-        GuidePhase.publication,
+        phase,
         target: GuideTargets.profiles,
       );
     }
-    return navigate(2, GuidePhase.publication, 'publicationNote');
+    return navigate(2, phase, 'publicationNote');
   }
 
-  // Client.
-  if (!w.hasClients) {
-    if (shows(GuideTargets.clientName)) {
-      return form(GuidePhase.client, const [
-        GuideTargets.clientName,
-        GuideTargets.clientSave,
-      ], start: GuideTargets.clientName);
+  // Client: one more client, then its QR code. The last stage never ends
+  // by itself: the user closes it at the goal.
+  GuideStep client() {
+    const phase = GuidePhase.client;
+    if (w.clients <= base.clients) {
+      if (shows(GuideTargets.clientName)) {
+        return form(phase, const [
+          GuideTargets.clientName,
+          GuideTargets.clientSave,
+        ], start: GuideTargets.clientName);
+      }
+      if (shows(GuideTargets.addClient)) {
+        return const GuideStep(
+          'addClient',
+          phase,
+          target: GuideTargets.addClient,
+        );
+      }
+      return navigate(1, phase, 'clientNote');
     }
-    if (shows(GuideTargets.addClient)) {
+    if (shows(GuideTargets.qr)) {
       return const GuideStep(
-        'addClient',
-        GuidePhase.client,
-        target: GuideTargets.addClient,
+        'qr',
+        phase,
+        target: GuideTargets.qr,
+        kind: GuideKind.done,
       );
     }
-    return navigate(1, GuidePhase.client, 'clientNote');
+    if (shows(GuideTargets.clientCard)) {
+      return const GuideStep(
+        'publishing',
+        phase,
+        target: GuideTargets.clientCard,
+        kind: GuideKind.done,
+      );
+    }
+    if (shows(GuideTargets.firstClient)) {
+      return const GuideStep(
+        'openClient',
+        phase,
+        target: GuideTargets.firstClient,
+      );
+    }
+    return navigate(1, phase, 'clientNote');
   }
-  if (shows(GuideTargets.qr)) {
-    return const GuideStep(
-      'qr',
-      GuidePhase.client,
-      target: GuideTargets.qr,
-      kind: GuideKind.done,
-    );
+
+  final current = p.stage?.index ?? 0;
+  for (final stage in w.phases) {
+    if (stage.index < current) continue;
+    final step = switch (stage) {
+      GuidePhase.account => account(),
+      GuidePhase.server => server(),
+      // A protocol added meanwhile (brought by the account) needs no
+      // connection for the stages after it.
+      GuidePhase.connection =>
+        w.protocols > base.protocols ? null : connect(stage),
+      GuidePhase.protocol => protocol(),
+      GuidePhase.publication => publication(),
+      GuidePhase.client => client(),
+    };
+    if (step != null) return step;
   }
-  if (shows(GuideTargets.clientCard)) {
-    return const GuideStep(
-      'publishing',
-      GuidePhase.client,
-      target: GuideTargets.clientCard,
-      kind: GuideKind.done,
-    );
-  }
-  if (shows(GuideTargets.firstClient)) {
-    return const GuideStep(
-      'openClient',
-      GuidePhase.client,
-      target: GuideTargets.firstClient,
-    );
-  }
-  return navigate(1, GuidePhase.client, 'clientNote');
+  return client();
 }

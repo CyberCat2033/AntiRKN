@@ -12,7 +12,6 @@ class OnboardingGuide {
     required this.controller,
     required this.spotlight,
     required this.world,
-    this.onRestore,
     this.formChanges,
     this.filled,
     this.dockInset,
@@ -21,14 +20,12 @@ class OnboardingGuide {
   final AppSpotlightController spotlight;
   final GuideWorld Function() world;
 
-  /// From the offer: the regular backup restore; null hides the choice.
-  final VoidCallback? Function()? onRestore;
-
   /// Text changes of the open form, for the Next button.
   final Listenable? Function()? formChanges;
 
-  /// Whether a required field is filled; unknown fields count as filled.
-  final bool Function(String field)? filled;
+  /// Whether a required field is filled; null leaves it to the field's
+  /// own target, and unknown fields count as filled.
+  final bool? Function(String field)? filled;
 
   /// Space for a bottom navigation bar under a docked note.
   final double Function(BuildContext context)? dockInset;
@@ -38,6 +35,7 @@ class OnboardingGuide {
     GuideTargets.user,
     GuideTargets.password,
     GuideTargets.key,
+    GuideTargets.inboundTarget,
   };
 
   AppSpotlightRequest? request(BuildContext context) {
@@ -47,22 +45,20 @@ class OnboardingGuide {
       case OnboardingPhase.hidden:
         return null;
       case OnboardingPhase.invite:
-        final restore = onRestore?.call();
         return AppSpotlightRequest(
-          onDismiss: () => controller.close(OnboardingOutcome.skipped),
+          onDismiss: controller.close,
           card: AppCoachCard(
             key: const ValueKey('onboarding-invite'),
             semanticsLabel: l.onboardingTitle,
+            icon: Icons.tour_outlined,
             title: l.onboardingInviteTitle,
             message: l.onboardingInviteBody,
             actions: [
-              if (restore != null)
-                TextButton(
-                  key: const ValueKey('onboarding-restore'),
-                  onPressed: restore,
-                  child: Text(l.onboardingHaveBackup),
-                ),
-              _skip(l),
+              TextButton(
+                key: const ValueKey('onboarding-later'),
+                onPressed: controller.close,
+                child: Text(l.onboardingLater),
+              ),
               FilledButton(
                 key: const ValueKey('onboarding-start'),
                 autofocus: true,
@@ -82,8 +78,9 @@ class OnboardingGuide {
             semanticsLabel: l.onboardingTitle,
             title: l.onboardingPausedTitle,
             message: l.onboardingPausedBody,
+            onClose: controller.close,
+            closeTooltip: l.onboardingClose,
             actions: [
-              _skip(l),
               FilledButton.tonal(
                 key: const ValueKey('onboarding-continue'),
                 onPressed: controller.resume,
@@ -98,32 +95,35 @@ class OnboardingGuide {
     final w = world();
     final step = resolveGuideStep(w, controller.progress);
     if (step.kind == GuideKind.field) controller.progress.field = step.target;
+    controller.reached(step.phase, w.counts);
     final phases = w.phases;
     final stage = phases.indexOf(step.phase);
     final (title, body) = _text(l, step, w);
+    // Skip first: the step's own action ends the rows, at the right.
     final actions = <Widget>[
+      if (step.kind != GuideKind.done)
+        TextButton(
+          key: const ValueKey('onboarding-skip'),
+          onPressed: () => controller.skipStage(step.phase, phases),
+          child: Text(
+            step.phase == GuidePhase.account
+                ? l.onboardingWithoutAccount
+                : l.onboardingSkipStage,
+          ),
+        ),
       if (step.previousField case final previous?)
         TextButton(
           key: const ValueKey('onboarding-previous'),
           onPressed: () => _point(previous),
           child: Text(l.uiBack),
         ),
-      if (step.phase == GuidePhase.account &&
-          step.kind != GuideKind.wait &&
-          step.id != 'accountClose')
-        TextButton(
-          key: const ValueKey('onboarding-without-account'),
-          onPressed: controller.skipAccount,
-          child: Text(l.onboardingWithoutAccount),
-        ),
-      if (step.kind != GuideKind.done) _skip(l),
       if (step.nextField case final next? when step.kind == GuideKind.field)
         _next(l, step, next),
       if (step.kind == GuideKind.done)
         FilledButton(
           key: const ValueKey('onboarding-done'),
           autofocus: true,
-          onPressed: () => controller.close(OnboardingOutcome.done),
+          onPressed: controller.finish,
           child: Text(l.onboardingDone),
         ),
     ];
@@ -139,6 +139,8 @@ class OnboardingGuide {
       ),
       title: title,
       message: step.retry ? '${l.onboardingRetryHint} $body' : body,
+      onClose: step.kind == GuideKind.done ? null : controller.close,
+      closeTooltip: l.onboardingClose,
       actions: actions,
     );
     final veiled = step.veiled;
@@ -148,9 +150,7 @@ class OnboardingGuide {
       veil: veiled,
       dockInset: inset,
       above: step.fields.isNotEmpty,
-      reachable: step.kind == GuideKind.field || step.fields.isNotEmpty
-          ? step.fields.toSet()
-          : const {},
+      reachable: {...step.fields, ...step.reachable},
       focus: switch (step.kind) {
         GuideKind.field || GuideKind.tap => AppSpotlightFocus.target,
         GuideKind.done => AppSpotlightFocus.card,
@@ -162,16 +162,10 @@ class OnboardingGuide {
     );
   }
 
-  Widget _skip(AppLocalizations l) => OutlinedButton(
-    key: const ValueKey('onboarding-skip'),
-    onPressed: () => controller.close(OnboardingOutcome.skipped),
-    child: Text(l.onboardingSkip),
-  );
-
   Widget _next(AppLocalizations l, GuideStep step, String next) {
     bool ready() =>
         !_required.contains(step.target) ||
-        (filled?.call(step.target!) ?? true);
+        (filled?.call(step.target!) ?? spotlight.filled(step.target!) ?? true);
     Widget button() => FilledButton(
       key: const ValueKey('onboarding-next'),
       onPressed: ready() ? () => _point(next) : null,
@@ -289,10 +283,27 @@ class OnboardingGuide {
       l.onboardingPanelConnectBody,
     ),
     'inboundAdd' => (l.onboardingInboundAddTitle, l.onboardingInboundAddBody),
-    'inboundSave' => (
+    'inboundFind' => (
+      l.onboardingInboundTargetTitle,
+      l.onboardingInboundFindBody,
+    ),
+    GuideTargets.inboundTarget => (
+      l.onboardingInboundTargetTitle,
+      l.onboardingInboundTargetBody,
+    ),
+    GuideTargets.inboundSave => (
       l.onboardingInboundSaveTitle,
       l.onboardingInboundSaveBody,
     ),
+    'realityStart' => (
+      l.onboardingRealityStartTitle,
+      l.onboardingRealityStartBody,
+    ),
+    'realitySearching' => (
+      l.onboardingRealitySearchingTitle,
+      l.onboardingRealitySearchingBody,
+    ),
+    'realityUse' => (l.onboardingRealityUseTitle, l.onboardingRealityUseBody),
     'applying' => (l.onboardingApplyingTitle, l.onboardingApplyingBody),
     'publicationNote' => (
       l.onboardingPublicationTitle,
@@ -302,8 +313,17 @@ class OnboardingGuide {
       l.onboardingPublicationTitle,
       l.onboardingPublicationOpenBody,
     ),
+    'publicationSetup' => (
+      l.onboardingPublicationTitle,
+      l.onboardingPublicationSetupBody,
+    ),
+    'publicationClose' => (
+      l.onboardingPublicationCloseTitle,
+      l.onboardingPublicationCloseBody,
+    ),
     'settingsBack' => (l.onboardingSettingsBackTitle, l.onboardingBackBody),
     'serverBack' => (l.onboardingServerBackTitle, l.onboardingBackBody),
+    'serverListBack' => (l.onboardingServerListBackTitle, l.onboardingBackBody),
     'publicationAuthorize' => (
       l.onboardingPublicationAuthorizeTitle,
       l.onboardingPublicationAuthorizeBody,
