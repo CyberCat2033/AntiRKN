@@ -80,6 +80,10 @@ class FakeRunnerTransport implements RunnerTransport {
   /// The device's own panel check failed with this code (`panelIssue`).
   String? panelIssue;
 
+  /// The `reality_scan` answer: its code and, when `ok`, its result.
+  String realityScanCode = 'ok';
+  Map<String, Object?>? realityScan = {'feasible': true};
+
   /// Requests of these actions wait for their completer.
   final gates = <String, Completer<void>>{};
   String panelFingerprint = 'c' * 64;
@@ -269,6 +273,9 @@ class FakeRunnerTransport implements RunnerTransport {
         } else {
           extra['tt'] = ttCertificates;
         }
+      case 'reality_scan':
+        code = realityScanCode;
+        if (code == 'ok') extra['realityScan'] = realityScan;
       case 'cancel':
         cancellations++;
         job = runnerJob(request.id!, status: 'cancelled');

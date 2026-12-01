@@ -101,7 +101,7 @@ class RunnerController extends ChangeNotifier {
           ));
 
   Future<void> waitUntilIdle() async {
-    while (_idle != null) {
+    while (_idle != null && !_disposed) {
       await _idle!.future;
     }
   }
@@ -1738,21 +1738,40 @@ class RunnerController extends ChangeNotifier {
     }
   }
 
+  /// The server's 3x-ui check of one REALITY target and SNI; null when it
+  /// could not run or failed. It waits for the runner operation in flight
+  /// (a finalist check of the target search, a background poll) instead of
+  /// failing beside it. A failed check is the caller's state (the form, the
+  /// search), not [error]: that would make the next [ensureReady] reinstall
+  /// the runner and the server page show a failure.
   Future<Map<String, dynamic>?> scanReality(String target, String sni) async {
+    await waitUntilIdle();
     final panel = panelAccess;
-    if (panel == null || !installed || !connected || busy) return null;
+    if (_disposed ||
+        panel == null ||
+        !installed ||
+        !connected ||
+        busy ||
+        backgroundBusy) {
+      return null;
+    }
     Map<String, dynamic>? result;
     await _run((remote, token) async {
-      final response = await remote.request(
-        RunnerRequest.realityScan(panel.id, target, sni),
-        token,
-        sudoPassword: password(),
-      );
-      token.check();
-      if (response.code != 'ok' || response.realityScan == null) {
-        throw const RunnerFailure(RunnerIssue.invalidResponse);
+      final RunnerResponse response;
+      try {
+        response = await remote.request(
+          RunnerRequest.realityScan(panel.id, target, sni),
+          token,
+          sudoPassword: password(),
+        );
+      } on SshFailure {
+        // A lost connection is the server's state.
+        rethrow;
+      } catch (_) {
+        return;
       }
-      result = response.realityScan;
+      token.check();
+      if (response.code == 'ok') result = response.realityScan;
     });
     return result;
   }

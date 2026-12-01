@@ -92,6 +92,15 @@ class RealitySearchController extends ChangeNotifier {
 
   /// The last server check could not run: no connection or panel sign-in.
   bool serverUnavailable = false;
+
+  /// Generation of the automatic finalist checks; [cancelFinalists] moves
+  /// it on, which ends a queue that runs (its check in flight finishes).
+  var _finalists = 0;
+
+  /// The finalist queue was cancelled (a target was chosen, the page
+  /// closed): a search that ends later does not start it. A new search, a
+  /// resumed one or the page opened again ([allowFinalists]) lifts it.
+  bool _finalistsHeld = false;
   late final Future<void> ready;
 
   RealitySearchState? state;
@@ -183,6 +192,7 @@ class RealitySearchController extends ChangeNotifier {
     if (running) return;
     running = true;
     otherNetwork = false;
+    _finalistsHeld = false;
     final token = _token = CancellationToken();
     _notify();
     try {
@@ -203,18 +213,43 @@ class RealitySearchController extends ChangeNotifier {
       _token = null;
       _notify();
     }
-    if (state?.phase == RealitySearchPhase.done) await checkFinalists();
-  }
-
-  /// The best suitable pairs not yet checked by the server, one at a time.
-  Future<void> checkFinalists({int top = 3}) async {
-    for (final c in recommended.take(top).toList()) {
-      if (_disposed || running || serverUnavailable) return;
-      if (state?.serverChecks[c.target.key] == null) await checkOnServer(c);
+    if (state?.phase == RealitySearchPhase.done && !_finalistsHeld) {
+      await checkFinalists();
     }
   }
 
-  Future<void> checkOnServer(RealityCandidate candidate) async {
+  /// The best suitable pairs not yet checked by the server, one at a time.
+  /// [cancelFinalists] ends the queue after the check in flight.
+  Future<void> checkFinalists({int top = 3}) async {
+    final queue = _finalists;
+    for (final c in recommended.take(top).toList()) {
+      if (_disposed || running || serverUnavailable || queue != _finalists) {
+        return;
+      }
+      if (state?.serverChecks[c.target.key] == null) {
+        await _checkOnServer(c, queue);
+      }
+    }
+  }
+
+  /// Ends the automatic finalist checks: a chosen target is checked by the
+  /// form, and saving it must not race the next one for the runner
+  /// (RU 2026-12-01: a VLESS inbound saved during them was never sent). A
+  /// check in flight finishes; its answer is kept, but an empty one no
+  /// longer marks the server unavailable.
+  void cancelFinalists() {
+    _finalists++;
+    _finalistsHeld = true;
+  }
+
+  /// The page is open again: a search that ends while it is open checks
+  /// its finalists, as one started there does.
+  void allowFinalists() => _finalistsHeld = false;
+
+  Future<void> checkOnServer(RealityCandidate candidate) =>
+      _checkOnServer(candidate, null);
+
+  Future<void> _checkOnServer(RealityCandidate candidate, int? queue) async {
     final check = checkFromServer, s = state, key = candidate.target.key;
     if (check == null || s == null || running || checking.contains(key)) {
       return;
@@ -230,7 +265,11 @@ class RealitySearchController extends ChangeNotifier {
     }
     checking.remove(key);
     if (_disposed || state != s) return;
-    serverUnavailable = answer == null;
+    // A cancelled queue's check found the runner taken by the form's own
+    // check or the save: that says nothing about the server.
+    if (answer != null || queue == null || queue == _finalists) {
+      serverUnavailable = answer == null;
+    }
     if (answer != null) {
       final ms = answer['latencyMs'];
       s.serverChecks[key] = RealityServerCheck(

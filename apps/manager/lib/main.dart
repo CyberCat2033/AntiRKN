@@ -977,6 +977,8 @@ class _ManagerShellState extends State<ManagerShell>
             await _catalog?.connectForAction(id) == true,
         ensurePanel: (id) async =>
             await _catalog?.sessionFor(id)?.runner.ensurePanelReady() == true,
+        waitForRunner: (id) async =>
+            await _catalog?.sessionFor(id)?.runner.waitUntilIdle(),
         connectForDeletion: (id) async =>
             _catalog == null ? false : await _catalog!.connectForDeletion(id),
         repository: widget.servers as VpnRepository,

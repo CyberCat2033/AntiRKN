@@ -119,7 +119,7 @@ class InboundsPanelState extends State<InboundsPanel> {
       _search = RealitySearchController(
         serverId: serverId,
         store: controller.connections.store,
-        // A finalist check only; the runner refuses it while busy.
+        // A finalist check; it waits for the runner operation in flight.
         checkFromServer: (target, sni) async =>
             await runner?.scanReality(target, sni),
         checkConnection: (choice, cancellation, onStage) async {
@@ -1174,6 +1174,13 @@ class _InboundFormState extends State<InboundForm> {
   bool regenerated = false;
   bool scanning = false;
   bool scanFailed = false;
+
+  /// The server check in flight; "Save" waits for it, so the save does not
+  /// find the runner taken by it (decision 1 of the 2026-12-01 plan).
+  Future<void>? _scan;
+
+  /// "Save" was pressed and waits for [_scan].
+  bool savePending = false;
   Map<String, dynamic>? scanResult;
   late bool automaticSni =
       fields['sni']!.text.isEmpty ||
@@ -1210,7 +1217,15 @@ class _InboundFormState extends State<InboundForm> {
     if (choice != null && mounted) await _useAndCheck(choice);
   }
 
-  Future<void> scan() async {
+  Future<void> scan() {
+    final run = _scanTarget();
+    _scan = run;
+    return run.whenComplete(() {
+      if (identical(_scan, run)) _scan = null;
+    });
+  }
+
+  Future<void> _scanTarget() async {
     final target = normalizeRealityTarget(fields['target']!.text.trim());
     final sni = fields['sni']!.text.trim();
     setState(() {
@@ -1500,24 +1515,31 @@ class _InboundFormState extends State<InboundForm> {
         if (widget.inbound case final inbound?)
           AppDangerButton.text(
             key: const ValueKey('vpn-inbound-delete'),
-            onPressed: () async {
-              final confirmed = await confirmAppDanger(
-                context,
-                title: l.vpnDeleteInbound,
-                message: l.vpnDeleteHelp,
-                confirmLabel: l.vpnDelete,
-                cancelLabel: l.sshCancel,
-                confirmKey: const ValueKey('vpn-inbound-delete-confirm'),
-              );
-              if (!confirmed || !context.mounted) return;
-              Navigator.pop(
-                context,
-                VlessInbound(
-                  serverId: widget.serverId,
-                  spec: {...inbound.spec, 'deleted': true, 'enabled': false},
-                ),
-              );
-            },
+            // A waiting save would close the confirmation instead.
+            onPressed: savePending
+                ? null
+                : () async {
+                    final confirmed = await confirmAppDanger(
+                      context,
+                      title: l.vpnDeleteInbound,
+                      message: l.vpnDeleteHelp,
+                      confirmLabel: l.vpnDelete,
+                      cancelLabel: l.sshCancel,
+                      confirmKey: const ValueKey('vpn-inbound-delete-confirm'),
+                    );
+                    if (!confirmed || !context.mounted) return;
+                    Navigator.pop(
+                      context,
+                      VlessInbound(
+                        serverId: widget.serverId,
+                        spec: {
+                          ...inbound.spec,
+                          'deleted': true,
+                          'enabled': false,
+                        },
+                      ),
+                    );
+                  },
             icon: const Icon(Icons.delete_outline),
             child: Text(l.vpnDelete),
           ),
@@ -1527,48 +1549,65 @@ class _InboundFormState extends State<InboundForm> {
         ),
         AppSpotlightTarget(
           id: 'vpn-inbound-save',
-          child: FilledButton(
+          child: FilledButton.icon(
             key: const ValueKey('vpn-inbound-save'),
-            onPressed: () {
-              try {
-                final port = int.tryParse(fields['port']!.text.trim());
-                final listen = fields['listen']!.text.trim();
-                final defaultHost =
-                    (spec['endpoint'] as String? ?? '').trim().isNotEmpty &&
-                        !['0.0.0.0', '::'].contains(spec['endpoint'])
-                    ? (spec['endpoint'] as String).trim()
-                    : widget.defaultEndpoint.trim();
-                final endpoint = !['0.0.0.0', '::', ''].contains(listen)
-                    ? listen
-                    : defaultHost;
-                final values = <String, Object?>{
-                  ...spec,
-                  for (final e in fields.entries)
-                    e.key: e.key == 'port' ? port : e.value.text.trim(),
-                  'endpoint': endpoint,
-                  'externalPort': port,
-                };
-                if (!tls) {
-                  values['target'] = normalizeRealityTarget(
-                    values['target'] as String,
-                  );
-                }
-                if (tls && values['target'] == '') {
-                  values['target'] = '${values['sni']}:443';
-                }
-                final inbound = VlessInbound(
-                  serverId: widget.serverId,
-                  spec: values,
-                );
-                Navigator.pop(context, inbound);
-              } catch (_) {
-                setState(() => invalid = true);
-              }
-            },
-            child: Text(l.vpnSave),
+            onPressed: savePending
+                ? null
+                : () async {
+                    if (_scan case final pending?) {
+                      setState(() => savePending = true);
+                      await pending;
+                      if (!mounted) return;
+                      setState(() => savePending = false);
+                      // Something opened above the form meanwhile (the
+                      // address picker): saving would close that instead.
+                      if (ModalRoute.of(context)?.isCurrent == false) return;
+                    }
+                    _save();
+                  },
+            icon: savePending
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: AppProgressRing(strokeWidth: 2),
+                  )
+                : null,
+            label: Text(l.vpnSave),
           ),
         ),
       ],
     );
+  }
+
+  void _save() {
+    final tls = spec['security'] == 'tls';
+    try {
+      final port = int.tryParse(fields['port']!.text.trim());
+      final listen = fields['listen']!.text.trim();
+      final defaultHost =
+          (spec['endpoint'] as String? ?? '').trim().isNotEmpty &&
+              !['0.0.0.0', '::'].contains(spec['endpoint'])
+          ? (spec['endpoint'] as String).trim()
+          : widget.defaultEndpoint.trim();
+      final endpoint = !['0.0.0.0', '::', ''].contains(listen)
+          ? listen
+          : defaultHost;
+      final values = <String, Object?>{
+        ...spec,
+        for (final e in fields.entries)
+          e.key: e.key == 'port' ? port : e.value.text.trim(),
+        'endpoint': endpoint,
+        'externalPort': port,
+      };
+      if (!tls) {
+        values['target'] = normalizeRealityTarget(values['target'] as String);
+      }
+      if (tls && values['target'] == '') {
+        values['target'] = '${values['sni']}:443';
+      }
+      final inbound = VlessInbound(serverId: widget.serverId, spec: values);
+      Navigator.pop(context, inbound);
+    } catch (_) {
+      setState(() => invalid = true);
+    }
   }
 }

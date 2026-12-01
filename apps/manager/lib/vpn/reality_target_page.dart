@@ -7,18 +7,29 @@ import '../l10n/app_localizations.dart';
 import 'reality_search_controller.dart';
 
 /// Opens the search above the REALITY form; the form keeps its draft and
-/// receives the chosen target and SNI.
+/// receives the chosen target and SNI. However the page closes, its
+/// automatic finalist checks stop: the form checks a chosen target itself.
 Future<RealityTargetChoice?> showRealityTargetSearch(
   BuildContext context, {
   required RealitySearchController controller,
   required String serverAddress,
   required MotionPreference motion,
-}) => pushAppPage<RealityTargetChoice>(
-  context,
-  motion: motion,
-  builder: (_) =>
-      RealityTargetPage(controller: controller, serverAddress: serverAddress),
-);
+}) async {
+  // A search still running when the page opens checks its finalists again.
+  controller.allowFinalists();
+  try {
+    return await pushAppPage<RealityTargetChoice>(
+      context,
+      motion: motion,
+      builder: (_) => RealityTargetPage(
+        controller: controller,
+        serverAddress: serverAddress,
+      ),
+    );
+  } finally {
+    controller.cancelFinalists();
+  }
+}
 
 enum _Source { neighbors, own }
 

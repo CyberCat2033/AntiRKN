@@ -212,6 +212,136 @@ void main() {
       expect(c.best!.level, RealityLevel.criteria);
     });
 
+    // RU 2026-12-01: the finalist checks kept the runner busy while the
+    // chosen target was saved; on a clean server the inbound never left.
+    const three = ['8.8.8.10', '8.8.9.10', '8.8.10.10'];
+    test(
+      'a chosen target ends the finalist checks after the one in flight',
+      () async {
+        final calls = <String>[];
+        final gate = Completer<Map<String, dynamic>?>();
+        final c = controller(
+          World(),
+          Settings(),
+          fromServer: (target, _) {
+            calls.add(target);
+            return calls.length == 1 ? gate.future : Future.value(null);
+          },
+        );
+        final search = c.start(RealitySearchPlan.explicit(three));
+        while (calls.isEmpty) {
+          await Future<void>.delayed(Duration.zero);
+        }
+        expect(c.recommended, hasLength(3));
+        c.cancelFinalists();
+        // The runner was taken by the form's check: no answer, but that says
+        // nothing about the server.
+        gate.complete(null);
+        await search;
+        expect(calls, hasLength(1));
+        expect(c.serverUnavailable, isFalse);
+        expect(c.checking, isEmpty);
+      },
+    );
+
+    test('an answer that comes after the cancel is kept', () async {
+      final gate = Completer<Map<String, dynamic>?>();
+      var calls = 0;
+      final c = controller(
+        World(),
+        Settings(),
+        fromServer: (_, _) {
+          calls++;
+          return gate.future;
+        },
+      );
+      final search = c.start(RealitySearchPlan.explicit(three));
+      while (calls == 0) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      c.cancelFinalists();
+      gate.complete({'feasible': true, 'latencyMs': 20});
+      await search;
+      expect(calls, 1);
+      expect(c.best!.level, RealityLevel.serverChecked);
+      // A check the person asks for still runs.
+      await c.checkOnServer(c.recommended[1]);
+      expect(calls, 2);
+    });
+
+    test(
+      'a search that ends after the page closed checks no finalists',
+      () async {
+        var calls = 0;
+        final world = World();
+        final c = controller(
+          world,
+          Settings(),
+          fromServer: (_, _) async {
+            calls++;
+            return {'feasible': true};
+          },
+        );
+        world.onBatch = (n) {
+          if (n == 2) c.cancelFinalists();
+        };
+        await c.start(RealitySearchPlan.neighbors('8.8.8.37'));
+        expect(c.state!.phase, RealitySearchPhase.done);
+        expect(calls, 0);
+        // A new search is the person's own again.
+        world.onBatch = null;
+        await c.start(RealitySearchPlan.neighbors('8.8.8.37'));
+        expect(calls, 1);
+      },
+    );
+
+    test(
+      'a page opened again during the search checks its finalists',
+      () async {
+        var calls = 0;
+        final world = World();
+        final c = controller(
+          world,
+          Settings(),
+          fromServer: (_, _) async {
+            calls++;
+            return {'feasible': true};
+          },
+        );
+        world.onBatch = (n) {
+          if (n == 2) c.cancelFinalists();
+          if (n == 3) c.allowFinalists();
+        };
+        await c.start(RealitySearchPlan.neighbors('8.8.8.37'));
+        expect(calls, 1);
+      },
+    );
+
+    test('a resumed search checks its finalists', () async {
+      var calls = 0;
+      final world = World();
+      final c = controller(
+        world,
+        Settings(),
+        fromServer: (_, _) async {
+          calls++;
+          return {'feasible': true};
+        },
+      );
+      world.onBatch = (n) {
+        if (n == 4) {
+          c.cancelFinalists();
+          c.stop();
+        }
+      };
+      await c.start(RealitySearchPlan.neighbors('8.8.8.37'));
+      expect(c.resumable, isTrue);
+      world.onBatch = null;
+      await c.resume();
+      expect(c.state!.phase, RealitySearchPhase.done);
+      expect(calls, 1);
+    });
+
     test('a pair the server rejects is no longer recommended', () async {
       final c = controller(
         World(),
@@ -382,6 +512,84 @@ void main() {
         });
       }
     }
+
+    testWidgets('closing the page ends the finalist checks', (tester) async {
+      final calls = <String>[];
+      final gate = Completer<Map<String, dynamic>?>();
+      final c = controller(
+        World(),
+        Settings(),
+        fromServer: (target, _) {
+          calls.add(target);
+          return gate.future;
+        },
+      );
+      await open(tester, c);
+      late Future<void> search;
+      await tester.runAsync(() async {
+        search = c.start(
+          RealitySearchPlan.explicit(['8.8.8.10', '8.8.9.10', '8.8.10.10']),
+        );
+        while (calls.isEmpty) {
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        }
+      });
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byType(RealityTargetPage), findsNothing);
+      expect(chosen, isNull);
+      await tester.runAsync(() async {
+        gate.complete(null);
+        await search;
+      });
+      expect(calls, hasLength(1));
+      expect(c.serverUnavailable, isFalse);
+    });
+
+    testWidgets('using a target ends the finalist checks', (tester) async {
+      tester.view.physicalSize = const Size(1000, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final calls = <String>[];
+      final gate = Completer<Map<String, dynamic>?>();
+      final c = controller(
+        World(),
+        Settings(),
+        fromServer: (target, _) {
+          calls.add(target);
+          return gate.future;
+        },
+      );
+      await open(tester, c);
+      late Future<void> search;
+      await tester.runAsync(() async {
+        search = c.start(
+          RealitySearchPlan.explicit(['8.8.8.10', '8.8.9.10', '8.8.10.10']),
+        );
+        while (calls.isEmpty) {
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        }
+      });
+      await tester.pump();
+      final key = c.recommended.last.target.key;
+      final use = find.byKey(ValueKey('reality-use-$key'));
+      await tester.scrollUntilVisible(
+        use,
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump();
+      await tester.tap(use);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(chosen, isNotNull);
+      await tester.runAsync(() async {
+        gate.complete(null);
+        await search;
+      });
+      expect(calls, hasLength(1));
+      expect(c.serverUnavailable, isFalse);
+    });
 
     testWidgets('a phone opens candidate details in a sheet', (tester) async {
       tester.view.physicalSize = const Size(390, 900);
@@ -739,6 +947,84 @@ void main() {
     expect(field('sni').controller!.text, 'beta.example');
     expect(scanned, [('beta.example:443', 'beta.example')]);
     expect(find.text('Check'), findsOneWidget);
+  });
+
+  testWidgets('saving waits for the check of a chosen target', (tester) async {
+    // RU 2026-12-01: "Save" during the check sent the inbound while the
+    // runner was busy; on a clean server it was never sent.
+    final gate = Completer<Map<String, dynamic>?>();
+    final network = NetworkController(reader: const SampleInventoryReader());
+    VlessInbound? saved;
+    var closed = false;
+    await tester.pumpWidget(
+      app(
+        Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                saved = await showDialog<VlessInbound>(
+                  context: context,
+                  builder: (_) => InboundForm(
+                    serverId: 'server-1',
+                    network: network,
+                    motion: MotionPreference.off,
+                    inbound: VlessInbound(
+                      serverId: 'server-1',
+                      spec: {
+                        ...VlessInbound.defaults(),
+                        'id': '1' * 32,
+                        'endpoint': '203.0.113.1',
+                        'sni': 'alpha.example',
+                        'target': 'alpha.example:443',
+                      },
+                    ),
+                    findTarget: (_) async =>
+                        (target: 'beta.example:443', sni: 'beta.example'),
+                    scanReality: (_, _) => gate.future,
+                  ),
+                );
+                closed = true;
+              },
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    final findButton = find.byKey(const ValueKey('vpn-reality-find'));
+    await tester.ensureVisible(findButton);
+    await tester.tap(findButton);
+    await tester.pump();
+    final save = find.byKey(const ValueKey('vpn-inbound-save'));
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pump();
+    expect(closed, isFalse);
+    expect(tester.widget<FilledButton>(save).onPressed, isNull);
+    // Its confirmation would be the route the waiting save closes.
+    expect(
+      tester
+          .widget<ButtonStyleButton>(
+            find.descendant(
+              of: find.byKey(const ValueKey('vpn-inbound-delete')),
+              matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+              matchRoot: true,
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(
+      find.descendant(of: save, matching: find.byType(AppProgressRing)),
+      findsOneWidget,
+    );
+    gate.complete({'feasible': true});
+    await tester.pumpAndSettle();
+    expect(closed, isTrue);
+    expect(saved!.spec['target'], 'beta.example:443');
+    expect(saved!.spec['sni'], 'beta.example');
   });
 
   testWidgets('REALITY comes before the transport', (tester) async {

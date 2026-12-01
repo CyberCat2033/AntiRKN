@@ -309,6 +309,7 @@ class VpnController extends ChangeNotifier {
     this.connectForDeletion,
     this.connectForAction,
     this.ensurePanel,
+    this.waitForRunner,
     this.remoteIssue,
     this.recovery,
     ConnectionProbeEngine? connectionProbe,
@@ -439,6 +440,15 @@ class VpnController extends ChangeNotifier {
   /// (`RunnerController.ensurePanelReady`). AmneziaWG and TrustTunnel
   /// targets never call it: they do not need the panel.
   final Future<bool> Function(String serverId)? ensurePanel;
+
+  /// Completes when the runner of [serverId] has no operation in flight
+  /// (`RunnerController.waitUntilIdle`, background ones included).
+  final Future<void> Function(String serverId)? waitForRunner;
+
+  /// How many runner operations a preparation waits out before it gives up
+  /// with `vpn_runner_busy`: the REALITY finalist checks and the form's own
+  /// check are at most four, background polls are short.
+  static const _runnerBusyWaits = 5;
 
   /// A VLESS apply on [serverId] succeeded: a client exit of another server
   /// issued from one of its inbounds may need the new link.
@@ -1724,7 +1734,26 @@ class VpnController extends ChangeNotifier {
       _prepareErrors.remove(id);
       try {
         token.check();
-        final connection = remote(id);
+        var connection = remote(id);
+        // A runner operation in flight (a REALITY check of the form or the
+        // target search, a background poll) is no reason to plan without
+        // the server: wait for it and connect again. A clean server has no
+        // panel id to plan with offline (RU 2026-12-01: an inbound saved
+        // during the SNI finalist checks was never sent).
+        for (
+          var waits = 0;
+          connection == null &&
+              waits < _runnerBusyWaits &&
+              waitForRunner != null &&
+              remoteIssue?.call(id) == 'vpn_runner_busy';
+          waits++
+        ) {
+          await waitForRunner!(vpnServerId(id));
+          token.check();
+          await ensureConnected(id);
+          token.check();
+          connection = remote(id);
+        }
         if (connection == null) {
           syncDiag(
             'vpn_prepare target=$id no_remote issue=${remoteIssue?.call(id)}',
@@ -1749,7 +1778,12 @@ class VpnController extends ChangeNotifier {
             : connection?.panelId ?? previous?['panelId'] as String?;
         if (panelId == null) {
           syncDiag('vpn_prepare target=$id panel_missing');
-          throw const FormatException('vpn_panel_required');
+          // A runner still busy is that, not a missing panel.
+          throw FormatException(
+            remoteIssue?.call(id) == 'vpn_runner_busy'
+                ? 'vpn_runner_busy'
+                : 'vpn_panel_required',
+          );
         }
         final payload = workspace.desired(id, panelId);
         if (connection == null || hasPendingRevocation(vpnServerId(id))) {

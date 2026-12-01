@@ -394,6 +394,78 @@ void main() {
     });
   });
 
+  group('REALITY check from the server', () {
+    setUp(() async {
+      remote.job = runnerJob('d' * 32, status: 'succeeded', progress: 10);
+      remote.discovery = {
+        'failed': false,
+        'cliAvailable': true,
+        'panels': [
+          {
+            'source': 'systemd',
+            'port': 2053,
+            'listen': '127.0.0.1',
+            'basePath': '/',
+            'tls': false,
+            'inbounds': <Object?>[],
+          },
+        ],
+      };
+      remote.recoveredAccess = {
+        'id': 'e' * 32,
+        'port': 2053,
+        'username': 'antirkn',
+        'password': 'A' * 43,
+        'panelVersion': '3.7.0',
+        'xrayVersion': '26.7.28',
+      };
+      await c.refresh(prepare: true);
+      expect(c.panelAccess, isNotNull);
+    });
+
+    test('a failed check stays with its caller, not the runner', () async {
+      // RU 2026-12-01: a failed finalist check left `error` set, and the
+      // save that followed reinstalled the runner and lost the inbound.
+      remote.realityScanCode = 'probe_busy';
+      expect(await c.scanReality('a.example:443', 'a.example'), isNull);
+      expect(c.error, isNull);
+      remote.realityScanCode = 'ok';
+      remote.realityScan = null;
+      expect(await c.scanReality('a.example:443', 'a.example'), isNull);
+      expect(c.error, isNull);
+      remote.realityScan = {'feasible': true, 'latencyMs': 12};
+      expect(await c.scanReality('a.example:443', 'a.example'), {
+        'feasible': true,
+        'latencyMs': 12,
+      });
+      expect(c.busy, isFalse);
+    });
+
+    test('a check waits for the operation in flight', () async {
+      // The form checks a chosen target while a finalist check (or a
+      // background poll) still runs: it waits its turn instead of failing.
+      final gate = remote.gates['tt_discover'] = Completer<void>();
+      final read = c.ttRequest('tt_discover', background: true);
+      await pumpEventQueue();
+      expect(c.backgroundBusy, isTrue);
+      final first = c.scanReality('a.example:443', 'a.example');
+      final second = c.scanReality('b.example:443', 'b.example');
+      await pumpEventQueue();
+      expect(
+        remote.requests.where((r) => r.json['action'] == 'reality_scan'),
+        isEmpty,
+      );
+      gate.complete();
+      await read;
+      expect(await first, {'feasible': true});
+      expect(await second, {'feasible': true});
+      expect(
+        remote.requests.where((r) => r.json['action'] == 'reality_scan'),
+        hasLength(2),
+      );
+    });
+  });
+
   test(
     'inspection, plan preview and dismissal have no server effect',
     () async {

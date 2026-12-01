@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'network_support.dart';
 import 'ssh_harden_access_test.dart' show profile;
 import 'ssh_support.dart';
+import 'vpn_controller_test.dart' as v;
 
 const _template =
     '{"proxies":[],"proxy-groups":[{"name":"ALL","type":"select","include-all-proxies":true}],"rules":["MATCH,ALL"]}';
@@ -105,6 +106,77 @@ void main() {
       ]),
     );
     expect(lines.join('\n'), isNot(contains('203.0.113.1')));
+  });
+
+  group('a clean server whose runner is busy', () {
+    // RU 2026-12-01: the inbound was saved while the SNI search still
+    // checked finalists on the server. `remote` refused the busy runner,
+    // a clean server has no panel id to plan with offline, and the save
+    // failed with `vpn_panel_required`: the inbound never left the phone.
+    late v.MemoryVpn store;
+    late v.Remote server;
+    late VpnController vpn;
+    late int busyFor;
+    var waits = 0;
+    setUp(() async {
+      store = v.MemoryVpn();
+      server = v.Remote(store);
+      waits = 0;
+      String? issue(String id) => busyFor > 0 ? 'vpn_runner_busy' : null;
+      vpn = VpnController(
+        repository: store,
+        template: () => v.template,
+        serverIds: () => ['one'],
+        remote: (id) => issue(id) != null
+            ? null
+            : VpnRemote(
+                transport: server,
+                panelId: v.panel,
+                identity: 'host|key',
+                observationKey: 'host|key',
+              ),
+        remoteIssue: issue,
+        // Each wait outlasts one runner operation; the next may start.
+        waitForRunner: (_) async {
+          waits++;
+          busyFor--;
+        },
+        timer: (_, _) => Timer(Duration.zero, () {}),
+      );
+      await vpn.load();
+      await vpn.saveUser(VpnUser(id: v.alice, login: 'alice', name: 'Alice'));
+    });
+    tearDown(() => vpn.dispose());
+
+    test('the save waits for the runner and sends the inbound', () async {
+      busyFor = 2;
+      await saveAndApply(
+        vpn,
+        target: 'one',
+        save: () => vpn.saveInbound(v.inbound('one', '1' * 32)),
+        added: true,
+      );
+      expect(waits, 2);
+      expect(vpn.error, isNull);
+      expect(vpn.neverSent('one'), isFalse);
+      expect(server.submissions, hasLength(1));
+    });
+
+    test('a runner that stays busy says so, not "panel required"', () async {
+      busyFor = 1000;
+      await saveAndApply(
+        vpn,
+        target: 'one',
+        save: () => vpn.saveInbound(v.inbound('one', '1' * 32)),
+        added: true,
+      );
+      expect(waits, 5);
+      expect(vpn.error, 'vpn_runner_busy');
+      expect(vpn.sendIssue('one'), 'vpn_runner_busy');
+      expect(server.submissions, isEmpty);
+      // The inbound is kept on the device for the next send.
+      expect(vpn.workspace.inbounds, hasLength(1));
+    });
   });
 
   test('a background apply issue is logged', () async {
