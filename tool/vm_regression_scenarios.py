@@ -1582,20 +1582,27 @@ def _window_rolled_back(job):
             and 'upgrade_confirmed' not in events and 'upgrade_rollback_failed' not in events)
 
 
-def _nothing_switched(component, pinned, job_id):
+def _program_links(pinned):
+    """Where the links of the release's programs in /usr/local/bin lead."""
+    return remote('for f in %s; do test -L /usr/local/bin/$f && readlink -f /usr/local/bin/$f; done'
+                  % ' '.join(sorted(pinned['files'])), check=False).stdout.decode().split()
+
+
+def _nothing_switched(component, pinned, job_id, programs):
     """Nothing of the update is public any more: the pointer, the installed
-    record and every program link name the previous version, no half-made
-    pointer or staging directory is left, the job's target is gone and its
-    window is closed with no timer."""
+    record and every program link (`programs`: as they were before the
+    update) name the previous version, no half-made pointer or staging
+    directory is left, the job's target is gone and its window is closed
+    with no timer."""
     root = COMPONENTS + component
     release = 'versions/' + pinned['release']
-    links = remote('for f in %s; do test -L /usr/local/bin/$f && readlink -f /usr/local/bin/$f; done'
-                   % ' '.join(sorted(pinned['files'])), check=False).stdout.decode().split()
+    links = _program_links(pinned)
     left = remote("find %s -maxdepth 2 -name '.*' | wc -l; test -e %scomponent-%s/target.json; echo $?"
                   % (root, STATE_DIR, job_id), check=False).stdout.decode().split()
     info = _window(job_id)
     return (_pointer(component) == release and _installed_record(component) == pinned
-            and bool(links) and all(link.startswith('%s/%s/' % (root, release)) for link in links)
+            and bool(links) and links == programs
+            and all(link.startswith('%s/%s/' % (root, release)) for link in links)
             and left == ['0', '1'] and info.get('rolledBack') is True and not info.get('confirmed')
             and not info.get('rollingBack') and not active(_window_timer(job_id)))
 
@@ -1638,6 +1645,8 @@ def tt_update_window(ctx, vm, mutation=None):
     ctx.check(pinned.get('version') == json.loads((lib.ROOT / 'schemas/component-releases.json').read_text())
               ['trusttunnel']['version'] and _pointer('trusttunnel') == 'versions/' + pinned['release'],
               'pinned_version_installed')
+    programs = _program_links(pinned)
+    ctx.check(bool(programs), 'program_links_read')
     unit = 'antirkn-tt@%s.service' % TT_RES_ID
     port = meta['tt_spec']['port']
     # Reports 1.3.2 and serves exactly like the pinned endpoint.
@@ -1660,7 +1669,7 @@ def tt_update_window(ctx, vm, mutation=None):
 
     def restored(tag, update):
         """The state every ended window must leave, read from the server."""
-        ctx.check(_nothing_switched('trusttunnel', pinned, update['id']), tag + '_nothing_left_switched')
+        ctx.check(_nothing_switched('trusttunnel', pinned, update['id'], programs), tag + '_nothing_left_switched')
         ctx.check(pinned['version'] in _tt_endpoint_version() and active(unit), tag + '_previous_endpoint_running')
         ctx.check(_end_lease(ctx, update), tag + '_device_lease_ended')
         ctx.check(tt_config() == config, tag + '_configuration_unchanged')
@@ -1771,6 +1780,8 @@ def awg_update_window(ctx, vm, mutation=None):
     ctx.check(pinned.get('version') == json.loads((lib.ROOT / 'schemas/component-releases.json').read_text())
               ['amneziawg']['version'] and _pointer('amneziawg') == 'versions/' + pinned['release'],
               'pinned_version_installed')
+    programs = _program_links(pinned)
+    ctx.check(len(programs) >= 3, 'program_links_read')
     units = [line.split()[0] for line in remote("systemctl list-units --state=active --no-legend "
                                                 "'antirkn-awg@*.service'").stdout.decode().splitlines() if line.strip()]
     ctx.check(len(units) == 1, 'one_interface_active')
@@ -1798,7 +1809,7 @@ def awg_update_window(ctx, vm, mutation=None):
         return ws is not None and all(all(_check_traffic(ctx, ws, AWG_RES_ID, tag, user_index=i)) for i in (0, 1))
 
     def restored(tag, update):
-        ctx.check(_nothing_switched('amneziawg', pinned, update['id']), tag + '_nothing_left_switched')
+        ctx.check(_nothing_switched('amneziawg', pinned, update['id'], programs), tag + '_nothing_left_switched')
         ctx.check(pinned['version'] in awg_version() and active(unit), tag + '_previous_interface_running')
         ctx.check(_end_lease(ctx, update), tag + '_device_lease_ended')
         ctx.check(awg_config() == config, tag + '_configuration_unchanged')
