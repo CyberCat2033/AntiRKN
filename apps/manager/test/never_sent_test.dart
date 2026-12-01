@@ -24,8 +24,10 @@ void main() {
   late VpnController c;
   String? observationKey;
   String? remoteIssue;
+  late DateTime now;
 
   setUp(() async {
+    now = DateTime.utc(2026, 12, 2);
     store = v.MemoryVpn();
     remotes = {};
     observationKey = 'host|key';
@@ -44,6 +46,7 @@ void main() {
             ),
       remoteIssue: (id) => remotes[id] == null ? remoteIssue : null,
       timer: (d, f) => Timer(Duration.zero, () {}),
+      clock: () => now,
     );
     await c.load();
     await c.saveUser(VpnUser(id: v.alice, login: 'alice', name: 'Alice'));
@@ -287,8 +290,142 @@ void main() {
     expect(remotes['one']!.actions, isEmpty);
     expect(c.connections.unavailableReasonCode(key), 'vpn_not_sent');
     expect(c.missingOnServer('one'), 1);
+    // No pause of the automatic retries brings it back.
+    now = now.add(const Duration(hours: 1));
+    await c.reconcile();
+    expect(remotes['one']!.actions, isEmpty);
     await c.prepareAndApply(serverIds: {'one'});
     expect(remotes['one']!.submissions, hasLength(1));
+  });
+
+  /// Reads of `vless_state` after [wait] more, as of the next pass.
+  Future<int> readsAfter(Duration wait) async {
+    now = now.add(wait);
+    await c.reconcile();
+    return actions('vless_state').length;
+  }
+
+  test(
+    'a busy or limited server is read again after a growing pause',
+    () async {
+      // Each server-side scan holds the runner and logs in to 3x-ui again:
+      // three refusals in a row must not stop the send for good.
+      observationKey = null;
+      remotes['one'] = v.Remote(store)..stateCode = 'probe_busy';
+      expect(await readsAfter(Duration.zero), 1);
+      expect(c.sendIssue('one'), 'vpn_probe_busy');
+      expect(await readsAfter(Duration.zero), 1, reason: 'not at once');
+      expect(await readsAfter(const Duration(seconds: 14)), 1);
+      expect(await readsAfter(const Duration(seconds: 1)), 2);
+      remotes['one']!.stateCode = 'panel_login_limited';
+      expect(await readsAfter(const Duration(seconds: 29)), 2);
+      expect(await readsAfter(const Duration(seconds: 1)), 3);
+      expect(c.sendIssue('one'), 'vpn_panel_login_limited');
+      for (final (wait, reads) in [(60, 4), (120, 5), (240, 6), (300, 7)]) {
+        expect(await readsAfter(Duration(seconds: wait - 1)), reads - 1);
+        expect(await readsAfter(const Duration(seconds: 1)), reads);
+      }
+      expect(
+        await readsAfter(const Duration(seconds: 299)),
+        7,
+        reason: 'the pause stops growing at 5 minutes',
+      );
+      remotes['one']!.stateCode = null;
+      // The eighth read finds it free; the send reads its result back.
+      expect(await readsAfter(const Duration(seconds: 1)), greaterThan(7));
+      expect(remotes['one']!.submissions, hasLength(1));
+      expect(c.sendIssue('one'), isNull);
+      expect(c.missingOnServer('one'), 0);
+    },
+  );
+
+  test('a lasting refusal is tried three times, then waits', () async {
+    observationKey = null;
+    remotes['one'] = v.Remote(store)..stateCode = 'incompatible';
+    expect(await readsAfter(Duration.zero), 1);
+    expect(c.sendIssue('one'), 'vpn_incompatible');
+    expect(await readsAfter(const Duration(seconds: 44)), 1);
+    expect(await readsAfter(const Duration(seconds: 1)), 2);
+    expect(await readsAfter(const Duration(seconds: 45)), 3);
+    expect(await readsAfter(const Duration(hours: 1)), 3);
+    expect(c.sendIssue('one'), 'vpn_incompatible');
+    expect(c.missingOnServer('one'), 1);
+  });
+
+  test(
+    'a send refused by a lost connection is retried after a pause',
+    () async {
+      // The target is read; the send itself fails.
+      observationKey = null;
+      remotes['one'] = v.Remote(store)..failPlan = true;
+      Future<int> plansAfter(Duration wait) async {
+        now = now.add(wait);
+        await c.reconcile();
+        return actions('vless_plan').length;
+      }
+
+      expect(await plansAfter(Duration.zero), 1);
+      expect(c.sendIssue('one'), 'vpn_connection');
+      for (final (wait, plans) in [(15, 2), (30, 3), (60, 4)]) {
+        expect(await plansAfter(Duration(seconds: wait - 1)), plans - 1);
+        expect(await plansAfter(const Duration(seconds: 1)), plans);
+      }
+      remotes['one']!.failPlan = false;
+      expect(await plansAfter(const Duration(seconds: 120)), 5);
+      expect(remotes['one']!.submissions, hasLength(1));
+      expect(c.sendIssue('one'), isNull);
+    },
+  );
+
+  test('a failed reconnect read waits out the same pause', () async {
+    // The connection key is set, as in the app: reconcile's reconnect read
+    // goes first; the automatic send must not read a second time, and the
+    // read must not run again on every 5 s pass (each one logs in again).
+    remotes['one'] = v.Remote(store)..stateCode = 'panel_login_limited';
+    expect(await readsAfter(Duration.zero), 1, reason: 'one read per pass');
+    expect(c.sendIssue('one'), 'vpn_panel_login_limited');
+    expect(await readsAfter(const Duration(seconds: 5)), 1);
+    expect(await readsAfter(const Duration(seconds: 10)), 2);
+    expect(await readsAfter(const Duration(seconds: 29)), 2);
+    expect(await readsAfter(const Duration(seconds: 1)), 3);
+    expect(
+      await readsAfter(const Duration(seconds: 60)),
+      4,
+      reason: 'no limit',
+    );
+    remotes['one']!.stateCode = null;
+    await readsAfter(const Duration(seconds: 120));
+    expect(remotes['one']!.submissions, hasLength(1));
+    expect(c.sendIssue('one'), isNull);
+    expect(c.missingOnServer('one'), 0);
+  });
+
+  test('a stopped send to a read target keeps the three tries', () async {
+    observationKey = null;
+    remotes['one'] = v.Remote(store)..failPlan = true;
+    c.workspace = c.workspace.copy(
+      servers: {
+        'one': {
+          'identity': 'host|key',
+          'panelId': v.panel,
+          'observed': <dynamic>[],
+          'verifiedAt': now.toIso8601String(),
+          'paused': true,
+        },
+      },
+    );
+    expect(c.missingOnServer('one'), 1);
+    Future<int> plansAfter(Duration wait) async {
+      now = now.add(wait);
+      await c.reconcile();
+      return actions('vless_plan').length;
+    }
+
+    expect(await plansAfter(Duration.zero), 1);
+    expect(c.sendIssue('one'), 'vpn_connection');
+    expect(await plansAfter(const Duration(seconds: 45)), 2);
+    expect(await plansAfter(const Duration(seconds: 45)), 3);
+    expect(await plansAfter(const Duration(hours: 1)), 3);
   });
 
   test('a send in flight or awaiting readback is not "not sent"', () async {

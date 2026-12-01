@@ -50,6 +50,9 @@ class Remote implements RunnerTransport {
       failState = false;
   List<Map<String, dynamic>> state = [];
   List<Map<String, dynamic>>? customState;
+
+  /// A runner refusal of `vless_state` (`probe_busy`, ...), null for `ok`.
+  String? stateCode;
   final jobs = <String, Map<String, dynamic>>{};
   @override
   String get bundledRelease => 'f' * 64;
@@ -88,6 +91,9 @@ class Remote implements RunnerTransport {
     }
     if (a == 'vless_state') {
       if (failState) throw const SshFailure(SshIssue.disconnected);
+      if (stateCode case final code?) {
+        return RunnerResponse.fromJson({...response(), 'code': code});
+      }
       return RunnerResponse.fromJson(response(state: customState ?? state));
     }
     final id = r['id'] as String;

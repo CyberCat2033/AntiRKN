@@ -295,6 +295,29 @@ String vpnPanelIssue(String? panelIssue) => switch (panelIssue) {
   _ => 'vpn_panel_login',
 };
 
+/// Refusals of an automatic send that pass by themselves: a busy runner,
+/// target or probe (each server-side scan holds the operation lock), a 3x-ui
+/// login limit (429), a lost connection (an SSH failure reads as
+/// `vpn_connection`). A connection that became unusable during the attempt
+/// (the panel check failed: limited, unreachable, not ready) counts too,
+/// whatever code the attempt ended with. Such a send is retried after
+/// [_autoRetryPause] with no attempt limit, not stopped after three tries
+/// until the connection changes (RU 2026-12-01).
+const _autoRetryIssues = {
+  'vpn_connection',
+  'vpn_busy',
+  'vpn_runner_busy',
+  'vpn_probe_busy',
+  'vpn_panel_login_limited',
+};
+
+/// The pause after [attempts] automatic sends that failed with one of
+/// [_autoRetryIssues]: 15 s, doubled each time, at most 5 minutes.
+Duration _autoRetryPause(int attempts) {
+  final seconds = 15 << (attempts - 1).clamp(0, 5);
+  return Duration(seconds: seconds < 300 ? seconds : 300);
+}
+
 /// A single workspace coordinator owns client -> all resources reconciliation.
 /// Polling resumes only persisted, explicitly approved intentions.
 class VpnController extends ChangeNotifier {
@@ -318,7 +341,8 @@ class VpnController extends ChangeNotifier {
     this.leaveConnectionTraffic,
     this.tlsScanner,
     Timer Function(Duration, void Function(Timer))? timer,
-  }) {
+    DateTime Function()? clock,
+  }) : _now = clock ?? DateTime.now {
     connections = ConnectionChecks(this, connectionProbe, probeStore)
       ..addListener(_connectionsChanged);
     _timer = (timer ?? Timer.periodic)(const Duration(seconds: 5), (_) {
@@ -343,6 +367,9 @@ class VpnController extends ChangeNotifier {
   final TlsScanTransport? tlsScanner;
   final Future<bool> Function()? enterConnectionTraffic;
   final Future<void> Function()? leaveConnectionTraffic;
+
+  /// Time of the automatic send's retry pauses (a fake one in tests).
+  final DateTime Function() _now;
   final VpnRepository repository;
   final WorkspaceRecoveryStore? recovery;
   Set<String> _restoredTargets = {};
@@ -489,6 +516,22 @@ class VpnController extends ChangeNotifier {
   }
 
   final Map<String, String> _observedConnections = {};
+
+  /// Reconnect reads ([reconcile]) that failed, per target: tried again
+  /// after [_autoRetryPause], not on every 5 s pass, since each read logs in
+  /// to 3x-ui again and a login limit (429) would never pass. The issue is
+  /// what the automatic send of a never-sent target shows meanwhile.
+  final _failedReads =
+      <String, ({String key, int attempts, DateTime at, String issue})>{};
+
+  /// Whether the reconnect read of [target] for connection [key] may run.
+  bool _readDue(String target, String? key) {
+    final last = _failedReads[target];
+    return last == null ||
+        last.key != key ||
+        _now().difference(last.at) >= _autoRetryPause(last.attempts);
+  }
+
   String? _deviceId;
   Future<void> Function(VpnUser, Future<void> Function())? deletePublishedFile;
   final observedJobs = <String, RunnerJob?>{};
@@ -1565,6 +1608,7 @@ class VpnController extends ChangeNotifier {
     _awgDefaultsCache.remove(serverId);
     for (final id in [serverId, awgTarget(serverId), ttTarget(serverId)]) {
       _observedConnections.remove(id);
+      _failedReads.remove(id);
       _autoSent.remove(id);
       _sendIssues.remove(id);
       _remoteSendIssues.remove(id);
@@ -1912,7 +1956,8 @@ class VpnController extends ChangeNotifier {
               (remoteIssue?.call(id) ?? 'vpn_connection');
         }
         return _remoteSendIssues.containsKey(id) ||
-            _canAutoAttempt(id, 'read|${r.observationKey}');
+            _readDue(id, r.observationKey) &&
+                _canAutoAttempt(id, 'read|${r.observationKey}');
       });
 
   bool get _hasServerReconcileWork => workspace.servers.entries.any(
@@ -1963,7 +2008,8 @@ class VpnController extends ChangeNotifier {
     final fresh = (serverIds?.call() ?? const <String>[]).where((id) {
       final connection = remote(id);
       return connection?.observationKey != null &&
-          _observedConnections[id] != connection!.observationKey;
+          _observedConnections[id] != connection!.observationKey &&
+          _readDue(id, connection.observationKey);
     }).toList();
     if (!work &&
         !_restoredTargets.any((id) => remote(id) != null) &&
@@ -1980,11 +2026,29 @@ class VpnController extends ChangeNotifier {
       for (final id in fresh) {
         final connection = remote(id);
         if (connection == null) continue;
+        final key = connection.observationKey!;
         if (!_followsRunningOperation(id)) {
-          await _refreshServer(id, token, rebuildProfiles: false);
+          try {
+            await _refreshServer(id, token, rebuildProfiles: false);
+          } catch (e) {
+            final last = _failedReads[id];
+            _failedReads[id] = (
+              key: key,
+              attempts: last?.key == key ? last!.attempts + 1 : 1,
+              at: _now(),
+              issue: switch (e) {
+                FormatException(:final message) => message,
+                SshFailure() => 'vpn_connection',
+                RunnerFailure() => 'vpn_runner',
+                _ => 'vpn_failed',
+              },
+            );
+            rethrow;
+          }
           anyServerRefreshed = true;
         }
-        _observedConnections[id] = connection.observationKey!;
+        _failedReads.remove(id);
+        _observedConnections[id] = key;
       }
       if (anyServerRefreshed) {
         await _profiles();
@@ -2409,6 +2473,7 @@ class VpnController extends ChangeNotifier {
       observedJobs.remove(id);
       observationErrors.remove(id);
       _observedConnections.remove(id);
+      _failedReads.remove(id);
       _autoSent.remove(id);
       _sendIssues.remove(id);
       _remoteSendIssues.remove(id);
@@ -2485,10 +2550,12 @@ class VpnController extends ChangeNotifier {
   }
 
   /// Automatic sends per target: what was sent (desired payload and server
-  /// state) and how often. A transient refusal (a component still installing,
-  /// a panel not verified yet) is retried a few times with a pause; a lasting
-  /// one stays visible with its reason and a manual retry instead of looping.
-  final _autoSent = <String, ({String key, int attempts, DateTime at})>{};
+  /// state), how often, and whether the last one failed in a way that passes
+  /// by itself ([_autoRetryIssues]). Such a refusal is retried with a growing
+  /// pause and no limit; any other is retried a few times with a pause, then
+  /// stays visible with its reason and a manual retry instead of looping.
+  final _autoSent =
+      <String, ({String key, int attempts, DateTime at, bool retry})>{};
   final _sendIssues = <String, String>{};
 
   /// Why the automatic send cannot reach [target] right now ([remoteIssue]),
@@ -2543,17 +2610,26 @@ class VpnController extends ChangeNotifier {
         // that read lacks is sent (a pulled snapshot brings resources the
         // server already has, without their observations).
         // A send the person stopped is offered again, not repeated.
-        if (workspace.servers[id]?['paused'] == true ||
-            !_autoAttempt(id, 'read|${r.observationKey}')) {
+        if (workspace.servers[id]?['paused'] == true) continue;
+        // The reconnect read of this pass failed or waits out its pause:
+        // the same read is not sent a second time, its reason is shown.
+        if (_failedReads[id] case final failed?
+            when !_readDue(id, r.observationKey)) {
+          if (_sendIssues[id] != failed.issue) {
+            _sendIssues[id] = failed.issue;
+            _notify();
+          }
           continue;
         }
+        if (!_autoAttempt(id, 'read|${r.observationKey}')) continue;
         String? readIssue;
         await _run((token) async {
           readIssue = (await _refreshTargets([id], token)).issues[id];
         }, background: true);
         if (_disposed) return;
         if (workspace.servers[id]?['verifiedAt'] == null) {
-          _sendIssues[id] = readIssue ?? 'vpn_connection';
+          final issue = _sendIssues[id] = readIssue ?? 'vpn_connection';
+          _autoFailed(id, issue);
           _notify();
           continue;
         }
@@ -2578,6 +2654,9 @@ class VpnController extends ChangeNotifier {
       // another target must neither block this send nor be blamed on it.
       final previous = serverSyncIssue,
           previousServers = _serverSyncIssueServers;
+      // A send the person or a failed job stopped is tried as before, not
+      // without limit.
+      final paused = workspace.servers[id]?['paused'] == true;
       serverSyncIssue = null;
       await prepareAndApply(serverIds: {id}, background: true);
       final issue = serverSyncIssue;
@@ -2588,6 +2667,7 @@ class VpnController extends ChangeNotifier {
       }
       if (issue != null) {
         _sendIssues[id] = issue;
+        if (!paused) _autoFailed(id, issue);
       } else {
         _sendIssues.remove(id);
       }
@@ -2646,23 +2726,37 @@ class VpnController extends ChangeNotifier {
   /// Whether [_autoAttempt] would register an attempt now.
   bool _canAutoAttempt(String target, String key) {
     final last = _autoSent[target];
-    return last == null ||
-        last.key != key ||
-        last.attempts < 3 &&
-            DateTime.now().difference(last.at) >= const Duration(seconds: 45);
+    if (last == null || last.key != key) return true;
+    final waited = _now().difference(last.at);
+    if (last.retry) return waited >= _autoRetryPause(last.attempts);
+    return last.attempts < 3 && waited >= const Duration(seconds: 45);
   }
 
-  /// Registers one automatic attempt for [target] unless the same [key] was
-  /// tried less than 45 seconds ago or three times already.
+  /// Registers one automatic attempt for [target] unless the same [key] is
+  /// still in its pause, or failed for lasting reasons three times already.
   bool _autoAttempt(String target, String key) {
     if (!_canAutoAttempt(target, key)) return false;
-    final now = DateTime.now(), last = _autoSent[target];
+    final last = _autoSent[target];
     _autoSent[target] = (
       key: key,
       attempts: last?.key == key ? last!.attempts + 1 : 1,
-      at: now,
+      at: _now(),
+      retry: false,
     );
     return true;
+  }
+
+  /// The last automatic attempt for [target] failed with [issue]: one that
+  /// passes by itself keeps the attempts going after a pause.
+  void _autoFailed(String target, String issue) {
+    if (_autoSent[target] case final last?) {
+      _autoSent[target] = (
+        key: last.key,
+        attempts: last.attempts,
+        at: last.at,
+        retry: _autoRetryIssues.contains(issue) || remote(target) == null,
+      );
+    }
   }
 
   /// Resources deleted in the app that the server still has, once its state
