@@ -21,6 +21,7 @@ class FailingThenSucceedingConnector extends FakeConnector {
     required CancellationToken cancellation,
     List<SshProfile> jumpHosts = const [],
     Future<bool> Function(SshProfile, TrustedHostKey)? verifyJumpHostKey,
+    void Function(SshConnectDiagEvent event)? onDiag,
   }) async {
     final now = DateTime.now();
     if (lastAttemptTime != null) {
@@ -38,6 +39,7 @@ class FailingThenSucceedingConnector extends FakeConnector {
       cancellation: cancellation,
       jumpHosts: jumpHosts,
       verifyJumpHostKey: verifyJumpHostKey,
+      onDiag: onDiag,
     );
   }
 }

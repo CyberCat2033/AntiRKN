@@ -24,6 +24,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- SSH connections now share a single `connectTimeout` budget across TCP, handshake and authentication instead of stacking timeouts across stages, while pausing the timer during an interactive host key prompt so confirming the key no longer causes a timeout; aborted auth caused by a changed host key or disconnect code 14 is reported accurately, and connection steps and safe failure codes are written to the diagnostic log without exposing addresses or secrets.
 - Editing a VLESS inbound to change its transport on the same port (or moving it back to a recently freed port) no longer fails with a false "address or port unavailable" error when 3x-ui returns an empty listen address for `0.0.0.0` or client connections remain in `TIME_WAIT`; a failed plan check also no longer shows a false "Server configuration has changed" conflict on the inbound card. Server runner v103.
 - The AmneziaWG connection check works again: the server could not give it temporary diagnostic access and answered with an error. Server runner v102.
 - After restarting the server from the Ubuntu card in "Updates", the "Restart server" button no longer stays on the card until the next check: it goes away as soon as the server is back.

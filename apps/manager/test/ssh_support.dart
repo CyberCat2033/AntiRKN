@@ -119,6 +119,9 @@ class FakeConnector implements SshConnector {
   Completer<void>? hold;
   final jumpKeys = <String, TrustedHostKey>{};
   List<SshProfile> lastJumps = [];
+  List<SshConnectDiagEvent> Function(SshProfile profile)? diagOnConnect;
+  Object? Function(SshProfile profile)? failWith;
+
   @override
   Future<SshConnection> connect(
     SshProfile profile, {
@@ -126,9 +129,18 @@ class FakeConnector implements SshConnector {
     required CancellationToken cancellation,
     List<SshProfile> jumpHosts = const [],
     Future<bool> Function(SshProfile, TrustedHostKey)? verifyJumpHostKey,
+    void Function(SshConnectDiagEvent event)? onDiag,
   }) async {
     calls++;
     lastJumps = jumpHosts;
+    if (diagOnConnect != null) {
+      for (final event in diagOnConnect!(profile)) {
+        onDiag?.call(event);
+      }
+    }
+    if (failWith != null) {
+      throw failWith!(profile)!;
+    }
     for (final jump in jumpHosts) {
       if (!await verifyJumpHostKey!(jump, jumpKeys[jump.id] ?? key)) {
         throw const SshFailure(SshIssue.hostKeyRejected);

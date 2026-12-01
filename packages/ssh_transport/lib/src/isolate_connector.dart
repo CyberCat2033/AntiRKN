@@ -3,6 +3,7 @@ import 'dart:isolate';
 
 import 'package:antirkn_domain/antirkn_domain.dart';
 
+import 'connect_budget.dart';
 import 'ssh_connector.dart';
 import 'runner_bundle.g.dart';
 
@@ -23,13 +24,44 @@ final class DartSshConnector implements SshConnector {
     required CancellationToken cancellation,
     List<SshProfile> jumpHosts = const [],
     Future<bool> Function(SshProfile, TrustedHostKey)? verifyJumpHostKey,
+    void Function(SshConnectDiagEvent event)? onDiag,
   }) async {
     cancellation.check();
-    if (!profile.valid) throw const SshFailure(SshIssue.invalidSettings);
+    if (!profile.valid) {
+      onDiag?.call(
+        SshConnectDiagEvent(
+          serverId: profile.id,
+          step: SshConnectStep.fail,
+          failedStep: SshConnectStep.settings,
+          issue: SshIssue.invalidSettings,
+          cause: 'SshFailure(invalidSettings)',
+          elapsedMs: 0,
+        ),
+      );
+      throw const SshFailure(SshIssue.invalidSettings);
+    }
     if (jumpHosts.isNotEmpty && verifyJumpHostKey == null) {
+      onDiag?.call(
+        SshConnectDiagEvent(
+          serverId: profile.id,
+          step: SshConnectStep.fail,
+          failedStep: SshConnectStep.route,
+          issue: SshIssue.invalidJumpRoute,
+          cause: 'SshFailure(invalidJumpRoute)',
+          elapsedMs: 0,
+        ),
+      );
       throw const SshFailure(SshIssue.invalidJumpRoute);
     }
-    final bridge = _WorkerConnection(verifyHostKey, verifyJumpHostKey);
+    final watchdog = ConnectBudget(
+      connectTimeout + watchdogGrace(connectTimeout),
+    );
+    final bridge = _WorkerConnection(
+      verifyHostKey,
+      verifyJumpHostKey,
+      onDiag: onDiag,
+      connectWatchdog: watchdog,
+    );
     try {
       bridge.worker = await Isolate.spawn(
         _runWorker,
@@ -37,15 +69,53 @@ final class DartSshConnector implements SshConnector {
         onError: bridge.events.sendPort,
         onExit: bridge.events.sendPort,
       );
-      await cancellation.bind(bridge.ready.future.timeout(connectTimeout));
-      await cancellation.bind(bridge._request('connect', (profile, jumpHosts)));
+      await watchdog.awaitWithBudget(bridge.ready.future, cancellation);
+      await watchdog.awaitWithBudget(
+        bridge._request('connect', (profile, jumpHosts)),
+        cancellation,
+      );
       cancellation.check();
       bridge.verifier = null;
       bridge.jumpVerifier = null;
+      bridge.onDiag = null;
+      bridge.connectWatchdog = null;
       return bridge;
-    } catch (_) {
+    } catch (error) {
+      if (error is TimeoutException) {
+        if (!bridge.sawFailDiag) {
+          onDiag?.call(
+            SshConnectDiagEvent(
+              serverId: profile.id,
+              step: SshConnectStep.fail,
+              failedStep: bridge.lastDiagStep ?? SshConnectStep.init,
+              issue: SshIssue.timeout,
+              cause: 'WorkerWatchdogTimeout',
+              elapsedMs: watchdog.totalElapsedMs,
+            ),
+          );
+        }
+        bridge.close();
+        throw const SshFailure(SshIssue.timeout);
+      }
+      final failure = cancellation.isCancelled
+          ? const SshFailure(SshIssue.cancelled)
+          : (error is SshFailure ? error : const SshFailure(SshIssue.network));
+      if (!bridge.sawFailDiag) {
+        onDiag?.call(
+          SshConnectDiagEvent(
+            serverId: profile.id,
+            step: SshConnectStep.fail,
+            failedStep: bridge.lastDiagStep ?? SshConnectStep.init,
+            issue: failure.issue,
+            cause: error is SshFailure
+                ? 'SshFailure(${error.issue.name})'
+                : 'WorkerBridgeError',
+            elapsedMs: watchdog.totalElapsedMs,
+          ),
+        );
+      }
       bridge.close();
-      rethrow;
+      throw failure;
     }
   }
 }
@@ -97,7 +167,12 @@ final class _WorkerConnection implements SshConnection, RunnerTransport {
     await cancellation.bind(_request('runnerEmergencyReset', sudoPassword));
   }
 
-  _WorkerConnection(this.verifier, this.jumpVerifier) {
+  _WorkerConnection(
+    this.verifier,
+    this.jumpVerifier, {
+    this.onDiag,
+    this.connectWatchdog,
+  }) {
     events.listen(_receive);
     // Startup can fail before connect begins waiting for ready.
     unawaited(ready.future.then((_) {}, onError: (Object _) {}));
@@ -108,6 +183,10 @@ final class _WorkerConnection implements SshConnection, RunnerTransport {
   final pending = <int, Completer<Object?>>{};
   Future<bool> Function(TrustedHostKey)? verifier;
   Future<bool> Function(SshProfile, TrustedHostKey)? jumpVerifier;
+  void Function(SshConnectDiagEvent event)? onDiag;
+  ConnectBudget? connectWatchdog;
+  SshConnectStep? lastDiagStep;
+  bool sawFailDiag = false;
   Isolate? worker;
   SendPort? commands;
   int sequence = 0;
@@ -119,6 +198,14 @@ final class _WorkerConnection implements SshConnection, RunnerTransport {
       case ('ready', final SendPort port):
         commands = port;
         if (!ready.isCompleted) ready.complete();
+      case ('diag', final SshConnectDiagEvent event):
+        if (event.step == SshConnectStep.fail) {
+          sawFailDiag = true;
+          lastDiagStep = event.failedStep ?? lastDiagStep;
+        } else {
+          lastDiagStep = event.step;
+        }
+        onDiag?.call(event);
       case ('result', final int id, final Object? value):
         pending.remove(id)?.complete(value);
         if (connectionEnded && pending.isEmpty) close();
@@ -142,19 +229,18 @@ final class _WorkerConnection implements SshConnection, RunnerTransport {
   }
 
   Future<void> _verify(TrustedHostKey key, {SshProfile? jump}) async {
-    try {
-      final accepted = jump == null
-          ? await verifier!(key)
-          : await jumpVerifier!(jump, key);
-      if (!closed) commands!.send(('decision', accepted));
-    } catch (error) {
-      if (!closed) {
-        commands!.send((
-          'decision',
-          error is SshFailure ? error.issue : SshIssue.trustSaveFailed,
-        ));
+    Future<Object> run() async {
+      try {
+        return jump == null
+            ? await verifier!(key)
+            : await jumpVerifier!(jump, key);
+      } catch (error) {
+        return error is SshFailure ? error.issue : SshIssue.trustSaveFailed;
       }
     }
+
+    final result = await (connectWatchdog?.runPaused(run) ?? run());
+    if (!closed) commands!.send(('decision', result));
   }
 
   Future<Object?> _request(String operation, Object? payload) {
@@ -209,6 +295,8 @@ final class _WorkerConnection implements SshConnection, RunnerTransport {
     closed = true;
     verifier = null;
     jumpVerifier = null;
+    onDiag = null;
+    connectWatchdog = null;
     commands?.send(('close',));
     // A worker doing CPU-heavy crypto must also be interruptible.
     final running = worker;
@@ -282,6 +370,7 @@ void _runWorker((SendPort, Duration, Duration) input) {
                   verifyJumpHostKey: (jump, key) =>
                       verify(('verifyJump', jump, key)),
                   verifyHostKey: (key) => verify(('verify', key)),
+                  onDiag: (event) => events.send(('diag', event)),
                 );
             unawaited(
               connection!.done.then(

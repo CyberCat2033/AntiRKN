@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:antirkn_network_inventory/antirkn_network_inventory.dart';
 import 'package:dartssh2/dartssh2.dart';
+import 'connect_budget.dart';
 import 'linux_agent.dart';
 import 'ubuntu_release.dart';
 import 'server_inventory_reader.dart';
@@ -32,44 +33,81 @@ final class DirectSshConnector implements SshConnector {
     required CancellationToken cancellation,
     List<SshProfile> jumpHosts = const [],
     Future<bool> Function(SshProfile, TrustedHostKey)? verifyJumpHostKey,
+    void Function(SshConnectDiagEvent event)? onDiag,
   }) async {
-    final route = resolveSshRoute(profile, jumpHosts);
-    if (route.length != jumpHosts.length + 1 ||
-        List.generate(
-          jumpHosts.length,
-          (i) => route[i].id != jumpHosts[i].id,
-        ).any((different) => different)) {
-      throw const SshFailure(SshIssue.invalidJumpRoute);
+    final budget = ConnectBudget(connectTimeout);
+    var currentStep = SshConnectStep.route;
+    var currentServerId = profile.id;
+    final hopCount = jumpHosts.isEmpty ? null : jumpHosts.length;
+    int? currentHopIndex = jumpHosts.isEmpty ? null : 0;
+    var connectingJump = false;
+
+    void emit(
+      SshConnectStep step, {
+      SshConnectStep? failedStep,
+      SshIssue? issue,
+      String? cause,
+      int? osErrorCode,
+      int? reasonCode,
+      int? count,
+    }) {
+      onDiag?.call(
+        SshConnectDiagEvent(
+          serverId: currentServerId,
+          step: step,
+          elapsedMs: budget.totalElapsedMs,
+          hopIndex: currentHopIndex,
+          hopCount: hopCount,
+          failedStep: failedStep,
+          issue: issue,
+          cause: cause,
+          osErrorCode: osErrorCode,
+          reasonCode: reasonCode,
+          count: count,
+        ),
+      );
     }
-    if (jumpHosts.isNotEmpty &&
-        (verifyJumpHostKey == null ||
-            {profile.id, ...jumpHosts.map((p) => p.id)}.length !=
-                jumpHosts.length + 1)) {
-      throw const SshFailure(SshIssue.invalidJumpRoute);
-    }
+
     final hops = <_Connection>[];
     SSHSocket? forwarded;
     try {
+      cancellation.check();
+      final route = resolveSshRoute(profile, jumpHosts);
+      if (route.length != jumpHosts.length + 1 ||
+          List.generate(
+            jumpHosts.length,
+            (i) => route[i].id != jumpHosts[i].id,
+          ).any((different) => different)) {
+        throw const SshFailure(SshIssue.invalidJumpRoute);
+      }
+      if (jumpHosts.isNotEmpty &&
+          (verifyJumpHostKey == null ||
+              {profile.id, ...jumpHosts.map((p) => p.id)}.length !=
+                  jumpHosts.length + 1)) {
+        throw const SshFailure(SshIssue.invalidJumpRoute);
+      }
       for (var index = 0; index < jumpHosts.length; index++) {
         final jump = jumpHosts[index];
-        late final _Connection hop;
-        try {
-          hop = await _connectOne(
-            jump,
-            verifyHostKey: (key) => verifyJumpHostKey!(jump, key),
-            cancellation: cancellation,
-            forwarded: forwarded,
-          );
-        } on SshFailure catch (error) {
-          if (error.issue == SshIssue.hostKeyChanged) {
-            throw const SshFailure(SshIssue.jumpHostKeyChanged);
-          }
-          rethrow;
-        }
+        currentServerId = jump.id;
+        currentHopIndex = index;
+        connectingJump = true;
+        final hop = await _connectOne(
+          jump,
+          verifyHostKey: (key) => verifyJumpHostKey!(jump, key),
+          cancellation: cancellation,
+          forwarded: forwarded,
+          budget: budget,
+          onPhase: (step) => currentStep = step,
+          emit: emit,
+        );
+        connectingJump = false;
         hops.add(hop);
         final next = index + 1 < jumpHosts.length
             ? jumpHosts[index + 1]
             : profile;
+        currentStep = SshConnectStep.jumpForward;
+        emit(SshConnectStep.jumpForwardStart);
+        budget.check();
         var accepting = true;
         try {
           forwarded = await cancellation.bind(
@@ -79,17 +117,24 @@ final class DirectSshConnector implements SshConnector {
                   if (!accepting) channel.destroy();
                   return channel;
                 })
-                .timeout(connectTimeout),
+                .timeout(budget.remaining),
           );
         } finally {
           accepting = false;
         }
+        emit(SshConnectStep.jumpForwardOk);
       }
+      currentServerId = profile.id;
+      currentHopIndex = jumpHosts.isEmpty ? null : jumpHosts.length;
+      connectingJump = false;
       final target = await _connectOne(
         profile,
         verifyHostKey: verifyHostKey,
         cancellation: cancellation,
         forwarded: forwarded,
+        budget: budget,
+        onPhase: (step) => currentStep = step,
+        emit: emit,
       );
       target.hops.addAll(hops);
       for (final hop in hops) {
@@ -106,9 +151,22 @@ final class DirectSshConnector implements SshConnector {
       for (final hop in hops.reversed) {
         hop.close();
       }
-      throw cancellation.isCancelled
+      var failure = cancellation.isCancelled
           ? const SshFailure(SshIssue.cancelled)
           : _safeFailure(error);
+      if (connectingJump && failure.issue == SshIssue.hostKeyChanged) {
+        failure = const SshFailure(SshIssue.jumpHostKeyChanged);
+      }
+      final causeInfo = _safeCause(cancellation.isCancelled ? failure : error);
+      emit(
+        SshConnectStep.fail,
+        failedStep: currentStep,
+        issue: failure.issue,
+        cause: causeInfo.cause,
+        osErrorCode: causeInfo.osErrorCode,
+        reasonCode: causeInfo.reasonCode,
+      );
+      throw failure;
     }
   }
 
@@ -116,9 +174,15 @@ final class DirectSshConnector implements SshConnector {
     SshProfile profile, {
     required Future<bool> Function(TrustedHostKey) verifyHostKey,
     required CancellationToken cancellation,
+    required ConnectBudget budget,
+    required void Function(SshConnectStep step) onPhase,
+    required void Function(SshConnectStep step, {int? count}) emit,
     SSHSocket? forwarded,
   }) async {
-    if (!profile.valid) throw const SshFailure(SshIssue.invalidSettings);
+    if (!profile.valid) {
+      onPhase(SshConnectStep.settings);
+      throw const SshFailure(SshIssue.invalidSettings);
+    }
     Socket? socket;
     SSHClient? client;
     ConnectionTask<Socket>? task;
@@ -134,53 +198,72 @@ final class DirectSshConnector implements SshConnector {
     Future<bool> Function(TrustedHostKey)? verifier = verifyHostKey;
     var handedOff = false;
     var finished = false;
+
+    Future<void> addDecodedKeys({required bool required}) async {
+      onPhase(SshConnectStep.keyDecodeStart);
+      emit(SshConnectStep.keyDecodeStart);
+      try {
+        budget.check();
+        final remaining = budget.remaining;
+        final keyTimeout = remaining < const Duration(seconds: 30)
+            ? remaining
+            : const Duration(seconds: 30);
+        final decoded = await _decodeKeys(
+          profile.secrets[ServerSecret.privateKey]!,
+          profile.secrets[ServerSecret.keyPassphrase],
+          cancellation,
+          timeout: keyTimeout,
+        );
+        identities.addAll(decoded);
+        emit(SshConnectStep.keyDecodeOk, count: decoded.length);
+      } catch (_) {
+        emit(SshConnectStep.keyDecodeFail);
+        if (required || cancellation.isCancelled || budget.isExpired) rethrow;
+      }
+    }
+
+    Future<void> addAgentKeys({required bool required}) async {
+      onPhase(SshConnectStep.agentStart);
+      emit(SshConnectStep.agentStart);
+      try {
+        budget.check();
+        final agentKeys = await cancellation.bind(
+          linuxAgentIdentities(cancellation).timeout(budget.remaining),
+        );
+        identities.addAll(agentKeys);
+        emit(SshConnectStep.agentOk, count: agentKeys.length);
+      } catch (_) {
+        emit(SshConnectStep.agentFail);
+        if (required || cancellation.isCancelled || budget.isExpired) rethrow;
+      }
+    }
+
     try {
       cancellation.check();
+      budget.check();
       if (profile.authMethod == SshAuthMethod.privateKey) {
-        identities.addAll(
-          await _decodeKeys(
-            profile.secrets[ServerSecret.privateKey]!,
-            profile.secrets[ServerSecret.keyPassphrase],
-            cancellation,
-          ),
-        );
+        await addDecodedKeys(required: true);
         if (linuxSshAgentAvailable) {
-          try {
-            identities.addAll(await linuxAgentIdentities(cancellation));
-          } catch (_) {}
+          await addAgentKeys(required: false);
         }
       } else if (profile.authMethod == SshAuthMethod.agent) {
-        identities.addAll(await linuxAgentIdentities(cancellation));
+        await addAgentKeys(required: true);
         if (profile.secrets[ServerSecret.privateKey]?.isNotEmpty == true) {
-          try {
-            identities.addAll(
-              await _decodeKeys(
-                profile.secrets[ServerSecret.privateKey]!,
-                profile.secrets[ServerSecret.keyPassphrase],
-                cancellation,
-              ),
-            );
-          } catch (_) {}
+          await addDecodedKeys(required: false);
         }
       } else if (profile.authMethod == SshAuthMethod.password) {
         if (profile.secrets[ServerSecret.privateKey]?.isNotEmpty == true) {
-          try {
-            identities.addAll(
-              await _decodeKeys(
-                profile.secrets[ServerSecret.privateKey]!,
-                profile.secrets[ServerSecret.keyPassphrase],
-                cancellation,
-              ),
-            );
-          } catch (_) {}
+          await addDecodedKeys(required: false);
         }
         if (linuxSshAgentAvailable) {
-          try {
-            identities.addAll(await linuxAgentIdentities(cancellation));
-          } catch (_) {}
+          await addAgentKeys(required: false);
         }
       }
       if (forwarded == null) {
+        cancellation.check();
+        budget.check();
+        onPhase(SshConnectStep.tcpResolve);
+        emit(SshConnectStep.tcpStart);
         final starting = Socket.startConnect(profile.host, profile.port);
         unawaited(
           starting.then((lateTask) {
@@ -188,7 +271,7 @@ final class DirectSshConnector implements SshConnector {
           }, onError: (Object _) {}),
         );
         final connectingTask = await cancellation.bind(
-          starting.timeout(connectTimeout),
+          starting.timeout(budget.remaining),
         );
         task = connectingTask;
         unawaited(
@@ -196,14 +279,21 @@ final class DirectSshConnector implements SshConnector {
             if (finished && !handedOff) lateSocket.destroy();
           }, onError: (Object _) {}),
         );
+        cancellation.check();
+        budget.check();
+        onPhase(SshConnectStep.tcpSocket);
         socket = await cancellation.bind(
-          connectingTask.socket.timeout(connectTimeout),
+          connectingTask.socket.timeout(budget.remaining),
         );
         try {
           socket?.setOption(SocketOption.tcpNoDelay, true);
         } catch (_) {}
+        emit(SshConnectStep.tcpOk);
       }
       cancellation.check();
+      budget.check();
+      onPhase(SshConnectStep.handshake);
+      emit(SshConnectStep.handshakeStart);
       final transportSocket = forwarded ?? _NativeSocket(socket!);
       client = SSHClient(
         transportSocket,
@@ -213,6 +303,8 @@ final class DirectSshConnector implements SshConnector {
             ? () => cancellation.isCancelled ? null : password.first
             : null,
         onVerifyHostKey: (algorithm, fingerprint) async {
+          onPhase(SshConnectStep.hostKeyVerify);
+          emit(SshConnectStep.hostKeyVerify);
           try {
             cancellation.check();
             final key = TrustedHostKey(algorithm, utf8.decode(fingerprint));
@@ -220,31 +312,31 @@ final class DirectSshConnector implements SshConnector {
             if (trustedKey != null && !trustedKey.matches(key)) {
               throw const SshFailure(SshIssue.hostKeyChanged);
             }
-            final accepted = await cancellation.bind(verifier!(key));
+            final accepted = await cancellation.bind(
+              budget.runPaused(() => verifier!(key)),
+            );
             cancellation.check();
             if (!accepted) throw const SshFailure(SshIssue.hostKeyRejected);
+            emit(SshConnectStep.hostKeyOk);
+            onPhase(SshConnectStep.auth);
             return true;
           } catch (error) {
+            emit(SshConnectStep.hostKeyReject);
             verificationFailure = error is SshFailure
                 ? error
                 : const SshFailure(SshIssue.trustSaveFailed);
             return false;
           }
         },
-        // Handshake includes a user fingerprint prompt; allow time to inspect it.
-        handshakeTimeout: connectTimeout < const Duration(minutes: 2)
-            ? connectTimeout
-            : const Duration(minutes: 2),
-        authTimeout: connectTimeout,
+        // Pausable ConnectBudget enforces the unified deadline across handshake
+        // and auth without firing while waiting for interactive host-key input.
+        handshakeTimeout: null,
+        authTimeout: null,
         keepAliveInterval: const Duration(seconds: 15),
       );
-      await cancellation.bind(
-        client.authenticated.timeout(
-          connectTimeout < const Duration(minutes: 2)
-              ? connectTimeout
-              : const Duration(minutes: 2),
-        ),
-      );
+      unawaited(client.authenticated.catchError((Object _) {}));
+      await budget.awaitWithBudget(client.authenticated, cancellation);
+      emit(SshConnectStep.authOk);
       cancellation.check();
       // Authenticated sessions do not need to retain parsed private keys.
       identities.clear();
@@ -263,7 +355,7 @@ final class DirectSshConnector implements SshConnector {
     } catch (error) {
       if (cancellation.isCancelled) throw const SshFailure(SshIssue.cancelled);
       if (verificationFailure != null) throw verificationFailure!;
-      throw _safeFailure(error);
+      rethrow;
     } finally {
       finished = true;
       verifier = null;
@@ -282,8 +374,9 @@ final class DirectSshConnector implements SshConnector {
 Future<List<SSHKeyPair>> _decodeKeys(
   String pem,
   String? passphrase,
-  CancellationToken cancellation,
-) async {
+  CancellationToken cancellation, {
+  Duration timeout = const Duration(seconds: 30),
+}) async {
   final receiver = ReceivePort();
   Isolate? worker;
   try {
@@ -292,9 +385,7 @@ Future<List<SSHKeyPair>> _decodeKeys(
       pem,
       passphrase,
     ));
-    final result = await cancellation.bind(
-      receiver.first.timeout(const Duration(seconds: 30)),
-    );
+    final result = await cancellation.bind(receiver.first.timeout(timeout));
     if (result is! List<SSHKeyPair> || result.isEmpty) {
       throw const SshFailure(SshIssue.invalidKey);
     }
@@ -321,6 +412,16 @@ void _keyWorker((SendPort, String, String?) input) {
 SshFailure _safeFailure(Object error) {
   if (error is SshFailure) return error;
   if (error is TimeoutException) return const SshFailure(SshIssue.timeout);
+  if (error is SSHAuthAbortError) {
+    final reason = error.reason;
+    if (reason is SSHHostkeyError) {
+      return const SshFailure(SshIssue.hostKeyChanged);
+    }
+    if (reason is SSHDisconnectError && reason.reasonCode == 14) {
+      return const SshFailure(SshIssue.authentication);
+    }
+    return const SshFailure(SshIssue.network);
+  }
   if (error is SSHAuthError) return const SshFailure(SshIssue.authentication);
   if (error is SSHKeyDecodeError) return const SshFailure(SshIssue.invalidKey);
   if (error is SSHHostkeyError) {
@@ -330,6 +431,123 @@ SshFailure _safeFailure(Object error) {
     return const SshFailure(SshIssue.invalidInventory);
   }
   return const SshFailure(SshIssue.network);
+}
+
+({String cause, int? osErrorCode, int? reasonCode}) _safeCause(Object error) {
+  if (error is SshFailure) {
+    return (
+      cause: 'SshFailure(${error.issue.name})',
+      osErrorCode: null,
+      reasonCode: null,
+    );
+  }
+  if (error is TimeoutException) {
+    return (cause: 'TimeoutException', osErrorCode: null, reasonCode: null);
+  }
+  if (error is SocketException) {
+    return (
+      cause: 'SocketException',
+      osErrorCode: error.osError?.errorCode,
+      reasonCode: null,
+    );
+  }
+  if (error is SSHAuthFailError) {
+    return (cause: 'SSHAuthFailError', osErrorCode: null, reasonCode: null);
+  }
+  if (error is SSHAuthAbortError) {
+    final reason = error.reason;
+    if (reason == null) {
+      return (cause: 'SSHAuthAbortError', osErrorCode: null, reasonCode: null);
+    }
+    final inner = _safeCause(reason);
+    return (
+      cause: 'SSHAuthAbortError/${inner.cause}',
+      osErrorCode: inner.osErrorCode,
+      reasonCode: inner.reasonCode,
+    );
+  }
+  if (error is SSHSocketError) {
+    final inner = _safeCause(error.error);
+    return (
+      cause: 'SSHSocketError/${inner.cause}',
+      osErrorCode: inner.osErrorCode,
+      reasonCode: inner.reasonCode,
+    );
+  }
+  if (error is SSHHandshakeError) {
+    return (cause: 'SSHHandshakeError', osErrorCode: null, reasonCode: null);
+  }
+  if (error is SSHHostkeyError) {
+    return (cause: 'SSHHostkeyError', osErrorCode: null, reasonCode: null);
+  }
+  if (error is SSHKeyDecryptError) {
+    return (cause: 'SSHKeyDecryptError', osErrorCode: null, reasonCode: null);
+  }
+  if (error is SSHKeyDecodeError) {
+    return (cause: 'SSHKeyDecodeError', osErrorCode: null, reasonCode: null);
+  }
+  if (error is SSHDisconnectError) {
+    return (
+      cause: 'SSHDisconnectError',
+      osErrorCode: null,
+      reasonCode: error.reasonCode,
+    );
+  }
+  if (error is SSHPacketError) {
+    return (cause: 'SSHPacketError', osErrorCode: null, reasonCode: null);
+  }
+  if (error is SSHStateError) {
+    return (cause: 'SSHStateError', osErrorCode: null, reasonCode: null);
+  }
+  if (error is SSHChannelOpenError) {
+    return (
+      cause: 'SSHChannelOpenError',
+      osErrorCode: null,
+      reasonCode: error.code,
+    );
+  }
+  if (error is SSHChannelRequestError) {
+    return (
+      cause: 'SSHChannelRequestError',
+      osErrorCode: null,
+      reasonCode: null,
+    );
+  }
+  if (error is SSHInternalError) {
+    final inner = _safeCause(error.error);
+    return (
+      cause: 'SSHInternalError/${inner.cause}',
+      osErrorCode: inner.osErrorCode,
+      reasonCode: inner.reasonCode,
+    );
+  }
+  if (error is InventoryDecodeException) {
+    return (
+      cause: 'InventoryDecodeException',
+      osErrorCode: null,
+      reasonCode: null,
+    );
+  }
+  if (error is FormatException) {
+    return (cause: 'FormatException', osErrorCode: null, reasonCode: null);
+  }
+  if (error is IsolateSpawnException) {
+    return (
+      cause: 'IsolateSpawnException',
+      osErrorCode: null,
+      reasonCode: null,
+    );
+  }
+  if (error is StateError) {
+    return (cause: 'StateError', osErrorCode: null, reasonCode: null);
+  }
+  if (error is ArgumentError) {
+    return (cause: 'ArgumentError', osErrorCode: null, reasonCode: null);
+  }
+  if (error is UnsupportedError) {
+    return (cause: 'UnsupportedError', osErrorCode: null, reasonCode: null);
+  }
+  return (cause: 'UnexpectedError', osErrorCode: null, reasonCode: null);
 }
 
 final class _NativeSocket implements SSHSocket {

@@ -760,6 +760,13 @@ class SshController extends ChangeNotifier {
         jumpHosts: hops.jumps,
         verifyHostKey: (key) async => target.hostKey!.matches(key),
         verifyJumpHostKey: (hop, key) async => hop.hostKey!.matches(key),
+        onDiag: (event) => syncDiag(
+          'ssh_harden server=${target.id} step=${event.step.code} '
+          'ms=${event.elapsedMs}'
+          '${event.issue != null ? ' issue=${event.issue!.name}' : ''}'
+          '${event.cause != null ? ' cause=${event.cause}' : ''}'
+          '${event.osErrorCode != null ? ' os=${event.osErrorCode}' : ''}',
+        ),
       );
     } finally {
       hops.close();
@@ -1025,15 +1032,78 @@ class SshController extends ChangeNotifier {
     _notify();
     final cancellation = CancellationToken();
     _cancellation = cancellation;
+    final connectWatch = Stopwatch()..start();
+    var currentStep = 'init';
+    SshConnectDiagEvent? lastFailDiag;
+    int? lastHopIndex;
+    int? lastHopCount;
+
+    String formatHop(int? hopIndex, int? hopCount) =>
+        hopCount != null && hopCount > 0 && hopIndex != null
+        ? ' hop=$hopIndex/$hopCount'
+        : '';
+
+    void handleTransportDiag(SshConnectDiagEvent event) {
+      lastHopIndex = event.hopIndex;
+      lastHopCount = event.hopCount;
+      if (event.step == SshConnectStep.fail) {
+        lastFailDiag = event;
+        currentStep = event.failedStep?.code ?? currentStep;
+        return;
+      }
+      currentStep = event.step.code;
+      final hopPart = formatHop(event.hopIndex, event.hopCount);
+      final countPart = event.count != null ? ' count=${event.count}' : '';
+      syncDiag(
+        'ssh_connect server=$serverId$hopPart step=${event.step.code}$countPart ms=${event.elapsedMs}',
+      );
+    }
+
+    void logFailure(SshIssue issue, Object rawError) {
+      final fail = lastFailDiag;
+      final failedStep = fail?.failedStep?.code ?? currentStep;
+      final hopPart = formatHop(
+        fail?.hopIndex ?? lastHopIndex,
+        fail?.hopCount ?? lastHopCount,
+      );
+      final cause = fail?.cause ?? _safeControllerCause(rawError);
+      final osPart = fail?.osErrorCode != null
+          ? ' os=${fail!.osErrorCode}'
+          : '';
+      final reasonPart = fail?.reasonCode != null
+          ? ' code=${fail!.reasonCode}'
+          : '';
+      syncDiag(
+        'ssh_connect fail server=$serverId$hopPart step=$failedStep '
+        'issue=${issue.name} ms=${connectWatch.elapsedMilliseconds} '
+        'cause=$cause$osPart$reasonPart',
+      );
+    }
+
+    syncDiag(
+      'ssh_connect start server=$serverId auth=${authMethod.name} '
+      'hasJump=${jumpServerId != null} trustFirst=$trustFirstKey '
+      'replace=$replaceServer interactive=$interactive',
+    );
     _RouteHops? hops;
     try {
       if (!replaceServer && _vault!.profile?.hardenRecovery != null) {
+        currentStep = 'harden_recovery';
         await _recoverHardenedAccess(cancellation);
       }
       final previous = _vault!.profile;
-      if (!await _saveDraft()) return;
+      currentStep = 'save_draft';
+      if (!await _saveDraft()) {
+        syncDiag(
+          'ssh_connect fail server=$serverId step=save_draft '
+          'issue=${error?.name ?? vaultError?.name ?? 'unknown'} '
+          'ms=${connectWatch.elapsedMilliseconds}',
+        );
+        return;
+      }
       cancellation.check();
       final profile = _vault!.profile!;
+      currentStep = 'route_hops';
       jumpCandidates = await repository?.listServers() ?? [];
       hops = await _openRouteHops(
         profile,
@@ -1050,10 +1120,12 @@ class SshController extends ChangeNotifier {
         observation = null;
         network.clear();
       }
+      currentStep = 'transport';
       final connection = await connector.connect(
         replaceServer ? profile.withHostKey(null) : profile,
         cancellation: cancellation,
         jumpHosts: jumps,
+        onDiag: handleTransportDiag,
         verifyJumpHostKey: (jump, key) => _verifyKey(
           jump,
           key,
@@ -1062,6 +1134,7 @@ class SshController extends ChangeNotifier {
           isJump: true,
           interactive: interactive,
           trustFirstKey: trustFirstKey,
+          connectWatch: connectWatch,
         ),
         verifyHostKey: (key) => _verifyKey(
           profile,
@@ -1071,9 +1144,13 @@ class SshController extends ChangeNotifier {
           replaceServer: replaceServer,
           interactive: interactive,
           trustFirstKey: trustFirstKey,
+          connectWatch: connectWatch,
         ),
       );
+      lastHopIndex = null;
+      lastHopCount = null;
       if (_disposed || generation != _generation || cancellation.isCancelled) {
+        logFailure(SshIssue.cancelled, const SshFailure(SshIssue.cancelled));
         connection.close();
         return;
       }
@@ -1084,18 +1161,35 @@ class SshController extends ChangeNotifier {
           onError: (Object _) => _ended(connection),
         ),
       );
+      currentStep = 'privileges';
+      syncDiag(
+        'ssh_connect server=$serverId step=privileges_start ms=${connectWatch.elapsedMilliseconds}',
+      );
       await _automaticPrivileges(connection, cancellation);
+      syncDiag(
+        'ssh_connect server=$serverId step=privileges_ok '
+        'status=${privileges?.status.name ?? 'skipped'} '
+        'ms=${connectWatch.elapsedMilliseconds}',
+      );
+      currentStep = 'observe';
       stage = SshStage.reading;
       _notify();
+      syncDiag(
+        'ssh_connect server=$serverId step=observe_start ms=${connectWatch.elapsedMilliseconds}',
+      );
       final next = await connection.observe(
         cancellation,
         useSudo: privileges?.granted == true && !isRoot,
         sudoPassword: _effectiveSudoPassword,
       );
+      syncDiag(
+        'ssh_connect server=$serverId step=observe_ok ms=${connectWatch.elapsedMilliseconds}',
+      );
       if (_disposed ||
           generation != _generation ||
           cancellation.isCancelled ||
           _connection != connection) {
+        logFailure(SshIssue.cancelled, const SshFailure(SshIssue.cancelled));
         return;
       }
       observation = next;
@@ -1104,6 +1198,9 @@ class SshController extends ChangeNotifier {
       network.accept(next.network);
       stage = SshStage.connected;
       settingsExpanded = false;
+      syncDiag(
+        'ssh_connect connected server=$serverId ms=${connectWatch.elapsedMilliseconds}',
+      );
       await _remember(next);
       if (_disposed || generation != _generation || _connection != connection) {
         return;
@@ -1113,12 +1210,14 @@ class SshController extends ChangeNotifier {
       _autoReconnect = false;
       _reconnectAttempt = 0;
     } on SshFailure catch (e) {
+      logFailure(e.issue, e);
       if (!_disposed && generation == _generation) {
         error = e.issue;
         _connection?.close();
         _connection = null;
       }
-    } catch (_) {
+    } catch (e) {
+      logFailure(SshIssue.network, e);
       if (!_disposed && generation == _generation) {
         error = SshIssue.network;
         _connection?.close();
@@ -1131,6 +1230,7 @@ class SshController extends ChangeNotifier {
           stage = SshStage.idle;
           settingsExpanded = true;
         }
+        decide(false);
         challenge = null;
         verifyingProfile = null;
         _decision = null;
@@ -1141,6 +1241,18 @@ class SshController extends ChangeNotifier {
     }
   }
 
+  static String _safeControllerCause(Object error) => switch (error) {
+    SshFailure(:final issue) => 'SshFailure(${issue.name})',
+    VaultFailure(:final issue) => 'VaultFailure(${issue.name})',
+    RunnerFailure(:final issue) => 'RunnerFailure(${issue.name})',
+    TimeoutException() => 'TimeoutException',
+    FormatException() => 'FormatException',
+    StateError() => 'StateError',
+    ArgumentError() => 'ArgumentError',
+    UnsupportedError() => 'UnsupportedError',
+    _ => 'UnexpectedError',
+  };
+
   Future<bool> _verifyKey(
     SshProfile profile,
     TrustedHostKey key,
@@ -1150,6 +1262,7 @@ class SshController extends ChangeNotifier {
     bool isJump = false,
     bool interactive = true,
     bool trustFirstKey = false,
+    Stopwatch? connectWatch,
   }) async {
     cancellation.check();
     if (profile.hostKey != null && !replaceServer) {
@@ -1172,8 +1285,17 @@ class SshController extends ChangeNotifier {
       challenge = key;
       _decision = Completer<bool>();
       _notify();
+      syncDiag(
+        'ssh_connect server=$serverId${isJump ? ' jump=true' : ''} '
+        'step=host_key_prompt ms=${connectWatch?.elapsedMilliseconds ?? 0}',
+      );
       final accepted = await cancellation.bind(_decision!.future);
       cancellation.check();
+      syncDiag(
+        'ssh_connect server=$serverId${isJump ? ' jump=true' : ''} '
+        'step=host_key_decision accepted=$accepted '
+        'ms=${connectWatch?.elapsedMilliseconds ?? 0}',
+      );
       challenge = null;
       verifyingProfile = null;
       _decision = null;

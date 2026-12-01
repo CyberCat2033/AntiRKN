@@ -348,6 +348,71 @@ final class CancellationToken {
   }
 }
 
+enum SshConnectStep {
+  init('init'),
+  route('route'),
+  settings('settings'),
+  keyDecodeStart('key_decode_start'),
+  keyDecodeOk('key_decode_ok'),
+  keyDecodeFail('key_decode_fail'),
+  agentStart('agent_start'),
+  agentOk('agent_ok'),
+  agentFail('agent_fail'),
+  tcpStart('tcp_start'),
+  tcpResolve('tcp_resolve'),
+  tcpSocket('tcp_socket'),
+  tcpOk('tcp_ok'),
+  handshakeStart('handshake_start'),
+  handshake('handshake'),
+  hostKeyVerify('host_key_verify'),
+  hostKeyOk('host_key_ok'),
+  hostKeyReject('host_key_reject'),
+  auth('auth'),
+  authOk('auth_ok'),
+  jumpForwardStart('jump_forward_start'),
+  jumpForwardOk('jump_forward_ok'),
+  jumpForward('jump_forward'),
+  fail('fail');
+
+  const SshConnectStep(this.code);
+  final String code;
+}
+
+/// Safe connection-lifecycle telemetry: fixed step codes, internal server
+/// ids, numeric durations and OS/disconnect codes only; never hosts, ports,
+/// credentials or raw exception text.
+final class SshConnectDiagEvent {
+  const SshConnectDiagEvent({
+    required this.serverId,
+    required this.step,
+    required this.elapsedMs,
+    this.hopIndex,
+    this.hopCount,
+    this.failedStep,
+    this.issue,
+    this.cause,
+    this.osErrorCode,
+    this.reasonCode,
+    this.count,
+  });
+
+  final String serverId;
+  final SshConnectStep step;
+  final int elapsedMs;
+  final int? hopIndex;
+  final int? hopCount;
+  final SshConnectStep? failedStep;
+  final SshIssue? issue;
+  final String? cause;
+  final int? osErrorCode;
+  final int? reasonCode;
+  final int? count;
+
+  @override
+  String toString() =>
+      'SshConnectDiagEvent(server=$serverId step=${step.code} ms=$elapsedMs)';
+}
+
 abstract interface class SshConnector {
   Future<SshConnection> connect(
     SshProfile profile, {
@@ -355,6 +420,7 @@ abstract interface class SshConnector {
     required CancellationToken cancellation,
     List<SshProfile> jumpHosts = const [],
     Future<bool> Function(SshProfile, TrustedHostKey)? verifyJumpHostKey,
+    void Function(SshConnectDiagEvent event)? onDiag,
   });
 }
 
