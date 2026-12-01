@@ -62,8 +62,8 @@ def vector(source, output, colors=None):
 def main():
     color = (ART/'app_icon.svg').read_text()
     mono = (ART/'app_icon_monochrome.svg').read_text()
-    palette = {'background': '#111D23', 'primary': '#A6E9DC',
-               'secondary': '#304B5A', 'detail': '#8DA8BB'}
+    palette = {'background': '#08141B', 'primary': '#9DF7E8',
+               'secondary': '#2B4454', 'detail': '#7FA1B5'}
     vector(color, RES/'drawable/ic_launcher_foreground.xml',
            {value: '@color/ic_launcher_'+role for role, value in palette.items()})
     vector(mono, RES/'drawable/ic_launcher_monochrome.xml')
@@ -93,8 +93,11 @@ def main():
               '    <foreground android:drawable="@drawable/ic_launcher_foreground" />\n'+themed+'</adaptive-icon>\n')
     # Legacy/desktop icons use their own rounded background and a tighter crop.
     desktop = color.replace('viewBox="0 0 108 108"', 'viewBox="16 16 76 76"')
-    desktop = desktop.replace('<path fill="#111D23" d="M0 0 H108 V108 H0 Z"/>',
-                              '<rect x="16" y="16" width="76" height="76" rx="18" fill="#111D23"/>')
+    background = f'<path fill="{palette["background"]}" d="M0 0 H108 V108 H0 Z"/>'
+    if background not in desktop:
+        raise SystemExit('app_icon.svg must start with the full-canvas background path')
+    desktop = desktop.replace(background, '<rect x="16" y="16" width="76" height="76" rx="18" '
+                              f'fill="{palette["background"]}"/>')
     with tempfile.TemporaryDirectory(prefix='antirkn-icons-') as temporary:
         png = Path(temporary)/'icon.png'
         subprocess.run(['rsvg-convert', '-w', '1024', '-h', '1024', '-o', str(png)],
