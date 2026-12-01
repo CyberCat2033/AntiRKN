@@ -366,7 +366,10 @@ void main() {
     await tester.tap(retry);
     await tester.pump();
     expect(retry, findsNothing);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    final loading = find.byKey(const ValueKey('workspace-loading'));
+    expect(loading, findsOneWidget);
+    expect(tester.widget(loading), isA<AppBrandLoader>());
+    expect(find.bySemanticsLabel('Loading data…'), findsOneWidget);
     expect(opens, 2);
   });
 
