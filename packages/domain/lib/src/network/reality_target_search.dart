@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import '../ssh.dart';
 import 'ip_address.dart';
@@ -616,9 +617,12 @@ class RealityTargetSearch {
     this.maxPairs = 48,
     this.namesPerAddress = 2,
     this.stabilityTop = 6,
-    this.pause = const Duration(milliseconds: 150),
+    this.pause = const Duration(milliseconds: 500),
+    this.jitter = const Duration(milliseconds: 500),
     DateTime Function()? clock,
-  }) : clock = clock ?? DateTime.now;
+    Random? random,
+  }) : clock = clock ?? DateTime.now,
+       random = random ?? Random();
   final TlsScanTransport transport;
 
   /// The device network; checked before every batch.
@@ -626,9 +630,18 @@ class RealityTargetSearch {
   final TlsScanLimits limits;
   final int maxPairs, namesPerAddress, stabilityTop;
 
-  /// Rate limit between batches.
-  final Duration pause;
+  /// Rate limit between batches: [pause] plus up to [jitter], so batches
+  /// do not leave at a steady beat.
+  final Duration pause, jitter;
   final DateTime Function() clock;
+
+  /// Shuffles the discovery order and draws the jitter.
+  final Random random;
+
+  Duration _nextPause() => jitter <= Duration.zero
+      ? pause
+      : pause +
+            Duration(microseconds: random.nextInt(jitter.inMicroseconds + 1));
 
   /// IP + SNI pairs to confirm, derived only from [discoveries], so a resumed
   /// search confirms the same pairs. Faster handshakes go first.
@@ -710,7 +723,7 @@ class RealityTargetSearch {
       final size = limits.batchSize;
       for (var offset = 0; offset < todo.length; offset += size) {
         try {
-          if (!first) await token.bind(Future<void>.delayed(pause));
+          if (!first) await token.bind(Future<void>.delayed(_nextPause()));
           first = false;
           final now = await token.bind(network());
           if (now.identity != state.networkIdentity) {
@@ -768,11 +781,13 @@ class RealityTargetSearch {
       state.discoveries.length,
       discovery.length,
     );
+    // Not in address order: a sweep through a subnet is the plain shape of
+    // a port scan. Results are keyed by address, so the order is free.
     if (!await batches(
       [
         for (final t in discovery)
           if (!state.discoveries.containsKey(t.ip)) t,
-      ],
+      ]..shuffle(random),
       false,
       (p) => state.discoveries[p.target.ip] = p,
     )) {

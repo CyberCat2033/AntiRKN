@@ -98,6 +98,7 @@ RealitySearchController controller(
     transport: world,
     network: () async => network,
     pause: Duration.zero,
+    jitter: Duration.zero,
     clock: () => now,
   ),
 );
@@ -149,7 +150,7 @@ void main() {
       await first.start(RealitySearchPlan.neighbors('8.8.8.37'));
       expect(first.state!.phase, RealitySearchPhase.cancelled);
       final done = first.state!.discoveries.length;
-      expect(done, 3 * 16);
+      expect(done, 3 * 8);
       world.onBatch = null;
       await Future<void>.delayed(Duration.zero);
       final probed = world.probes;
@@ -479,7 +480,7 @@ void main() {
           final c = controller(World(), Settings());
           await open(tester, c);
           expect(find.text('Server neighbours'), findsOneWidget);
-          expect(find.textContaining('253 addresses'), findsOneWidget);
+          expect(find.textContaining('61 addresses'), findsOneWidget);
           final list = find.byType(Scrollable).first;
           final start = find.byKey(const ValueKey('reality-search-start'));
           await tester.scrollUntilVisible(start, 100, scrollable: list);
@@ -512,6 +513,28 @@ void main() {
         });
       }
     }
+
+    testWidgets('neighbours start at the /26 and offer only the /24 besides', (
+      tester,
+    ) async {
+      final c = controller(World(), Settings());
+      await open(tester, c, server: '8.8.8.100');
+      expect(find.textContaining('8.8.8.64/26'), findsOneWidget);
+      expect(find.textContaining('61 addresses'), findsOneWidget);
+      await tester.tap(find.text('Change'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('/26, up to 62 addresses'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('/22'), findsNothing);
+      expect(find.textContaining('/23'), findsNothing);
+      expect(find.textContaining('/25'), findsNothing);
+      await tester.tap(find.text('/24, up to 254 addresses'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Apply'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('8.8.8.0/24'), findsOneWidget);
+      expect(find.textContaining('253 addresses'), findsOneWidget);
+    });
 
     testWidgets('closing the page ends the finalist checks', (tester) async {
       final calls = <String>[];

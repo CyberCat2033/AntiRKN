@@ -75,8 +75,8 @@ void main() {
       });
     }
     test('batch size keeps the worst case inside the worker budget', () {
-      expect(const TlsScanLimits().batchSize, 16);
-      expect(const TlsScanLimits(concurrency: 4).batchSize, 8);
+      expect(const TlsScanLimits().batchSize, 8);
+      expect(const TlsScanLimits(concurrency: 10).batchSize, 16);
       expect(
         const TlsScanLimits(
           concurrency: 2,
@@ -266,7 +266,7 @@ void main() {
       expect(jsonDecode(File('${dir.path}/request.json').readAsStringSync()), {
         'mode': 'tls_scan',
         'targets': [google.toJson()],
-        'concurrency': 10,
+        'concurrency': 4,
         'connectMs': 1500,
         'handshakeMs': 3000,
         'resolve': true,

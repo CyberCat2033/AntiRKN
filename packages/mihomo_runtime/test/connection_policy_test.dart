@@ -51,6 +51,7 @@ class Core implements CoreProbeTransport {
   Core(this.answers);
   final List<CoreTrafficCheck> answers;
   final calls = <bool>[];
+  final downloads = <bool>[];
   final interfaces = <String>[];
   void Function()? after;
   @override
@@ -62,6 +63,7 @@ class Core implements CoreProbeTransport {
     bool download = false,
   }) async {
     calls.add(proxy == null);
+    downloads.add(download);
     interfaces.add(directInterface);
     after?.call();
     return answers.removeAt(0);
@@ -73,7 +75,9 @@ void main() {
   late Core core;
   late CancellationToken token;
   late ConnectionProbeEngine engine;
+  var now = DateTime.utc(2026, 12, 2, 12);
   void setup(List<CoreTrafficCheck> results) {
+    now = DateTime.utc(2026, 12, 2, 12);
     core = Core(results);
     network = Network();
     token = CancellationToken();
@@ -84,6 +88,7 @@ void main() {
         for (var i = 1; i <= 10; i++)
           IpControl('c$i', 'p$i', IpProbeTarget('192.0.2.$i', 443)),
       ],
+      clock: () => now,
     );
   }
 
@@ -109,6 +114,55 @@ void main() {
       setup([bad, good, bad]);
       expect((await check()).status, ConnectionCheckStatus.failed);
       expect(core.calls, [false, true, false]);
+      // Controls that just passed are not probed again in the same check.
+      expect(network.probes, 10);
+    },
+  );
+  test(
+    'controls older than a minute are probed again after a failure',
+    () async {
+      setup([bad, good, bad]);
+      core.after = () => now = now.add(ConnectionProbeEngine.healthyFor);
+      expect((await check()).status, ConnectionCheckStatus.failed);
+      expect(network.probes, 20);
+    },
+  );
+  test('the repeated proxy probe keeps the transfer check', () async {
+    setup([bad, good, bad]);
+    final result = await engine.check({'type': 'vless'}, token, download: true);
+    expect(result.status, ConnectionCheckStatus.failed);
+    expect(core.calls, [false, true, false]);
+    expect(core.downloads, [true, false, true]);
+  });
+  test('passed controls vouch for their network for a minute', () async {
+    setup([good, good, good, good]);
+    await check();
+    expect(network.probes, 10);
+    now = now.add(const Duration(seconds: 59));
+    expect((await check()).status, ConnectionCheckStatus.working);
+    expect(network.probes, 10);
+    now = now.add(const Duration(seconds: 2));
+    await check();
+    expect(network.probes, 20);
+    network.identity = 'mobile-2';
+    await check();
+    expect(network.probes, 30);
+  });
+  test('failed controls are never remembered', () async {
+    setup([good]);
+    network.goodControls = 8;
+    expect((await check()).code, 'control_failed');
+    network.goodControls = 10;
+    expect((await check()).status, ConnectionCheckStatus.working);
+    expect(network.probes, 20);
+  });
+  test(
+    'an unreachable direct destination forgets the passed controls',
+    () async {
+      setup([bad, bad, good]);
+      expect((await check()).code, 'target_unavailable');
+      expect(network.probes, 10);
+      expect((await check()).status, ConnectionCheckStatus.working);
       expect(network.probes, 20);
     },
   );

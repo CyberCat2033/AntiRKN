@@ -47,10 +47,11 @@ final class TlsScanTarget {
   int get hashCode => key.hashCode;
 }
 
-/// Per-address limits of one session; FR-SNI-02 starts at 10 connections.
+/// Per-address limits of one session. Four connections at a time: a burst
+/// of handshakes from a home network to one subnet looks like a scan.
 final class TlsScanLimits {
   const TlsScanLimits({
-    this.concurrency = 10,
+    this.concurrency = 4,
     this.connect = const Duration(milliseconds: 1500),
     this.handshake = const Duration(milliseconds: 3000),
   });

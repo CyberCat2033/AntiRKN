@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -122,6 +123,7 @@ RealityTargetSearch search(
   network: () async => ProbeNetwork(identity?.call() ?? 'wifi-1', 'wifi'),
   limits: const TlsScanLimits(concurrency: 4),
   pause: Duration.zero,
+  jitter: Duration.zero,
   clock: () => now,
 );
 
@@ -407,6 +409,54 @@ void main() {
       });
     });
 
+    test('discovery visits every address once, not in address order', () async {
+      final transport = FakeTransport();
+      await RealityTargetSearch(
+        transport: transport,
+        network: () async => const ProbeNetwork('wifi-1', 'wifi'),
+        pause: Duration.zero,
+        jitter: Duration.zero,
+        clock: () => now,
+        random: Random(7),
+      ).run(plan, CancellationToken(), (_) {});
+      final discovery = [
+        for (var i = 0; i < transport.batches.length; i++)
+          if (!transport.resolves[i]) ...transport.batches[i],
+      ].where((t) => t.sni.isEmpty).map((t) => t.ip.canonical).toList();
+      final ordered = [for (final a in plan.addresses) a.canonical];
+      expect(discovery.toSet(), ordered.toSet());
+      expect(discovery, hasLength(ordered.length));
+      expect(discovery, isNot(ordered));
+      // The default four connections make batches of eight.
+      expect(transport.batches.first, hasLength(8));
+    });
+
+    test('batches wait a pause plus a random part of the jitter', () async {
+      final random = _MaxRandom();
+      final transport = FakeTransport();
+      final watch = Stopwatch()..start();
+      await RealityTargetSearch(
+        transport: transport,
+        network: () async => const ProbeNetwork('wifi-1', 'wifi'),
+        pause: const Duration(milliseconds: 5),
+        jitter: const Duration(milliseconds: 5),
+        clock: () => now,
+        random: random,
+      ).run(
+        RealitySearchPlan.explicit([for (var i = 1; i <= 20; i++) '8.8.8.$i']),
+        CancellationToken(),
+        (_) {},
+      );
+      watch.stop();
+      final waits = transport.batches.length - 1;
+      expect(waits, greaterThan(1));
+      expect(random.bounds.where((b) => b == 5001), hasLength(waits));
+      expect(
+        watch.elapsed,
+        greaterThanOrEqualTo(Duration(milliseconds: 10 * waits)),
+      );
+    });
+
     test('the pair budget is finite', () async {
       final state = await RealityTargetSearch(
         transport: FakeTransport(),
@@ -414,6 +464,7 @@ void main() {
         limits: const TlsScanLimits(concurrency: 4),
         maxPairs: 1,
         pause: Duration.zero,
+        jitter: Duration.zero,
         clock: () => now,
       ).run(plan, CancellationToken(), (_) {});
       expect(state.pairs.keys, ['8.8.8.10|443|alpha.example']);
@@ -439,7 +490,13 @@ void main() {
         ).run(plan, CancellationToken(), (_) {}, checkpoint: checkpoint);
         expect(resumed.phase, RealitySearchPhase.done);
         expect(resumed.discoveries.length, 40);
-        expect(second.batches.first.first.ip.canonical, '8.8.8.17');
+        // Only addresses the first run did not reach are probed again.
+        expect(
+          second.batches.first
+              .map((t) => t.ip)
+              .where(stopped.discoveries.containsKey),
+          isEmpty,
+        );
         expect(resumed.startedAt, stopped.startedAt);
         expect(
           resumed.candidates(now).map((c) => (c.target.key, c.score)),
@@ -571,6 +628,7 @@ void main() {
           directSource: '192.168.1.5',
         ),
         pause: Duration.zero,
+        jitter: Duration.zero,
       ).run(
         RealitySearchPlan.explicit(['8.8.8.10']),
         CancellationToken(),
@@ -600,4 +658,19 @@ final class _Recording implements TlsScanTransport {
       probes: [for (final t in targets) world(t)],
     );
   }
+}
+
+/// Always draws the largest value, recording each bound it was given.
+final class _MaxRandom implements Random {
+  final bounds = <int>[];
+  @override
+  int nextInt(int max) {
+    bounds.add(max);
+    return max - 1;
+  }
+
+  @override
+  bool nextBool() => true;
+  @override
+  double nextDouble() => 0;
 }

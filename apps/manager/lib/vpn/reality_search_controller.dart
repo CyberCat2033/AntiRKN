@@ -29,13 +29,17 @@ String realityVerifiedAddress(RealityCandidate c) =>
     : '${c.target.ip.canonical}:${c.target.port}';
 
 /// Typical length of a search: most closed addresses answer at once, about
-/// four in ten wait for the connect timeout.
-Duration realitySearchEstimate(int addresses, TlsScanLimits limits) {
+/// four in ten wait for the connect timeout; batches wait out their pause.
+Duration realitySearchEstimate(int addresses, RealityTargetSearch search) {
+  final limits = search.limits;
   final perAddress =
       limits.connect.inMilliseconds * .4 + 300 * .6; // ms, observed mix
+  final batches = (addresses / limits.batchSize.clamp(1, 1 << 16)).ceil();
+  final pause = (search.pause + search.jitter ~/ 2).inMilliseconds;
   final ms =
       addresses * perAddress / limits.concurrency +
       48 * 300 / limits.concurrency +
+      batches * pause +
       2000;
   return Duration(milliseconds: ms.round());
 }

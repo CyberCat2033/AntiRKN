@@ -120,10 +120,21 @@ class RealityTargetPage extends StatefulWidget {
   State<RealityTargetPage> createState() => _RealityTargetPageState();
 }
 
+/// Neighbour ranges offered for a search (owner's choice, 2026-12-02): the
+/// smallest first and by default, the /24 only on request.
+const _prefixes = [26, 24];
+
+/// The IPv4 network of [server] in /[prefix], as `a.b.c.d/prefix`.
+String _subnet(IpAddress server, int prefix) {
+  final mask = ~((1 << (32 - prefix)) - 1) & 0xffffffff;
+  final n = server.bytes.fold<int>(0, (v, b) => v << 8 | b) & mask;
+  return '${n >> 24 & 255}.${n >> 16 & 255}.${n >> 8 & 255}.${n & 255}/$prefix';
+}
+
 class _RealityTargetPageState extends State<RealityTargetPage> {
   RealitySearchController get c => widget.controller;
   late _Source source = _neighborsPossible ? _Source.neighbors : _Source.own;
-  int prefix = 24;
+  int prefix = _prefixes.first;
   String own = '';
   RealityCandidate? selected;
 
@@ -278,7 +289,7 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
                   value: nextPrefix,
                   label: l.realitySearchRange,
                   options: [
-                    for (final p in [24, 23, 22, 25, 26])
+                    for (final p in _prefixes)
                       (p, l.realitySearchPrefix(p, (1 << (32 - p)) - 2)),
                   ],
                   onChanged: (v) => setDialog(() => nextPrefix = v),
@@ -337,17 +348,10 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
     final subtitle = p == null
         ? l.realitySearchNoAddresses
         : [
-            if (source == _Source.neighbors)
-              '${p.server!.canonical}/$prefix'.replaceFirst(
-                RegExp(r'\.\d+/'),
-                '.0/',
-              ),
+            if (source == _Source.neighbors) _subnet(p.server!, prefix),
             l.realitySearchAddresses(p.addresses.length),
             l.realitySearchAbout(
-              realitySearchEstimate(
-                p.addresses.length,
-                c.search.limits,
-              ).inSeconds,
+              realitySearchEstimate(p.addresses.length, c.search).inSeconds,
             ),
           ].join(' · ');
     return Card.filled(
