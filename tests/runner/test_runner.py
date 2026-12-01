@@ -301,6 +301,30 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(blocked.result(timeout=2)['code'], 'busy')
 
 
+    def test_reality_scan_waits_only_for_another_scan(self):
+        import connectivity_probe as probes
+        scan = dict(version=1, action='reality_scan', id='b' * 32, target='example.com:443', sni='example.com')
+        def request(value):
+            store = Store(self.directory)
+            try: return store.request(value)
+            finally: store.close()
+        with patch('runner.panel_call', return_value=dict(tls13=True, h2=True)), \
+                concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            # A probe lease or an Xray check holds the operation lock: a scan
+            # no longer waits for it and answers probe_busy.
+            with probes.operation_lock(self.store):
+                answer = pool.submit(request, scan).result(timeout=2)
+                self.assertEqual((answer['code'], answer['realityScan']), ('ok', dict(tls13=True, h2=True)))
+            # A running scan holds every other RPC back no more.
+            with probes.scan_lock(self.store):
+                self.assertEqual(pool.submit(request, submit(5)).result(timeout=5)['code'], 'ok')
+                waiting = pool.submit(request, scan)
+                with self.assertRaises(concurrent.futures.TimeoutError):
+                    waiting.result(timeout=0.2)
+            self.assertEqual(waiting.result(timeout=2)['code'], 'ok')
+            with probes.scan_lock(self.store), patch.object(probes.scan_lock, '__defaults__', (0.2,)):
+                self.assertEqual(pool.submit(request, scan).result(timeout=2)['code'], 'probe_busy')
+
     def test_two_devices_retry_same_id_create_one_job_and_one_event(self):
         def request(_):
             store = Store(self.directory)

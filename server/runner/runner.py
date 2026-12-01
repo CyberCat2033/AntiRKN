@@ -95,6 +95,7 @@ parse_payload = _Lazy('vless', 'parse_payload')
 vless_plan = _Lazy('vless', 'plan')
 vless_state = _Lazy('vless', 'state')
 panel_for = _Lazy('vless', 'panel_for')
+panel_call = _Lazy('vless', 'panel_call')
 ComponentUpgradeJob = _Lazy('component_upgrade', 'ComponentUpgradeJob')
 component_upgrade_plan = _Lazy('component_upgrade', 'plan')
 
@@ -530,6 +531,14 @@ class Store:
             return self._request(request)
         import connectivity_probe as probes
         import xray_transaction as upgrade
+        # A scan is a slow read-only panel call; it never changes what the
+        # operation lock guards, so it waits only for another scan.
+        if request.get('action') == 'reality_scan':
+            try:
+                with probes.scan_lock(self):
+                    return self._request(request)
+            except probes.ProbeError as error:
+                return self.response(error.code)
         try:
             with probes.operation_lock(self):
                 action=request.get('action')
@@ -678,7 +687,7 @@ class Store:
             except (OSError, ValueError, subprocess.SubprocessError):
                 return self.response('apt_failed')
         if action == 'reality_scan':
-            result = panel_for(self, req['id']).call('/panel/api/server/scanRealityTarget',
+            result = panel_call(self, req['id'], '/panel/api/server/scanRealityTarget',
                 dict(target=req['target'], sni=req['sni'], xver='0', allowPrivate='false'), form=True)
             return {**self.response('ok'), 'realityScan': result}
         if action == 'panel_cli':

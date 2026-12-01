@@ -21,6 +21,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlsplit
 
 from panel import KEY, PANEL, PanelError, PanelInstaller, access_for, atomic_file, command, restore_backup, safe_file
+import panel_api
 from panel_api import PanelApi
 from sysutil import port_available
 from vless_contract import validate_schema
@@ -190,12 +191,100 @@ def accept_versions(panel_id, access, observed, persist):
         atomic_file(version_file, json.dumps({**recorded, 'id': panel_id, **observed}).encode())
 
 
+SESSION_TTL = 1800  # Seconds a stored panel session is reused by later RPCs.
+
+
+def _session_path(store, panel_id):
+    name = hashlib.sha256(panel_id.encode()).hexdigest()[:32]
+    return store.directory / 'panel-sessions' / (name + '.json')
+
+
+def _session_identity(identity):
+    # The credentials are part of the identity; only their digest is stored.
+    return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+
+
+def resume_session(store, panel_id, identity, api):
+    """Continue the session a previous RPC stored for this panel and these
+    credentials. Each RPC is its own process: without this every one of them
+    logged in again, and 3x-ui answers a burst of logins with 429.
+
+    Only a real PanelApi carries cookies; an unusable record is ignored."""
+    if not isinstance(api, panel_api.PanelApi):
+        return False
+    path = _session_path(store, panel_id)
+    try:
+        safe_file(path, 65536)
+        saved = json.loads(path.read_text())
+        if not 0 <= time.time() - saved['saved'] < SESSION_TTL:
+            path.unlink()  # An old bearer cookie does not stay on disk.
+            return False
+        if saved['identity'] != _session_identity(identity):
+            return False
+        api.resume_session(saved['session'])
+        api.resumed = True
+        return True
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, PanelError):
+        return False
+
+
+def remember_session(store, panel_id, identity, api):
+    """Store a fresh login for later RPCs: a cache, not a panel record, so
+    read-only RPCs write it too. Best effort: a failure only costs a login."""
+    if not isinstance(api, panel_api.PanelApi):
+        return
+    path = _session_path(store, panel_id)
+    try:
+        path.parent.mkdir(mode=0o700, exist_ok=True)
+        if path.parent.is_symlink():
+            return
+        atomic_file(path, json.dumps(dict(identity=_session_identity(identity), saved=time.time(),
+                                          session=api.export_session())).encode())
+    except (OSError, ValueError):
+        pass
+
+
+def forget_session(store, panel_id, api):
+    """Drop the stored session the panel refused, unless another process
+    has meanwhile stored a newer one (each session has its own CSRF token)."""
+    path = _session_path(store, panel_id)
+    try:
+        safe_file(path, 65536)
+        if json.loads(path.read_text())['session']['csrf'] == getattr(api, 'csrf', None):
+            path.unlink()
+    except (OSError, ValueError, TypeError, KeyError, PanelError):
+        pass
+
+
+def stale_session(error):
+    """3x-ui no longer knows the session (401/403/404), or it answered with
+    its login page instead of JSON."""
+    if isinstance(error, HTTPError):
+        return error.code in (401, 403, 404)
+    return isinstance(error, json.JSONDecodeError)
+
+
+def panel_call(store, panel_id, path, data=None, *, form=False):
+    """One call from an RPC. A stored session the panel dropped after the
+    status check of panel_for costs one new login, not a failed RPC."""
+    api = panel_for(store, panel_id)
+    try:
+        return api.call(path, data, form=form)
+    except (HTTPError, ValueError) as error:
+        if not stale_session(error) or not getattr(api, 'resumed', False):
+            raise
+    forget_session(store, panel_id, api)
+    store._panel_sessions.pop(panel_id, None)
+    return panel_for(store, panel_id, _retry=False).call(path, data, form=form)
+
+
 def panel_for(store, panel_id, _retry=True, persist=None):
     """A logged-in, version-checked session for the panel.
 
-    The session is reused per store. persist=None records a changed panel
-    version only inside a job (store.current is set by the worker): plan and
-    state RPCs are read-only and never write files."""
+    The session is reused per store and, through resume_session, by later
+    RPC processes. persist=None records a changed panel version only inside
+    a job (store.current is set by the worker): plan and state RPCs never
+    write panel records."""
     if persist is None:
         persist = getattr(store, 'current', None) is not None
     access = access_for_panel(store, panel_id)
@@ -209,7 +298,10 @@ def panel_for(store, panel_id, _retry=True, persist=None):
     if api is None:
         api = PanelApi(access['port'], access.get('basePath', '/'), tls=access.get('tls', False),
             certificate=access.get('certificate'), host=access.get('host', '127.0.0.1'))
-        api.login(access['username'], access['password'])
+        using_cached = _retry and resume_session(store, panel_id, identity, api)
+        if not using_cached:
+            api.login(access['username'], access['password'])
+            remember_session(store, panel_id, identity, api)
         sessions[panel_id] = (identity, api)
     # During an API-triggered core restart the status cache briefly omits the
     # Xray version. A missing value is pending, not evidence of another binary.
@@ -217,10 +309,11 @@ def panel_for(store, panel_id, _retry=True, persist=None):
     while time.monotonic() < deadline:
         try:
             status = api.call('/panel/api/server/status')
-        except HTTPError as error:
-            if error.code not in (401, 403, 404) or not using_cached or not _retry:
+        except (HTTPError, ValueError) as error:
+            if not stale_session(error) or not using_cached or not _retry:
                 raise
             sessions.pop(panel_id, None)
+            forget_session(store, panel_id, api)
             return panel_for(store, panel_id, _retry=False, persist=persist)
         if isinstance(status, dict) and isinstance(status.get('xray'), dict):
             observed = {k: v for k, v in (('panelVersion', status.get('panelVersion')),

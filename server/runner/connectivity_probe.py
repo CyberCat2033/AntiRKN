@@ -73,9 +73,20 @@ def directory(store):
     return path
 
 
-@contextmanager
 def operation_lock(store, timeout=10):
-    fd = os.open(directory(store) / 'lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    return _exclusive(directory(store) / 'lock', timeout)
+
+
+def scan_lock(store, timeout=40):
+    """REALITY target scans only exclude each other. One holds its panel call
+    for up to ~35 s; under operation_lock it made every other RPC answer
+    probe_busy. The timeout lets a second scan wait out one running scan."""
+    return _exclusive(directory(store) / 'reality-scan.lock', timeout)
+
+
+@contextmanager
+def _exclusive(path, timeout):
+    fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     deadline = time.monotonic() + timeout
     acquired = False
     try:

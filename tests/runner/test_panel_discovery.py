@@ -91,7 +91,7 @@ class RealityScanTests(unittest.TestCase):
             result = dict(feasible=True, tls13=True, h2=True, x25519=True, certValid=True, host='example.com')
             api.call.return_value = result
             try:
-                with patch('runner.panel_for', return_value=api):
+                with patch('vless.panel_for', return_value=api):
                     response = store.request(dict(version=1, action='reality_scan', id='a'*32, target='example.com:443', sni='example.com'))
                 self.assertEqual(response['realityScan'], result)
                 api.call.assert_called_once_with('/panel/api/server/scanRealityTarget', dict(target='example.com:443', sni='example.com', xver='0', allowPrivate='false'), form=True)

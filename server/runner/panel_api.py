@@ -112,6 +112,11 @@ def pinned_handler(context, pin):
     return Handler(context=context)
 
 
+COOKIE_FIELDS = ('version', 'name', 'value', 'port', 'port_specified', 'domain', 'domain_specified',
+                 'domain_initial_dot', 'path', 'path_specified', 'secure', 'expires', 'discard',
+                 'comment', 'comment_url')
+
+
 class PanelApi:
     def __init__(self, port, base_path='/', *, tls=False, certificate=None, host='127.0.0.1'):
         base_path = normalize_base_path(base_path)
@@ -142,10 +147,11 @@ class PanelApi:
                 context = ssl.create_default_context()
                 context.check_hostname = False
                 handlers.append(urllib.request.HTTPSHandler(context=context))
+        self.jar = http.cookiejar.CookieJar()
         self.client = urllib.request.build_opener(
             *handlers,
             urllib.request.ProxyHandler({}),
-            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+            urllib.request.HTTPCookieProcessor(self.jar))
         self.csrf = None
 
     @classmethod
@@ -155,6 +161,26 @@ class PanelApi:
             certificate=access.get('certificate'), host=access.get('host', '127.0.0.1'))
         api.login(access['username'], access['password'])
         return api
+
+    def export_session(self):
+        """The logged-in session (cookies and CSRF token) for a later process."""
+        cookies = [dict({key: getattr(cookie, key) for key in COOKIE_FIELDS},
+                        rest=dict(getattr(cookie, '_rest', {})), rfc2109=cookie.rfc2109)
+                   for cookie in self.jar]
+        if not cookies or not isinstance(self.csrf, str):
+            raise ValueError('panel_session')
+        return dict(cookies=cookies, csrf=self.csrf)
+
+    def resume_session(self, session):
+        """Continue a session from export_session instead of logging in."""
+        cookies, csrf = session['cookies'], session['csrf']
+        if not isinstance(cookies, list) or not cookies or not isinstance(csrf, str):
+            raise ValueError('panel_session')
+        for item in cookies:
+            self.jar.set_cookie(http.cookiejar.Cookie(
+                **{key: item[key] for key in COOKIE_FIELDS},
+                rest=dict(item['rest']), rfc2109=bool(item['rfc2109'])))
+        self.csrf = csrf
 
     def call(self, path, data=None, *, form=False):
         headers = {'Connection': 'close', 'Origin': self.origin}
@@ -169,7 +195,7 @@ class PanelApi:
         if len(raw) > 4194304:
             raise ValueError('panel_api_failed')
         result = json.loads(raw)
-        if result.get('success') is not True:
+        if not isinstance(result, dict) or result.get('success') is not True:
             raise ValueError('panel_api_failed')
         return result.get('obj')
 
