@@ -2,9 +2,9 @@
 import copy
 import json
 from pathlib import Path
-import socket
 from panel import PANEL, atomic_file, command, safe_file
-from vless import VlessError, canonical, digest, normal, panel_for, subset
+from sysutil import port_available
+from vless import VlessError, _wild, canonical, digest, normal, panel_for, subset
 
 
 def object_field(value):
@@ -90,13 +90,11 @@ def preflight(store, panel_id, p, rows=None, api=None):
     if p.get('observedHash') != digest(normal(current)):
         raise VlessError('vless_conflict')
     desired = wanted(current, p.get('patch'))
-    if desired['enable'] and (desired['port'], desired['listen'], desired['enable']) != (current['port'], current['listen'], current['enable']):
+    if desired['enable'] and (desired['port'], _wild(desired['listen']), desired['enable']) != (current.get('port'), _wild(current.get('listen')), current.get('enable')):
         if any(r['id'] != current['id'] and r.get('enable') and r['port'] == desired['port'] for r in rows):
             raise VlessError('vless_port_busy')
-        try:
-            with socket.socket(socket.AF_INET6 if ':' in desired['listen'] else socket.AF_INET) as sock:
-                sock.bind((desired['listen'] or '0.0.0.0', desired['port']))
-        except OSError: raise VlessError('vless_port_busy')
+        if not port_available(_wild(desired['listen']), desired['port']):
+            raise VlessError('vless_port_busy')
     # Native config validation includes TLS files/REALITY and all retained client settings.
     config = {k: desired[k] for k in ('listen', 'port', 'protocol')}
     for key in ('settings', 'streamSettings', 'sniffing'):

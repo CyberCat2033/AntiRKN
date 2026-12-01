@@ -435,6 +435,72 @@ class VlessTests(VlessCase):
         p2=copy.deepcopy(p);p2['resources'][0].update(enabled=False,deleted=True);p2['resources'].append(new)
         with self.assertRaises(VlessError) as ctx:plan(self.store,dict(id=p2['panelId'],payload=json.dumps(p2)))
         self.assertEqual(str(ctx.exception),'vless_port_busy')
+
+    def test_plan_allows_transport_change_on_same_port_when_panel_reports_empty_listen(self):
+        import socket
+        # 3x-ui stores and returns '' or None for wildcard 0.0.0.0 on add/list,
+        # while Xray actively holds the port in LISTEN state.
+        orig_call = self.api.call
+        for index, stored_listen in enumerate(('', None, '0.0.0.0'), 1):
+            with self.subTest(stored_listen=stored_listen):
+                with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+                    probe.bind(('0.0.0.0', 0))
+                    port = probe.getsockname()[1]
+                self.api.rows = []
+                def api_call(path, data=None, _stored=stored_listen):
+                    res = orig_call(path, data)
+                    if path.endswith('/add'):
+                        self.api.rows[-1]['listen'] = _stored
+                    return res
+                p = payload()
+                p['resources'] = [dict(spec(index, 'raw'), listen='0.0.0.0', port=port, externalPort=port)]
+                with patch.object(self.api, 'call', side_effect=api_call):
+                    req = self.submit(p, index)
+                    self.assertEqual(self.finish(req)['status'], 'succeeded')
+                    self.assertEqual(self.api.rows[0]['listen'], stored_listen)
+                    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+                        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                        listener.bind(('0.0.0.0', port))
+                        listener.listen(1)
+                        p2 = copy.deepcopy(p)
+                        p2['resources'][0]['transport'] = 'xhttp'
+                        preview = plan(self.store, dict(id=p2['panelId'], payload=json.dumps(p2)))
+                        self.assertIn('fingerprint', preview)
+
+    def test_plan_allows_port_in_time_wait_but_rejects_active_listener(self):
+        import socket
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            listener.bind(('127.0.0.1', 0))
+            port_tw = listener.getsockname()[1]
+            listener.listen(1)
+            with socket.create_connection(('127.0.0.1', port_tw)) as client:
+                conn, _ = listener.accept()
+                conn.close()
+                self.assertEqual(client.recv(1), b'')
+        # Confirm port_tw is genuinely in TIME_WAIT (plain bind without SO_REUSEADDR fails).
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as plain:
+            with self.assertRaises(OSError):
+                plain.bind(('127.0.0.1', port_tw))
+        p = payload()
+        p['resources'] = [dict(spec(1, 'raw'), listen='127.0.0.1', port=23415, externalPort=23415)]
+        req = self.submit(p)
+        self.assertEqual(self.finish(req)['status'], 'succeeded')
+        p2 = copy.deepcopy(p)
+        p2['resources'][0].update(port=port_tw, externalPort=port_tw)
+        preview = plan(self.store, dict(id=p2['panelId'], payload=json.dumps(p2)))
+        self.assertIn('fingerprint', preview)
+
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as active:
+            active.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            active.bind(('127.0.0.1', 0))
+            port_busy = active.getsockname()[1]
+            active.listen(1)
+            p3 = copy.deepcopy(p)
+            p3['resources'][0].update(port=port_busy, externalPort=port_busy)
+            with self.assertRaises(VlessError) as ctx:
+                plan(self.store, dict(id=p3['panelId'], payload=json.dumps(p3)))
+            self.assertEqual(str(ctx.exception), 'vless_port_busy')
     def test_tls_hostname_mismatch_blocks_before_any_mutation(self):
         p=payload();p['resources'][0].update(transport='xhttp',security='tls',certificate='/fixture.crt',certificateKey='/fixture.key')
         with patch('vless.command',return_value=b'Hostname example.com does NOT match certificate\n'):

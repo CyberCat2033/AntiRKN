@@ -211,8 +211,27 @@ class ConnectionChecks extends ChangeNotifier {
       );
     }
     if (observed['workspaceId'] !=
-            owner.workspace.resourceWorkspaceId(key.target) ||
-        canonicalJson(observed['spec']) != canonicalJson(wanted)) {
+        owner.workspace.resourceWorkspaceId(key.target)) {
+      return const InboundReadinessResult(
+        InboundReadinessState.unconfirmedReadback,
+        'vpn_conflict',
+      );
+    }
+    if (canonicalJson(observed['spec']) != canonicalJson(wanted)) {
+      final issue = owner.prepareError(key.target);
+      if (issue != null &&
+          !const {
+            'vpn_conflict',
+            'vless_conflict',
+            'awg_conflict',
+            'tt_conflict',
+            'vpn_adoption_conflict',
+          }.contains(issue)) {
+        return InboundReadinessResult(
+          InboundReadinessState.connectivityFailed,
+          issue,
+        );
+      }
       return const InboundReadinessResult(
         InboundReadinessState.unconfirmedReadback,
         'vpn_conflict',

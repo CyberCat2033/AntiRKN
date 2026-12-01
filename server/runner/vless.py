@@ -14,7 +14,6 @@ import json
 import os
 from pathlib import Path
 import re
-import socket
 import subprocess
 import time
 import uuid
@@ -23,6 +22,7 @@ from urllib.parse import urlsplit
 
 from panel import KEY, PANEL, PanelError, PanelInstaller, access_for, atomic_file, command, restore_backup, safe_file
 from panel_api import PanelApi
+from sysutil import port_available
 from vless_contract import validate_schema
 
 
@@ -669,11 +669,9 @@ def preflight(store, payload, api, rows=None):
                 raise VlessError('vless_port_busy')
         freed = any(row.get('enable') and row.get('port') == port and ((row.get('listen') or '') in ('', '0.0.0.0', '::') or
                     address in ('0.0.0.0', '::') or row.get('listen') == address) for row in removing)
-        if (current is None or not current.get('enable') or (current.get('listen'), current.get('port')) != (address, port)) and not freed:
-            try:
-                with socket.socket(socket.AF_INET6 if ':' in address else socket.AF_INET, socket.SOCK_STREAM) as sock:
-                    sock.bind((address, port))
-            except OSError: raise VlessError('vless_port_busy')
+        if (current is None or not current.get('enable') or (_wild(current.get('listen')), current.get('port')) != (_wild(address), port)) and not freed:
+            if not port_available(_wild(address), port):
+                raise VlessError('vless_port_busy')
     for r in active:
         if r['security'] == 'tls':
             matched = command(['/usr/bin/openssl','x509','-in',r['certificate'],'-noout','-checkhost',r['sni']])

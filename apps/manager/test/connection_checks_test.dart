@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:antirkn_manager/l10n/app_localizations.dart';
+import 'package:antirkn_manager/vpn/connection_checks.dart';
 import 'package:antirkn_manager/vpn/connection_check_view.dart';
 import 'package:antirkn_manager/vpn/vpn_controller.dart';
 import 'package:flutter/material.dart';
@@ -814,4 +815,126 @@ void main() {
       expect(c.connections.result(key)?.code, 'busy');
     },
   );
+
+  test(
+    'failed prepare sets prepareError and avoids false vpn_conflict',
+    () async {
+      final store = f.MemoryVpn();
+      final remote = _PlanCodeRemote(store);
+      final c = create(store, remote, Probe(), 'one');
+      addTearDown(c.dispose);
+      final original = f.inbound('one', '1' * 32);
+      final key = (target: 'one', resource: original.id);
+      await c.load();
+      await c.saveUser(VpnUser(id: f.alice, login: 'alice', name: 'Alice'));
+      await c.saveInbound(original);
+      await c.prepareAndApply(serverIds: {'one'});
+      expect(
+        c.connections.evaluateReadiness(key).state,
+        InboundReadinessState.ready,
+      );
+
+      // Edit inbound locally and fail vless_plan with vless_port_busy.
+      remote.planErrorCode = 'vless_port_busy';
+      final edited = VlessInbound(
+        serverId: 'one',
+        spec: {...original.spec, 'transport': 'xhttp'},
+      );
+      await c.saveInbound(edited);
+      await c.prepareAndApply(serverIds: {'one'});
+      expect(c.error, 'vless_port_busy');
+
+      final busyReadiness = c.connections.evaluateReadiness(key);
+      expect(busyReadiness.state, InboundReadinessState.connectivityFailed);
+      expect(busyReadiness.diagnosticReason, 'vless_port_busy');
+
+      // Genuine conflict from prepare (vless_conflict) stays vpn_conflict.
+      remote.planErrorCode = 'vless_conflict';
+      await c.prepareAndApply(serverIds: {'one'});
+      final conflictReadiness = c.connections.evaluateReadiness(key);
+      expect(
+        conflictReadiness.state,
+        InboundReadinessState.unconfirmedReadback,
+      );
+      expect(conflictReadiness.diagnosticReason, 'vpn_conflict');
+
+      // Refresh clears prepareError; remaining drift still reports vpn_conflict.
+      await c.refreshServer('one');
+      final driftReadiness = c.connections.evaluateReadiness(key);
+      expect(driftReadiness.state, InboundReadinessState.unconfirmedReadback);
+      expect(driftReadiness.diagnosticReason, 'vpn_conflict');
+    },
+  );
+
+  testWidgets(
+    'ConnectionCheckView renders prepare error instead of false vpn_conflict',
+    (tester) async {
+      late VpnController c;
+      final original = f.inbound('one', '1' * 32);
+      final key = (target: 'one', resource: original.id);
+      await tester.runAsync(() async {
+        final store = f.MemoryVpn();
+        final remote = _PlanCodeRemote(store);
+        c = create(store, remote, Probe(), 'one');
+        addTearDown(c.dispose);
+        c.connections.setForeground(false);
+        await c.load();
+        await c.saveUser(VpnUser(id: f.alice, login: 'alice', name: 'Alice'));
+        await c.saveInbound(original);
+        await c.prepareAndApply(serverIds: {'one'});
+        remote.planErrorCode = 'vless_port_busy';
+        await c.saveInbound(
+          VlessInbound(
+            serverId: 'one',
+            spec: {...original.spec, 'transport': 'xhttp'},
+          ),
+        );
+        await c.prepareAndApply(serverIds: {'one'});
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ru'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(
+            body: ConnectionCheckView(
+              controller: c,
+              target: key,
+              onEdit: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Адрес или порт прослушивания недоступен либо конфликтует с другим inbound.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Конфигурация сервера изменилась. Обновите сведения и разберите конфликт перед повторным применением.',
+        ),
+        findsNothing,
+      );
+    },
+  );
+}
+
+class _PlanCodeRemote extends DiagnosticRemote {
+  _PlanCodeRemote(f.MemoryVpn store)
+    : super(store, const {'closed': true, 'stable': true});
+  String? planErrorCode;
+  @override
+  Future<RunnerResponse> request(
+    RunnerRequest request,
+    CancellationToken token, {
+    String? sudoPassword,
+  }) async {
+    if (request.json['action'] == 'vless_plan' && planErrorCode != null) {
+      return RunnerResponse.fromJson({...response(), 'code': planErrorCode});
+    }
+    return super.request(request, token, sudoPassword: sudoPassword);
+  }
 }

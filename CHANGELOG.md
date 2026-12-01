@@ -24,6 +24,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Editing a VLESS inbound to change its transport on the same port (or moving it back to a recently freed port) no longer fails with a false "address or port unavailable" error when 3x-ui returns an empty listen address for `0.0.0.0` or client connections remain in `TIME_WAIT`; a failed plan check also no longer shows a false "Server configuration has changed" conflict on the inbound card. Server runner v103.
 - The AmneziaWG connection check works again: the server could not give it temporary diagnostic access and answered with an error. Server runner v102.
 - After restarting the server from the Ubuntu card in "Updates", the "Restart server" button no longer stays on the card until the next check: it goes away as soon as the server is back.
 - While the server applies a change to a VLESS inbound, an AmneziaWG interface or a TrustTunnel endpoint, a separate strip with a status, a "0 / 3" counter and a cancel button no longer appears under the list for a couple of seconds. The job's progress, its current step and "Cancel server job" are now shown by the same "Applying changes…" banner at the top of the page, which no longer disappears when the request becomes a job.

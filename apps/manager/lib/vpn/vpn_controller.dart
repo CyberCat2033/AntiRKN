@@ -516,6 +516,18 @@ class VpnController extends ChangeNotifier {
 
   set busy(bool value) => _busy = value;
   String? error;
+  final Map<String, String> _prepareErrors = {};
+  String? prepareError(String target) => _prepareErrors[target];
+
+  static String _errorCodeOf(Object e) => switch (e) {
+    SyncMergeFailure() => 'sync_conflict',
+    VaultFailure(:final issue) =>
+      issue == VaultIssue.busy ? 'vpn_storage_conflict' : 'vpn_storage',
+    FormatException(:final message) => message,
+    SshFailure() => 'vpn_connection',
+    RunnerFailure() => 'vpn_runner',
+    _ => 'vpn_failed',
+  };
 
   /// Blocks publication of retained profiles after a failed server check.
   String? get serverSyncIssue => _serverSyncIssue;
@@ -621,7 +633,10 @@ class VpnController extends ChangeNotifier {
     busy = true;
     // A background run must not erase an error the person has not seen yet,
     // nor must a [keepError] run: one the app starts itself, not the person.
-    if (!background && !keepError) error = null;
+    if (!background && !keepError) {
+      error = null;
+      _prepareErrors.clear();
+    }
     final token = CancellationToken();
     _token = token;
     if (!background) _notify();
@@ -702,6 +717,7 @@ class VpnController extends ChangeNotifier {
         : null;
     observedJobs.clear();
     observationErrors.clear();
+    _prepareErrors.clear();
     final saved = await repository.readVpn();
     token.check();
     revision = saved.revision;
@@ -1493,6 +1509,7 @@ class VpnController extends ChangeNotifier {
       _observedConnections.remove(id);
       _autoSent.remove(id);
       _sendIssues.remove(id);
+      _prepareErrors.remove(id);
     }
   }
 
@@ -1648,53 +1665,65 @@ class VpnController extends ChangeNotifier {
       cancellation: token,
     );
     final plansList = await _mapServersBounded(selected, (id) async {
-      token.check();
-      final connection = remote(id);
-      if (connection == null) {
-        syncDiag(
-          'vpn_prepare target=$id no_remote issue=${remoteIssue?.call(id)}',
-        );
-      }
-      final previous = workspace.servers[id];
-      if (observesOperation(id)) {
-        if (!observedJobs.containsKey(id) && connection != null) {
-          await _observeOperation(id, token);
+      _prepareErrors.remove(id);
+      try {
+        token.check();
+        final connection = remote(id);
+        if (connection == null) {
+          syncDiag(
+            'vpn_prepare target=$id no_remote issue=${remoteIssue?.call(id)}',
+          );
         }
-        if (currentJob(id)?.terminal == false) {
+        final previous = workspace.servers[id];
+        if (observesOperation(id)) {
+          if (!observedJobs.containsKey(id) && connection != null) {
+            await _observeOperation(id, token);
+          }
+          if (currentJob(id)?.terminal == false) {
+            throw const FormatException('vpn_busy');
+          }
+        } else if (_isTargetBusy(previous)) {
           throw const FormatException('vpn_busy');
         }
-      } else if (_isTargetBusy(previous)) {
-        throw const FormatException('vpn_busy');
-      }
-      final panelId = (isAwgTarget(id) || isTtTarget(id))
-          ? workspace.resourceWorkspaceId(id)
-          : connection?.panelId ?? previous?['panelId'] as String?;
-      if (panelId == null) {
-        syncDiag('vpn_prepare target=$id panel_missing');
-        throw const FormatException('vpn_panel_required');
-      }
-      final payload = workspace.desired(id, panelId);
-      if (connection == null || hasPendingRevocation(vpnServerId(id))) {
+        final panelId = (isAwgTarget(id) || isTtTarget(id))
+            ? workspace.resourceWorkspaceId(id)
+            : connection?.panelId ?? previous?['panelId'] as String?;
+        if (panelId == null) {
+          syncDiag('vpn_prepare target=$id panel_missing');
+          throw const FormatException('vpn_panel_required');
+        }
+        final payload = workspace.desired(id, panelId);
+        if (connection == null || hasPendingRevocation(vpnServerId(id))) {
+          return VpnPlan(
+            id,
+            payload,
+            connection?.identity ?? previous?['identity'] as String?,
+            null,
+          );
+        }
+        if (previous?['identity'] != null &&
+            previous?['identity'] != connection.identity) {
+          throw const FormatException('vpn_identity');
+        }
+        final response = await _request(
+          connection,
+          _planRequest(id, panelId, payload),
+          token,
+        );
+        if (_preview(response, id) == null) {
+          throw const FormatException('vpn_failed');
+        }
         return VpnPlan(
           id,
           payload,
-          connection?.identity ?? previous?['identity'] as String?,
-          null,
+          connection.identity,
+          _preview(response, id),
         );
+      } catch (e) {
+        if (e is SshFailure && e.issue == SshIssue.cancelled) rethrow;
+        _prepareErrors[id] = _errorCodeOf(e);
+        rethrow;
       }
-      if (previous?['identity'] != null &&
-          previous?['identity'] != connection.identity) {
-        throw const FormatException('vpn_identity');
-      }
-      final response = await _request(
-        connection,
-        _planRequest(id, panelId, payload),
-        token,
-      );
-      if (_preview(response, id) == null) {
-        throw const FormatException('vpn_failed');
-      }
-      return VpnPlan(id, payload, connection.identity, _preview(response, id));
     }, cancellation: token);
     plans = plansList;
   }
@@ -1722,6 +1751,7 @@ class VpnController extends ChangeNotifier {
     }
     final records = {...workspace.servers};
     for (final plan in plans) {
+      _prepareErrors.remove(plan.serverId);
       if (canonicalJson(plan.payload) !=
           canonicalJson(
             workspace.desired(plan.serverId, plan.payload['panelId'] as String),
@@ -2265,6 +2295,7 @@ class VpnController extends ChangeNotifier {
       observationErrors.remove(id);
       _observedConnections.remove(id);
       _autoSent.remove(id);
+      _prepareErrors.remove(id);
       changed = true;
     }
     bool stale(MapEntry e) =>

@@ -136,3 +136,47 @@ class ObservedTests(unittest.TestCase):
         self.assertEqual(opts['reuse-settings']['max-connections'], 3)
         self.assertEqual(opts['x-padding-bytes'], '100-1000')
         self.assertNotIn('sc-max-each-post-bytes', opts)
+
+    def test_preflight_allows_same_port_when_panel_listen_is_empty(self):
+        import socket
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            listener.bind(('0.0.0.0', 0))
+            port = listener.getsockname()[1]
+            listener.listen(1)
+            self.api.row['listen'] = ''
+            self.api.row['port'] = port
+            p = dict(inboundId=42, panelId='b'*32, observedHash=digest(normal(self.api.row)),
+                     patch=dict(remark='Edited', listen='0.0.0.0'))
+            preview = plan(self.store, dict(id='b'*32, payload=json.dumps(p)))
+            self.assertIn('fingerprint', preview)
+
+    def test_preflight_allows_time_wait_port_but_rejects_active_listener(self):
+        import socket
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            listener.bind(('127.0.0.1', 0))
+            port_tw = listener.getsockname()[1]
+            listener.listen(1)
+            with socket.create_connection(('127.0.0.1', port_tw)) as client:
+                conn, _ = listener.accept()
+                conn.close()
+                self.assertEqual(client.recv(1), b'')
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as plain:
+            with self.assertRaises(OSError):
+                plain.bind(('127.0.0.1', port_tw))
+        p_tw = dict(inboundId=42, panelId='b'*32, observedHash=digest(normal(self.api.row)),
+                    patch=dict(port=port_tw, listen='127.0.0.1'))
+        preview = plan(self.store, dict(id='b'*32, payload=json.dumps(p_tw)))
+        self.assertIn('fingerprint', preview)
+
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as active:
+            active.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            active.bind(('127.0.0.1', 0))
+            port_busy = active.getsockname()[1]
+            active.listen(1)
+            p_busy = dict(inboundId=42, panelId='b'*32, observedHash=digest(normal(self.api.row)),
+                          patch=dict(port=port_busy, listen='127.0.0.1'))
+            with self.assertRaises(VlessError) as ctx:
+                plan(self.store, dict(id='b'*32, payload=json.dumps(p_busy)))
+            self.assertEqual(str(ctx.exception), 'vless_port_busy')
