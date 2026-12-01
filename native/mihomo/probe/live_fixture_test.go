@@ -71,7 +71,7 @@ func TestLiveFixture(t *testing.T) {
 		cancel()
 	}
 	for _, target := range PublicTargets.HTTPS {
-		if err := https(context.Background(), p, target, nil); err != nil {
+		if err := https(context.Background(), p, target, nil, httpsTimeout); err != nil {
 			t.Errorf("fixed HTTPS destination: %T: %v", err, err)
 		}
 	}
