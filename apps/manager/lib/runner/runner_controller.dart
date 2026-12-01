@@ -195,13 +195,20 @@ class RunnerController extends ChangeNotifier {
             queuedInstalls.first != component) {
           continue;
         }
-        queuedInstalls.remove(component);
-        responseCode = null;
         final before = selected?.id;
-        // The outcome of an earlier checked update is not this one's.
-        if (!upgradeChecking) dismissUpgradeChecks();
-        _notify();
-        await _install(component);
+        // Marked as installing before it leaves the queue: listeners never
+        // see the gap while the plan is read and the job is sent over SSH.
+        _installing = component;
+        try {
+          queuedInstalls.remove(component);
+          responseCode = null;
+          // The outcome of an earlier checked update is not this one's.
+          if (!upgradeChecking) dismissUpgradeChecks();
+          _notify();
+          await requestAction(() => _installNow(component));
+        } finally {
+          _installing = null;
+        }
         // Done only when a job really went to the server or the server gave
         // a reason the person sees (plan refused, error). The server runs one
         // job at a time, including jobs this controller does not track (the
@@ -220,7 +227,13 @@ class RunnerController extends ChangeNotifier {
             (responseCode != null &&
                 responseCode != 'ok' &&
                 responseCode != 'busy');
-        if (_disposed || submitted || refused) return;
+        if (_disposed) return;
+        if (submitted || refused) {
+          // Sent: the job keeps [installing] true. Refused: the person sees
+          // why, and the install is no longer in progress.
+          _notify();
+          return;
+        }
         queuedInstalls.insert(0, component);
         _notify();
         await Future<void>.delayed(busyRetryDelay);
@@ -251,15 +264,6 @@ class RunnerController extends ChangeNotifier {
     } finally {
       ticker.cancel();
       removeListener(check);
-    }
-  }
-
-  Future<void> _install(String component) async {
-    _installing = component;
-    try {
-      await requestAction(() => _installNow(component));
-    } finally {
-      _installing = null;
     }
   }
 

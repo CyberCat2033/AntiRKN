@@ -331,6 +331,42 @@ void main() {
       expect(remote.submitWithoutPersistence, isFalse);
     },
   );
+  test(
+    'a confirmed panel install stays installing from queue to retry',
+    () async {
+      final store = MemoryRunnerJournal();
+      final gate = Completer<bool>();
+      final c = RunnerController(
+        serverId: 'fixture',
+        store: store,
+        identity: () => 'fixture',
+        password: () => null,
+        accessFailure: (_) {},
+        transport: () => null,
+        connectForAction: () => gate.future,
+      )..busyRetryDelay = const Duration(milliseconds: 20);
+      final seen = <bool>[];
+      c.addListener(() => seen.add(c.installing('panel')));
+      final install = c.installOrUpdate('panel');
+      for (var i = 0; i < 5; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      // Out of the queue, the plan is not read yet and no job exists.
+      expect(c.queuedInstalls, isEmpty);
+      expect(c.pending, isNull);
+      expect(c.installing('panel'), isTrue);
+      // No connection admits no effect: the install waits for a retry.
+      gate.complete(false);
+      for (var i = 0; i < 5; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(c.queuedInstalls, ['panel']);
+      expect(seen, isNotEmpty);
+      expect(seen, everyElement(isTrue));
+      c.dispose();
+      await install;
+    },
+  );
   testWidgets('container transform and system Back retain the catalogue', (
     tester,
   ) async {
