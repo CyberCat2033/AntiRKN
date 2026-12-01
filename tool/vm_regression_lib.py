@@ -713,9 +713,20 @@ class EchoFixtures:
 
 
 def _free_port():
-    with socket.socket() as sock:
-        sock.bind(('127.0.0.1', 0))
-        return sock.getsockname()[1]
+    """A loopback port free for TCP and UDP: Mihomo's mixed port binds both,
+    and the VM's user network keeps a UDP socket on an ephemeral port for
+    every flow of the guest (its DNS queries alone hold hundreds)."""
+    for _ in range(100):
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1', 0))
+            port = sock.getsockname()[1]
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+                try:
+                    udp.bind(('127.0.0.1', port))
+                except OSError:
+                    continue
+            return port
+    raise RuntimeError('no free loopback port')
 
 
 def _recv_exact(sock, count):

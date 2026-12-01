@@ -1514,6 +1514,341 @@ def awg_update_rollback(ctx, vm, mutation=None):
                   'chosen_version_current_after_update')
 
 
+# ------------------------------------------------- tt/awg_update_window
+
+STATE_DIR = '/var/lib/antirkn-runner/'
+
+
+def _pointer(component):
+    """What the component's `current` link names right now."""
+    return remote('readlink %s%s/current' % (COMPONENTS, component), check=False).stdout.decode().strip()
+
+
+def _window(job_id):
+    """The confirmation window record of a checked update ({} without one)."""
+    out = remote('cat %supgrade-%s/deadman.json' % (STATE_DIR, job_id), check=False).stdout
+    try:
+        return json.loads(out)
+    except ValueError:
+        return {}
+
+
+def _window_timer(job_id):
+    return 'antirkn-upgrade-deadman-%s.timer' % job_id
+
+
+def _window_opened(update, component, version):
+    """The job passed its own checks after the switch and now waits for the
+    device: the new version is the current one and the window's timer runs."""
+    info = _window(update['id'])
+    return (update['job']['status'] == 'succeeded' and 'upgrade_awaiting_checks' in lib.codes(update['job'])
+            and _installed_record(component).get('version') == version
+            and info.get('checked') is True and not info.get('confirmed') and not info.get('rolledBack')
+            and active(_window_timer(update['id'])))
+
+
+def _device_abort(ctx, update):
+    """The device gives up, as the app does when its check after the switch fails."""
+    return ctx.rpc(dict(version=1, action='component_upgrade_abort', id=update['id'],
+                        payload=json.dumps(dict(key=update['key']))))
+
+
+def _await_window_end(job_id, timeout):
+    """The window record once its rollback ended either way (read from disk:
+    the runner may be stopped), or as it is after `timeout` seconds."""
+    deadline = time.monotonic() + timeout
+    while True:
+        info = _window(job_id)
+        if info.get('rolledBack') or info.get('rollbackFailed') or time.monotonic() >= deadline:
+            return info
+        time.sleep(2)
+
+
+def _settled_job(ctx, job_id, wait=20):
+    """The job once the window's rollback recorded its outcome."""
+    job = {}
+    for _ in range(wait):
+        job = (ctx.rpc.status(job_id).get('jobs') or [{}])[0]
+        if job.get('status') not in (None, 'succeeded'):
+            break
+        time.sleep(1)
+    return job
+
+
+def _window_rolled_back(job):
+    """The window ended without a commit and returned to the previous version."""
+    events = lib.codes(job)
+    return (job.get('status') == 'failed' and 'upgrade_awaiting_checks' in events and 'upgrade_rolled_back' in events
+            and 'upgrade_confirmed' not in events and 'upgrade_rollback_failed' not in events)
+
+
+def _nothing_switched(component, pinned, job_id):
+    """Nothing of the update is public any more: the pointer, the installed
+    record and every program link name the previous version, no half-made
+    pointer or staging directory is left, the job's target is gone and its
+    window is closed with no timer."""
+    root = COMPONENTS + component
+    release = 'versions/' + pinned['release']
+    links = remote('for f in %s; do test -L /usr/local/bin/$f && readlink -f /usr/local/bin/$f; done'
+                   % ' '.join(sorted(pinned['files'])), check=False).stdout.decode().split()
+    left = remote("find %s -maxdepth 2 -name '.*' | wc -l; test -e %scomponent-%s/target.json; echo $?"
+                  % (root, STATE_DIR, job_id), check=False).stdout.decode().split()
+    info = _window(job_id)
+    return (_pointer(component) == release and _installed_record(component) == pinned
+            and bool(links) and all(link.startswith('%s/%s/' % (root, release)) for link in links)
+            and left == ['0', '1'] and info.get('rolledBack') is True and not info.get('confirmed')
+            and not info.get('rollingBack') and not active(_window_timer(job_id)))
+
+
+def _break_previous(component, pinned, program):
+    """After the plan checked its files: the version to return to no longer starts."""
+    remote("printf '#!/bin/sh\\nexit 1\\n' > /root/broken && chmod 755 /root/broken && "
+           "mv /root/broken %s%s/versions/%s/%s" % (COMPONENTS, component, pinned['release'], program))
+
+
+def _expire_without_runner(ctx, update, component, mutation):
+    """The runner stops inside the window and stays down: the window's own
+    systemd timer, unchanged, ends it at its deadline. Returns the window
+    record and the pointer as they are while the runner is still stopped."""
+    left = _window(update['id']).get('deadline', 0) - float(remote('date +%s.%N').stdout.decode())
+    ctx.check(60 < left <= 300, 'window_deadline_within_limit')
+    remote('systemctl stop antirkn-runner')
+    if mutation == 'stop_window_timer':
+        remote('systemctl stop ' + _window_timer(update['id']))
+    info = _await_window_end(update['id'], left + 60)
+    return info, _pointer(component), active('antirkn-runner')
+
+
+def _drop(rule, table='filter'):
+    """An iptables DROP rule as (insert, delete) commands."""
+    return ('iptables -t %s -I %s -j DROP' % (table, rule.replace(' ', ' 1 ', 1)),
+            'iptables -t %s -D %s -j DROP' % (table, rule))
+
+
+def tt_update_window(ctx, vm, mutation=None):
+    """A chosen TrustTunnel release that starts and passes the installer's
+    own checks, so only the device decides in the confirmation window: its
+    failed check (abort), worse results (refused commit), a reboot inside
+    the window and a silent device with the runner stopped (the window's
+    timer) all return to the previous version; a late commit is refused."""
+    disk = _ensure_protocols_disk(ctx, vm)
+    meta = _load_meta()
+    vm.start(lib.new_overlay('tt-update-window', disk))
+    pinned = _installed_record('trusttunnel')
+    ctx.check(pinned.get('version') == json.loads((lib.ROOT / 'schemas/component-releases.json').read_text())
+              ['trusttunnel']['version'] and _pointer('trusttunnel') == 'versions/' + pinned['release'],
+              'pinned_version_installed')
+    unit = 'antirkn-tt@%s.service' % TT_RES_ID
+    port = meta['tt_spec']['port']
+    # Reports 1.3.2 and serves exactly like the pinned endpoint.
+    choice, data = _tt_release('1.3.2', 'exec %strusttunnel/versions/%s/trusttunnel_endpoint "$@"'
+                               % (COMPONENTS, pinned['release']))
+
+    def stage(job_id, before_submit=''):
+        directory = STATE_DIR + 'component-' + job_id
+        remote('mkdir -m 700 -p ' + directory)
+        upload(data, directory + '/endpoint.archive', mode='600')
+        if before_submit:
+            remote(before_submit)
+
+    def tt_config():
+        return remote('sha256sum /etc/antirkn-components/trusttunnel/*/* | sort', check=False).stdout
+
+    def all_pass(tag):
+        ws = _confirmed_workspace(ctx, meta, 'tt')
+        return ws is not None and all(all(_check_traffic(ctx, ws, TT_RES_ID, tag, user_index=i)) for i in (0, 1))
+
+    def restored(tag, update):
+        """The state every ended window must leave, read from the server."""
+        ctx.check(_nothing_switched('trusttunnel', pinned, update['id']), tag + '_nothing_left_switched')
+        ctx.check(pinned['version'] in _tt_endpoint_version() and active(unit), tag + '_previous_endpoint_running')
+        ctx.check(_end_lease(ctx, update), tag + '_device_lease_ended')
+        ctx.check(tt_config() == config, tag + '_configuration_unchanged')
+        ctx.check(all_pass('tt-after-' + tag), tag + '_tt_passes_after_rollback')
+        ctx.check(_component_plan(ctx.bundle['version'], 'trusttunnel', choice)['state'] == 'update',
+                  tag + '_update_still_offered')
+
+    with lib.EchoFixtures(lib.BASE / 'protocols-tls'):
+        ctx.check(all_pass('tt-before'), 'tt_passes_before')
+        config = tt_config()
+        ctx.check(bool(config), 'configuration_read')
+
+        # (a) A fault only the device sees: the endpoint answers on the server
+        # itself (the installer's TLS probe), not from outside.
+        block, unblock = _drop('INPUT ! -i lo -p tcp --dport %d' % port)
+        try:
+            update = _checked_install(ctx, meta, 'trusttunnel', choice, lambda job_id: stage(job_id, block), 'abort')
+            ctx.check(_window_opened(update, 'trusttunnel', '1.3.2') and '1.3.2' in _tt_endpoint_version(),
+                      'server_checks_pass_with_device_fault')
+            ctx.check(not any(_device_traffic(ctx, update, 'abort-after', timeout=5.0, retries=0)),
+                      'fault_visible_to_device')
+            if mutation == 'break_previous_before_abort':
+                _break_previous('trusttunnel', pinned, 'trusttunnel_endpoint')
+            ctx.check(_device_abort(ctx, update).get('code') == 'ok', 'device_abort_accepted')
+            _await_window_end(update['id'], 90)
+            ctx.check(_window_rolled_back(_settled_job(ctx, update['id'])), 'device_abort_rolls_back')
+        finally:
+            remote(unblock, check=False)
+        restored('abort', update)
+
+        # (b) The device still connects, but worse than before: UDP through
+        # the endpoint is gone (the server's own probe is a TLS handshake).
+        block, unblock = _drop('OUTPUT -p udp -d 10.0.2.2 --dport 29881')
+        if mutation == 'keep_udp_for_worse_commit':
+            block = ''
+        try:
+            update = _checked_install(ctx, meta, 'trusttunnel', choice, lambda job_id: stage(job_id, block), 'worse')
+            ctx.check(_window_opened(update, 'trusttunnel', '1.3.2'), 'worse_window_opened')
+            ctx.check(_device_commit(ctx, update, 'worse').get('code') == 'upgrade_checks_failed',
+                      'worse_commit_refused')
+            _await_window_end(update['id'], 90)
+            ctx.check(_window_rolled_back(_settled_job(ctx, update['id'])), 'worse_commit_rolls_back')
+        finally:
+            remote(unblock, check=False)
+        restored('worse', update)
+
+        # (c) A reboot inside the window takes its timer with it: the runner
+        # arms it again for the time that is left. The deadline is moved up
+        # here (the record only), so the scenario does not wait five minutes.
+        update = _checked_install(ctx, meta, 'trusttunnel', choice, stage, 'reboot')
+        ctx.check(_window_opened(update, 'trusttunnel', '1.3.2'), 'reboot_window_opened')
+        python('\n'.join([
+            'import json, os, time',
+            'path = %r' % (STATE_DIR + 'upgrade-' + update['id'] + '/deadman.json'),
+            'info = json.load(open(path))',
+            'info["deadline"] = time.time() + 150',
+            'open(path + ".new", "w").write(json.dumps(info))',
+            'os.chmod(path + ".new", 0o600)',
+            'os.replace(path + ".new", path)',
+        ]))
+        if mutation == 'no_runner_after_reboot':
+            remote('systemctl disable antirkn-runner')
+        previous_boot = lib.boot_id()
+        try:
+            remote('systemctl reboot', check=False, timeout=15)
+        except subprocess.TimeoutExpired:
+            pass
+        vm.wait_boot(previous_boot, timeout=240)
+        for _ in range(30):
+            if active('antirkn-runner') and active(_window_timer(update['id'])):
+                break
+            time.sleep(1)
+        left = _window(update['id']).get('deadline', 0) - float(remote('date +%s.%N').stdout.decode())
+        ctx.check(left > 0 and active(_window_timer(update['id'])) and not _window(update['id']).get('rolledBack')
+                  and _installed_record('trusttunnel').get('version') == '1.3.2' and active(unit),
+                  'window_survives_reboot')
+        _await_window_end(update['id'], left + 60)
+        ctx.check(_window_rolled_back(_settled_job(ctx, update['id'])), 'reboot_window_rolls_back')
+        restored('reboot', update)
+        # (d) No answer from the device and no runner: the window's timer.
+        update = _checked_install(ctx, meta, 'trusttunnel', choice, stage, 'deadline')
+        ctx.check(_window_opened(update, 'trusttunnel', '1.3.2'), 'deadline_window_opened')
+        info, pointer, runner = _expire_without_runner(ctx, update, 'trusttunnel', mutation)
+        try:
+            ctx.check(info.get('rolledBack') is True and pointer == 'versions/' + pinned['release'] and not runner,
+                      'timer_rolls_back_without_runner')
+        finally:
+            remote('systemctl start antirkn-runner')
+        ctx.check(active('antirkn-runner'), 'runner_restarted')
+        ctx.check(_device_commit(ctx, update, 'deadline-late').get('code') == 'upgrade_rolled_back',
+                  'late_commit_refused')
+        ctx.check(_window_rolled_back(_settled_job(ctx, update['id'])), 'deadline_job_rolled_back')
+        restored('deadline', update)
+
+        ctx.check(_component_plan(ctx.bundle['version'], 'trusttunnel')['state'] == 'current', 'pin_current_at_the_end')
+
+
+def awg_update_window(ctx, vm, mutation=None):
+    """A chosen AmneziaWG release that works on the server (built there
+    from the pinned source under another commit) while the device decides:
+    its failed check aborts the window, and with the runner stopped the
+    window's timer ends it; both return to the previous version with the
+    same keys and configuration, and a late commit is refused."""
+    disk = _ensure_protocols_disk(ctx, vm)
+    meta = _load_meta()
+    vm.start(lib.new_overlay('awg-update-window', disk))
+    pinned = _installed_record('amneziawg')
+    ctx.check(pinned.get('version') == json.loads((lib.ROOT / 'schemas/component-releases.json').read_text())
+              ['amneziawg']['version'] and _pointer('amneziawg') == 'versions/' + pinned['release'],
+              'pinned_version_installed')
+    units = [line.split()[0] for line in remote("systemctl list-units --state=active --no-legend "
+                                                "'antirkn-awg@*.service'").stdout.decode().splitlines() if line.strip()]
+    ctx.check(len(units) == 1, 'one_interface_active')
+    unit = units[0]
+    version = '3.1.20260903'
+    choice, data = _awg_release(version, '3' * 40, broken=False)
+
+    def stage(job_id, before_submit=''):
+        _stage_awg_build(job_id, data)
+        if before_submit:
+            remote(before_submit)
+
+    def awg_version():
+        return remote('/usr/local/bin/amneziawg-go --version', check=False).stdout.decode()
+
+    def awg_config():
+        return remote('sha256sum /etc/antirkn-components/amneziawg/*.conf | sort', check=False).stdout
+
+    def keys():
+        state = ctx.rpc(dict(version=1, action='awg_state', id=WORKSPACE))['awgState']
+        return [c['privateKey'] for c in state[0]['clients']]
+
+    def all_pass(tag):
+        ws = _confirmed_workspace(ctx, meta, 'awg')
+        return ws is not None and all(all(_check_traffic(ctx, ws, AWG_RES_ID, tag, user_index=i)) for i in (0, 1))
+
+    def restored(tag, update):
+        ctx.check(_nothing_switched('amneziawg', pinned, update['id']), tag + '_nothing_left_switched')
+        ctx.check(pinned['version'] in awg_version() and active(unit), tag + '_previous_interface_running')
+        ctx.check(_end_lease(ctx, update), tag + '_device_lease_ended')
+        ctx.check(awg_config() == config, tag + '_configuration_unchanged')
+        ctx.check(keys() == clients, tag + '_clients_kept')
+        ctx.check(all_pass('awg-after-' + tag), tag + '_awg_passes_after_rollback')
+        ctx.check(_component_plan(ctx.bundle['version'], 'amneziawg', choice)['state'] == 'update',
+                  tag + '_update_still_offered')
+
+    with lib.EchoFixtures(lib.BASE / 'protocols-tls'):
+        ctx.check(all_pass('awg-before'), 'awg_passes_before')
+        config, clients = awg_config(), keys()
+        ctx.check(bool(config) and len(clients) == 2, 'configuration_read')
+
+        # (a) A fault only the device sees: the interface listens (the
+        # installer's probe), its UDP port is closed from outside. In the raw
+        # table: the interface's own start puts its ACCEPT first in INPUT.
+        block, unblock = _drop('PREROUTING ! -i lo -p udp --dport %d' % meta['awg_spec']['port'], table='raw')
+        try:
+            update = _checked_install(ctx, meta, 'amneziawg', choice, lambda job_id: stage(job_id, block), 'abort',
+                                      timeout=900)
+            ctx.check(_window_opened(update, 'amneziawg', version) and version in awg_version(),
+                      'server_checks_pass_with_device_fault')
+            ctx.check(not any(_device_traffic(ctx, update, 'abort-after', timeout=5.0, retries=0)),
+                      'fault_visible_to_device')
+            if mutation == 'break_previous_before_abort':
+                _break_previous('amneziawg', pinned, 'amneziawg-go')
+            ctx.check(_device_abort(ctx, update).get('code') == 'ok', 'device_abort_accepted')
+            _await_window_end(update['id'], 120)
+            ctx.check(_window_rolled_back(_settled_job(ctx, update['id'])), 'device_abort_rolls_back')
+        finally:
+            remote(unblock, check=False)
+        restored('abort', update)
+
+        # (b) The same release again (built again: a retry after a rollback),
+        # then no answer from the device and no runner: the window's timer.
+        update = _checked_install(ctx, meta, 'amneziawg', choice, stage, 'deadline', timeout=900)
+        ctx.check(_window_opened(update, 'amneziawg', version) and version in awg_version(), 'deadline_window_opened')
+        info, pointer, runner = _expire_without_runner(ctx, update, 'amneziawg', mutation)
+        try:
+            ctx.check(info.get('rolledBack') is True and pointer == 'versions/' + pinned['release'] and not runner,
+                      'timer_rolls_back_without_runner')
+        finally:
+            remote('systemctl start antirkn-runner')
+        ctx.check(active('antirkn-runner'), 'runner_restarted')
+        ctx.check(_device_commit(ctx, update, 'deadline-late').get('code') == 'upgrade_rolled_back',
+                  'late_commit_refused')
+        ctx.check(_window_rolled_back(_settled_job(ctx, update['id'])), 'deadline_job_rolled_back')
+        restored('deadline', update)
+
+
 # ---------------------------------------------------------------- xray_cold_start
 
 def _cold_attempt(mihomo, ca_crt, config_path, port, work_dir, timeout):
@@ -1713,6 +2048,14 @@ SCENARIOS = {
                                mutations={'break_previous_version': 'reboot_resumes_and_rolls_back'}),
     'awg_update_rollback': dict(run=awg_update_rollback, timeout=1800,
                                 mutations={'drop_awg_port_after_update': 'awg_passes_after_update'}),
+    'tt_update_window': dict(run=tt_update_window, timeout=1500,
+                             mutations={'break_previous_before_abort': 'device_abort_rolls_back',
+                                        'keep_udp_for_worse_commit': 'worse_commit_refused',
+                                        'no_runner_after_reboot': 'window_survives_reboot',
+                                        'stop_window_timer': 'timer_rolls_back_without_runner'}),
+    'awg_update_window': dict(run=awg_update_window, timeout=1800,
+                              mutations={'break_previous_before_abort': 'device_abort_rolls_back',
+                                         'stop_window_timer': 'timer_rolls_back_without_runner'}),
     'tt_certificate_takeover': dict(run=tt_certificate_takeover, timeout=600,
                                     mutations={'foreign_certificate_unit': 'certificate_job_takes_over_older_runner_unit'}),
     # Measurement only (--only xray_cold_start), not part of the default order.
@@ -1720,4 +2063,5 @@ SCENARIOS = {
 }
 ORDER = ['runner_upgrade', 'runner_incidents', 'protocols', 'inbound_isolation', 'tt_metrics_upgrade', 'tt_certificate_takeover', 'reality_target',
          'vless_hot_clients', 'tt_component_update', 'tt_update_rollback', 'awg_update_rollback',
+         'tt_update_window', 'awg_update_window',
          'upgrade_rollback', 'reboot']
