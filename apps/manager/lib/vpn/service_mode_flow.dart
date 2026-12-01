@@ -61,6 +61,9 @@ extension ServiceModeFlow on VpnController {
         if (!_provisioningHeld(plan.serverId)) plan,
     ];
     _sendIssues.removeWhere((target, _) => vpnServerId(target) == serverId);
+    _remoteSendIssues.removeWhere(
+      (target, _) => vpnServerId(target) == serverId,
+    );
     // A background issue this server caused no longer holds publication.
     _dropServiceModeSyncIssue();
     await _profiles();

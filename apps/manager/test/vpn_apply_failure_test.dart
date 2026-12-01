@@ -93,6 +93,8 @@ void main() {
       save: () => vpn.saveInbound(_inbound('a')),
     );
     expect(vpn.error, 'vpn_panel_required');
+    // The never-sent target's notice carries the reason too.
+    expect(vpn.sendIssue('a'), 'vpn_panel_required');
     expect(
       lines,
       containsAll([

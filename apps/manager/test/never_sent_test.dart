@@ -23,11 +23,13 @@ void main() {
   late Map<String, v.Remote> remotes;
   late VpnController c;
   String? observationKey;
+  String? remoteIssue;
 
   setUp(() async {
     store = v.MemoryVpn();
     remotes = {};
     observationKey = 'host|key';
+    remoteIssue = null;
     c = VpnController(
       repository: store,
       template: () => v.template,
@@ -40,6 +42,7 @@ void main() {
               identity: 'host|key',
               observationKey: observationKey,
             ),
+      remoteIssue: (id) => remotes[id] == null ? remoteIssue : null,
       timer: (d, f) => Timer(Duration.zero, () {}),
     );
     await c.load();
@@ -120,6 +123,99 @@ void main() {
     expect(c.missingOnServer('one'), 0);
     await c.reconcile();
     expect(remotes['one']!.submissions, hasLength(1), reason: 'sent once');
+  });
+
+  test('a server that cannot take the send yet says why', () async {
+    remoteIssue = 'vpn_runner_busy';
+    await c.reconcile();
+    expect(c.sendIssue('one'), 'vpn_runner_busy');
+    remoteIssue = 'vpn_panel_login';
+    await c.reconcile();
+    expect(c.sendIssue('one'), 'vpn_panel_login');
+    remoteIssue = null;
+    await c.reconcile();
+    expect(c.sendIssue('one'), 'vpn_connection', reason: 'no session');
+
+    remotes['one'] = v.Remote(store);
+    await c.reconcile();
+    expect(remotes['one']!.submissions, hasLength(1));
+    expect(c.sendIssue('one'), isNull);
+    expect(c.missingOnServer('one'), 0);
+  });
+
+  test('a failed send to a never-sent target explains the notice', () async {
+    // Planning fails before the target has a record: only the person's
+    // [VpnController.error] knew why, far below the notice.
+    await c.prepareAndApply(serverIds: {'one'});
+    expect(c.error, 'vpn_panel_required');
+    expect(c.workspace.servers['one'], isNull);
+    expect(c.neverSent('one'), isTrue);
+    expect(c.sendIssue('one'), 'vpn_panel_required');
+    // Once the automatic pass knows the current reason, that one is shown.
+    remoteIssue = 'vpn_runner_busy';
+    await c.reconcile();
+    expect(c.sendIssue('one'), 'vpn_runner_busy');
+  });
+
+  test('the person\'s latest failed send replaces an older issue', () async {
+    observationKey = null;
+    remotes['one'] = v.Remote(store)..failState = true;
+    await c.reconcile();
+    expect(c.sendIssue('one'), 'vpn_connection');
+    // The read is not retried at once; the person sends while the
+    // connection is gone, and that refusal is the one shown.
+    remotes.remove('one');
+    await c.prepareAndApply(serverIds: {'one'});
+    expect(c.sendIssue('one'), 'vpn_panel_required');
+  });
+
+  testWidgets('the notice shows why the send did not happen', (tester) async {
+    await tester.runAsync(() => c.prepareAndApply(serverIds: {'one'}));
+    await tester.pumpWidget(
+      app(MissingOnServerNotice(controller: c, target: 'one')),
+    );
+    await tester.pumpAndSettle();
+    final l = lookupAppLocalizations(const Locale('ru'));
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('vpn-missing-one')),
+        matching: find.textContaining(l.vpnPanelRequired),
+      ),
+      findsOneWidget,
+    );
+    remoteIssue = 'vpn_panel_login';
+    await tester.runAsync(c.reconcile);
+    await tester.pump();
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('vpn-missing-one')),
+        matching: find.textContaining(l.vpnPanelLogin),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  test('a runner change sends what was never sent', () async {
+    final events = ValueNotifier(0);
+    addTearDown(events.dispose);
+    c.bindRunner('one', events, () => false);
+    remoteIssue = 'vpn_runner_busy';
+    events.value++;
+    await pumpEventQueue();
+    expect(c.sendIssue('one'), 'vpn_runner_busy');
+    expect(c.workspace.servers['one'], isNull);
+
+    // The runner is free: its change alone starts the send, no timer.
+    remotes['one'] = v.Remote(store);
+    events.value++;
+    for (var i = 0; i < 100; i++) {
+      if (remotes['one']!.submissions.isNotEmpty && !c.busy) break;
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(remotes['one']!.submissions, hasLength(1));
+    expect(c.sendIssue('one'), isNull);
+    expect(c.missingOnServer('one'), 0);
+    c.unbindRunner('one');
   });
 
   test('the server is read before the automatic send', () async {

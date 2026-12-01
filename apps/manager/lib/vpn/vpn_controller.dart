@@ -1488,7 +1488,13 @@ class VpnController extends ChangeNotifier {
       // verified are kept as an authorized payload. Nothing else retries
       // them once the connection becomes usable, so do it here. A finished
       // job may stay selected in the runner; that must not block VPN work.
-      if (!_busy && _hasServerReconcileWork) unawaited(reconcile());
+      // Resources never sent to this server have no record to retry: the
+      // runner's change is when they can go, or when the reason they cannot
+      // changes.
+      if (!_busy &&
+          (_hasServerReconcileWork || _hasUnsentResources(serverId))) {
+        unawaited(reconcile());
+      }
     }
 
     _boundRunners[serverId] = (runnerEvents, listener);
@@ -1509,6 +1515,7 @@ class VpnController extends ChangeNotifier {
       _observedConnections.remove(id);
       _autoSent.remove(id);
       _sendIssues.remove(id);
+      _remoteSendIssues.remove(id);
       _prepareErrors.remove(id);
     }
   }
@@ -1673,6 +1680,9 @@ class VpnController extends ChangeNotifier {
           syncDiag(
             'vpn_prepare target=$id no_remote issue=${remoteIssue?.call(id)}',
           );
+        } else {
+          // The connection is usable now: its old refusal is no reason.
+          _remoteSendIssues.remove(id);
         }
         final previous = workspace.servers[id];
         if (observesOperation(id)) {
@@ -1799,6 +1809,28 @@ class VpnController extends ChangeNotifier {
 
   /// A background apply of the whole workspace waits for the next pass.
   bool _applyWanted = false;
+
+  /// Whether a target of [serverId] keeps resources that were never sent
+  /// and the next [_sendMissing] pass would act on them: send them (an
+  /// attempt is left) or show a new reason why it cannot. A runner notifies
+  /// often; an unchanged state starts no pass. Kept apart from
+  /// [_hasServerReconcileWork]: that one also schedules a retry every second.
+  bool _hasUnsentResources(String serverId) =>
+      [serverId, awgTarget(serverId), ttTarget(serverId)].any((id) {
+        if (workspace.inServiceMode(id) ||
+            workspace.servers[id]?['paused'] == true ||
+            !neverSent(id) ||
+            missingOnServer(id) == 0) {
+          return false;
+        }
+        final r = remote(id);
+        if (r == null) {
+          return _remoteSendIssues[id] !=
+              (remoteIssue?.call(id) ?? 'vpn_connection');
+        }
+        return _remoteSendIssues.containsKey(id) ||
+            _canAutoAttempt(id, 'read|${r.observationKey}');
+      });
 
   bool get _hasServerReconcileWork => workspace.servers.entries.any(
     (entry) =>
@@ -2295,6 +2327,8 @@ class VpnController extends ChangeNotifier {
       observationErrors.remove(id);
       _observedConnections.remove(id);
       _autoSent.remove(id);
+      _sendIssues.remove(id);
+      _remoteSendIssues.remove(id);
       _prepareErrors.remove(id);
       changed = true;
     }
@@ -2374,8 +2408,20 @@ class VpnController extends ChangeNotifier {
   final _autoSent = <String, ({String key, int attempts, DateTime at})>{};
   final _sendIssues = <String, String>{};
 
-  /// Why the last automatic send for [target] did not land, if it did not.
-  String? sendIssue(String target) => _sendIssues[target];
+  /// Why the automatic send cannot reach [target] right now ([remoteIssue]),
+  /// as of the last pass; dropped once the connection is usable.
+  final _remoteSendIssues = <String, String>{};
+
+  /// Why what the person saved for [target] is not on the server: the
+  /// connection is not usable yet, the last automatic send did not land, or
+  /// (for a target nothing was ever sent to) the person's own send failed in
+  /// planning, before any record of the target existed.
+  /// The latest planning error comes before an older automatic issue: every
+  /// planning pass for [target] replaces it.
+  String? sendIssue(String target) =>
+      _remoteSendIssues[target] ??
+      (neverSent(target) ? _prepareErrors[target] : null) ??
+      _sendIssues[target];
 
   /// Sends what the person already saved but the server does not reflect
   /// (resources it lacks, deletions it never received): a never-sent
@@ -2394,10 +2440,21 @@ class VpnController extends ChangeNotifier {
       if (workspace.inServiceMode(id) ||
           missingOnServer(id) == 0 && unappliedDeletions(id) == 0) {
         _sendIssues.remove(id);
+        _remoteSendIssues.remove(id);
         continue;
       }
       final r = remote(id);
-      if (r == null) continue;
+      if (r == null) {
+        // Not silent: the notice says why nothing is sent (a busy runner,
+        // the panel login, the SSH connection).
+        final why = remoteIssue?.call(id) ?? 'vpn_connection';
+        if (_remoteSendIssues[id] != why) {
+          _remoteSendIssues[id] = why;
+          _notify();
+        }
+        continue;
+      }
+      if (_remoteSendIssues.remove(id) != null) _notify();
       if (neverSent(id)) {
         // Nothing is sent blind: the server is read first, and only what
         // that read lacks is sent (a pulled snapshot brings resources the
@@ -2503,16 +2560,20 @@ class VpnController extends ChangeNotifier {
         currentJob(target)?.terminal != false;
   }
 
+  /// Whether [_autoAttempt] would register an attempt now.
+  bool _canAutoAttempt(String target, String key) {
+    final last = _autoSent[target];
+    return last == null ||
+        last.key != key ||
+        last.attempts < 3 &&
+            DateTime.now().difference(last.at) >= const Duration(seconds: 45);
+  }
+
   /// Registers one automatic attempt for [target] unless the same [key] was
   /// tried less than 45 seconds ago or three times already.
   bool _autoAttempt(String target, String key) {
+    if (!_canAutoAttempt(target, key)) return false;
     final now = DateTime.now(), last = _autoSent[target];
-    if (last != null &&
-        last.key == key &&
-        (last.attempts >= 3 ||
-            now.difference(last.at) < const Duration(seconds: 45))) {
-      return false;
-    }
     _autoSent[target] = (
       key: key,
       attempts: last?.key == key ? last!.attempts + 1 : 1,
