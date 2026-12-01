@@ -174,7 +174,7 @@ class _ObservedInboundDialogState extends State<ObservedInboundDialog> {
       invalid = false;
       failed = false;
     });
-    if (!await widget.controller.ensureReady()) {
+    if (!await widget.controller.ensurePanelReady()) {
       if (mounted) {
         setState(() {
           loading = false;

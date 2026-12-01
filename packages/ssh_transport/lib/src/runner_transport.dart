@@ -106,29 +106,20 @@ final class SshRunnerTransport implements RunnerTransport {
       cancellation,
       sudoPassword: sudoPassword,
     );
+    final Map<String, dynamic> json;
+    final RunnerResponse response;
     try {
-      final json = decodeRunnerObject(result.output);
-      final response = RunnerResponse.fromJson(json);
-      if (action == 'panel_verify' && response.code == 'ok') {
-        final access = response.panelAccess;
-        if (access == null || access.id != request.id) {
-          return RunnerResponse.fromJson({...json, 'panelVerified': false});
-        }
-        if (access.managed) {
-          try {
-            await SshPanelApi(executor.client, access, cancellation).verify();
-          } catch (_) {
-            return RunnerResponse.fromJson({...json, 'panelVerified': false});
-          }
-        } else if (!response.panelVerified) {
-          return RunnerResponse.fromJson({...json, 'panelVerified': false});
-        }
-        return RunnerResponse.fromJson({...json, 'panelVerified': true});
-      }
-      return response;
+      json = decodeRunnerObject(result.output);
+      response = RunnerResponse.fromJson(json);
     } catch (_) {
       throw const RunnerFailure(RunnerIssue.invalidResponse);
     }
+    if (action != 'panel_verify') return response;
+    return confirmPanelVerify(
+      json,
+      request.id,
+      (access) => SshPanelApi(executor.client, access, cancellation).verify(),
+    );
   }
 
   @override
@@ -220,4 +211,33 @@ final class SshRunnerTransport implements RunnerTransport {
     }
     return result;
   }
+}
+
+/// This device's own check of a `panel_verify` answer [json] for [id]: a
+/// managed panel is logged into through [verify]. A failed check is a
+/// panel that is not verified, with its code in `panelIssue`, and never an
+/// `ok` that hides why (RU 2026-12-01: a VLESS inbound stayed unsent while
+/// the panel check failed without a word).
+Future<RunnerResponse> confirmPanelVerify(
+  Map<String, dynamic> json,
+  String? id,
+  Future<void> Function(PanelAccess access) verify,
+) async {
+  final response = RunnerResponse.fromJson(json);
+  if (response.code != 'ok') return response;
+  RunnerResponse verdict(bool verified, [String? issue]) =>
+      RunnerResponse.fromJson({
+        ...json,
+        'panelVerified': verified,
+        'panelIssue': issue,
+      });
+  final access = response.panelAccess;
+  if (access == null || access.id != id) return verdict(false);
+  if (!access.managed) return verdict(response.panelVerified);
+  try {
+    await verify(access);
+  } on PanelVerifyFailure catch (e) {
+    return verdict(false, e.code);
+  }
+  return verdict(true);
 }

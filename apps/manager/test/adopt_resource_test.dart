@@ -85,6 +85,8 @@ class ExistingInboundRunner extends RunnerController {
 
   @override
   Future<bool> ensureReady() async => true;
+  @override
+  Future<bool> ensurePanelReady() async => true;
 
   @override
   Future<Map<String, dynamic>?> readInbound(int id) async =>

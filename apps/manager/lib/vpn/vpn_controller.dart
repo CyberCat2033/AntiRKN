@@ -279,6 +279,20 @@ const vpnRemoteIssues = {
   'vpn_runner_busy',
   'vpn_runner_not_ready',
   'vpn_panel_login',
+  'vpn_panel_limited',
+  'vpn_panel_unreachable',
+  'vpn_panel_not_ready',
+};
+
+/// The [vpnRemoteIssues] code of a VLESS target whose panel is not verified,
+/// from the runner's [panelIssue] of the last verification: the person sees
+/// why (login limited, panel unreachable, Xray not running) instead of only
+/// "log in to 3x-ui".
+String vpnPanelIssue(String? panelIssue) => switch (panelIssue) {
+  'panel_login_limited' => 'vpn_panel_limited',
+  'panel_unreachable' => 'vpn_panel_unreachable',
+  'panel_not_ready' => 'vpn_panel_not_ready',
+  _ => 'vpn_panel_login',
 };
 
 /// A single workspace coordinator owns client -> all resources reconciliation.
@@ -294,6 +308,7 @@ class VpnController extends ChangeNotifier {
     this.serverName,
     this.connectForDeletion,
     this.connectForAction,
+    this.ensurePanel,
     this.remoteIssue,
     this.recovery,
     ConnectionProbeEngine? connectionProbe,
@@ -420,18 +435,45 @@ class VpnController extends ChangeNotifier {
   final Future<bool?> Function(String serverId)? connectForDeletion;
   final Future<bool> Function(String serverId)? connectForAction;
 
+  /// Makes the 3x-ui panel of a connected server usable for VLESS work
+  /// (`RunnerController.ensurePanelReady`). AmneziaWG and TrustTunnel
+  /// targets never call it: they do not need the panel.
+  final Future<bool> Function(String serverId)? ensurePanel;
+
   /// A VLESS apply on [serverId] succeeded: a client exit of another server
   /// issued from one of its inbounds may need the new link.
   void Function(String serverId)? onInboundsApplied;
   final Map<String, Future<bool>> _inFlightConnections = {};
-  Future<bool> ensureConnected(String target) {
-    if (remote(target) != null) return Future.value(true);
+  final Map<String, Future<bool>> _inFlightPanels = {};
+
+  /// Connects [target]'s server for VPN work. A VLESS target (a bare server
+  /// id) also needs its 3x-ui panel ([ensurePanel]); [panel] overrides that
+  /// for a server-wide connect whose targets are only AmneziaWG or TT.
+  Future<bool> ensureConnected(String target, {bool? panel}) async {
+    if (remote(target) != null) return true;
     final serverId = vpnServerId(target);
-    return _inFlightConnections.putIfAbsent(serverId, () async {
+    final connected = await _inFlightConnections.putIfAbsent(
+      serverId,
+      () async {
+        try {
+          return await connectForAction?.call(serverId) == true;
+        } finally {
+          _inFlightConnections.remove(serverId);
+        }
+      },
+    );
+    final ready = ensurePanel;
+    if (!connected ||
+        ready == null ||
+        !(panel ?? (!isAwgTarget(target) && !isTtTarget(target))) ||
+        remote(target) != null) {
+      return connected;
+    }
+    return _inFlightPanels.putIfAbsent(serverId, () async {
       try {
-        return await connectForAction?.call(serverId) == true;
+        return await ready(serverId);
       } finally {
-        _inFlightConnections.remove(serverId);
+        _inFlightPanels.remove(serverId);
       }
     });
   }
@@ -1666,9 +1708,16 @@ class VpnController extends ChangeNotifier {
       );
       await _reconcileDeletions(token);
     }
+    // The panel is made usable only where a VLESS target is planned:
+    // AmneziaWG and TrustTunnel work never logs in to 3x-ui.
     await _mapServersBounded(
       selected.map(vpnServerId).toSet().toList(),
-      (id) => ensureConnected(id),
+      (id) => ensureConnected(
+        id,
+        panel: selected.any(
+          (t) => vpnServerId(t) == id && !isAwgTarget(t) && !isTtTarget(t),
+        ),
+      ),
       cancellation: token,
     );
     final plansList = await _mapServersBounded(selected, (id) async {
@@ -3435,11 +3484,13 @@ class VpnController extends ChangeNotifier {
       return none;
     }
 
-    // 1. Pre-connect all distinct physical servers concurrently
+    // 1. Pre-connect all distinct physical servers concurrently. Each
+    // target's own connect in [_pollTarget] makes a VLESS panel usable, so
+    // an AmneziaWG/TT read never logs in and a failed check is not repeated.
     final physicalServers = targets.map(vpnServerId).toSet().toList()..sort();
     await _mapServersBounded(physicalServers, (serverId) async {
       try {
-        await ensureConnected(serverId);
+        await ensureConnected(serverId, panel: false);
       } catch (_) {}
     }, cancellation: token);
     if (_disposed) return none;

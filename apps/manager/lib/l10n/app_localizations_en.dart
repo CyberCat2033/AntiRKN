@@ -2140,6 +2140,10 @@ class AppLocalizationsEn extends AppLocalizations {
       '3x-ui temporarily blocked login attempts. Wait before trying again.';
 
   @override
+  String get panelNotReady =>
+      '3x-ui on the server is not ready yet: Xray is not running or the panel settings have changed. Try again later.';
+
+  @override
   String get panelUsername => 'Panel username';
 
   @override

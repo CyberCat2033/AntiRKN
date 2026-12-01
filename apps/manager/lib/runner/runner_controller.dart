@@ -118,17 +118,27 @@ class RunnerController extends ChangeNotifier {
         installation?.upgradable == true ||
         (bundledRelease != null && installation?.release != bundledRelease)) {
       await refresh(prepare: true);
-    } else if (panelAccess != null &&
-        panelVerifiedAt == null &&
-        !panelLoginRequired) {
-      // A dropped session clears the verification but keeps the access
-      // ([disconnected]); nothing else verifies again, and VPN work refuses
-      // an unverified panel without a word (RU 2026-12-01: an inbound saved
-      // after the SSH session dropped during the SNI search never left the
-      // phone). A rejected login makes [panelLoginRequired] ask for it.
-      await verifyPanel();
     }
     return connected && installed && alive && error == null;
+  }
+
+  /// [ensureReady] for VLESS work, which also needs a verified 3x-ui panel.
+  /// A dropped session clears the verification but keeps the access
+  /// ([disconnected]); it is verified again here, otherwise VPN work refuses
+  /// the unverified panel (RU 2026-12-01: an inbound saved after the SSH
+  /// session dropped during the SNI search never left the phone). AmneziaWG,
+  /// TrustTunnel and system actions use [ensureReady] and never log in to
+  /// the panel. True when the runner is ready; the panel's own state is
+  /// [panelVerifiedAt], [panelLoginRequired] and [panelIssue].
+  Future<bool> ensurePanelReady() async {
+    if (!await ensureReady()) return false;
+    if (panelAccess != null && panelVerifiedAt == null && !panelLoginRequired) {
+      await verifyPanel();
+      // A refused or failed check is [panelIssue], not an unready runner;
+      // only a connection lost during it is.
+      return connected && error == null;
+    }
+    return true;
   }
 
   Future<void> requestAction(Future<void> Function() action) async {
@@ -400,6 +410,11 @@ class RunnerController extends ChangeNotifier {
           .map((p) => Map<String, dynamic>.from(p as Map))
           .toList();
   DateTime? panelVerifiedAt;
+
+  /// Why the last panel verification failed (`panel_auth_failed`,
+  /// `panel_login_limited`, `panel_unreachable`, `panel_not_ready`); null
+  /// after a success, before any check and after the session ends.
+  String? panelIssue;
   bool choosingPanel = false;
   bool panelSelected = false;
   String? resumePlan;
@@ -621,6 +636,7 @@ class RunnerController extends ChangeNotifier {
     choosingPanel = false;
     resumePlan = null;
     panelVerifiedAt = null;
+    panelIssue = null;
     choosingAptUpdate = false;
     connectionLost = hasUnfinishedJob;
     _notify();
@@ -664,6 +680,7 @@ class RunnerController extends ChangeNotifier {
     relay = null;
     relayStateIssue = null;
     panelVerifiedAt = null;
+    panelIssue = null;
     activeComponent = null;
     aptPlan = null;
     aptCheckedAt = null;
@@ -1025,6 +1042,7 @@ class RunnerController extends ChangeNotifier {
       panelAccess = response.panelAccess;
       panelLoginRequired = false;
       panelVerifiedAt = DateTime.now();
+      panelIssue = null;
       await _save();
       success = true;
     });
@@ -1796,6 +1814,7 @@ class RunnerController extends ChangeNotifier {
     panelDiscovery = result.panelDiscovery;
     panelAccess = result.panelAccess;
     panelVerifiedAt = null;
+    panelIssue = null;
     if (panelDetected) {
       choosingPanel = false;
       panelSelected = false;
@@ -2441,7 +2460,19 @@ class RunnerController extends ChangeNotifier {
     });
   }
 
-  Future<void> verifyPanel() => _run((remote, token) async {
+  /// Verifies the panel access. An operation in flight, a background poll
+  /// included, is waited out: dropping the check without a word left VPN
+  /// work refusing an unverified panel with no reason shown.
+  Future<void> verifyPanel() async {
+    while ((busy || backgroundBusy) && !_disposed) {
+      final idle = _idle;
+      if (idle == null) break;
+      await idle.future;
+    }
+    return _verifyPanelNow();
+  }
+
+  Future<void> _verifyPanelNow() => _run((remote, token) async {
     final id =
         selected?.kind == 'panel_install' && selected?.status == 'succeeded'
         ? selected!.id
@@ -3014,10 +3045,14 @@ class RunnerController extends ChangeNotifier {
       sudoPassword: password(),
     );
     token.check();
-    responseCode = result.code;
-    if (result.code == 'panel_auth_failed') {
+    // The runner's `ok` covers the access it holds; the device's own check
+    // of the panel reports in [RunnerResponse.panelIssue].
+    final issue = result.code == 'ok' ? result.panelIssue : result.code;
+    responseCode = issue ?? result.code;
+    if (issue == 'panel_auth_failed') {
       panelLoginRequired = true;
       panelVerifiedAt = null;
+      panelIssue = issue;
       return;
     }
     if (!result.panelVerified || result.panelAccess?.id != id) {
@@ -3025,11 +3060,13 @@ class RunnerController extends ChangeNotifier {
         panelLoginRequired = true;
       }
       panelVerifiedAt = null;
+      panelIssue = issue;
       return;
     }
     panelAccess = result.panelAccess;
     panelLoginRequired = false;
     panelVerifiedAt = DateTime.now();
+    panelIssue = null;
     await _readEgress(remote, token);
     await _readRelay(remote, token);
     await _save();

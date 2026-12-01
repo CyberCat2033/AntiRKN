@@ -1,7 +1,9 @@
 import 'dart:convert';
 
 import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:antirkn_ssh_transport/src/panel_api.dart';
 import 'package:antirkn_ssh_transport/src/runner_bundle.g.dart';
+import 'package:antirkn_ssh_transport/src/runner_transport.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -91,6 +93,97 @@ void main() {
       expect(
         () => decodeRunnerObject('Fatal: kernel panic - not syncing'),
         throwsA(isA<FormatException>()),
+      );
+    });
+  });
+
+  group('panel_verify is confirmed by the device without hiding a failure', () {
+    final id = 'e' * 32;
+    Map<String, dynamic> answer({
+      String code = 'ok',
+      String? accessId,
+      bool managed = true,
+      bool verified = false,
+    }) => {
+      'version': 1,
+      'code': code,
+      'alive': true,
+      'jobs': <Object?>[],
+      'panelVerified': verified,
+      'panelAccess': {
+        'id': accessId ?? id,
+        'port': 2053,
+        'managed': managed,
+        'username': managed ? 'antirkn' : 'admin',
+        'password': 'A' * 43,
+        'panelVersion': '3.7.0',
+        'xrayVersion': '26.7.28',
+      },
+    };
+
+    test('a failed managed check is unverified with its code', () async {
+      for (final code in [
+        'panel_auth_failed',
+        'panel_login_limited',
+        'panel_unreachable',
+        'panel_not_ready',
+      ]) {
+        final response = await confirmPanelVerify(
+          answer(),
+          id,
+          (_) async => throw PanelVerifyFailure(code),
+        );
+        expect(response.code, 'ok');
+        expect(response.panelVerified, isFalse);
+        expect(response.panelIssue, code);
+      }
+    });
+
+    test('a confirmed managed panel is verified', () async {
+      PanelAccess? checked;
+      final response = await confirmPanelVerify(
+        answer(),
+        id,
+        (access) async => checked = access,
+      );
+      expect(checked?.id, id);
+      expect(response.panelVerified, isTrue);
+      expect(response.panelIssue, isNull);
+    });
+
+    test('other access, runner refusals and unmanaged panels are not '
+        'checked by the device', () async {
+      var checks = 0;
+      Future<void> verify(PanelAccess _) async => checks++;
+      final other = await confirmPanelVerify(
+        answer(accessId: 'f' * 32),
+        id,
+        verify,
+      );
+      expect(other.panelVerified, isFalse);
+      final refused = await confirmPanelVerify(
+        answer(code: 'panel_auth_failed'),
+        id,
+        verify,
+      );
+      expect(refused.code, 'panel_auth_failed');
+      final unmanaged = await confirmPanelVerify(
+        answer(managed: false, verified: true),
+        id,
+        verify,
+      );
+      expect(unmanaged.panelVerified, isTrue);
+      expect(checks, 0);
+    });
+
+    test('a cancelled check is not turned into a result', () async {
+      await expectLater(
+        confirmPanelVerify(
+          answer(),
+          id,
+          (_) async => throw const SshFailure(SshIssue.cancelled),
+        ),
+        throwsA(isA<SshFailure>()),
       );
     });
   });

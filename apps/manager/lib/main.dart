@@ -135,7 +135,7 @@ String? _vpnRemoteIssue(SshController? session, String target) {
   if (!isAwgTarget(target) &&
       !isTtTarget(target) &&
       (runner.panelAccess == null || runner.panelVerifiedAt == null)) {
-    return 'vpn_panel_login';
+    return vpnPanelIssue(runner.panelIssue);
   }
   return null;
 }
@@ -975,6 +975,8 @@ class _ManagerShellState extends State<ManagerShell>
         tlsScanner: MihomoTlsScanner(),
         connectForAction: (id) async =>
             await _catalog?.connectForAction(id) == true,
+        ensurePanel: (id) async =>
+            await _catalog?.sessionFor(id)?.runner.ensurePanelReady() == true,
         connectForDeletion: (id) async =>
             _catalog == null ? false : await _catalog!.connectForDeletion(id),
         repository: widget.servers as VpnRepository,

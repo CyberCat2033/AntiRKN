@@ -239,10 +239,10 @@ class InstrumentedVpnController extends VpnController {
   final List<DateTime> ensureConnectedTimestamps = [];
 
   @override
-  Future<bool> ensureConnected(String target) {
+  Future<bool> ensureConnected(String target, {bool? panel}) {
     ensureConnectedCalls.add(target);
     ensureConnectedTimestamps.add(DateTime.now());
-    return super.ensureConnected(target);
+    return super.ensureConnected(target, panel: panel);
   }
 }
 

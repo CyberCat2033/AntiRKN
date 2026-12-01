@@ -76,6 +76,12 @@ class FakeRunnerTransport implements RunnerTransport {
   String panelUpdateState = 'update';
   String? panelUpdateCode;
   String panelVerifyCode = 'ok';
+
+  /// The device's own panel check failed with this code (`panelIssue`).
+  String? panelIssue;
+
+  /// Requests of these actions wait for their completer.
+  final gates = <String, Completer<void>>{};
   String panelFingerprint = 'c' * 64;
   bool panelPortAvailable = true;
   bool panelSupported = true;
@@ -123,6 +129,7 @@ class FakeRunnerTransport implements RunnerTransport {
     String? sudoPassword,
   }) async {
     requests.add(request);
+    await gates[request.json['action']]?.future;
     var code = 'ok';
     var jobs = <RunnerJob>[];
     final extra = <String, Object?>{};
@@ -215,7 +222,8 @@ class FakeRunnerTransport implements RunnerTransport {
       case 'panel_verify':
         code = panelVerifyCode;
         panelChecks++;
-        extra['panelVerified'] = true;
+        extra['panelVerified'] = panelIssue == null;
+        extra['panelIssue'] = panelIssue;
         extra['panelAccess'] = {
           'id': request.id,
           'port': 2053,

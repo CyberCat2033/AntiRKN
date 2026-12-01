@@ -290,14 +290,109 @@ void main() {
       expect(c.panelVerifiedAt, isNull);
       expect(c.panelLoginRequired, isFalse);
       final checks = remote.panelChecks;
+      // AmneziaWG, TrustTunnel and system actions do not log in to 3x-ui.
       expect(await c.ensureReady(), isTrue);
+      expect(remote.panelChecks, checks);
+      expect(c.panelVerifiedAt, isNull);
+      // VLESS work does.
+      expect(await c.ensurePanelReady(), isTrue);
       expect(remote.panelChecks, checks + 1);
       expect(c.panelVerifiedAt, isNotNull);
       // Verified once: the next ready check costs no request.
-      expect(await c.ensureReady(), isTrue);
+      expect(await c.ensurePanelReady(), isTrue);
       expect(remote.panelChecks, checks + 1);
     },
   );
+
+  group('a failed panel check says why', () {
+    setUp(() async {
+      remote.job = runnerJob('d' * 32, status: 'succeeded', progress: 10);
+      remote.discovery = {
+        'failed': false,
+        'cliAvailable': true,
+        'panels': [
+          {
+            'source': 'systemd',
+            'port': 2053,
+            'listen': '127.0.0.1',
+            'basePath': '/',
+            'tls': false,
+            'inbounds': <Object?>[],
+          },
+        ],
+      };
+      remote.recoveredAccess = {
+        'id': 'e' * 32,
+        'port': 2053,
+        'username': 'antirkn',
+        'password': 'A' * 43,
+        'panelVersion': '3.7.0',
+        'xrayVersion': '26.7.28',
+      };
+      await c.refresh(prepare: true);
+      expect(c.panelVerifiedAt, isNotNull);
+      c.disconnected();
+    });
+
+    test('a passing problem is kept and checked again next time', () async {
+      // RU 2026-12-01: the check failed, the transport reported "ok", and
+      // VPN work refused the panel with no reason anywhere.
+      for (final issue in [
+        'panel_login_limited',
+        'panel_unreachable',
+        'panel_not_ready',
+      ]) {
+        remote.panelIssue = issue;
+        final checks = remote.panelChecks;
+        expect(await c.ensurePanelReady(), isTrue);
+        expect(remote.panelChecks, checks + 1);
+        expect(c.panelVerifiedAt, isNull);
+        expect(c.panelIssue, issue);
+        expect(c.responseCode, issue);
+        expect(c.panelLoginRequired, isFalse);
+        expect(c.error, isNull);
+      }
+      remote.panelIssue = null;
+      await c.ensurePanelReady();
+      expect(c.panelVerifiedAt, isNotNull);
+      expect(c.panelIssue, isNull);
+      expect(c.responseCode, 'ok');
+    });
+
+    test('a refused login asks for it instead of retrying', () async {
+      remote.panelIssue = 'panel_auth_failed';
+      await c.ensurePanelReady();
+      expect(c.panelLoginRequired, isTrue);
+      expect(c.panelIssue, 'panel_auth_failed');
+      final checks = remote.panelChecks;
+      await c.ensurePanelReady();
+      expect(remote.panelChecks, checks);
+    });
+
+    test('the session ending forgets the reason', () async {
+      remote.panelIssue = 'panel_unreachable';
+      await c.ensurePanelReady();
+      expect(c.panelIssue, 'panel_unreachable');
+      c.disconnected();
+      expect(c.panelIssue, isNull);
+    });
+
+    test('a check asked during another operation waits for it', () async {
+      final gate = remote.gates['tt_discover'] = Completer<void>();
+      final read = c.ttRequest('tt_discover', background: true);
+      await pumpEventQueue();
+      expect(c.backgroundBusy, isTrue);
+      final checks = remote.panelChecks;
+      final verify = c.verifyPanel();
+      await pumpEventQueue();
+      expect(remote.panelChecks, checks);
+      gate.complete();
+      await read;
+      await verify;
+      expect(remote.panelChecks, checks + 1);
+      expect(c.panelVerifiedAt, isNotNull);
+    });
+  });
 
   test(
     'inspection, plan preview and dismissal have no server effect',

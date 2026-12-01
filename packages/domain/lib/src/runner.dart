@@ -567,6 +567,7 @@ final class RunnerResponse {
           ? null
           : Map<String, dynamic>.from(value['realityScan'] as Map),
       panelVerified = value['panelVerified'] == true,
+      panelIssue = value['panelIssue'] as String?,
       vlessPlan = value['vlessPlan'] == null
           ? null
           : Map<String, dynamic>.unmodifiable(value['vlessPlan'] as Map),
@@ -622,6 +623,12 @@ final class RunnerResponse {
   final Map<String, dynamic>? panelDiscovery;
   final Map<String, dynamic>? realityScan;
   final bool panelVerified;
+
+  /// Why this device could not confirm the panel of a `panel_verify`
+  /// (`panel_auth_failed`, `panel_login_limited`, `panel_unreachable`,
+  /// `panel_not_ready`). The transport sets it after the runner's own `ok`:
+  /// the runner reported the access, the device's own check of it failed.
+  final String? panelIssue;
   final Map<String, dynamic>? vlessPlan;
   final List<Map<String, dynamic>>? vlessState;
   final SshHardenPlan? sshHardenPlan;

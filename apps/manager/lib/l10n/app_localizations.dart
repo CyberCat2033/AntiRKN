@@ -3800,6 +3800,12 @@ abstract class AppLocalizations {
   /// **'3x-ui temporarily blocked login attempts. Wait before trying again.'**
   String get panelLoginLimited;
 
+  /// No description provided for @panelNotReady.
+  ///
+  /// In en, this message translates to:
+  /// **'3x-ui on the server is not ready yet: Xray is not running or the panel settings have changed. Try again later.'**
+  String get panelNotReady;
+
   /// No description provided for @panelUsername.
   ///
   /// In en, this message translates to:

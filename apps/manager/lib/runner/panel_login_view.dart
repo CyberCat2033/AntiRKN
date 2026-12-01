@@ -9,7 +9,8 @@ Future<bool> showPanelLogin(
   RunnerController controller, {
   int? port,
 }) async {
-  if (!await controller.ensureReady() || !context.mounted) return false;
+  // A kept access is verified again first: a working one needs no form.
+  if (!await controller.ensurePanelReady() || !context.mounted) return false;
   port ??=
       controller.panels
               .where((p) => p['source'] == 'systemd')

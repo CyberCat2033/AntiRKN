@@ -304,6 +304,7 @@ String runnerCodeLabel(AppLocalizations l, String code) =>
       'panel_unreachable' => l.panelUnreachable,
       'panel_connect_unsupported' => l.panelConnectUnsupported,
       'panel_login_limited' => l.panelLoginLimited,
+      'panel_not_ready' => l.panelNotReady,
       'panel_api_failed' => l.componentsApiFailed,
       'panel_update_incompatible' || 'incompatible' => l.runnerIncompatible,
       'panel_conflict' || 'conflict' => l.runnerConflict,

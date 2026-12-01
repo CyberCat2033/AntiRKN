@@ -180,6 +180,9 @@ class ReadyRunner extends RunnerController {
   bool signedIn = false;
   @override
   Future<bool> ensureReady() async => signedIn || await super.ensureReady();
+  @override
+  Future<bool> ensurePanelReady() async =>
+      signedIn || await super.ensurePanelReady();
 }
 
 class VersionsRunner extends ReadyRunner {

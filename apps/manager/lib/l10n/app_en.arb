@@ -810,6 +810,7 @@
   "panelUnreachable": "The runner could not reach the panel API. Check that x-ui is running and that its listening address and HTTPS certificate are valid.",
   "panelConnectUnsupported": "Could not identify a unique systemd panel at this port. Docker API connections are not supported yet.",
   "panelLoginLimited": "3x-ui temporarily blocked login attempts. Wait before trying again.",
+  "panelNotReady": "3x-ui on the server is not ready yet: Xray is not running or the panel settings have changed. Try again later.",
   "panelUsername": "Panel username",
   "panelConnectHelp": "Enter the 3x-ui administrator account to view and edit through its API. Access will be saved for future connections.",
   "observedClientsKept": "Existing clients and settings outside this plan are preserved.",

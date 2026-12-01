@@ -2146,6 +2146,10 @@ class AppLocalizationsRu extends AppLocalizations {
       '3x-ui временно ограничила попытки входа. Подождите перед повторной попыткой.';
 
   @override
+  String get panelNotReady =>
+      '3x-ui на сервере пока не готова: Xray не запущен или настройки панели изменились. Повторите позже.';
+
+  @override
   String get panelUsername => 'Логин панели';
 
   @override
