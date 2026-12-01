@@ -2450,10 +2450,10 @@ class RunnerController extends ChangeNotifier {
     await _verifyPanel(remote, token, id);
   });
 
-  Future<void> checkComponentUpgrade(
-    String component, {
-    Map<String, Object?>? candidate,
-  }) => _run((remote, token) async {
+  Future<void> _ensureRunnerInstalled(
+    RunnerTransport remote,
+    CancellationToken token,
+  ) async {
     if (installation?.upgradable == true ||
         !installed ||
         (bundledRelease != null && installation?.release != bundledRelease)) {
@@ -2464,6 +2464,13 @@ class RunnerController extends ChangeNotifier {
       );
       token.check();
     }
+  }
+
+  Future<void> checkComponentUpgrade(
+    String component, {
+    Map<String, Object?>? candidate,
+  }) => _run((remote, token) async {
+    await _ensureRunnerInstalled(remote, token);
     componentUpgradePlan = null;
     final response = await remote.request(
       RunnerRequest.componentUpgradeCheck(component, candidate: candidate),
@@ -2475,8 +2482,10 @@ class RunnerController extends ChangeNotifier {
       activeComponent = component;
       componentUpgradePlan = response.componentUpgrade;
       _notify();
-    } else {
+    } else if (response.code != 'ok') {
       responseCode = response.code;
+    } else {
+      throw const RunnerFailure(RunnerIssue.invalidResponse);
     }
   });
 
@@ -2488,16 +2497,7 @@ class RunnerController extends ChangeNotifier {
   ) async {
     final plans = <String, Map<String, dynamic>>{};
     await _run((remote, token) async {
-      if (installation?.upgradable == true ||
-          !installed ||
-          (bundledRelease != null && installation?.release != bundledRelease)) {
-        installation = await remote.install(
-          installation ?? await remote.inspect(token),
-          token,
-          sudoPassword: password(),
-        );
-        token.check();
-      }
+      await _ensureRunnerInstalled(remote, token);
       for (final component in components) {
         final response = await remote.request(
           RunnerRequest.componentUpgradeCheck(component),
@@ -2558,15 +2558,17 @@ class RunnerController extends ChangeNotifier {
     if (plan == null || !plan.canApply) return;
     if (plan.state == 'update') {
       // Also brings the runner up to date before any lease is opened.
-      final targets = (await componentVersionPlans([
-        component,
-      ]))[component]?['deviceChecks'];
-      if (error != null) {
+      componentUpgradePlan = null;
+      await checkComponentUpgrade(component);
+      final upgradePlan = componentUpgradePlan;
+      componentUpgradePlan = null;
+      if (error != null || upgradePlan == null) {
         componentPlan = null;
         componentRunnerPlan = null;
         _notify();
         return;
       }
+      final targets = upgradePlan['deviceChecks'];
       if (targets is Map && _checkedTargets(targets)) {
         // The plan is read again after the leases: they add a temporary
         // client to the configuration the plan's fingerprint covers.
@@ -2921,16 +2923,7 @@ class RunnerController extends ChangeNotifier {
     Map<String, dynamic> plan,
     Map<String, Object?> candidate,
   ) => _run((remote, token) async {
-    if (installation?.upgradable == true ||
-        !installed ||
-        (bundledRelease != null && installation?.release != bundledRelease)) {
-      installation = await remote.install(
-        installation ?? await remote.inspect(token),
-        token,
-        sudoPassword: password(),
-      );
-      token.check();
-    }
+    await _ensureRunnerInstalled(remote, token);
     activeComponent =
         (plan['component'] as String?) ?? (candidate['component'] as String?);
     final random = Random.secure();
@@ -3292,8 +3285,8 @@ class RunnerController extends ChangeNotifier {
         !hasEvent('upgrade_confirmed') &&
         !hasEvent('upgrade_rolled_back') &&
         !hasEvent('upgrade_rollback_failed');
-    // A checked upgrade waits for this device's connection checks instead
-    // (_checkedComponentUpgrade); it is watched, never confirmed here.
+    // A checked upgrade or install waits for this device's connection checks
+    // instead (_checkedUpgrade); it is watched, never confirmed here.
     final awaitingChecks =
         checkedKinds.contains(job.kind) &&
         job.status == 'succeeded' &&

@@ -67,6 +67,10 @@ class InstallRemote extends FakeRunnerTransport {
   /// What the job is when its submission is answered.
   String outcome = 'awaiting';
 
+  /// Non-`ok` code or missing plan returned by `component_upgrade_check`.
+  String? upgradeCheckCode;
+  bool omitUpgradePlan = false;
+
   RunnerJob _job(String id, String status, List<String> events) => runnerJob(
     id,
     kind: 'component_install',
@@ -118,6 +122,15 @@ class InstallRemote extends FakeRunnerTransport {
         'upgrade_awaiting_checks',
         'upgrade_rolled_back',
       ]);
+    }
+    if (action == 'component_upgrade_check' &&
+        (upgradeCheckCode != null || omitUpgradePlan)) {
+      return RunnerResponse.fromJson({
+        'version': 1,
+        'code': upgradeCheckCode ?? 'ok',
+        'alive': true,
+        'jobs': <Object?>[],
+      });
     }
     if (action.startsWith('component_upgrade_') &&
         action != 'component_upgrade_check') {
@@ -341,4 +354,52 @@ void main() {
       isTrue,
     );
   });
+
+  test(
+    'a non-ok upgrade check stops an update without submitting an unchecked job',
+    () async {
+      setup();
+      remote.upgradeCheckCode = 'upgrade_disk_full';
+      ComponentPlan? seenPlanAtLastNotify;
+      runner.addListener(() => seenPlanAtLastNotify = runner.componentPlan);
+      await runner.installComponent('trusttunnel');
+      expect(remote.submissions, 0);
+      expect(runner.responseCode, 'upgrade_disk_full');
+      expect(runner.error, isNull);
+      expect(runner.componentPlan, isNull);
+      expect(runner.componentRunnerPlan, isNull);
+      expect(runner.componentUpgradePlan, isNull);
+      expect(runner.upgradeCheckPhase, isNull);
+      expect(seenPlanAtLastNotify, isNull);
+    },
+  );
+
+  test(
+    'a queued update stops on a non-ok upgrade check and keeps the server code',
+    () async {
+      setup();
+      remote.upgradeCheckCode = 'upgrade_failed';
+      await runner
+          .installOrUpdate('trusttunnel')
+          .timeout(const Duration(seconds: 5));
+      expect(remote.submissions, 0);
+      expect(log.where((a) => a == 'component_upgrade_check').length, 1);
+      expect(runner.responseCode, 'upgrade_failed');
+      expect(runner.componentPlan, isNull);
+      expect(runner.queuedInstalls, isEmpty);
+    },
+  );
+
+  test(
+    'an ok upgrade check without a plan fails instead of submitting unchecked',
+    () async {
+      setup();
+      remote.omitUpgradePlan = true;
+      await runner.installComponent('trusttunnel');
+      expect(remote.submissions, 0);
+      expect(runner.error, RunnerIssue.invalidResponse);
+      expect(runner.componentPlan, isNull);
+      expect(runner.componentRunnerPlan, isNull);
+    },
+  );
 }
