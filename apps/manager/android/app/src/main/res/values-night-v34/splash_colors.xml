@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 14+ publishes the dark surfaceContainerLowest tone itself. -->
+<resources>
+    <color name="splash_background">@android:color/system_surface_container_lowest_dark</color>
+</resources>

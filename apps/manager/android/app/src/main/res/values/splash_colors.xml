@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launch screen colours: the roles AppBrandLoader paints with on the
+     loading screen (AppTheme in design_system), so the launch screen turns
+     into the loader without a jump. Below Android 12 the app has no dynamic
+     colour: these are AppTheme's light brand roles; keep them in step. -->
+<resources>
+    <!-- surfaceContainerLowest (the Scaffold background) -->
+    <color name="splash_background">#FFF8F7</color>
+    <!-- primary -->
+    <color name="splash_mark">#874C53</color>
+    <!-- secondaryContainer -->
+    <color name="splash_blade">#F1D2D7</color>
+    <!-- onSecondaryContainer -->
+    <color name="splash_blade_bar">#522C34</color>
+</resources>

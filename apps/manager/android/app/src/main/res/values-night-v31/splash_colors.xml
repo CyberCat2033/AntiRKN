@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dark dynamic tones: primary accent1 80, secondaryContainer accent2 30,
+     onSecondaryContainer accent2 90. surfaceContainerLowest is neutral 4,
+     which Android 12 and 13 do not publish: black is the nearest tone. -->
+<resources>
+    <color name="splash_background">@android:color/system_neutral1_1000</color>
+    <color name="splash_mark">@android:color/system_accent1_200</color>
+    <color name="splash_blade">@android:color/system_accent2_700</color>
+    <color name="splash_blade_bar">@android:color/system_accent2_100</color>
+</resources>

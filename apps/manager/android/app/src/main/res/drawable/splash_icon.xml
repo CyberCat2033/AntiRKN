@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Android 12+ splash icon. The system draws an icon without a
+     background at 288dp; the inset keeps the mark at the 216dp of
+     launch_background.xml and of the loader, so nothing moves or scales. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/splash_mark"
+    android:inset="12.5%" />
