@@ -360,9 +360,6 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
         : [
             if (source == _Source.neighbors) _subnet(p.server!, prefix),
             l.realitySearchAddresses(p.addresses.length),
-            l.realitySearchAbout(
-              realitySearchEstimate(p.addresses.length, c.search).inSeconds,
-            ),
           ].join(' · ');
     return Card.filled(
       margin: const EdgeInsets.only(bottom: 12),
@@ -383,6 +380,40 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
       ),
     );
   }
+
+  /// Every search starts with a choice of its pace, each with its time
+  /// and what it risks; dismissing the sheet starts nothing (owner,
+  /// 2026-12-02).
+  Future<void> _start(AppLocalizations l, RealitySearchPlan plan) async {
+    String label(RealitySearchPace p, String name) =>
+        '$name · ${_estimate(l, realitySearchEstimate(plan.addresses.length, c.search.pacing(p)))}';
+    final pace = await showAppChoice<RealitySearchPace>(
+      context,
+      title: l.realitySearchPace,
+      value: RealitySearchPace.gentle,
+      options: [
+        (
+          RealitySearchPace.gentle,
+          label(RealitySearchPace.gentle, l.realitySearchGentle),
+        ),
+        (
+          RealitySearchPace.fast,
+          label(RealitySearchPace.fast, l.realitySearchFast),
+        ),
+      ],
+      descriptions: {
+        RealitySearchPace.gentle: l.realitySearchGentleHelp,
+        RealitySearchPace.fast: l.realitySearchFastHelp,
+      },
+    );
+    if (pace == null || !mounted || c.running) return;
+    await c.start(plan, pace: pace);
+  }
+
+  /// Seconds up to a minute and a half, whole minutes after it.
+  String _estimate(AppLocalizations l, Duration d) => d.inSeconds < 90
+      ? l.realitySearchAbout(d.inSeconds)
+      : l.realitySearchAboutMinutes((d.inSeconds / 60).round());
 
   List<Widget> _notices(AppLocalizations l) {
     final net = c.state?.network;
@@ -410,7 +441,7 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
       id: ready ? 'reality-search-start' : 'reality-search-start-off',
       child: FilledButton.icon(
         key: const ValueKey('reality-search-start'),
-        onPressed: ready ? () => c.start(plan!) : null,
+        onPressed: ready ? () => _start(l, plan!) : null,
         icon: const Icon(Icons.travel_explore),
         label: Text(s == null ? l.realitySearchStart : l.realitySearchRestart),
       ),

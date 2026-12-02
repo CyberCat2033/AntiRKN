@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:antirkn_design_system/antirkn_design_system.dart';
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:antirkn_manager/l10n/app_localizations.dart';
+import 'package:antirkn_manager/l10n/app_localizations_en.dart';
 import 'package:antirkn_manager/network/network_controller.dart';
 import 'package:antirkn_manager/network/sample_inventory_reader.dart';
 import 'package:antirkn_manager/vpn/inbounds_panel.dart';
@@ -98,8 +99,13 @@ RealitySearchController controller(
   search: RealityTargetSearch(
     transport: world,
     network: () async => network,
-    pause: Duration.zero,
-    jitter: Duration.zero,
+    paces: {
+      for (final p in RealitySearchPace.values)
+        p: const RealitySearchPacing(
+          pause: Duration.zero,
+          jitter: Duration.zero,
+        ),
+    },
     clock: () => now,
   ),
 );
@@ -142,13 +148,17 @@ void main() {
       expect(elsewhere.resumable, isFalse);
     });
 
-    test('an interrupted search continues without probing again', () async {
+    test('an interrupted search continues at its pace without probing '
+        'again', () async {
       final settings = Settings(), world = World();
       final first = controller(world, settings);
       world.onBatch = (n) {
         if (n == 4) first.stop();
       };
-      await first.start(RealitySearchPlan.neighbors('8.8.8.37'));
+      await first.start(
+        RealitySearchPlan.neighbors('8.8.8.37'),
+        pace: RealitySearchPace.fast,
+      );
       expect(first.state!.phase, RealitySearchPhase.cancelled);
       final done = first.state!.discoveries.length;
       expect(done, 3 * 8);
@@ -158,6 +168,7 @@ void main() {
       final again = controller(world, settings);
       await again.ready;
       expect(again.resumable, isTrue);
+      expect(again.pace, RealitySearchPace.fast);
       await again.resume();
       expect(again.state!.phase, RealitySearchPhase.done);
       expect(world.probes - probed, 253 - done + 1 + 1);
@@ -528,8 +539,15 @@ void main() {
           await tester.scrollUntilVisible(start, 100, scrollable: list);
           await tester.ensureVisible(start);
           await tester.pumpAndSettle();
+          await tester.tap(start);
+          await tester.pumpAndSettle();
+          final gently = find.byKey(
+            ValueKey('app-choice-${RealitySearchPace.gentle}'),
+          );
+          await tester.ensureVisible(gently);
+          await tester.pumpAndSettle();
           await tester.runAsync(() async {
-            await tester.tap(start);
+            await tester.tap(gently);
             await tester.pump();
             while (c.running) {
               await Future<void>.delayed(const Duration(milliseconds: 5));
@@ -576,6 +594,45 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('8.8.8.0/24'), findsOneWidget);
       expect(find.textContaining('253 addresses'), findsOneWidget);
+    });
+
+    testWidgets('the search starts only after its pace is chosen', (
+      tester,
+    ) async {
+      final c = controller(World(), Settings());
+      await open(tester, c, server: '8.8.8.100');
+      final en = AppLocalizationsEn();
+      final start = find.byKey(const ValueKey('reality-search-start'));
+      await tester.tap(start);
+      await tester.pumpAndSettle();
+      expect(find.text(en.realitySearchPace), findsOneWidget);
+      expect(find.text(en.realitySearchGentleHelp), findsOneWidget);
+      expect(find.text(en.realitySearchFastHelp), findsOneWidget);
+      // Each pace shows its own time: minutes gently, seconds fast.
+      expect(
+        find.textContaining(RegExp(r'^Gently · about \d+ min$')),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(RegExp(r'^Fast · about \d+ s$')),
+        findsOneWidget,
+      );
+      // Dismissed, the sheet starts nothing.
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(c.state, isNull);
+      await tester.tap(start);
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(find.text(en.realitySearchFastHelp));
+        await tester.pump();
+        while (c.running) {
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        }
+      });
+      await tester.pumpAndSettle();
+      expect(c.pace, RealitySearchPace.fast);
+      expect(c.state!.phase, RealitySearchPhase.done);
     });
 
     testWidgets('closing the page ends the finalist checks', (tester) async {

@@ -5421,6 +5421,28 @@ class AppLocalizationsRu extends AppLocalizations {
       'Через пробел, запятую или с новой строки. Только публичные адреса, не больше 256.';
 
   @override
+  String get realitySearchPace => 'Скорость поиска';
+
+  @override
+  String get realitySearchGentle => 'Бережно';
+
+  @override
+  String get realitySearchFast => 'Быстро';
+
+  @override
+  String get realitySearchGentleHelp =>
+      'По одному соединению с паузой после каждого. Дольше, зато защита сети хостера реже принимает поиск за сканирование.';
+
+  @override
+  String get realitySearchFastHelp =>
+      'Быстрее, но защита сети хостера может принять поиск за сканирование и на время отрезать эту сеть от сервера и его соседей. Тогда проверка подключения отсюда не пройдёт, пока блокировка не снимется.';
+
+  @override
+  String realitySearchAboutMinutes(int minutes) {
+    return 'около $minutes мин';
+  }
+
+  @override
   String get realitySearchNoAddresses => 'Нет подходящих адресов';
 
   @override
@@ -6029,7 +6051,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get onboardingRealityStartBody =>
-      'Нажмите «Начать подбор»: приложение проверит сайты рядом с сервером.';
+      'Нажмите «Начать подбор» и выберите скорость: «Бережно» дольше, зато после него проверка подключения пройдёт надёжнее. Приложение проверит сайты рядом с сервером.';
 
   @override
   String get onboardingRealitySearchingTitle => 'Подбираем сайт…';

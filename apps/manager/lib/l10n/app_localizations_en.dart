@@ -5400,6 +5400,28 @@ class AppLocalizationsEn extends AppLocalizations {
       'Separated by spaces, commas or lines. Public addresses only, up to 256.';
 
   @override
+  String get realitySearchPace => 'Search pace';
+
+  @override
+  String get realitySearchGentle => 'Gently';
+
+  @override
+  String get realitySearchFast => 'Fast';
+
+  @override
+  String get realitySearchGentleHelp =>
+      'One connection at a time with a pause after each. Slower, but the hoster\'s network protection is less likely to take the search for a scan.';
+
+  @override
+  String get realitySearchFastHelp =>
+      'Faster, but the hoster\'s network protection may take the search for a scan and cut this network off the server and its neighbours for a while. A connection check from here then fails until the block is lifted.';
+
+  @override
+  String realitySearchAboutMinutes(int minutes) {
+    return 'about $minutes min';
+  }
+
+  @override
   String get realitySearchNoAddresses => 'No suitable addresses';
 
   @override
@@ -6004,7 +6026,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingRealityStartBody =>
-      'Press “Start search”: the app checks sites near the server.';
+      'Press “Start search” and choose a pace: “Gently” takes longer, but the connection check afterwards is more reliable. The app checks sites near the server.';
 
   @override
   String get onboardingRealitySearchingTitle => 'Looking for a site…';

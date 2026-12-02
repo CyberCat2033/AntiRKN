@@ -115,15 +115,19 @@ final class FakeTransport implements TlsScanTransport {
   }
 }
 
+/// Every pace with the fast limits and no pause between batches.
+final instant = {
+  for (final p in RealitySearchPace.values)
+    p: const RealitySearchPacing(pause: Duration.zero, jitter: Duration.zero),
+};
+
 RealityTargetSearch search(
   TlsScanTransport transport, {
   String Function()? identity,
 }) => RealityTargetSearch(
   transport: transport,
   network: () async => ProbeNetwork(identity?.call() ?? 'wifi-1', 'wifi'),
-  limits: const TlsScanLimits(concurrency: 4),
-  pause: Duration.zero,
-  jitter: Duration.zero,
+  paces: instant,
   clock: () => now,
 );
 
@@ -415,8 +419,7 @@ void main() {
       await RealityTargetSearch(
         transport: transport,
         network: () async => const ProbeNetwork('wifi-1', 'wifi'),
-        pause: Duration.zero,
-        jitter: Duration.zero,
+        paces: instant,
         clock: () => now,
         random: Random(7),
       ).run(plan, CancellationToken(), (_) {});
@@ -439,8 +442,13 @@ void main() {
       await RealityTargetSearch(
         transport: transport,
         network: () async => const ProbeNetwork('wifi-1', 'wifi'),
-        pause: const Duration(milliseconds: 5),
-        jitter: const Duration(milliseconds: 5),
+        paces: {
+          for (final p in RealitySearchPace.values)
+            p: const RealitySearchPacing(
+              pause: Duration(milliseconds: 5),
+              jitter: Duration(milliseconds: 5),
+            ),
+        },
         clock: () => now,
         random: random,
       ).run(
@@ -458,14 +466,56 @@ void main() {
       );
     });
 
+    test('the gentle pace makes one connection at a time with a pause', () {
+      const gentle = RealitySearchPacing.gentle,
+          fast = RealitySearchPacing.fast;
+      expect(gentle.limits.valid, isTrue);
+      expect(gentle.limits.concurrency, 1);
+      // One address per worker run: the pause falls after every connection.
+      expect(gentle.limits.batchSize, 1);
+      expect(gentle.pause, greaterThanOrEqualTo(const Duration(seconds: 1)));
+      // Silent addresses hold the line longer, as RealiTLScanner's do.
+      expect(gentle.limits.connect, greaterThan(fast.limits.connect));
+      expect(fast.limits.batchSize, 8);
+      expect(RealitySearchPacing.standard, {
+        RealitySearchPace.gentle: gentle,
+        RealitySearchPace.fast: fast,
+      });
+    });
+
+    test('a run takes the pacing of its pace, gently by default', () async {
+      RealityTargetSearch paced(FakeTransport transport) => RealityTargetSearch(
+        transport: transport,
+        network: () async => const ProbeNetwork('wifi-1', 'wifi'),
+        paces: {
+          RealitySearchPace.gentle: RealitySearchPacing(
+            limits: RealitySearchPacing.gentle.limits,
+            pause: Duration.zero,
+            jitter: Duration.zero,
+          ),
+          RealitySearchPace.fast: const RealitySearchPacing(
+            pause: Duration.zero,
+            jitter: Duration.zero,
+          ),
+        },
+        clock: () => now,
+      );
+      final gently = FakeTransport(), fast = FakeTransport();
+      await paced(gently).run(plan, CancellationToken(), (_) {});
+      await paced(
+        fast,
+      ).run(plan, CancellationToken(), (_) {}, pace: RealitySearchPace.fast);
+      expect(gently.batches.every((b) => b.length == 1), isTrue);
+      expect(gently.batches.length, greaterThan(plan.addresses.length));
+      expect(fast.batches.first.length, greaterThan(1));
+    });
+
     test('the pair budget is finite', () async {
       final state = await RealityTargetSearch(
         transport: FakeTransport(),
         network: () async => const ProbeNetwork('wifi-1', 'wifi'),
-        limits: const TlsScanLimits(concurrency: 4),
         maxPairs: 1,
-        pause: Duration.zero,
-        jitter: Duration.zero,
+        paces: instant,
         clock: () => now,
       ).run(plan, CancellationToken(), (_) {});
       expect(state.pairs.keys, ['8.8.8.10|443|alpha.example']);
@@ -668,8 +718,7 @@ void main() {
           directInterface: 'wlan0',
           directSource: '192.168.1.5',
         ),
-        pause: Duration.zero,
-        jitter: Duration.zero,
+        paces: instant,
       ).run(
         RealitySearchPlan.explicit(['8.8.8.10']),
         CancellationToken(),
