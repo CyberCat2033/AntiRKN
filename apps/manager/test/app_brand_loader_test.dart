@@ -129,19 +129,38 @@ void loadingViewTests() {
   testWidgets('the loading view keeps the mark centred, caption below', (
     tester,
   ) async {
-    for (final (platform, screen, size) in [
-      (TargetPlatform.android, const Size(393, 852), 176.0),
-      (TargetPlatform.linux, const Size(1280, 800), 264.0),
-      (TargetPlatform.windows, const Size(1280, 800), 264.0),
+    const desktop = AppBrandLoadingView.desktopScale;
+    for (final (platform, screen, size, scale) in [
+      (TargetPlatform.android, const Size(393, 852), 176.0, 1.0),
+      (TargetPlatform.linux, const Size(1280, 800), 264.0 * desktop, desktop),
+      (TargetPlatform.windows, const Size(1280, 800), 264.0 * desktop, desktop),
     ]) {
       await show(tester, screen: screen, platform: platform);
       final mark = tester.getRect(find.byType(AppBrandLoader));
-      expect(mark.size, Size.square(size), reason: '$platform');
-      expect(mark.center, screen.center(Offset.zero), reason: '$platform');
+      expect(mark.width, closeTo(size, 0.001), reason: '$platform');
+      expect(mark.height, closeTo(size, 0.001), reason: '$platform');
+      expect(mark.center.dx, closeTo(screen.width / 2, 0.001));
+      expect(mark.center.dy, closeTo(screen.height / 2, 0.001));
       final caption = tester.getRect(find.byType(AppWaveText));
       // Under the shield tip (35.8 of the 88-unit viewport below centre).
       expect(caption.top, greaterThan(mark.center.dy + size * 35.8 / 88));
       expect(caption.center.dx, closeTo(mark.center.dx, 0.5));
+      final letter = tester.widget<Text>(
+        find
+            .descendant(
+              of: find.byType(AppWaveText),
+              matching: find.byType(Text),
+            )
+            .first,
+      );
+      final titleMedium = AppTheme.create(
+        Brightness.dark,
+      ).textTheme.titleMedium!.fontSize!;
+      expect(
+        letter.style!.fontSize,
+        closeTo(titleMedium * scale, 0.001),
+        reason: '$platform',
+      );
     }
     await tester.pumpWidget(const SizedBox());
   });
@@ -155,7 +174,7 @@ void loadingViewTests() {
       platform: TargetPlatform.linux,
     );
     final mark = tester.getRect(find.byType(AppBrandLoader));
-    expect(mark.width, lessThan(264));
+    expect(mark.width, lessThan(AppBrandLoadingView.desktopMark));
     expect(mark.center, const Offset(210, 140));
     expect(
       tester.getRect(find.byType(AppWaveText)).bottom,

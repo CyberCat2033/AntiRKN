@@ -780,8 +780,12 @@ final class AppBrandLoadingView extends StatelessWidget {
   /// size), so the launch screen turns into the loader without a jump.
   static const phoneMark = 176.0;
 
-  /// The mark on desktop, which has no launch screen to match.
-  static const desktopMark = 264.0;
+  /// How much larger the whole view (mark, caption and the gap between
+  /// them) is on desktop, which has no launch screen to match.
+  static const desktopScale = 1.3;
+
+  /// The mark on desktop.
+  static const desktopMark = 264.0 * desktopScale;
   static const _captionGap = 24.0;
 
   /// How far the drawn shapes reach below the centre (the shield tip, 35.8
@@ -790,16 +794,19 @@ final class AppBrandLoadingView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = _AppWaveTextState.styleOf(context);
+    final phone = switch (Theme.of(context).platform) {
+      TargetPlatform.android ||
+      TargetPlatform.iOS ||
+      TargetPlatform.fuchsia => true,
+      _ => false,
+    };
+    final scale = phone ? 1.0 : desktopScale;
+    final mark = phone ? phoneMark : desktopMark;
+    final captionGap = _captionGap * scale;
+    final style = _AppWaveTextState.styleOf(context, scale);
     final captionHeight = MediaQuery.textScalerOf(
       context,
     ).scale(style.fontSize! * (style.height ?? 1.2));
-    final mark = switch (Theme.of(context).platform) {
-      TargetPlatform.android ||
-      TargetPlatform.iOS ||
-      TargetPlatform.fuchsia => phoneMark,
-      _ => desktopMark,
-    };
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth, height = constraints.maxHeight;
@@ -810,7 +817,7 @@ final class AppBrandLoadingView extends StatelessWidget {
             mark,
             math.min(
               width - 2 * AppLayout.gap,
-              (height / 2 - _captionGap - captionHeight) / _inkBelow,
+              (height / 2 - captionGap - captionHeight) / _inkBelow,
             ),
           ),
         );
@@ -825,8 +832,10 @@ final class AppBrandLoadingView extends StatelessWidget {
               Positioned(
                 left: AppLayout.gap,
                 right: AppLayout.gap,
-                top: height / 2 + size * _inkBelow + _captionGap,
-                child: ExcludeSemantics(child: AppWaveText(label)),
+                top: height / 2 + size * _inkBelow + captionGap,
+                child: ExcludeSemantics(
+                  child: AppWaveText(label, scale: scale),
+                ),
               ),
             ],
           ),
@@ -840,8 +849,11 @@ final class AppBrandLoadingView extends StatelessWidget {
 /// half loop of [AppBrandLoader]. A new [text] fades in over the old one.
 /// While animations are off it is plain text and runs no ticker.
 final class AppWaveText extends StatefulWidget {
-  const AppWaveText(this.text, {super.key});
+  const AppWaveText(this.text, {super.key, this.scale = 1});
   final String text;
+
+  /// Enlarges the caption beyond its `titleMedium` size.
+  final double scale;
 
   /// One wave across the text: half a loop of the brand mark.
   static const period = Duration(milliseconds: 1350);
@@ -857,10 +869,12 @@ class _AppWaveTextState extends State<AppWaveText>
     duration: AppWaveText.period,
   );
 
-  static TextStyle styleOf(BuildContext context) {
+  static TextStyle styleOf(BuildContext context, [double scale = 1]) {
     final theme = Theme.of(context);
-    return theme.textTheme.titleMedium!.copyWith(
+    final style = theme.textTheme.titleMedium!;
+    return style.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
+      fontSize: style.fontSize! * scale,
     );
   }
 
@@ -913,7 +927,7 @@ class _AppWaveTextState extends State<AppWaveText>
 
   @override
   Widget build(BuildContext context) {
-    final style = styleOf(context);
+    final style = styleOf(context, widget.scale);
     final text = widget.text;
     if (MediaQuery.disableAnimationsOf(context)) {
       return FittedBox(
