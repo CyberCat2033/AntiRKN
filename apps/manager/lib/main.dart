@@ -11,7 +11,7 @@ import 'desktop_back_gesture.dart';
 import 'catalog_selection.dart';
 import 'dart:async';
 import 'dart:ui' as ui show Image;
-import 'dart:ui' show AppExitResponse;
+import 'dart:ui' show AppExitResponse, AppExitType;
 import 'package:tunhub_integrations/tunhub_integrations.dart';
 import 'publication/publication_controller.dart';
 import 'publication/publication_panel.dart';
@@ -25,7 +25,8 @@ import 'package:tunhub_ssh_transport/tunhub_ssh_transport.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart'
+    show ServicesBinding, SystemNavigator, rootBundle;
 
 import 'template_settings.dart';
 import 'appearance_settings.dart';
@@ -50,6 +51,7 @@ import 'vpn/client_traffic_controller.dart';
 import 'vpn/vpn_catalog_wiring.dart';
 import 'vpn/vpn_controller.dart';
 import 'vpn/users_page.dart';
+import 'legal/disclaimer.dart';
 import 'onboarding/onboarding_controller.dart';
 import 'onboarding/onboarding_guide.dart';
 import 'onboarding/onboarding_route.dart';
@@ -76,6 +78,7 @@ Future<void> main() async {
       child: const WorkspaceLauncher(
         firstFrameDeferred: true,
         firstRunGuide: true,
+        disclaimer: true,
       ),
     ),
   );
@@ -139,9 +142,14 @@ class WorkspaceLauncher extends StatefulWidget {
     this.firstFrameDeferred = false,
     this.backgroundChecks = true,
     this.firstRunGuide = false,
+    this.disclaimer = false,
     super.key,
   });
   final Future<WorkspaceDatabase> Function() openWorkspace;
+
+  /// Asks to accept the disclaimer before the app opens, once per device
+  /// and [disclaimerRevision]; widget tests leave it off.
+  final bool disclaimer;
 
   /// Offers the visual guide on a clean first launch; widget tests leave it
   /// off so it does not cover what they tap.
@@ -241,6 +249,17 @@ class _WorkspaceLauncherState extends State<WorkspaceLauncher>
       await step(lifecycle.close);
     }
     await step(() async => database?.close());
+  }
+
+  /// Not accepting the disclaimer closes the app: nothing was started yet
+  /// but the workspace itself, which closes as on any exit.
+  Future<void> _declineDisclaimer() async {
+    await _prepareExit();
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      await SystemNavigator.pop();
+    } else {
+      await ServicesBinding.instance.exitApplication(AppExitType.required);
+    }
   }
 
   /// The shell as it was last painted, or null when there is none.
@@ -373,6 +392,8 @@ class _WorkspaceLauncherState extends State<WorkspaceLauncher>
         cache: false,
       );
       final motion = await database.readSetting('motion');
+      final askDisclaimer =
+          widget.disclaimer && await disclaimerPending(database);
       if (stale()) {
         languages.dispose();
         if (google case final CancelableGoogleSignIn lifecycle) {
@@ -395,7 +416,7 @@ class _WorkspaceLauncherState extends State<WorkspaceLauncher>
               apply: (_) async => false,
             )
           : null;
-      return TunHubApp(
+      final app = TunHubApp(
         key: ValueKey(_generation),
         source: source,
         defaultTemplate: defaultTemplate,
@@ -430,6 +451,32 @@ class _WorkspaceLauncherState extends State<WorkspaceLauncher>
           picker: SystemPrivateKeyFilePicker(),
           agentAvailable: linuxSshAgentAvailable,
         ),
+      );
+      if (!askDisclaimer) return app;
+      return DisclaimerGate(
+        key: ValueKey(('disclaimer', _generation)),
+        settings: database,
+        onDecline: () => unawaited(_declineDisclaimer()),
+        frame: (home) => ListenableBuilder(
+          listenable: languages,
+          builder: (context, _) => _appThemes(
+            (light, dark) => MaterialApp(
+              onGenerateTitle: (context) =>
+                  AppLocalizations.of(context).appName,
+              debugShowCheckedModeBanner: false,
+              locale: languages.language == AppLanguage.system
+                  ? null
+                  : Locale(languages.language.name),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              theme: light,
+              darkTheme: dark,
+              themeMode: theme,
+              home: home,
+            ),
+          ),
+        ),
+        child: app,
       );
     } catch (_) {
       await database.close();

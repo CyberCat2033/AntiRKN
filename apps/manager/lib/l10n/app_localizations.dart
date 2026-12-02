@@ -9134,6 +9134,132 @@ abstract class AppLocalizations {
   /// **'Opens in the browser'**
   String get aboutOpensBrowser;
 
+  /// No description provided for @disclaimerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Disclaimer'**
+  String get disclaimerTitle;
+
+  /// No description provided for @disclaimerIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'TunHub acts on your servers as root. Before you start, read the terms of use to the end.'**
+  String get disclaimerIntro;
+
+  /// No description provided for @disclaimerPurposeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'1. Intended use'**
+  String get disclaimerPurposeTitle;
+
+  /// No description provided for @disclaimerPurpose.
+  ///
+  /// In en, this message translates to:
+  /// **'TunHub is open-source software for administering servers that the user owns or is lawfully entitled to manage, and for learning about network protocols, encryption and automation. It is an educational and research project that shows how network services are deployed, how secure channels work and how configurations are managed.\n\nTypical lawful uses: protecting traffic on public networks, remote access to your own infrastructure, joining your own devices into a private network, test and lab environments.'**
+  String get disclaimerPurpose;
+
+  /// No description provided for @disclaimerNotTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'2. What the project is not'**
+  String get disclaimerNotTitle;
+
+  /// No description provided for @disclaimerNot.
+  ///
+  /// In en, this message translates to:
+  /// **'• TunHub is not a VPN service and provides no communication services. The author provides no servers, accounts, keys, subscriptions or access to any network or resource.\n• The project is not intended for accessing information resources that are restricted under applicable law and does not encourage doing so.\n• The project does not advertise or distribute means of accessing such resources. Protocol descriptions in the documentation are technical.\n• The project name is a label. It is not a call to any action and expresses no position on any authority.'**
+  String get disclaimerNot;
+
+  /// No description provided for @disclaimerResponsibilityTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'3. Your responsibility'**
+  String get disclaimerResponsibilityTitle;
+
+  /// No description provided for @disclaimerResponsibility.
+  ///
+  /// In en, this message translates to:
+  /// **'By using TunHub you confirm that you:\n• assess on your own whether using the software and the protocols it configures is lawful in your country, in the country where your server is located and in the countries your traffic passes through;\n• comply with your hosting provider\'s terms and the rules of the services you connect to;\n• grant access to your servers only to people whose actions you are prepared to answer for;\n• bear full responsibility for any actions performed with the software and the configurations it produces.\n\nIf using the software is prohibited or restricted in your jurisdiction, do not use it.'**
+  String get disclaimerResponsibility;
+
+  /// No description provided for @disclaimerWarrantyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'4. No warranty'**
+  String get disclaimerWarrantyTitle;
+
+  /// No description provided for @disclaimerWarranty.
+  ///
+  /// In en, this message translates to:
+  /// **'The software is provided \"as is\", without warranty of any kind, express or implied, including fitness for a particular purpose, uninterrupted operation, security or freedom from errors. It acts on your servers as root: review the plan and keep backups before applying changes.\n\nIn no event shall the author or contributors be liable for any direct or indirect damage, data loss, blocked servers or accounts, provider sanctions or any legal consequences of using the software. This supplements sections 15 and 16 of the GNU GPL v3.0.'**
+  String get disclaimerWarranty;
+
+  /// No description provided for @disclaimerThirdPartyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'5. Third-party components and services'**
+  String get disclaimerThirdPartyTitle;
+
+  /// No description provided for @disclaimerThirdParty.
+  ///
+  /// In en, this message translates to:
+  /// **'The software installs and uses third-party software (Mihomo, Xray, 3x-ui, AmneziaWG, TrustTunnel and others) and may work with Google Drive and GitHub. They are distributed and operated under their own licenses and terms; their authors are not affiliated with this project. Names and trademarks belong to their owners and are used only to indicate compatibility.'**
+  String get disclaimerThirdParty;
+
+  /// No description provided for @disclaimerPrivacyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'6. Your data'**
+  String get disclaimerPrivacyTitle;
+
+  /// No description provided for @disclaimerPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Server addresses and credentials, clients and settings are stored on this device. Data goes to Google Drive only after you sign in to Google, and only encrypted; client configurations you publish are stored in Drive unencrypted.\n\nThe app connects to your servers over SSH, to Google if you signed in, to GitHub to check versions and updates, and to public addresses during network checks. There is no analytics or telemetry.'**
+  String get disclaimerPrivacy;
+
+  /// No description provided for @disclaimerPrivacyLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy policy'**
+  String get disclaimerPrivacyLink;
+
+  /// No description provided for @disclaimerConsentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'7. Acceptance'**
+  String get disclaimerConsentTitle;
+
+  /// No description provided for @disclaimerConsent.
+  ///
+  /// In en, this message translates to:
+  /// **'By accepting these terms you confirm that you have read and accept them. If you do not accept them, do not use the software.'**
+  String get disclaimerConsent;
+
+  /// No description provided for @disclaimerReadHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Scroll the text to the end'**
+  String get disclaimerReadHint;
+
+  /// No description provided for @disclaimerAcknowledge.
+  ///
+  /// In en, this message translates to:
+  /// **'I have read and accept the terms'**
+  String get disclaimerAcknowledge;
+
+  /// No description provided for @disclaimerAccept.
+  ///
+  /// In en, this message translates to:
+  /// **'Accept'**
+  String get disclaimerAccept;
+
+  /// No description provided for @disclaimerDecline.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit'**
+  String get disclaimerDecline;
+
   /// No description provided for @aboutVersionTitle.
   ///
   /// In en, this message translates to:

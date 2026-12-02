@@ -2763,6 +2763,230 @@ class AppPageIntro extends StatelessWidget {
   );
 }
 
+/// A numbered part of a legal or reference text: a heading and its body.
+/// Lines of [body] that start with "• " read as a list.
+class AppDocumentSection extends StatelessWidget {
+  const AppDocumentSection({
+    required this.title,
+    required this.body,
+    super.key,
+  });
+  final String title;
+  final String body;
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(header: true, child: Text(title, style: text.titleMedium)),
+        const SizedBox(height: AppLayout.smallGap),
+        Text(body, style: text.bodyMedium),
+      ],
+    );
+  }
+}
+
+/// A text the user has to read and accept before going on (terms, a
+/// disclaimer). The title, [intro] and [children] scroll above a fixed
+/// footer; the footer's top edge shows how much has been read. The
+/// acknowledgement checkbox unlocks once the reader reached the end, and
+/// the accept button once it is checked. A text that fits without
+/// scrolling counts as read. [onDecline], when given, is the way out.
+class AppAgreementPage extends StatefulWidget {
+  const AppAgreementPage({
+    required this.title,
+    this.intro,
+    required this.children,
+    required this.readHint,
+    required this.acknowledgement,
+    required this.acceptLabel,
+    required this.onAccept,
+    this.declineLabel,
+    this.onDecline,
+    super.key,
+  });
+  final String title;
+  final String? intro;
+  final List<Widget> children;
+
+  /// Under the locked checkbox: what unlocks it.
+  final String readHint;
+  final String acknowledgement;
+  final String acceptLabel;
+
+  /// The button stays busy until it completes.
+  final Future<void> Function() onAccept;
+  final String? declineLabel;
+  final VoidCallback? onDecline;
+
+  /// How close to the end counts as the end: the last line need not sit
+  /// exactly on the footer.
+  static const endSlack = 24.0;
+
+  @override
+  State<AppAgreementPage> createState() => _AppAgreementPageState();
+}
+
+class _AppAgreementPageState extends State<AppAgreementPage> {
+  final _scroll = ScrollController();
+  bool _read = false, _checked = false, _accepting = false;
+  double _progress = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_measure);
+    // The first layout tells whether the text fits without scrolling.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// Once read, the text stays read: scrolling back up locks nothing.
+  void _measure() {
+    if (!mounted || !_scroll.hasClients) return;
+    final position = _scroll.position;
+    if (!position.hasContentDimensions) return;
+    final progress = position.maxScrollExtent <= 0
+        ? 1.0
+        : (position.pixels / position.maxScrollExtent).clamp(0.0, 1.0);
+    final read = _read || position.extentAfter <= AppAgreementPage.endSlack;
+    if (read == _read && progress == _progress) return;
+    setState(() {
+      _read = read;
+      _progress = progress;
+    });
+  }
+
+  Future<void> _accept() async {
+    setState(() => _accepting = true);
+    try {
+      await widget.onAccept();
+    } finally {
+      if (mounted) setState(() => _accepting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final padding = AppLayout.screenPadding(context);
+    Widget column(Widget child) => Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: child,
+      ),
+    );
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              // A layout change (window size, text scale) can bring the
+              // end into view without a scroll.
+              child: NotificationListener<ScrollMetricsNotification>(
+                onNotification: (_) {
+                  _measure();
+                  return false;
+                },
+                child: Scrollbar(
+                  controller: _scroll,
+                  thumbVisibility: true,
+                  child: SingleChildScrollView(
+                    key: const ValueKey('agreement-text'),
+                    controller: _scroll,
+                    padding: padding,
+                    child: column(
+                      // Arrow and page keys scroll the text from the start.
+                      Focus(
+                        autofocus: true,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                widget.title,
+                                style: theme.textTheme.headlineSmall,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            if (widget.intro case final intro?)
+                              AppPageIntro(intro),
+                            for (final (i, child) in widget.children.indexed)
+                              Padding(
+                                padding: EdgeInsets.only(top: i == 0 ? 0 : 20),
+                                child: child,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            _read
+                ? const Divider(height: 4, thickness: 1)
+                : AppProgressBar(
+                    key: const ValueKey('agreement-progress'),
+                    value: _progress,
+                    semanticsLabel: widget.readHint,
+                  ),
+            Padding(
+              padding: padding.copyWith(top: AppLayout.smallGap),
+              child: column(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    CheckboxListTile(
+                      key: const ValueKey('agreement-checkbox'),
+                      value: _checked,
+                      onChanged: _read
+                          ? (value) => setState(() => _checked = value ?? false)
+                          : null,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      contentPadding: EdgeInsets.zero,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppLayout.radius),
+                      ),
+                      title: Text(widget.acknowledgement),
+                      subtitle: _read ? null : Text(widget.readHint),
+                    ),
+                    const SizedBox(height: AppLayout.smallGap),
+                    AppActionRow(
+                      children: [
+                        if (widget.onDecline case final decline?)
+                          OutlinedButton(
+                            key: const ValueKey('agreement-decline'),
+                            onPressed: _accepting ? null : decline,
+                            child: Text(widget.declineLabel ?? ''),
+                          ),
+                        FilledButton(
+                          key: const ValueKey('agreement-accept'),
+                          onPressed: _checked && !_accepting ? _accept : null,
+                          child: Text(widget.acceptLabel),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class AppEmptyState extends StatelessWidget {
   const AppEmptyState({
     required this.title,
