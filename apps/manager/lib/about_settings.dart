@@ -142,7 +142,7 @@ class AppBuildInfo {
   ].join('\n');
 }
 
-/// Settings → About: version, purpose of the app, licenses and source code.
+/// Settings → About: purpose, licenses, version, and problem report.
 class AboutSettings extends StatelessWidget {
   const AboutSettings({required this.motion, this.installedApp, super.key});
   final MotionPreference motion;
@@ -161,7 +161,6 @@ class AboutSettings extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _VersionSection(info: build),
         AppSettingsSection(
           title: l.aboutPurposeTitle,
           child: Padding(
@@ -206,15 +205,6 @@ class AboutSettings extends StatelessWidget {
               ),
               const Divider(height: 1, indent: 16, endIndent: 16),
               ListTile(
-                key: const ValueKey('about-feedback'),
-                leading: const Icon(Icons.bug_report_outlined),
-                title: Text(l.githubIssueReportProblem),
-                subtitle: Text(l.appFailureAboutHelp),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => showAppFailureReport(context),
-              ),
-              const Divider(height: 1, indent: 16, endIndent: 16),
-              ListTile(
                 key: const ValueKey('about-source'),
                 leading: const Icon(Icons.code),
                 title: Text(l.aboutSource),
@@ -226,6 +216,17 @@ class AboutSettings extends StatelessWidget {
                 onTap: () => openExternalUrl(appRepository),
               ),
             ],
+          ),
+        ),
+        _VersionSection(info: build),
+        AppSettingsSection(
+          child: ListTile(
+            key: const ValueKey('about-feedback'),
+            leading: const Icon(Icons.bug_report_outlined),
+            title: Text(l.githubIssueReportProblem),
+            subtitle: Text(l.appFailureAboutHelp),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => showAppFailureReport(context),
           ),
         ),
       ],

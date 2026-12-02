@@ -12,6 +12,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Settings → About now shows sections in this order: Purpose, Licenses (with disclaimer and source code), Version, and Report a problem in a separate block at the bottom.
 - The SSH protection wizard has less text: shorter server card banner, title, description, Cloud Firewall notice and field labels; the password label no longer gets cut off on phones.
 - The server runner keeps its 3x-ui panel login between requests instead of logging in for each one, and a REALITY target check no longer holds up other server requests. Before, a series of target checks right after creating a VLESS inbound could make the panel refuse logins for a while and leave the inbound unsent. Server runner v104.
 - TrustTunnel and AmneziaWG updates are now checked from this device, like 3x-ui and Xray updates. Before the switch the app checks every enabled connection of the component and repeats the checks after it. The new version stays only if the connections work no worse. If they got worse, the checks are not confirmed within 5 minutes, or the device loses the server, the server returns the previous version by itself, even with the runner service stopped. Before, the server only checked that the port was open and kept a version that broke client connections while the port stayed up. A first install and an update without enabled connections are checked as before. Server runner v102.

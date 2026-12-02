@@ -261,4 +261,75 @@ void main() {
     expect(summary.data, isNot(contains('runnerState')));
     expect(summary.data, isNot(contains('sshConnected')));
   });
+
+  testWidgets('About orders sections: purpose, licenses, version, feedback', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _aboutPage(
+        AboutSettings(
+          motion: MotionPreference.off,
+          installedApp: Future.value(null),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final sections = find.byType(AppSettingsSection);
+    expect(sections, findsNWidgets(4));
+
+    final purposeTop = tester.getTopLeft(find.text('Purpose')).dy;
+    final licensesTop = tester
+        .getTopLeft(find.byKey(const ValueKey('about-licenses')))
+        .dy;
+    final sourceTop = tester
+        .getTopLeft(find.byKey(const ValueKey('about-source')))
+        .dy;
+    final versionTop = tester.getTopLeft(find.text('Version')).dy;
+    final feedbackTop = tester
+        .getTopLeft(find.byKey(const ValueKey('about-feedback')))
+        .dy;
+
+    expect(purposeTop, lessThan(licensesTop));
+    expect(licensesTop, lessThan(sourceTop));
+    expect(sourceTop, lessThan(versionTop));
+    expect(versionTop, lessThan(feedbackTop));
+
+    expect(
+      find.descendant(of: sections.at(0), matching: find.text('Purpose')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: sections.at(1),
+        matching: find.byKey(const ValueKey('about-licenses')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: sections.at(1),
+        matching: find.byKey(const ValueKey('about-disclaimer')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: sections.at(1),
+        matching: find.byKey(const ValueKey('about-source')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sections.at(2), matching: find.text('Version')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: sections.at(3),
+        matching: find.byKey(const ValueKey('about-feedback')),
+      ),
+      findsOneWidget,
+    );
+  });
 }
