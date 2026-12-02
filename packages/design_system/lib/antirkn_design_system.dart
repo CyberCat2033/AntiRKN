@@ -4861,7 +4861,7 @@ class _AppSpotlightState extends State<AppSpotlight> {
   List<Rect> _open = const [];
   bool _scheduled = false, _targetsChanged = false;
   Object? _revealed, _lost, _focusedFor;
-  FocusNode? _returnFocus;
+  FocusNode? _returnFocus, _placed;
 
   bool get _active => _request != null;
 
@@ -4904,6 +4904,7 @@ class _AppSpotlightState extends State<AppSpotlight> {
       _lost = null;
       _revealed = null;
       _focusedFor = null;
+      _releasePlaced();
     }
     if (next == null) {
       _hole = null;
@@ -4915,6 +4916,20 @@ class _AppSpotlightState extends State<AppSpotlight> {
       _returnFocus = focus is FocusScopeNode ? null : focus;
     }
     _schedule();
+  }
+
+  /// Takes focus off the control the spotlight focused for the step that
+  /// ends, if it still holds it: a button or a navigation destination would
+  /// otherwise keep its focus highlight after the guide moves on or closes.
+  /// A text field keeps it: the user may be typing there.
+  void _releasePlaced() {
+    final placed = _placed;
+    _placed = null;
+    if (placed == null || !placed.hasPrimaryFocus) return;
+    if (placed.context?.findAncestorWidgetOfExactType<EditableText>() != null) {
+      return;
+    }
+    placed.unfocus();
   }
 
   /// Back to the control focused before the card, unless the card's end
@@ -4972,6 +4987,7 @@ class _AppSpotlightState extends State<AppSpotlight> {
         (target != null && target.widget.part ? _control(target._focus) : null);
     if (node == null) return false;
     node.requestFocus();
+    _placed = node;
     return true;
   }
 
