@@ -131,6 +131,8 @@ WORK_KINDS = tuple(kind for _, kind in WORK_PREFIXES)
 WORK_EXPIRED = 'expired'
 RESUME_SECONDS = 7 * 86400  # A failed install keeps its downloads for a resume this long.
 SWEEP_INTERVAL = 900
+# Jobs that run apt-get themselves (tt_certificate installs certbot).
+GUARD_APT_KINDS = ('apt_update', 'apt_upgrade', 'tt_certificate')
 TABLES = (
     'CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, request TEXT NOT NULL, status TEXT NOT NULL, checkpoint INTEGER NOT NULL, sequence INTEGER NOT NULL, cancel INTEGER NOT NULL, created REAL NOT NULL)',
     'CREATE TABLE IF NOT EXISTS events (id TEXT NOT NULL, sequence INTEGER NOT NULL, event TEXT NOT NULL, PRIMARY KEY(id,sequence))',
@@ -527,7 +529,8 @@ class Store:
         # Job observation and cancellation only touch jobs.sqlite. They must
         # remain available while a probe or Xray watchdog owns the filesystem
         # lease during a slow panel call or service restart.
-        if request.get('action') in ('status', 'list', 'cancel'):
+        # The SSH guard's state and retry touch only its own files.
+        if request.get('action') in ('status', 'list', 'cancel', 'ssh_guard_state', 'ssh_guard_retry'):
             return self._request(request)
         import connectivity_probe as probes
         import xray_transaction as upgrade
@@ -559,8 +562,17 @@ class Store:
     def _request(self, request):
         req = validate_request(request)
         action = req['action']
-        if action not in ('status', 'list', 'cancel'):
+        if action not in ('status', 'list', 'cancel', 'ssh_guard_state', 'ssh_guard_retry'):
             _load_errors()
+        if action in ('ssh_guard_state', 'ssh_guard_retry'):
+            import ssh_guard
+            try:
+                value = ssh_guard.public(self) if action == 'ssh_guard_state' else ssh_guard.request_retry(self)
+                return {**self.response('ok'), 'sshGuard': value}
+            except ssh_guard.GuardError as error:
+                return self.response(error.code)
+            except Exception:
+                return self.response('ssh_guard_failed')
         if action in ('egress_state', 'egress_plan', 'egress_check', 'egress_access_plan', 'egress_access_read',
                       'egress_access_link'):
             import client_egress as egress
@@ -661,7 +673,10 @@ class Store:
                           'ssh_harden_confirm': SshHardenJob.confirm,
                           'ssh_harden_commit': SshHardenJob.commit,
                           'ssh_harden_abort': SshHardenJob.abort}[action]
-                return {**self.response('ok'), 'sshHardenResult': method(self, req)}
+                result = method(self, req)
+                if action in ('ssh_harden_commit', 'ssh_harden_abort'):
+                    guard_sync(self)  # The SSH ports changed: the fail2ban jail follows them.
+                return {**self.response('ok'), 'sshHardenResult': result}
             except SshHardenError as error:
                 return self.response(error.code)
             except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
@@ -1040,6 +1055,8 @@ class Store:
         _load_errors()
         req = validate_request(json.loads(row['request']))
         job_id = row['id']
+        if req['kind'] in GUARD_APT_KINDS and not row['cancel'] and guard_apt_running(self):
+            return 1  # Queued until the fail2ban install's apt-get ends.
         self.current = (job_id, row['checkpoint'])
         # Checkpointed steps record their own completion; the terminal status
         # is a separate commit. After a crash between the two the job resumes
@@ -1424,6 +1441,22 @@ def sweep_disk(store):
             sys.stderr.write(f'[runner] {name} sweep skipped: {type(error).__name__}\n')
 
 
+def guard_apt_running(store):
+    try:
+        import ssh_guard
+        return ssh_guard.apt_running(store)
+    except Exception:
+        return False
+
+
+def guard_sync(store):
+    try:
+        import ssh_guard
+        ssh_guard.request_sync(store)
+    except Exception as error:
+        sys.stderr.write(f'[runner] ssh guard sync skipped: {type(error).__name__}\n')
+
+
 def daemon(directory=STATE):
     # FD lifetime, not a timestamp/PID file, owns the exclusive worker lock.
     with (directory / 'worker.lock').open('a') as lock:
@@ -1454,6 +1487,11 @@ def daemon(directory=STATE):
             except Exception as error:
                 sys.stderr.write(f'[runner] deadman recovery skipped: {type(error).__name__}\n')
             import traffic
+            try:
+                import ssh_guard
+            except Exception as error:
+                ssh_guard = None
+                sys.stderr.write(f'[runner] ssh guard unavailable: {type(error).__name__}\n')
             next_sample = next_sweep = 0
             while not stopping:
                 if time.monotonic() >= next_sweep:
@@ -1463,6 +1501,8 @@ def daemon(directory=STATE):
                     traffic.safe_migrate(store)
                     traffic.safe_sample(store)
                     next_sample = time.monotonic() + traffic.INTERVAL
+                if ssh_guard is not None:
+                    ssh_guard.maintain(store)
                 try:
                     delay = store.tick()
                 except BaseException as error:

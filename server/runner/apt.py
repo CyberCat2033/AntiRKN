@@ -162,17 +162,31 @@ def run(args, *, capture=False, unit=None, record=None, runtime=RUNTIME_MAX):
     if unit is None:
         timeout = 60 if capture else runtime
     else:
-        if record is not None:
-            argv = [sys.executable, '-I', str(Path(__file__).resolve()), 'record', str(record), *argv]
-        argv = ['/usr/bin/systemd-run', '--quiet', '--wait', '--collect', '--pipe', '--unit=' + unit,
-                '--property=StandardOutput=null', '--property=StandardError=null',
-                '--property=RuntimeMaxSec=%d' % runtime,
-                *['--setenv=' + k + '=' + v for k, v in ENV.items()], *argv]
+        argv = unit_command(argv, unit, record, runtime, wait=True)
         timeout = runtime + 120
     result = run_command(argv, timeout=timeout, env=dict(ENV), capture=capture)
     if result.returncode != 0:
         raise AptError()
     return result.stdout.decode() if capture else ''
+
+
+def unit_command(argv, unit, record, runtime, wait):
+    if record is not None:
+        argv = [sys.executable, '-I', str(Path(__file__).resolve()), 'record', str(record), *argv]
+    return ['/usr/bin/systemd-run', '--quiet', *(['--wait'] if wait else []), '--collect',
+            *(['--pipe'] if wait else []), '--unit=' + unit,
+            '--property=StandardOutput=null', '--property=StandardError=null',
+            '--property=RuntimeMaxSec=%d' % runtime,
+            *['--setenv=' + k + '=' + v for k, v in ENV.items()], *argv]
+
+
+def start(args, unit, record, runtime=RUNTIME_MAX):
+    """Start apt-get in a transient unit and return at once. record receives
+    its exit status (see recorded); is_unit_active(unit) tells it still runs."""
+    result = run_command(unit_command(['/usr/bin/apt-get', *OPTIONS, *args], unit, record, runtime, wait=False),
+                         timeout=60, env=dict(ENV))
+    if result.returncode != 0:
+        raise AptError()
 
 
 INTERRUPTED = 'interrupted'
