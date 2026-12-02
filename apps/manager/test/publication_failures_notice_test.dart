@@ -1,6 +1,7 @@
 import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:tunhub/l10n/app_localizations.dart';
 import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub/publication/publication_controller.dart';
 import 'package:tunhub/publication/publication_panel.dart';
 import 'package:tunhub/vpn/clients_status_card.dart';
 import 'package:flutter/material.dart';
@@ -155,6 +156,54 @@ void main() {
     c.notifyListeners();
     await tester.pump();
     expect(byKey('publication-failures'), findsNothing);
+    await tester.pumpAndSettle();
+  });
+
+  // A backup restored under a new Cloud project: every client waited with
+  // no reason and a retry did nothing.
+  testWidgets('publication set up under another project is said once with '
+      'the move action, on the list and on each client', (tester) async {
+    final c = await controller();
+    addTearDown(c.dispose);
+    c.settings = const PublicationSettings(
+      accountKey: 'previous-project',
+      folderId: 'folder',
+      folderName: 'Folder',
+      access: PublicationAccess.link,
+      enabled: true,
+      folderReady: true,
+    );
+    expect(c.accountMismatch, isTrue);
+    await tester.pumpWidget(
+      _app(
+        Column(
+          children: [
+            card(c),
+            UserPublicationView(controller: c, userId: active.id),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+    final l = AppLocalizations.of(tester.element(find.byType(Scaffold)));
+    expect(
+      find.byKey(const ValueKey('publication-account-moved')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(ValueKey('publication-account-moved-${active.id}')),
+      findsOneWidget,
+    );
+    expect(find.text(l.publicationAccountMovedTitle), findsOneWidget);
+    expect(find.text(l.publicationAdopt), findsNWidgets(2));
+    expect(find.text(l.publicationWaiting), findsNothing);
+    expect(find.text(l.runnerRetry), findsNothing);
+    // No batch runs against the previous project's folder.
+    expect(
+      await c.forcePublishAll(),
+      isA<PublicationBatchResult>().having((r) => r.failed, 'failed', 1),
+    );
+    expect(c.queues, isEmpty);
     await tester.pumpAndSettle();
   });
 }

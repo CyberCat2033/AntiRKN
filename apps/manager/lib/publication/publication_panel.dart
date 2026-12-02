@@ -374,6 +374,17 @@ class UserPublicationView extends StatelessWidget {
         );
       }
       if (controller.settings == null) return const SizedBox.shrink();
+      // Set up under another account or Cloud project (a restored backup):
+      // retrying cannot publish, only moving publication here can.
+      if (controller.accountMismatch) {
+        return AppNotice(
+          key: ValueKey('publication-account-moved-$userId'),
+          message: l.publicationAccountChanged,
+          error: true,
+          margin: EdgeInsets.zero,
+          action: PublicationAdoptButton(controller: controller),
+        );
+      }
       final savedHash = controller.savedProfileHashFor(userId);
       final serverUnverified =
           controller.vpn.results[userId]?.hasBlockingErrors == true;

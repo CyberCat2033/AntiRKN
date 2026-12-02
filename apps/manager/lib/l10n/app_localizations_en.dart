@@ -2885,6 +2885,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get publicationForceOverwrite => 'Force overwrite';
 
   @override
+  String get publicationAccountMovedTitle =>
+      'Publication is in another Google project';
+
+  @override
   String get publicationAccountChanged =>
       'Publication is set up for another Google account or project. Sign in to that account or move publication to the current one.';
 

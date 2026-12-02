@@ -721,6 +721,9 @@ class PublicationController extends ChangeNotifier {
       return PublicationBatchResult.notConfigured;
     }
     if (settings?.enabled != true) return PublicationBatchResult.disabled;
+    // Every client would fail alike; [accountMismatch] is said once and
+    // offers moving publication here ([adoptAccount]).
+    if (accountMismatch) return const PublicationBatchResult(failed: 1);
     if (!vpn.loaded) return PublicationBatchResult.deferred;
     if (vpn.serverSyncIssue != null) {
       return const PublicationBatchResult(failed: 1);

@@ -79,6 +79,17 @@ class ClientsStatusCard extends StatelessWidget {
         message: l.clientsSignInMessage,
         actions: [signInAction],
       );
+    } else if (configured && pub!.accountMismatch) {
+      // Nothing is published until publication is moved here; per-client
+      // failures would only repeat this.
+      banner = AppStatusBanner(
+        key: const ValueKey('publication-account-moved'),
+        tone: AppStatusTone.attention,
+        icon: Icons.drive_file_move_outline,
+        title: l.publicationAccountMovedTitle,
+        message: l.publicationAccountChanged,
+        actions: [PublicationAdoptButton(controller: pub)],
+      );
     } else if (failed.isNotEmpty) {
       final names = [
         for (final id in failed) ?vpn.workspace.userById(id)?.name,
@@ -101,21 +112,17 @@ class ClientsStatusCard extends StatelessWidget {
               onPressed: onShowFailed,
               child: Text(l.clientsShowFailed),
             ),
-          // Retrying cannot change the account: publication is moved here.
-          if (pub!.accountMismatch)
-            PublicationAdoptButton(controller: pub)
-          else
-            TextButton(
-              key: const ValueKey('publication-failures-retry'),
-              onPressed: pub.busy || pub.hasActiveSync
-                  ? null
-                  : () {
-                      for (final id in failed) {
-                        pub.request(force: true, targetUserId: id);
-                      }
-                    },
-              child: Text(l.publicationRetry),
-            ),
+          TextButton(
+            key: const ValueKey('publication-failures-retry'),
+            onPressed: pub!.busy || pub.hasActiveSync
+                ? null
+                : () {
+                    for (final id in failed) {
+                      pub.request(force: true, targetUserId: id);
+                    }
+                  },
+            child: Text(l.publicationRetry),
+          ),
         ],
       );
     } else {

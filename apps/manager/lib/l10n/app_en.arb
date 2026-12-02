@@ -1052,6 +1052,7 @@
   "publicationMissing": "The file or folder is unavailable. Check Drive access and trash; the existing binding is preserved.",
   "publicationConflict": "The Drive version changed. Sync devices and review the conflict; the file was not overwritten.",
   "publicationForceOverwrite": "Force overwrite",
+  "publicationAccountMovedTitle": "Publication is in another Google project",
   "publicationAccountChanged": "Publication is set up for another Google account or project. Sign in to that account or move publication to the current one.",
   "publicationRelink": "This client's link was published from another Google project, or its file is unavailable. Rebind the previous file to keep the subscription link, or create a new link.",
   "publicationRelinkAction": "Rebind file",

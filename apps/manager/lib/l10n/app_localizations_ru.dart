@@ -2891,6 +2891,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get publicationForceOverwrite => 'Перезаписать принудительно';
 
   @override
+  String get publicationAccountMovedTitle =>
+      'Публикация в другом Google-проекте';
+
+  @override
   String get publicationAccountChanged =>
       'Публикация настроена для другого Google-аккаунта или проекта. Войдите в прежний аккаунт или перенесите публикацию в текущий.';
 

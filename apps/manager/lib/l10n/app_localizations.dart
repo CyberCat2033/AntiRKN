@@ -5078,6 +5078,12 @@ abstract class AppLocalizations {
   /// **'Force overwrite'**
   String get publicationForceOverwrite;
 
+  /// No description provided for @publicationAccountMovedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Publication is in another Google project'**
+  String get publicationAccountMovedTitle;
+
   /// No description provided for @publicationAccountChanged.
   ///
   /// In en, this message translates to:
