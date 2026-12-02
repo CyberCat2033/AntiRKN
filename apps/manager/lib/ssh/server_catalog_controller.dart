@@ -196,30 +196,18 @@ class ServerCatalogController extends ChangeNotifier {
 
   /// Deletes [expected] from this device; the VPS is never contacted.
   ///
-  /// An ordinary refusal (a busy or edited session, dependents, a list
-  /// changed meanwhile) is returned, never kept in [error]: that one belongs
-  /// to [load] and storage. A connected session that idles does not hold
-  /// the deletion; it is closed with its server.
-  Future<ServerDeletionResult> deleteServers(
-    List<SavedServer> expected, {
-    bool Function(String id)? hasDependents,
-  }) async {
-    if (loading || _disposed) return const ServerDeletionBlocked.busy();
-    for (final server in expected) {
-      if (_sessionBlock(server.id) case final reason?) {
-        return ServerDeletionBlocked(reason, server.id);
-      }
+  /// An ordinary refusal (a busy or edited session, a list changed
+  /// meanwhile) is returned, never kept in [error]: that one belongs to
+  /// [load] and storage. A connected session that idles does not hold the
+  /// deletion; it is closed with its server. A server another one reaches
+  /// through as its SSH jump needs [forgetServersLocally], which detaches
+  /// that reference: here it means the list changed since it was shown.
+  Future<ServerDeletionResult> deleteServers(List<SavedServer> expected) async {
+    if (_blocked(expected.map((server) => server.id)) case final blocked?) {
+      return blocked;
     }
-    final ids = expected.map((server) => server.id).toSet();
-    for (final server in expected) {
-      if ((hasDependents?.call(server.id) ?? false) ||
-          servers.any(
-            (other) =>
-                !ids.contains(other.id) &&
-                other.profile.jumpServerId == server.id,
-          )) {
-        return ServerDeletionBlocked(ServerDeletionBlock.dependents, server.id);
-      }
+    if (hasJumpDependents(expected.map((server) => server.id).toSet())) {
+      return const ServerDeletionChanged();
     }
     return _deleting(() async {
       await repository.deleteServers(expected);
@@ -227,6 +215,24 @@ class ServerCatalogController extends ChangeNotifier {
         _close(server.id, deleted: true);
       }
     });
+  }
+
+  /// Whether a saved server outside [ids] reaches its host through one of
+  /// [ids] as the SSH jump.
+  bool hasJumpDependents(Set<String> ids) => servers.any(
+    (other) =>
+        !ids.contains(other.id) && ids.contains(other.profile.jumpServerId),
+  );
+
+  /// Why [ids] may not be deleted now, or null.
+  ServerDeletionBlocked? _blocked(Iterable<String> ids) {
+    if (loading || _disposed) return const ServerDeletionBlocked.busy();
+    for (final id in ids) {
+      if (_sessionBlock(id) case final reason?) {
+        return ServerDeletionBlocked(reason, id);
+      }
+    }
+    return null;
   }
 
   /// Why the open session of [id] must stay, or null when it may be closed.
@@ -279,14 +285,15 @@ class ServerCatalogController extends ChangeNotifier {
   }
 
   /// Deletes refreshed saved records after local VPN state has deliberately
-  /// abandoned them. This path never opens an SSH connection.
+  /// abandoned them, and detaches SSH jump references to them. This path
+  /// never opens an SSH connection; open sessions hold it as they hold
+  /// [deleteServers].
   Future<ServerDeletionResult> forgetServersLocally(
     Set<String> ids, {
     required Future<bool> Function() abandonVpnState,
   }) async {
-    if (loading || _disposed || ids.isEmpty) {
-      return const ServerDeletionBlocked.busy();
-    }
+    if (ids.isEmpty) return const ServerDeletionBlocked.busy();
+    if (_blocked(ids) case final blocked?) return blocked;
     return _deleting(() async {
       final current = await repository.listServers();
       final affected = {
@@ -400,10 +407,6 @@ enum ServerDeletionBlock {
 
   /// Its connection settings hold edits not saved yet.
   unsavedEdits,
-
-  /// Local VPN state or another server's SSH jump refers to it: only a
-  /// deliberate local forget removes it.
-  dependents,
 }
 
 /// The outcome of deleting saved servers from this device.

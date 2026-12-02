@@ -3022,20 +3022,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get catalogExitEditing => 'Выйти из редактирования';
 
   @override
-  String get catalogServerDeleteBlocked =>
-      'Не удалось удалить выбранные серверы. Отключитесь от них и завершите ожидающие операции. Сервер, который используется как SSH-переход для невыбранного сервера, необходимо сохранить. Если список изменился, выберите записи заново.';
-
-  @override
-  String get catalogForgetServerTitle => 'Забыть недоступный сервер?';
-
-  @override
-  String get catalogForgetServerWarning =>
-      'Забыть эти серверы на устройстве, не подключаясь к ним? Их VPN-ресурсы и ожидающие операции будут удалены из локальных профилей. Ранее выданный на VPS доступ может остаться активным, поскольку отзыв невозможно проверить. Данные на VPS не изменятся.';
-
-  @override
-  String get catalogForgetServerAction => 'Забыть локально';
-
-  @override
   String catalogDeleteServerBusy(String name) {
     return 'Сервер «$name» занят другой операцией. Дождитесь её завершения и повторите.';
   }
@@ -3048,6 +3034,21 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get catalogDeleteServersChanged =>
       'Список серверов успел измениться. Проверьте его и повторите удаление.';
+
+  @override
+  String get catalogDeleteServerResources =>
+      'Удалить эти серверы и данные подключения с устройства? Их VPN-ресурсы (протоколы и подключения клиентов) будут убраны из локальных профилей. На VPS они продолжат работать: там ничего не изменится.';
+
+  @override
+  String get catalogDeleteServerUnfinishedTitle =>
+      'Операции на сервере не завершены';
+
+  @override
+  String get catalogDeleteServerUnfinished =>
+      'На этих серверах не завершены отзыв доступа клиентов или другая операция. Уже выданный доступ может остаться активным на VPS, и это устройство его больше не отзовёт: незавершённые отзывы останутся в журнале как неподтверждённые. VPN-ресурсы этих серверов будут убраны из локальных профилей. Данные на VPS не изменятся.';
+
+  @override
+  String get catalogDeleteServerAnyway => 'Всё равно удалить';
 
   @override
   String get publicationBindTitle => 'Файл конфигурации клиента';

@@ -5294,30 +5294,6 @@ abstract class AppLocalizations {
   /// **'Exit editing'**
   String get catalogExitEditing;
 
-  /// No description provided for @catalogServerDeleteBlocked.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not delete the selection. Disconnect these servers and finish pending operations. A server used as an SSH jump by an unselected server must be kept. If the list changed, select it again.'**
-  String get catalogServerDeleteBlocked;
-
-  /// No description provided for @catalogForgetServerTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Forget inaccessible server?'**
-  String get catalogForgetServerTitle;
-
-  /// No description provided for @catalogForgetServerWarning.
-  ///
-  /// In en, this message translates to:
-  /// **'Forget these servers on this device without connecting to them? Their VPN resources and pending operations will be removed from local profiles. Access already issued on a VPS may remain active because revocation cannot be verified. Nothing on the VPS will be changed.'**
-  String get catalogForgetServerWarning;
-
-  /// No description provided for @catalogForgetServerAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Forget locally'**
-  String get catalogForgetServerAction;
-
   /// No description provided for @catalogDeleteServerBusy.
   ///
   /// In en, this message translates to:
@@ -5335,6 +5311,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The server list changed meanwhile. Check it and delete again.'**
   String get catalogDeleteServersChanged;
+
+  /// No description provided for @catalogDeleteServerResources.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete these servers and their connection details from this device? Their VPN resources (protocols and client connections) will be removed from local profiles. On the VPS they keep working: nothing there will be changed.'**
+  String get catalogDeleteServerResources;
+
+  /// No description provided for @catalogDeleteServerUnfinishedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Operations on the server are not finished'**
+  String get catalogDeleteServerUnfinishedTitle;
+
+  /// No description provided for @catalogDeleteServerUnfinished.
+  ///
+  /// In en, this message translates to:
+  /// **'A client access revocation or another operation on these servers has not finished. Access already issued may stay active on the VPS, and this device will no longer revoke it: unfinished revocations stay recorded as unconfirmed. VPN resources of these servers will be removed from local profiles. Nothing on the VPS will be changed.'**
+  String get catalogDeleteServerUnfinished;
+
+  /// No description provided for @catalogDeleteServerAnyway.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete anyway'**
+  String get catalogDeleteServerAnyway;
 
   /// No description provided for @publicationBindTitle.
   ///

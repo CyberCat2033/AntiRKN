@@ -251,12 +251,14 @@ Future<bool> confirmCatalogDeletion(
   required List<String> names,
   Widget? extra,
   required String confirmKey,
+  String? title,
+  String? action,
 }) async {
   final l = AppLocalizations.of(context);
   return await showDialog<bool>(
         context: context,
         builder: (context) => AppFormDialog(
-          title: Text(l.catalogDeleteSelected),
+          title: Text(title ?? l.catalogDeleteSelected),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -278,7 +280,7 @@ Future<bool> confirmCatalogDeletion(
                 AppHaptics.deleted();
                 Navigator.pop(context, true);
               },
-              child: Text(l.catalogDeleteSelected),
+              child: Text(action ?? l.catalogDeleteSelected),
             ),
           ],
         ),

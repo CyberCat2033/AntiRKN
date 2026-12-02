@@ -3015,20 +3015,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get catalogExitEditing => 'Exit editing';
 
   @override
-  String get catalogServerDeleteBlocked =>
-      'Could not delete the selection. Disconnect these servers and finish pending operations. A server used as an SSH jump by an unselected server must be kept. If the list changed, select it again.';
-
-  @override
-  String get catalogForgetServerTitle => 'Forget inaccessible server?';
-
-  @override
-  String get catalogForgetServerWarning =>
-      'Forget these servers on this device without connecting to them? Their VPN resources and pending operations will be removed from local profiles. Access already issued on a VPS may remain active because revocation cannot be verified. Nothing on the VPS will be changed.';
-
-  @override
-  String get catalogForgetServerAction => 'Forget locally';
-
-  @override
   String catalogDeleteServerBusy(String name) {
     return '“$name” is busy with another operation. Wait for it to finish and try again.';
   }
@@ -3041,6 +3027,21 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get catalogDeleteServersChanged =>
       'The server list changed meanwhile. Check it and delete again.';
+
+  @override
+  String get catalogDeleteServerResources =>
+      'Delete these servers and their connection details from this device? Their VPN resources (protocols and client connections) will be removed from local profiles. On the VPS they keep working: nothing there will be changed.';
+
+  @override
+  String get catalogDeleteServerUnfinishedTitle =>
+      'Operations on the server are not finished';
+
+  @override
+  String get catalogDeleteServerUnfinished =>
+      'A client access revocation or another operation on these servers has not finished. Access already issued may stay active on the VPS, and this device will no longer revoke it: unfinished revocations stay recorded as unconfirmed. VPN resources of these servers will be removed from local profiles. Nothing on the VPS will be changed.';
+
+  @override
+  String get catalogDeleteServerAnyway => 'Delete anyway';
 
   @override
   String get publicationBindTitle => 'Client configuration file';
