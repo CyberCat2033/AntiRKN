@@ -221,17 +221,48 @@ class RelayTransactionTests(unittest.TestCase):
         self.assertNotIn(relay.rule('inbound-443', K3), rules)
         self.assertFalse(self.store.request(dict(version=1, action='relay_state'))['relay']['inbounds'][0]['stale'])
 
-    def test_a_rule_of_runner_v105_is_stale_until_applied_again(self):
+    def test_a_rule_of_runner_v105_is_stale_only_under_the_egress(self):
         self.finish(self.submit('b'))
         uid = self.service()[0]['id']
         rules = self.template['routing']['rules']
         rules[rules.index(relay.rule('inbound-443', K3))] = egress_config.relay_rule('inbound-443')
-        self.assertTrue(self.store.request(dict(version=1, action='relay_state'))['relay']['inbounds'][0]['stale'])
+        stale = lambda: self.store.request(dict(version=1, action='relay_state'))['relay']['inbounds'][0]['stale']
+        # Without the egress it acts as it always did.
+        self.assertFalse(stale())
+        with patch.object(client_egress, 'load', lambda: dict(enabled=True, panelId='b' * 32)):
+            self.assertFalse(stale())
+        # Under the egress it lets other clients of the inbound out directly.
+        with patch.object(client_egress, 'load', lambda: dict(enabled=True, panelId=PANEL)):
+            self.assertTrue(stale())
         self.assertEqual(self.finish(self.submit('c'))['status'], 'succeeded')
         rules = self.template['routing']['rules']
         self.assertEqual([r for r in rules if r.get('outboundTag') == relay.TAG], [relay.rule('inbound-443', K3)])
         self.assertEqual([c['id'] for c in self.service()], [uid])
         self.assertFalse(self.store.request(dict(version=1, action='relay_state'))['relay']['inbounds'][0]['stale'])
+
+    def test_egress_gives_a_retagged_v105_rule_the_service_client(self):
+        # Runner v105 put the rule; the port changed since, 3x-ui rewrote the
+        # tag in routing, the relay record still holds the old one.
+        self.finish(self.submit('b'))
+        rules = self.template['routing']['rules']
+        rules[rules.index(relay.rule('inbound-443', K3))] = egress_config.relay_rule('inbound-443')
+        self.panel_retags(3, 'inbound-0.0.0.0:443')
+        self.assertEqual(relay.active(PANEL)[0]['tag'], 'inbound-443')
+        routes = client_egress.relay_routes(self.api, PANEL)
+        self.assertEqual(routes, {'inbound-0.0.0.0:443': relay.email_for(K3), 'inbound-443': relay.email_for(K3)})
+        egressed, _ = egress_config.configure(self.template, egress_config.parse_link(EXIT), 1080, 1081, None, routes)
+        rules = egressed['routing']['rules']
+        self.assertEqual([r for r in rules if r.get('outboundTag') == relay.TAG], [relay.rule('inbound-0.0.0.0:443', K3)])
+        self.assertEqual(rules.index(relay.rule('inbound-0.0.0.0:443', K3)) + 1,
+                         next(i for i, r in enumerate(rules) if r.get('outboundTag') == egress_config.TAG))
+        self.assertEqual(egress_config.direct_rules(egressed), [])
+        # A recorded tag another relay inbound has now stays with that one.
+        self.finish(self.submit('c', 4))
+        self.api.rows[4]['tag'] = 'inbound-443'
+        self.assertEqual(client_egress.relay_routes(self.api, PANEL),
+                         {'inbound-0.0.0.0:443': relay.email_for(K3), 'inbound-443': relay.email_for(K4),
+                          'inbound-8443': relay.email_for(K4)})
+        self.assertEqual(client_egress.relay_routes(self.api, 'f' * 32), {})
 
     def panel_retags(self, inbound_id, tag):
         """What 3x-ui 3.7 does on an inbound edit: a new tag, and routing rules follow it."""

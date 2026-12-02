@@ -176,7 +176,7 @@ class NoDirectExitTests(unittest.TestCase):
                 patch.object(client_egress, 'panel_for', lambda *a: object()), \
                 patch.object(client_egress, 'read_template', lambda api: (copy.deepcopy(current['t']), '')), \
                 patch.object(client_egress, 'verify_clients', lambda *a: None), \
-                patch.object(client_egress, 'relay_routes', lambda panel_id: {RELAY_TAG: SERVICE}), \
+                patch.object(client_egress, 'relay_routes', lambda api, panel_id: {RELAY_TAG: SERVICE}), \
                 patch.object(client_egress.probe, 'check', lambda port: dict(tcp=True, udp=True)):
             current['t'] = template
             self.assertTrue(client_egress.check(None, PANEL)['enabled'])

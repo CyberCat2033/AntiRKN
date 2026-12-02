@@ -219,10 +219,15 @@ def plan(store, req):
 def public(store):
     """Relay inbounds; ``stale`` once our rule no longer routes the inbound's
     current tag (the inbound is gone, its tag changed without the panel
-    following in routing, the rule was removed, or it is a rule of runner
-    v70-v105 without the service client: applying again replaces it)."""
+    following in routing, or the rule was removed). A rule of runner
+    v70-v105 without the service client is stale only under the egress:
+    there it lets other clients of the inbound out directly. Without the
+    egress it acts as it always did, and applying the egress gives it the
+    service client (client_egress.relay_routes)."""
     import client_egress as egress
     info = load()
+    state = egress.load() or {}
+    egressed = state.get('panelId') if state.get('enabled') else None
     panels, result = {}, []
     for e in entries(info):
         if e['panelId'] not in panels:
@@ -235,7 +240,8 @@ def public(store):
         rows, rules = panels[e['panelId']]
         row = rows.get(e['inboundId'])
         tag = row.get('tag') if row is not None and isinstance(row.get('tag'), str) and row.get('tag') else e['tag']
-        stale = row is None or rule(tag, e['key']) not in rules
+        legacy = e['panelId'] != egressed and relay_rule(tag) in rules
+        stale = row is None or rule(tag, e['key']) not in rules and not legacy
         result.append(dict(panelId=e['panelId'], inboundId=e['inboundId'], tag=tag, stale=stale))
     return dict(inbounds=result, observedHash=digest(info))
 
