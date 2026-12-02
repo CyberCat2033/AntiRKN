@@ -223,31 +223,18 @@ class _ComponentVersionsDialogState extends State<_ComponentVersionsDialog> {
         ),
       ]);
     } else {
-      children.add(
-        Text(
-          components.every(installerComponents.contains)
-              ? l.versionsHelpInstaller
-              : l.versionsHelp,
-          style: theme.textTheme.bodySmall,
-        ),
-      );
-      if (resolving) {
-        children.addAll([const SizedBox(height: 12), const AppProgressBar()]);
-      }
+      // The safety terms are shown once, in the confirmation.
+      if (resolving) children.add(const AppProgressBar());
       if (assetMissing) {
-        children.addAll([
-          const SizedBox(height: 12),
-          AppNotice(message: l.versionsAssetMissing),
-        ]);
+        children.add(AppNotice(message: l.versionsAssetMissing));
       }
       if (xrayUnavailable) {
-        children.addAll([
-          const SizedBox(height: 12),
+        children.add(
           AppNotice(
             key: const ValueKey('component-version-xray-unavailable'),
             message: l.versionsXrayUnavailable,
           ),
-        ]);
+        );
       }
       for (final component in components) {
         final current = widget.installed[component]!;
@@ -265,7 +252,7 @@ class _ComponentVersionsDialogState extends State<_ComponentVersionsDialog> {
                 ? widget.controller.xrayVersionChoice?.previous()
                 : null);
         children.addAll([
-          const SizedBox(height: 16),
+          if (children.isNotEmpty) const SizedBox(height: 16),
           Text(
             '${componentName(component)} · ${l.versionsInstalled(current)}',
             style: theme.textTheme.titleSmall,
@@ -280,9 +267,7 @@ class _ComponentVersionsDialogState extends State<_ComponentVersionsDialog> {
               key: 'component-version-$component-${r.version}',
               version: r.version,
               marks: [
-                r.version == verified
-                    ? l.versionsVerified
-                    : l.versionsUnverified,
+                if (r.version == verified) l.versionsVerified,
                 if (r.preview) l.versionsPreview,
                 if (r.published case final date?)
                   MaterialLocalizations.of(
@@ -334,7 +319,7 @@ class _ComponentVersionsDialogState extends State<_ComponentVersionsDialog> {
     key: ValueKey(key),
     contentPadding: EdgeInsets.zero,
     title: Text(version),
-    subtitle: Text(marks.join(' · ')),
+    subtitle: marks.isEmpty ? null : Text(marks.join(' · ')),
     trailing: OutlinedButton(
       onPressed: resolving || !widget.controller.canRequestAction
           ? null

@@ -21,6 +21,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	utls "github.com/metacubex/utls"
 )
 
 const (
@@ -217,13 +219,15 @@ func probe(ctx context.Context, request Request, config Config, target Target) (
 	shakeCtx, cancelShake := context.WithTimeout(ctx, handshake)
 	defer cancelShake()
 	_ = conn.SetDeadline(time.Now().Add(handshake))
-	client := tls.Client(conn, &tls.Config{
+	// A Chrome ClientHello (also offers h2 and http/1.1 and X25519MLKEM768), so
+	// the scan looks like a browser to the network and to the target; without a
+	// name Chrome sends no SNI, the same as a discovery probe needs.
+	client := utls.UClient(conn, &utls.Config{
 		ServerName: target.SNI,
 		// Discovery only: the certificate is verified below and reported separately.
 		InsecureSkipVerify: true,
-		NextProtos:         []string{"h2", "http/1.1"},
-		MinVersion:         tls.VersionTLS12,
-	})
+		MinVersion:         utls.VersionTLS12,
+	}, utls.HelloChrome_Auto)
 	started = time.Now()
 	if err := client.HandshakeContext(shakeCtx); err != nil {
 		p.TLS = handshakeFailure(err, shakeCtx)
@@ -235,7 +239,7 @@ func probe(ctx context.Context, request Request, config Config, target Target) (
 	if state.NegotiatedProtocol == "h2" || state.NegotiatedProtocol == "http/1.1" {
 		p.ALPN = state.NegotiatedProtocol
 	}
-	p.Group = group(state.CurveID)
+	p.Group = group(tls.CurveID(state.CurveID))
 	if len(state.PeerCertificates) > 0 {
 		p.Certificate = certificate(state.PeerCertificates, target.SNI, config)
 	}

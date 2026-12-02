@@ -132,41 +132,47 @@ func Execute(ctx context.Context, request Request, targets Targets) (result Resu
 	started := time.Now()
 	result.Status = "failed"
 	result.Code = "connection_failed"
-	for _, target := range targets.HTTPS {
-		if err := https(ctx, proxy, target, targets.RootCAs); err == nil {
-			result.TCP = true
-			break
-		} else {
-			result.Failure = failureCode(err)
-		}
+	udp := request.UDP && (proxy == nil || proxy.SupportUDP())
+	// Targets of one step race each other: the first success counts and stops
+	// the rest, so one slow target no longer eats the budget of the next step.
+	var failures []error
+	result.TCP, failures = first(ctx, len(targets.HTTPS), func(ctx context.Context, i int) error {
+		return https(ctx, proxy, targets.HTTPS[i], targets.RootCAs, step(ctx, httpsTimeout, 0))
+	})
+	if !result.TCP && len(failures) > 0 {
+		result.Failure = failureCode(failures[len(failures)-1])
 	}
 	result.Milliseconds = time.Since(started).Milliseconds()
 	if !result.TCP && proxy != nil && ctx.Err() == nil {
 		// Separates "this network does not reach the server address" from a
 		// protocol or settings failure; the UDP check cannot add to a failure.
-		result.Endpoint = endpoint(ctx, fields)
+		result.Endpoint = endpoint(ctx, fields, step(ctx, endpointTimeout, 0))
 		if ctx.Err() == nil {
 			return
 		}
 	}
 	transferred := !request.Download
 	if request.Download && result.TCP && targets.Download != "" {
-		n, err := fetch(ctx, proxy, targets.Download, targets.RootCAs, 8*time.Second, func(status int, _ string) bool { return status == http.StatusOK }, DownloadBytes+1)
+		// The transfer takes what is left after the UDP step, so a slow network
+		// ends as transfer_cut instead of the whole check timing out.
+		reserve := time.Duration(0)
+		if udp {
+			reserve = dnsTimeout
+		}
+		n, err := fetch(ctx, proxy, targets.Download, targets.RootCAs, step(ctx, downloadTimeout, reserve), func(status int, _ string) bool { return status == http.StatusOK }, DownloadBytes+1)
 		result.Downloaded = n
 		transferred = err == nil && n == DownloadBytes
 		if !transferred {
 			result.Failure = "transfer"
 		}
 	}
-	if request.UDP && (proxy == nil || proxy.SupportUDP()) {
+	if udp {
 		result.UDPTested = true
-		for _, target := range targets.DNS {
-			if err := dns(ctx, proxy, target); err == nil {
-				result.UDP = true
-				break
-			} else if result.TCP {
-				result.Failure = "udp"
-			}
+		result.UDP, _ = first(ctx, len(targets.DNS), func(ctx context.Context, i int) error {
+			return dns(ctx, proxy, targets.DNS[i], step(ctx, dnsTimeout, 0))
+		})
+		if !result.UDP && result.TCP {
+			result.Failure = "udp"
 		}
 	}
 	if result.TCP && (!request.UDP || result.UDP) {
@@ -259,8 +265,62 @@ func proxyFields(source string) (map[string]any, error) {
 	return fields, err
 }
 
-func https(parent context.Context, proxy C.Proxy, target string, roots *x509.CertPool) error {
-	_, err := fetch(parent, proxy, target, roots, 4*time.Second, func(status int, path string) bool {
+// Step limits. The worker gives Execute 13 s; the worst case of a check with
+// UDP and transfer is HTTPS + download + DNS, and the download is shortened so
+// that it ends stepMargin before the deadline with a meaningful result.
+const (
+	httpsTimeout    = 4 * time.Second
+	endpointTimeout = 3 * time.Second
+	downloadTimeout = 8 * time.Second
+	dnsTimeout      = 2 * time.Second
+	stepMargin      = 750 * time.Millisecond
+)
+
+// step limits one step to max and to the time left before the deadline of ctx,
+// minus the margin and the reserve of later steps.
+func step(ctx context.Context, max, reserve time.Duration) time.Duration {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return max
+	}
+	if left := time.Until(deadline) - stepMargin - reserve; left < max {
+		return left
+	}
+	return max
+}
+
+// first runs attempt for every index at once and reports whether any
+// succeeded. The first success cancels the rest; the returned errors, in index
+// order, are only those of a step where every attempt failed.
+func first(parent context.Context, n int, attempt func(context.Context, int) error) (bool, []error) {
+	if n == 0 {
+		return false, nil
+	}
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+	failures := make([]error, n)
+	done := make(chan bool, n)
+	for i := 0; i < n; i++ {
+		go func(i int) {
+			failures[i] = attempt(ctx, i)
+			done <- failures[i] == nil
+		}(i)
+	}
+	success := false
+	for i := 0; i < n; i++ {
+		if <-done && !success {
+			success = true
+			cancel()
+		}
+	}
+	if success {
+		return true, nil
+	}
+	return false, failures
+}
+
+func https(parent context.Context, proxy C.Proxy, target string, roots *x509.CertPool, timeout time.Duration) error {
+	_, err := fetch(parent, proxy, target, roots, timeout, func(status int, path string) bool {
 		return status == http.StatusNoContent || path == "/cdn-cgi/trace" && status == http.StatusOK
 	}, 1024)
 	return err
@@ -315,8 +375,8 @@ func fetch(parent context.Context, proxy C.Proxy, target string, roots *x509.Cer
 	return io.Copy(io.Discard, io.LimitReader(response.Body, limit))
 }
 
-func dns(parent context.Context, proxy C.Proxy, target netip.AddrPort) error {
-	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
+func dns(parent context.Context, proxy C.Proxy, target netip.AddrPort, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	metadata := &C.Metadata{DstIP: target.Addr(), DstPort: target.Port(), NetWork: C.UDP}
 	var connection net.PacketConn
@@ -334,6 +394,8 @@ func dns(parent context.Context, proxy C.Proxy, target netip.AddrPort) error {
 		connection = pc
 	}
 	defer connection.Close()
+	// A read ignores the context: a target that lost the race is closed at once.
+	defer context.AfterFunc(ctx, func() { connection.Close() })()
 	deadline, _ := ctx.Deadline()
 	if err := connection.SetDeadline(deadline); err != nil {
 		return err
@@ -364,7 +426,7 @@ func dns(parent context.Context, proxy C.Proxy, target netip.AddrPort) error {
 
 // endpoint dials the server address itself (TCP port of the proxy; 443 for
 // UDP-only WireGuard, an IP-level hint) through the same interface and DNS.
-func endpoint(parent context.Context, fields map[string]any) string {
+func endpoint(parent context.Context, fields map[string]any, timeout time.Duration) string {
 	host, _ := fields["server"].(string)
 	port := 443
 	if fields["type"] != "wireguard" {
@@ -380,7 +442,7 @@ func endpoint(parent context.Context, fields map[string]any) string {
 	if host == "" || port < 1 || port > 65535 {
 		return ""
 	}
-	ctx, cancel := context.WithTimeout(parent, 3*time.Second)
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	ips, err := resolver.LookupIPv4WithResolver(ctx, host, resolver.ProxyServerHostResolver)
 	if err != nil || len(ips) == 0 {

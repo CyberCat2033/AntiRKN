@@ -67,7 +67,9 @@ class VlessCase(unittest.TestCase):
     """A store, a fake panel and the submit/finish helpers; no tests."""
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.store=Store(Path(self.temp.name));self.api=Api()
-        self.patches=[patch('vless.panel_for',return_value=self.api),patch('vless.material',return_value=dict(privateKey='A'*43,publicKey='B'*43,shortId='0123456789abcdef')),patch('vless.secret',side_effect=lambda label:hashlib.sha256(label.encode()).digest()),patch('vless.command',return_value=b''),patch('vless.safe_file')]
+        self.patches=[patch('vless.panel_for',return_value=self.api),patch('vless.material',return_value=dict(privateKey='A'*43,publicKey='B'*43,shortId='0123456789abcdef')),patch('vless.secret',side_effect=lambda label:hashlib.sha256(label.encode()).digest()),patch('vless.command',return_value=b''),patch('vless.safe_file'),
+                      # REALITY readiness after a restart: no real handshakes here.
+                      patch('upgrade_probe.tls_ready',return_value=0.0)]
         for p in self.patches:p.start()
     def tearDown(self):
         for p in self.patches:p.stop()
@@ -968,6 +970,46 @@ class XrayRestartTests(VlessCase):
                 patch('vless._live_clients', side_effect=lambda address, tag: self.live(tag)):
             self.assertEqual(self.finish(self.submit())['status'], 'succeeded')
         self.assertEqual(self.api.restarts, 1)
+
+    def test_a_restart_waits_for_reality_of_every_job_inbound(self):
+        with patch('upgrade_probe.tls_ready', return_value=0.0) as ready:
+            self.assertEqual(self.finish(self.submit())['status'], 'succeeded')
+        self.assertEqual([c.args[:3] for c in ready.call_args_list],
+                         [('127.0.0.1', 23401, 'example.com'), ('127.0.0.1', 23402, 'example.com')])
+        # One shared, bounded deadline for the whole job.
+        self.assertEqual(len({c.args[3] for c in ready.call_args_list}), 1)
+
+    def test_reality_not_ready_is_logged_and_the_job_still_succeeds(self):
+        import io
+        with patch('upgrade_probe.tls_ready', return_value=None), patch('sys.stderr', new_callable=io.StringIO) as err:
+            self.assertEqual(self.finish(self.submit())['status'], 'succeeded')
+        self.assertIn('reality not ready', err.getvalue())
+        self.assertIn('2 of 2 inbounds', err.getvalue())
+        self.assertNotIn('example.com', err.getvalue())
+
+    def test_no_restart_no_wait(self):
+        self.provisioned()
+        with patch('vless._api_address', return_value='127.0.0.1:62789'), \
+                patch('vless._live_clients', side_effect=lambda address, tag: self.live(tag)), \
+                patch('upgrade_probe.tls_ready') as ready:
+            self.assertEqual(self.revoke()['status'], 'succeeded')
+        ready.assert_not_called()
+
+    def test_deleted_disabled_and_tls_inbounds_are_not_awaited(self):
+        p = payload()
+        p['resources'][1]['enabled'] = False
+        self.assertEqual(self.finish(self.submit(p))['status'], 'succeeded')
+        from vless import job_rows, reality_endpoints
+        rows = self.api.call('/panel/api/inbounds/list')
+        self.assertEqual(reality_endpoints(job_rows(rows, p)), [('127.0.0.1', 23401, 'example.com')])
+        p['resources'][0]['deleted'] = True
+        self.assertEqual([row['port'] for row in job_rows(rows, p)], [23402])
+        self.assertEqual(reality_endpoints(job_rows(rows, p)), [])
+        tls = copy.deepcopy(rows[0]); stream = normal(tls)['streamSettings']; stream['security'] = 'tls'
+        tls['streamSettings'] = json.dumps(stream)
+        wild = dict(copy.deepcopy(rows[0]), listen='')
+        socket_path = dict(copy.deepcopy(rows[0]), listen='/run/x.sock')
+        self.assertEqual(reality_endpoints([tls, wild, socket_path]), [('127.0.0.1', 23401, 'example.com')])
 
 
 class RealityMaterialTests(unittest.TestCase):

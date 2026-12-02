@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../l10n/app_localizations.dart';
+import 'connection_check_view.dart';
 import 'reality_search_controller.dart';
 
 /// Opens the search above the REALITY form; the form keeps its draft and
@@ -14,6 +15,9 @@ Future<RealityTargetChoice?> showRealityTargetSearch(
   required RealitySearchController controller,
   required String serverAddress,
   required MotionPreference motion,
+
+  /// Port of the inbound being edited; its connection checks run there.
+  int? port,
 }) async {
   // A search still running when the page opens checks its finalists again.
   controller.allowFinalists();
@@ -24,6 +28,7 @@ Future<RealityTargetChoice?> showRealityTargetSearch(
       builder: (_) => RealityTargetPage(
         controller: controller,
         serverAddress: serverAddress,
+        port: port,
       ),
     );
   } finally {
@@ -110,20 +115,36 @@ class RealityTargetPage extends StatefulWidget {
   const RealityTargetPage({
     required this.controller,
     required this.serverAddress,
+    this.port,
     super.key,
   });
   final RealitySearchController controller;
 
   /// Public IPv4 of the server whose neighbours are searched; '' if unknown.
   final String serverAddress;
+
+  /// Port of the inbound being edited, where connection checks run when
+  /// the server has it free; null = any free port.
+  final int? port;
   @override
   State<RealityTargetPage> createState() => _RealityTargetPageState();
+}
+
+/// Neighbour ranges offered for a search (owner's choice, 2026-12-02): the
+/// smallest first and by default, the /24 only on request.
+const _prefixes = [26, 24];
+
+/// The IPv4 network of [server] in /[prefix], as `a.b.c.d/prefix`.
+String _subnet(IpAddress server, int prefix) {
+  final mask = ~((1 << (32 - prefix)) - 1) & 0xffffffff;
+  final n = server.bytes.fold<int>(0, (v, b) => v << 8 | b) & mask;
+  return '${n >> 24 & 255}.${n >> 16 & 255}.${n >> 8 & 255}.${n & 255}/$prefix';
 }
 
 class _RealityTargetPageState extends State<RealityTargetPage> {
   RealitySearchController get c => widget.controller;
   late _Source source = _neighborsPossible ? _Source.neighbors : _Source.own;
-  int prefix = 24;
+  int prefix = _prefixes.first;
   String own = '';
   RealityCandidate? selected;
 
@@ -278,7 +299,7 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
                   value: nextPrefix,
                   label: l.realitySearchRange,
                   options: [
-                    for (final p in [24, 23, 22, 25, 26])
+                    for (final p in _prefixes)
                       (p, l.realitySearchPrefix(p, (1 << (32 - p)) - 2)),
                   ],
                   onChanged: (v) => setDialog(() => nextPrefix = v),
@@ -337,17 +358,10 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
     final subtitle = p == null
         ? l.realitySearchNoAddresses
         : [
-            if (source == _Source.neighbors)
-              '${p.server!.canonical}/$prefix'.replaceFirst(
-                RegExp(r'\.\d+/'),
-                '.0/',
-              ),
+            if (source == _Source.neighbors) _subnet(p.server!, prefix),
             l.realitySearchAddresses(p.addresses.length),
             l.realitySearchAbout(
-              realitySearchEstimate(
-                p.addresses.length,
-                c.search.limits,
-              ).inSeconds,
+              realitySearchEstimate(p.addresses.length, c.search).inSeconds,
             ),
           ].join(' · ');
     return Card.filled(
@@ -408,7 +422,11 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
       );
     }
     final total = s.total;
-    final status = l.realitySearchFound(s.tlsFound, c.recommended.length);
+    // Suitability is known only after the SNI check; until its first answer
+    // the count of addresses waiting for it is the real number, not 0.
+    final status = s.pairs.isEmpty && s.phase != RealitySearchPhase.done
+        ? l.realitySearchFoundToCheck(s.tlsFound, s.sniCandidates)
+        : l.realitySearchFound(s.tlsFound, c.recommended.length);
     if (!c.running && c.connecting.isNotEmpty) {
       return AppProgressCard(
         title: l.realitySearchConnecting,
@@ -766,7 +784,7 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
       key: ValueKey('reality-connect-$key'),
       onPressed: c.running || c.connecting.isNotEmpty
           ? null
-          : () => c.checkWithMihomo(candidate),
+          : () => c.checkWithMihomo(candidate, port: widget.port),
       icon: const Icon(Icons.network_check),
       label: Text(label),
     );
@@ -853,11 +871,48 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
           l.realityConnectCleanupHelp,
         ),
       };
+      // A stopped check or an unconfirmed removal saved nothing: the saved
+      // check, if any, is an earlier one.
+      final saved =
+          outcome == RealityConnectOutcome.cancelled ||
+              outcome == RealityConnectOutcome.cleanupPending
+          ? null
+          : candidate.fromMihomo;
+      final small = theme.textTheme.bodySmall?.copyWith(
+        color: theme.colorScheme.outline,
+      );
+      final step = saved?.status == RealityMihomoStatus.working
+          ? null
+          : saved?.step;
+      final port = saved?.port, formPort = saved?.formPort;
       child = Column(
         key: ValueKey('result-${outcome.name}'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           AppOperationStatus(tone: tone, title: title, message: message),
+          if (step != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                [
+                  connectionStepText(l, step),
+                  if (saved!.failure.isNotEmpty) l.technicalCode(saved.failure),
+                ].join('\n'),
+                key: ValueKey('reality-connect-step-$key'),
+                style: small,
+              ),
+            ),
+          if (port != null && formPort != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                port == formPort
+                    ? l.realityConnectFormPort(port)
+                    : l.realityConnectOtherPort(port, formPort),
+                key: ValueKey('reality-connect-port-$key'),
+                style: small,
+              ),
+            ),
           const SizedBox(height: 8),
           start(l.realityConnectAgain),
         ],

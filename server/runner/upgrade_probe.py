@@ -238,16 +238,37 @@ def probe_vless(binary=None, config_path=XRAY_CONFIG, timeout=10, deadline=None)
     return results
 
 
-def _tls_handshake(host, port, timeout=5):
+def _tls_handshake(host, port, timeout=5, server_hostname='localhost'):
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     context.check_hostname = False
     context.verify_mode = ssl.CERT_NONE
     try:
         with socket.create_connection((host, port), timeout=timeout) as raw:
-            with context.wrap_socket(raw, server_hostname='localhost'):
+            with context.wrap_socket(raw, server_hostname=server_hostname):
                 return True
     except (OSError, ssl.SSLError):
         return False
+
+
+def tls_ready(host, port, sni, deadline):
+    """Seconds until a TLS handshake for `sni` completes on host:port; None
+    when the deadline (monotonic) passes first.
+
+    After a start REALITY holds every handshake until its own probe of the
+    target ended, then hands one without REALITY auth to the target: a
+    completed handshake means the inbound passes traffic. No certificate is
+    checked; nothing of the reply is kept."""
+    started = time.monotonic()
+    while True:
+        budget = _remaining(deadline, 8)
+        if budget <= 0:
+            return None
+        if _tls_handshake(host, port, timeout=budget, server_hostname=sni):
+            return time.monotonic() - started
+        pause = _remaining(deadline, 0.5)
+        if pause <= 0:
+            return None
+        time.sleep(pause)
 
 
 def probe_tls_listeners(targets, deadline=None):

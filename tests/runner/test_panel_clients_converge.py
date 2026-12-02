@@ -268,7 +268,8 @@ class OwnVlessTests(unittest.TestCase):
         self.store = Store(Path(self.temp.name))
         self.patches = [patch('vless.material', return_value=dict(privateKey='A'*43, publicKey='B'*43, shortId='0123456789abcdef')),
                         patch('vless.secret', side_effect=lambda label: hashlib.sha256(label.encode()).digest()),
-                        patch('vless.command', return_value=b''), patch('vless.safe_file')]
+                        patch('vless.command', return_value=b''), patch('vless.safe_file'),
+                        patch('upgrade_probe.tls_ready', return_value=0.0)]
         for p in self.patches:
             p.start()
 
@@ -407,7 +408,7 @@ class AdoptedVlessTests(unittest.TestCase):
         def command(args, **kw):
             return original(args, **kw) if args[0] == '/usr/bin/openssl' else b''
         self.patches = [patch('vless.panel_for', return_value=self.api), patch('vless.command', side_effect=command),
-                        patch('managed_existing.safe_file')]
+                        patch('managed_existing.safe_file'), patch('upgrade_probe.tls_ready', return_value=0.0)]
         for p in self.patches:
             p.start()
 

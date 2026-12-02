@@ -85,7 +85,8 @@ RealitySearchController controller(
   Future<ConnectionCheck> Function(
     RealityTargetChoice,
     CancellationToken,
-    void Function(int),
+    void Function(int, [int?]),
+    int?,
   )?
   connect,
 }) => RealitySearchController(
@@ -98,6 +99,7 @@ RealitySearchController controller(
     transport: world,
     network: () async => network,
     pause: Duration.zero,
+    jitter: Duration.zero,
     clock: () => now,
   ),
 );
@@ -149,7 +151,7 @@ void main() {
       await first.start(RealitySearchPlan.neighbors('8.8.8.37'));
       expect(first.state!.phase, RealitySearchPhase.cancelled);
       final done = first.state!.discoveries.length;
-      expect(done, 3 * 16);
+      expect(done, 3 * 8);
       world.onBatch = null;
       await Future<void>.delayed(Duration.zero);
       final probed = world.probes;
@@ -371,7 +373,7 @@ void main() {
       final c = controller(
         World(),
         settings,
-        connect: (choice, _, _) async {
+        connect: (choice, _, _, _) async {
           asked.add(choice);
           return check(ConnectionCheckStatus.working, 'connected');
         },
@@ -398,7 +400,7 @@ void main() {
           final c = controller(
             World(),
             Settings(),
-            connect: (_, _, _) async => check(status, code),
+            connect: (_, _, _, _) async => check(status, code),
           );
           await c.start(RealitySearchPlan.neighbors('8.8.8.37'));
           await c.checkWithMihomo(c.best!);
@@ -408,11 +410,50 @@ void main() {
       );
     }
 
+    test('the form port goes to the check; ports and step are saved', () async {
+      final settings = Settings(), ports = <int?>[];
+      final c = controller(
+        World(),
+        settings,
+        connect: (_, _, onStage, port) async {
+          ports.add(port);
+          onStage(0);
+          onStage(1, 34567);
+          onStage(2);
+          return ConnectionCheck(
+            status: ConnectionCheckStatus.failed,
+            code: 'connection_failed',
+            at: now,
+            traffic: const CoreTrafficCheck(
+              status: CoreTrafficStatus.failed,
+              code: 'connection_failed',
+              failure: 'reality_auth',
+              endpoint: 'reachable',
+            ),
+          );
+        },
+      );
+      await c.start(RealitySearchPlan.neighbors('8.8.8.37'));
+      final key = c.best!.target.key;
+      await c.checkWithMihomo(c.best!, port: 443);
+      expect(ports, [443]);
+      await Future<void>.delayed(Duration.zero);
+      final again = controller(World(), settings);
+      await again.ready;
+      final saved = again.candidates
+          .firstWhere((x) => x.target.key == key)
+          .fromMihomo!;
+      expect(saved.status, RealityMihomoStatus.failed);
+      expect(saved.step, ConnectionCheckStep.handshake);
+      expect(saved.failure, 'reality_auth');
+      expect((saved.port, saved.formPort), (34567, 443));
+    });
+
     test('an unconfirmed cleanup is shown, not saved as a result', () async {
       final c = controller(
         World(),
         Settings(),
-        connect: (_, _, _) async =>
+        connect: (_, _, _, _) async =>
             check(ConnectionCheckStatus.notTested, 'cleanup_pending'),
       );
       await c.start(RealitySearchPlan.neighbors('8.8.8.37'));
@@ -426,7 +467,7 @@ void main() {
       final c = controller(
         World(),
         Settings(),
-        connect: (_, _, _) async =>
+        connect: (_, _, _, _) async =>
             check(ConnectionCheckStatus.cancelled, 'cancelled'),
       );
       await c.start(RealitySearchPlan.neighbors('8.8.8.37'));
@@ -442,6 +483,7 @@ void main() {
       RealitySearchController c, {
       String server = '8.8.8.37',
       Locale locale = const Locale('en'),
+      int? port,
     }) async {
       chosen = null;
       await tester.pumpWidget(
@@ -454,6 +496,7 @@ void main() {
                   controller: c,
                   serverAddress: server,
                   motion: MotionPreference.off,
+                  port: port,
                 ),
                 child: const Text('open'),
               ),
@@ -479,7 +522,7 @@ void main() {
           final c = controller(World(), Settings());
           await open(tester, c);
           expect(find.text('Server neighbours'), findsOneWidget);
-          expect(find.textContaining('253 addresses'), findsOneWidget);
+          expect(find.textContaining('61 addresses'), findsOneWidget);
           final list = find.byType(Scrollable).first;
           final start = find.byKey(const ValueKey('reality-search-start'));
           await tester.scrollUntilVisible(start, 100, scrollable: list);
@@ -512,6 +555,28 @@ void main() {
         });
       }
     }
+
+    testWidgets('neighbours start at the /26 and offer only the /24 besides', (
+      tester,
+    ) async {
+      final c = controller(World(), Settings());
+      await open(tester, c, server: '8.8.8.100');
+      expect(find.textContaining('8.8.8.64/26'), findsOneWidget);
+      expect(find.textContaining('61 addresses'), findsOneWidget);
+      await tester.tap(find.text('Change'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('/26, up to 62 addresses'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('/22'), findsNothing);
+      expect(find.textContaining('/23'), findsNothing);
+      expect(find.textContaining('/25'), findsNothing);
+      await tester.tap(find.text('/24, up to 254 addresses'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Apply'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('8.8.8.0/24'), findsOneWidget);
+      expect(find.textContaining('253 addresses'), findsOneWidget);
+    });
 
     testWidgets('closing the page ends the finalist checks', (tester) async {
       final calls = <String>[];
@@ -668,7 +733,7 @@ void main() {
       final c = controller(
         World(),
         Settings(),
-        connect: (_, _, _) async => ConnectionCheck(
+        connect: (_, _, _, _) async => ConnectionCheck(
           status: ConnectionCheckStatus.working,
           code: 'connected',
           at: now,
@@ -692,6 +757,55 @@ void main() {
       expect(find.text('Connection works'), findsOneWidget);
     });
 
+    for (final (probed, text) in [
+      (34567, 'Checked on port 34567: port 443 is taken'),
+      (443, 'Checked on port 443, the port of this inbound.'),
+    ]) {
+      testWidgets('the details say where the check ran: $probed', (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(390, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final c = controller(
+          World(),
+          Settings(),
+          connect: (_, _, onStage, port) async {
+            onStage(1, probed);
+            onStage(2);
+            return ConnectionCheck(
+              status: ConnectionCheckStatus.failed,
+              code: 'endpoint_unreachable',
+              at: now,
+              traffic: const CoreTrafficCheck(
+                status: CoreTrafficStatus.failed,
+                code: 'connection_failed',
+                failure: 'timeout',
+                endpoint: 'timeout',
+              ),
+            );
+          },
+        );
+        await tester.runAsync(
+          () => c.start(RealitySearchPlan.neighbors('8.8.8.37')),
+        );
+        await open(tester, c, port: 443);
+        await tester.tap(find.text('alpha.example').first);
+        await tester.pumpAndSettle();
+        final connect = find.byKey(
+          const ValueKey('reality-connect-8.8.8.10|443|alpha.example'),
+        );
+        await tester.ensureVisible(connect);
+        await tester.tap(connect);
+        await tester.pumpAndSettle();
+        expect(find.textContaining(text), findsOneWidget);
+        expect(
+          find.textContaining('Stopped at the server address'),
+          findsOneWidget,
+        );
+      });
+    }
+
     testWidgets('the sheet shows the steps and keeps the result in place', (
       tester,
     ) async {
@@ -702,7 +816,7 @@ void main() {
       final c = controller(
         World(),
         Settings(),
-        connect: (_, _, onStage) async {
+        connect: (_, _, onStage, _) async {
           onStage(0);
           onStage(1);
           await traffic.future;
@@ -747,7 +861,7 @@ void main() {
       final c = controller(
         World(),
         Settings(),
-        connect: (_, token, onStage) async {
+        connect: (_, token, onStage, _) async {
           onStage(0);
           onStage(1);
           try {
@@ -798,7 +912,7 @@ void main() {
       final c = controller(
         World(),
         Settings(),
-        connect: (_, _, _) async => ConnectionCheck(
+        connect: (_, _, _, _) async => ConnectionCheck(
           status: ConnectionCheckStatus.failed,
           code: 'connection_failed',
           at: now,
@@ -836,7 +950,7 @@ void main() {
       final c = controller(
         World(),
         Settings(),
-        connect: (_, _, onStage) async {
+        connect: (_, _, onStage, _) async {
           onStage(1);
           await traffic.future;
           return ConnectionCheck(
@@ -869,6 +983,23 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('alpha.example: the connection works'), findsOneWidget);
       expect(find.widgetWithText(SnackBarAction, 'Use'), findsOneWidget);
+    });
+
+    testWidgets('before the name check the count to check is shown, not 0', (
+      tester,
+    ) async {
+      final c = controller(World(), Settings());
+      final plan = RealitySearchPlan.neighbors('8.8.8.37');
+      final s = RealitySearchState(plan, 'net', now)
+        ..phase = RealitySearchPhase.cancelled;
+      for (final ip in plan.addresses) {
+        final p = observe(TlsScanTarget(ip.canonical, 443));
+        s.discoveries[p.target.ip] = p;
+      }
+      c.state = s;
+      await open(tester, c);
+      expect(find.text('TLS found: 1, to check by name: 1'), findsOneWidget);
+      expect(find.textContaining('suitable: 0'), findsNothing);
     });
 
     testWidgets('without a server address only own addresses are offered', (
@@ -921,7 +1052,7 @@ void main() {
             serverId: 'server-1',
             network: network,
             motion: MotionPreference.off,
-            findTarget: (_) async =>
+            findTarget: (_, _) async =>
                 (target: 'beta.example:443', sni: 'beta.example'),
             scanReality: (target, sni) async {
               scanned.add((target, sni));
@@ -978,7 +1109,7 @@ void main() {
                         'target': 'alpha.example:443',
                       },
                     ),
-                    findTarget: (_) async =>
+                    findTarget: (_, _) async =>
                         (target: 'beta.example:443', sni: 'beta.example'),
                     scanReality: (_, _) => gate.future,
                   ),
@@ -1111,7 +1242,7 @@ void main() {
             serverId: 'server-1',
             network: network,
             motion: MotionPreference.off,
-            findTarget: (_) async =>
+            findTarget: (_, _) async =>
                 (target: 'alpha.example:443', sni: 'alpha.example'),
           ),
         ),

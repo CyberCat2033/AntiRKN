@@ -1343,7 +1343,7 @@ abstract class AppLocalizations {
   /// No description provided for @inventoryStale.
   ///
   /// In en, this message translates to:
-  /// **'Previous observation. Refresh after connecting to get current data.'**
+  /// **'Data from the last connection.'**
   String get inventoryStale;
 
   /// No description provided for @inventoryDetected.
@@ -3317,7 +3317,7 @@ abstract class AppLocalizations {
   /// No description provided for @updatesCheckedRecently.
   ///
   /// In en, this message translates to:
-  /// **'Updates were checked moments ago; the result shown is current.'**
+  /// **'Updates were just checked.'**
   String get updatesCheckedRecently;
 
   /// No description provided for @updatesAutomatic.
@@ -3335,7 +3335,7 @@ abstract class AppLocalizations {
   /// No description provided for @updatesFailed.
   ///
   /// In en, this message translates to:
-  /// **'Could not check for updates. The previous result may be stale.'**
+  /// **'Could not check for updates.'**
   String get updatesFailed;
 
   /// No description provided for @updatesChecked.
@@ -3839,7 +3839,7 @@ abstract class AppLocalizations {
   /// No description provided for @componentUpdateUnverified.
   ///
   /// In en, this message translates to:
-  /// **'This release is not yet included in the app’s verified versions. The installed version is retained.'**
+  /// **'The new version is not verified by the app yet.'**
   String get componentUpdateUnverified;
 
   /// No description provided for @observedTransportJson.
@@ -3869,7 +3869,7 @@ abstract class AppLocalizations {
   /// No description provided for @panelUpdateCompatibility.
   ///
   /// In en, this message translates to:
-  /// **'Updates require verified versions of a standard 3x-ui installation with systemd and SQLite. Newer Xray cores are never downgraded.'**
+  /// **'Only verified versions of a standard 3x-ui (systemd, SQLite) are updated.'**
   String get panelUpdateCompatibility;
 
   /// No description provided for @panelUpdatePreparing.
@@ -6707,8 +6707,50 @@ abstract class AppLocalizations {
   /// No description provided for @connectionEndpointUnreachable.
   ///
   /// In en, this message translates to:
-  /// **'The server address does not answer from this network, it is likely blocked by the provider. The settings are fine: move the protocol to another server address.'**
+  /// **'The server address does not answer from this network right now. If other sites open, the provider may be limiting access to this address, sometimes only for a while. Try again later or from another network; if it lasts, move the protocol to another server address.'**
   String get connectionEndpointUnreachable;
+
+  /// No description provided for @connectionStepControls.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped at the control destinations: this network does not reach them directly.'**
+  String get connectionStepControls;
+
+  /// No description provided for @connectionStepEndpoint.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped at the server address: the device did not reach the server port.'**
+  String get connectionStepEndpoint;
+
+  /// No description provided for @connectionStepHandshake.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped at the handshake with the server (REALITY, TLS or VLESS).'**
+  String get connectionStepHandshake;
+
+  /// No description provided for @connectionStepTransfer.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped at the 100 KB transfer: the connection opened and was cut.'**
+  String get connectionStepTransfer;
+
+  /// No description provided for @connectionStepUdp.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped at UDP: TCP works, UDP does not go through.'**
+  String get connectionStepUdp;
+
+  /// No description provided for @connectionRetrySoon.
+  ///
+  /// In en, this message translates to:
+  /// **'The server may still be starting the connection: it is checked once more in about 20 s.'**
+  String get connectionRetrySoon;
+
+  /// No description provided for @connectionMaybeBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Possibly a temporary block: SNI search checks have just used this server port, and the provider may limit the address for a while. Check again in 10 minutes or from another network.'**
+  String get connectionMaybeBlocked;
 
   /// No description provided for @connectionCancelled.
   ///
@@ -7313,20 +7355,14 @@ abstract class AppLocalizations {
   /// No description provided for @versionsLoading.
   ///
   /// In en, this message translates to:
-  /// **'Getting the release list and the server state…'**
+  /// **'Loading versions…'**
   String get versionsLoading;
 
   /// No description provided for @versionsFailed.
   ///
   /// In en, this message translates to:
-  /// **'Could not get the release list or the server state. Check the connection and try again.'**
+  /// **'Could not load versions. Check the connection and try again.'**
   String get versionsFailed;
-
-  /// No description provided for @versionsHelp.
-  ///
-  /// In en, this message translates to:
-  /// **'A new version is installed with a check of real connections. If they stop working, or this device loses the server, the server returns the previous version by itself within 5 minutes. Older versions are not offered: you can only go back to the one that ran before the last update.'**
-  String get versionsHelp;
 
   /// No description provided for @versionsInstalled.
   ///
@@ -7337,20 +7373,14 @@ abstract class AppLocalizations {
   /// No description provided for @versionsNothing.
   ///
   /// In en, this message translates to:
-  /// **'No newer versions and nothing to go back to.'**
+  /// **'No other versions.'**
   String get versionsNothing;
 
   /// No description provided for @versionsVerified.
   ///
   /// In en, this message translates to:
-  /// **'checked by AntiRKN'**
+  /// **'verified'**
   String get versionsVerified;
-
-  /// No description provided for @versionsUnverified.
-  ///
-  /// In en, this message translates to:
-  /// **'not checked by AntiRKN'**
-  String get versionsUnverified;
 
   /// No description provided for @versionsPreview.
   ///
@@ -7361,7 +7391,7 @@ abstract class AppLocalizations {
   /// No description provided for @versionsPreviewWarning.
   ///
   /// In en, this message translates to:
-  /// **'This is a beta: its developers do not consider it stable yet, and it may have bugs. Only stable versions are offered by themselves; when a stable one newer than this comes out, the app offers the update.'**
+  /// **'This is a beta and may have bugs.'**
   String get versionsPreviewWarning;
 
   /// No description provided for @versionsPrevious.
@@ -7403,7 +7433,7 @@ abstract class AppLocalizations {
   /// No description provided for @versionsPanelCarriesXray.
   ///
   /// In en, this message translates to:
-  /// **'The 3x-ui release carries its own Xray: the core changes together with the panel.'**
+  /// **'Xray changes together with the panel.'**
   String get versionsPanelCarriesXray;
 
   /// No description provided for @versionsPanelRestoresXray.
@@ -7415,44 +7445,38 @@ abstract class AppLocalizations {
   /// No description provided for @versionsSafety.
   ///
   /// In en, this message translates to:
-  /// **'Inbounds, clients and settings stay as they are. After the switch the server checks real connections; if this device does not confirm within 5 minutes, the server returns the current version.'**
+  /// **'Inbounds, clients and settings are kept. If the connection check does not pass within 5 minutes, the server returns the current version.'**
   String get versionsSafety;
 
   /// No description provided for @versionsAssetMissing.
   ///
   /// In en, this message translates to:
-  /// **'This release has no file for this server\'s architecture or no checksum. Choose another version.'**
+  /// **'This release has no file for this server. Choose another version.'**
   String get versionsAssetMissing;
 
   /// No description provided for @versionsAwgBuild.
   ///
   /// In en, this message translates to:
-  /// **'AmneziaWG is built from source on the server: this takes several minutes.'**
+  /// **'AmneziaWG takes several minutes to build on the server.'**
   String get versionsAwgBuild;
 
   /// No description provided for @versionsSafetyInstaller.
   ///
   /// In en, this message translates to:
-  /// **'Keys and settings stay as they are. The new version goes into its own folder. Before the switch this device checks every enabled connection and repeats the checks after it. If a connection got worse, the checks are not confirmed within 5 minutes or the device loses the server, the server returns to the current version by itself. Without enabled connections the server only checks that the service starts.'**
+  /// **'Keys and settings are kept. If connections get worse or the check does not pass within 5 minutes, the server returns the current version.'**
   String get versionsSafetyInstaller;
 
   /// No description provided for @versionsXraySafety.
   ///
   /// In en, this message translates to:
-  /// **'Xray changes only with a check: real connections are tested before and after the switch, and the app must still sign in to 3x-ui and see the same inbounds. Otherwise, or if this device does not confirm within 5 minutes, the server returns the current version. Inbounds, clients and settings stay as they are.'**
+  /// **'Connections and the 3x-ui sign-in are checked before and after the switch. If the check does not pass within 5 minutes, the server returns the current version. Inbounds, clients and settings are kept.'**
   String get versionsXraySafety;
 
   /// No description provided for @versionsXrayUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'Xray can change only together with the connection check. Open the server\'s Updates page on a device that can test connections and choose the version again.'**
+  /// **'Xray changes only with a connection check, which is not available right now. Try again later.'**
   String get versionsXrayUnavailable;
-
-  /// No description provided for @versionsHelpInstaller.
-  ///
-  /// In en, this message translates to:
-  /// **'Newer releases are installed into their own folder next to the current one; betas are marked and installed only when you choose them. This device checks every enabled connection before and after the switch; if a connection got worse or the checks are not confirmed in time, the server returns to the current version by itself. Older versions are not offered.'**
-  String get versionsHelpInstaller;
 
   /// No description provided for @uiOperationRunning.
   ///
@@ -7715,7 +7739,7 @@ abstract class AppLocalizations {
   /// No description provided for @softwareAwgDockerUpdate.
   ///
   /// In en, this message translates to:
-  /// **'AmneziaWG runs in Docker. The app does not update Docker containers: update the container image yourself.'**
+  /// **'AmneziaWG runs in Docker: update the container image yourself.'**
   String get softwareAwgDockerUpdate;
 
   /// No description provided for @relayTitle.
@@ -9506,6 +9530,12 @@ abstract class AppLocalizations {
   /// **'TLS found: {tls}, suitable: {suitable}'**
   String realitySearchFound(int tls, int suitable);
 
+  /// No description provided for @realitySearchFoundToCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'TLS found: {tls}, to check by name: {candidates}'**
+  String realitySearchFoundToCheck(int tls, int candidates);
+
   /// No description provided for @realitySearchFailedCode.
   ///
   /// In en, this message translates to:
@@ -9751,6 +9781,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'100 KB went through; the check took {seconds} s'**
   String realityConnectWorksTime(String seconds);
+
+  /// No description provided for @realityConnectOtherPort.
+  ///
+  /// In en, this message translates to:
+  /// **'Checked on port {port}: port {formPort} is taken on the server. A provider or a hosting firewall may let these ports through differently.'**
+  String realityConnectOtherPort(int port, int formPort);
+
+  /// No description provided for @realityConnectFormPort.
+  ///
+  /// In en, this message translates to:
+  /// **'Checked on port {port}, the port of this inbound.'**
+  String realityConnectFormPort(int port);
 
   /// No description provided for @realityConnectSnackWorks.
   ///

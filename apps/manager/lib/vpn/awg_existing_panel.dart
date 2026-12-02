@@ -4,6 +4,7 @@ import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:antirkn_design_system/antirkn_design_system.dart';
 import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
+import '../network/network_controller.dart';
 import '../runner/runner_controller.dart';
 import 'vpn_strings.dart';
 import 'vpn_controller.dart';
@@ -62,12 +63,20 @@ class AwgExistingPanel extends StatefulWidget {
     required this.controller,
     required this.serverId,
     required this.serverHost,
+    this.network,
     super.key,
   });
   final RunnerController runner;
   final VpnController controller;
   final String serverId, serverHost;
   final MotionPreference motion;
+
+  /// Picks the client endpoint (see [NetworkController.connectHost]).
+  final NetworkController? network;
+
+  /// The endpoint clients get; the SSH address when nothing better is known.
+  String get endpointHost =>
+      network?.connectHost(serverId, serverHost) ?? serverHost;
   @override
   State<AwgExistingPanel> createState() => _AwgExistingPanelState();
 }
@@ -165,7 +174,7 @@ class _AwgExistingPanelState extends State<AwgExistingPanel> {
                   serverId: widget.serverId,
                   protocol: 'awg',
                   source: item['id'] as String,
-                  host: widget.serverHost,
+                  host: widget.endpointHost,
                 ),
                 title: '${item['name']}',
                 subtitle: l.uiPeerCount(item['peers'] as int),
@@ -189,7 +198,7 @@ class _AwgExistingPanelState extends State<AwgExistingPanel> {
                               serverId: widget.serverId,
                               protocol: 'awg',
                               sourceId: item['id'] as String,
-                              host: widget.serverHost,
+                              host: widget.endpointHost,
                               motion: widget.motion,
                             ),
                     ),

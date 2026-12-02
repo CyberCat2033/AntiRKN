@@ -216,7 +216,7 @@ class TargetProbeTests(unittest.TestCase):
     def setUp(self):
         vless_fixture.VlessTests.setUp(self)
         for target in (patch.object(probe, 'safe_file'), patch.object(probe, 'arm'), patch.object(probe, 'retire'),
-                       patch.object(probe, 'listening')):
+                       patch.object(probe, 'reality_ready')):
             self.patches.append(target); target.start()
     tearDown = vless_fixture.VlessTests.tearDown
 
@@ -259,14 +259,15 @@ class TargetProbeTests(unittest.TestCase):
     def test_invalid_requests_change_nothing(self):
         for changes in (dict(target='beta.example:443'), dict(target='alpha.example:0'), dict(target='alpha.example:0443'),
                         dict(sni='ALPHA.example', target='ALPHA.example:443'), dict(sni='*.alpha.example', target='*.alpha.example:443'),
-                        dict(sni='alpha', target='alpha:443'), dict(panel='x'), dict(extra=1)):
+                        dict(sni='alpha', target='alpha:443'), dict(panel='x'), dict(extra=1),
+                        dict(port=0), dict(port=65536), dict(port='443'), dict(port=True), dict(port=443.0), dict(port=None)):
             with self.subTest(changes=changes):
                 result = self.store.request(self.request(**changes))
                 self.assertNotEqual(result['code'], 'ok', result)
         self.assertEqual(self.api.rows, [])
 
     def test_a_target_that_does_not_listen_fails_and_end_removes_it(self):
-        probe.listening.side_effect = probe.ProbeError('probe_failed')
+        probe.reality_ready.side_effect = probe.ProbeError('probe_failed')
         result = self.store.request(self.request())
         self.assertEqual(result['code'], 'probe_failed', result)
         self.assertEqual(len(self.api.rows), 1)
@@ -288,11 +289,48 @@ class TargetProbeTests(unittest.TestCase):
         self.assertEqual(probe.end(self.store, 'e' * 32), dict(closed=True, stable=False))
         self.assertEqual(self.api.rows, [])
 
+    def test_the_form_port_is_used_when_free(self):
+        with patch.object(probe, 'port_available', return_value=True) as available:
+            result = self.store.request(self.request(port=8443))
+        self.assertEqual(result['code'], 'ok', result)
+        available.assert_called_once_with('0.0.0.0', 8443)
+        row, = self.api.rows
+        self.assertEqual(row['port'], 8443)
+        self.assertEqual(result['connectionProbe']['observation']['spec']['port'], 8443)
+        probe.reality_ready.assert_called_once_with(8443, 'alpha.example')
+        self.assertTrue(probe.end(self.store, 'e' * 32)['closed'])
+        self.assertEqual(self.api.rows, [])
+
+    def test_a_form_port_in_use_falls_back_to_a_high_port(self):
+        for key, taken_by_panel in (('e' * 32, True), ('f' * 32, False)):
+            with self.subTest(panel=taken_by_panel):
+                self.api.rows = [dict(id=7, remark='Foreign', enable=True, port=443, protocol='vless',
+                                      settings='{"clients": []}', streamSettings='{}')] if taken_by_panel else []
+                # Taken by a panel row, or by another listener on the socket.
+                with patch.object(probe, 'port_available', return_value=taken_by_panel):
+                    result = self.store.request(self.request(key, port=443))
+                self.assertEqual(result['code'], 'ok', result)
+                port = result['connectionProbe']['observation']['spec']['port']
+                self.assertTrue(probe.TARGET_PORTS[0] <= port < probe.TARGET_PORTS[1])
+                self.assertTrue(probe.end(self.store, key)['closed'])
+
     def test_ports_in_use_are_skipped(self):
         rows = [dict(port=p) for p in range(*probe.TARGET_PORTS) if p % 2]
         port = probe.free_port(rows)
         self.assertEqual(port % 2, 0)
 
+
+class TargetReadyTests(unittest.TestCase):
+    def test_readiness_is_a_bounded_handshake_with_the_sni(self):
+        with patch('upgrade_probe.tls_ready', return_value=1.5) as ready:
+            probe.reality_ready(23456, 'alpha.example')
+        host, port, sni, deadline = ready.call_args.args
+        self.assertEqual((host, port, sni), ('127.0.0.1', 23456, 'alpha.example'))
+        self.assertLessEqual(deadline - probe.time.monotonic(), probe.TARGET_READY)
+        with patch('upgrade_probe.tls_ready', return_value=None):
+            with self.assertRaises(probe.ProbeError) as error:
+                probe.reality_ready(23456, 'alpha.example')
+        self.assertEqual(error.exception.code, 'probe_failed')
 
 class AwgSyncTests(unittest.TestCase):
     def test_a_lease_syncs_the_interface_without_awg_quick_fields(self):

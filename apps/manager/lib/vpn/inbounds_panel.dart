@@ -57,6 +57,11 @@ class InboundsPanelState extends State<InboundsPanel> {
   RunnerController? get runner => widget.runner;
   String get serverId => widget.serverId;
   String get serverHost => widget.serverHost;
+
+  /// The endpoint clients get (see [NetworkController.connectHost]); the SSH
+  /// address when nothing better is known, since VLESS has no endpoint field.
+  String get endpointHost =>
+      network.connectHost(serverId, serverHost) ?? serverHost;
   NetworkController get network => widget.network;
   MotionPreference get motion => widget.motion;
   final deletionState = ValueNotifier(false);
@@ -122,7 +127,7 @@ class InboundsPanelState extends State<InboundsPanel> {
         // A finalist check; it waits for the runner operation in flight.
         checkFromServer: (target, sni) async =>
             await runner?.scanReality(target, sni),
-        checkConnection: (choice, cancellation, onStage) async {
+        checkConnection: (choice, cancellation, onStage, port) async {
           final panel = runner?.panelAccess;
           if (panel == null) {
             return ConnectionCheck(
@@ -134,9 +139,10 @@ class InboundsPanelState extends State<InboundsPanel> {
           return controller.connections.checkRealityTarget(
             serverId: serverId,
             panelId: panel.id,
-            endpoint: serverIpv4.isNotEmpty ? serverIpv4 : serverHost,
+            endpoint: endpointHost,
             target: choice.target,
             sni: choice.sni,
+            port: port,
             cancellation: cancellation,
             onStage: onStage,
           );
@@ -616,7 +622,7 @@ class InboundsPanelState extends State<InboundsPanel> {
                                       protocol: 'vless',
                                       source: id,
                                       panelPort: port,
-                                      host: serverHost,
+                                      host: endpointHost,
                                     );
                               keys.add(
                                 key ??
@@ -726,7 +732,7 @@ class InboundsPanelState extends State<InboundsPanel> {
                                   protocol: 'vless',
                                   source: entry.row['id'] as int,
                                   panelPort: entry.panel['port'] as int,
-                                  host: serverHost,
+                                  host: endpointHost,
                                 ),
                           title: '${entry.row['name'] ?? ''}'.trim().isEmpty
                               ? "${'${entry.row['protocol']}'.toUpperCase()} · ${entry.row['port']}"
@@ -816,7 +822,7 @@ class InboundsPanelState extends State<InboundsPanel> {
                                           protocol: 'vless',
                                           sourceId: entry.row['id'] as int,
                                           panelPort: entry.panel['port'] as int,
-                                          host: serverHost,
+                                          host: endpointHost,
                                           motion: motion,
                                         ),
                                 ),
@@ -1072,7 +1078,7 @@ class InboundsPanelState extends State<InboundsPanel> {
         network: network,
         motion: motion,
         inbound: inbound,
-        defaultEndpoint: serverHost,
+        defaultEndpoint: endpointHost,
         heldPorts: controller.heldPorts(
           serverId,
           software: runner?.software?.call(),
@@ -1081,11 +1087,12 @@ class InboundsPanelState extends State<InboundsPanel> {
         scanReality: runner?.scanReality,
         findTarget: search == null
             ? null
-            : (context) => showRealityTargetSearch(
+            : (context, port) => showRealityTargetSearch(
                 context,
                 controller: search,
                 serverAddress: serverIpv4,
                 motion: motion,
+                port: port,
               ),
       ),
       animationStyle: AnimationStyle(
@@ -1129,7 +1136,9 @@ class InboundForm extends StatefulWidget {
   scanReality;
 
   /// Opens the REALITY target search; the form keeps its draft meanwhile.
-  final Future<RealityTargetChoice?> Function(BuildContext context)? findTarget;
+  /// [port] is the form's listen port, where candidates are checked.
+  final Future<RealityTargetChoice?> Function(BuildContext context, int? port)?
+  findTarget;
 
   @override
   State<InboundForm> createState() => _InboundFormState();
@@ -1213,7 +1222,10 @@ class _InboundFormState extends State<InboundForm> {
   }
 
   Future<void> findTarget() async {
-    final choice = await widget.findTarget?.call(context);
+    final choice = await widget.findTarget?.call(
+      context,
+      int.tryParse(fields['port']!.text.trim()),
+    );
     if (choice != null && mounted) await _useAndCheck(choice);
   }
 

@@ -136,6 +136,55 @@ void main() {
       expect(VpnWorkspace.decode(jsonEncode(legacy)).awgInterfaces, isEmpty);
     },
   );
+  testWidgets('a new AWG interface starts with the first public IPv4', (
+    tester,
+  ) async {
+    final network = NetworkController(reader: SampleInventoryReader());
+    addTearDown(network.dispose);
+    Future<TextEditingController> open(
+      bool existing, {
+      String serverHost = '',
+    }) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: AppTheme.create(Brightness.light),
+          home: Scaffold(
+            body: AwgForm(
+              key: UniqueKey(),
+              serverId: 'sample-vps',
+              spec: {...spec(), 'endpoint': ''},
+              network: network,
+              motion: MotionPreference.off,
+              existing: existing,
+              serverHost: serverHost,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      return tester
+          .widget<TextField>(find.byKey(const ValueKey('awg-endpoint')))
+          .controller!;
+    }
+
+    // A private SSH address is no endpoint for clients.
+    expect((await open(false, serverHost: '10.0.0.5')).text, '');
+    // A public SSH address stands in until the inventory brings its IPv4.
+    final endpoint = await open(false, serverHost: 'vpn.example.com');
+    expect(endpoint.text, 'vpn.example.com');
+    await tester.runAsync(network.load);
+    await tester.pump();
+    expect(endpoint.text, '93.184.215.14');
+    // An owner's edit is kept when the inventory refreshes.
+    await tester.enterText(find.byKey(const ValueKey('awg-endpoint')), '');
+    network.accept(network.inventory!);
+    await tester.pump();
+    expect(endpoint.text, '');
+    expect((await open(false)).text, '93.184.215.14');
+    expect((await open(true)).text, '');
+  });
   for (final locale in ['ru', 'en']) {
     testWidgets('AWG form manual endpoint and linked ports $locale width 390', (
       tester,

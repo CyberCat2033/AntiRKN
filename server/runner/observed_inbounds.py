@@ -168,10 +168,11 @@ class ObservedInboundEdit:
             code = 'vless_applying'
         else:
             _, current = read(self.store, p['panelId'], p['inboundId'], api=api)
-            from vless import restart
+            from vless import await_reality, restart
             restart(api)
             original = json.loads(self.backup.read_text())
             if not subset(normal(wanted(original, p['patch'])), normal(current)): raise VlessError('vless_conflict')
+            await_reality([current], label='inbound edit')
             code = 'vless_checking'
         with self.store.db:
             self.store.checkpoint(req['id'], checkpoint + 1, code, 3)

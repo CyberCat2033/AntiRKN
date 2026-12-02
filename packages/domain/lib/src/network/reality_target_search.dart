@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:math';
 
+import '../core_probe.dart';
 import '../ssh.dart';
 import 'ip_address.dart';
 import 'ip_diagnostics.dart';
@@ -129,6 +131,10 @@ final class RealityMihomoCheck {
     required this.at,
     this.networkIdentity = '',
     this.duration,
+    this.step,
+    this.failure = '',
+    this.port,
+    this.formPort,
   });
   final RealityMihomoStatus status;
   final String code, networkIdentity;
@@ -137,18 +143,35 @@ final class RealityMihomoCheck {
   /// How long the traffic part took; null when unknown.
   final Duration? duration;
 
+  /// Where an unsuccessful check stopped, and the core's failure kind there
+  /// ('' = none); diagnostics for the owner.
+  final ConnectionCheckStep? step;
+  final String failure;
+
+  /// Port of the temporary inbound, and the port of the inbound being
+  /// edited that was asked for; they differ when the server had that port
+  /// taken. Null when unknown.
+  final int? port, formPort;
+
   Map<String, Object?> toJson() => {
     'status': status.name,
     'code': code,
     'network': networkIdentity,
     'at': at.toUtc().toIso8601String(),
     if (duration != null) 'ms': duration!.inMilliseconds,
+    if (step != null) 'step': step!.name,
+    if (failure.isNotEmpty) 'failure': failure,
+    if (port != null) 'port': port,
+    if (formPort != null) 'formPort': formPort,
   };
 
   factory RealityMihomoCheck.fromJson(Object? json) {
     final at = json is Map ? DateTime.tryParse('${json['at']}') : null;
     final status = json is Map
         ? RealityMihomoStatus.values.asNameMap()[json['status']]
+        : null;
+    final step = json is Map
+        ? ConnectionCheckStep.values.asNameMap()[json['step']]
         : null;
     if (json is! Map ||
         status == null ||
@@ -159,7 +182,15 @@ final class RealityMihomoCheck {
         json['ms'] != null &&
             (json['ms'] is! int ||
                 (json['ms'] as int) < 0 ||
-                (json['ms'] as int) > 600000)) {
+                (json['ms'] as int) > 600000) ||
+        json['step'] != null && step == null ||
+        json['failure'] != null &&
+            (json['failure'] is! String ||
+                !RegExp(
+                  r'^[a-z_]{1,40}$',
+                ).hasMatch(json['failure'] as String)) ||
+        !_optionalPort(json['port']) ||
+        !_optionalPort(json['formPort'])) {
       throw const FormatException('search_checkpoint');
     }
     return RealityMihomoCheck(
@@ -170,9 +201,16 @@ final class RealityMihomoCheck {
       code: json['code'] as String,
       at: at,
       networkIdentity: json['network'] as String,
+      step: step,
+      failure: json['failure'] as String? ?? '',
+      port: json['port'] as int?,
+      formPort: json['formPort'] as int?,
     );
   }
 }
+
+bool _optionalPort(Object? value) =>
+    value == null || value is int && value >= 1 && value <= 65535;
 
 /// One check of an IP + SNI pair made by the managed server itself. It is
 /// not a scan: only chosen finalists are checked, one request each.
@@ -474,6 +512,14 @@ List<String> realitySniCandidates(TlsCertificateInfo certificate) {
   return names.toList();
 }
 
+/// A handshake without SNI that may serve a REALITY target: TLS 1.3 and a
+/// certificate with at least one name to check.
+bool _sniEligible(TlsProbeResult p) =>
+    p.handshake == TlsHandshake.ok &&
+    p.version == '1.3' &&
+    p.certificate != null &&
+    realitySniCandidates(p.certificate!).isNotEmpty;
+
 enum RealitySearchPhase {
   discovery,
   confirmation,
@@ -507,6 +553,10 @@ final class RealitySearchState {
   /// Addresses that completed a TLS handshake without SNI.
   int get tlsFound =>
       discoveries.values.where((p) => p.handshake == TlsHandshake.ok).length;
+
+  /// Addresses whose certificate names go to the SNI check. Suitability is
+  /// known only after it: before, this is the honest count to show.
+  int get sniCandidates => discoveries.values.where(_sniEligible).length;
 
   List<RealityCandidate> candidates(DateTime now) => [
     for (final p in pairs.values)
@@ -616,9 +666,12 @@ class RealityTargetSearch {
     this.maxPairs = 48,
     this.namesPerAddress = 2,
     this.stabilityTop = 6,
-    this.pause = const Duration(milliseconds: 150),
+    this.pause = const Duration(milliseconds: 500),
+    this.jitter = const Duration(milliseconds: 500),
     DateTime Function()? clock,
-  }) : clock = clock ?? DateTime.now;
+    Random? random,
+  }) : clock = clock ?? DateTime.now,
+       random = random ?? Random();
   final TlsScanTransport transport;
 
   /// The device network; checked before every batch.
@@ -626,9 +679,18 @@ class RealityTargetSearch {
   final TlsScanLimits limits;
   final int maxPairs, namesPerAddress, stabilityTop;
 
-  /// Rate limit between batches.
-  final Duration pause;
+  /// Rate limit between batches: [pause] plus up to [jitter], so batches
+  /// do not leave at a steady beat.
+  final Duration pause, jitter;
   final DateTime Function() clock;
+
+  /// Shuffles the discovery order and draws the jitter.
+  final Random random;
+
+  Duration _nextPause() => jitter <= Duration.zero
+      ? pause
+      : pause +
+            Duration(microseconds: random.nextInt(jitter.inMicroseconds + 1));
 
   /// IP + SNI pairs to confirm, derived only from [discoveries], so a resumed
   /// search confirms the same pairs. Faster handshakes go first.
@@ -636,19 +698,11 @@ class RealityTargetSearch {
     Map<IpAddress, TlsProbeResult> discoveries,
     int port,
   ) {
-    final eligible =
-        discoveries.values
-            .where(
-              (p) =>
-                  p.handshake == TlsHandshake.ok &&
-                  p.version == '1.3' &&
-                  p.certificate != null,
-            )
-            .toList()
-          ..sort((a, b) {
-            final time = a.tls.compareTo(b.tls);
-            return time != 0 ? time : a.target.ip.compareTo(b.target.ip);
-          });
+    final eligible = discoveries.values.where(_sniEligible).toList()
+      ..sort((a, b) {
+        final time = a.tls.compareTo(b.tls);
+        return time != 0 ? time : a.target.ip.compareTo(b.target.ip);
+      });
     final out = <TlsScanTarget>[];
     for (final p in eligible) {
       for (final name in realitySniCandidates(
@@ -710,7 +764,7 @@ class RealityTargetSearch {
       final size = limits.batchSize;
       for (var offset = 0; offset < todo.length; offset += size) {
         try {
-          if (!first) await token.bind(Future<void>.delayed(pause));
+          if (!first) await token.bind(Future<void>.delayed(_nextPause()));
           first = false;
           final now = await token.bind(network());
           if (now.identity != state.networkIdentity) {
@@ -768,11 +822,13 @@ class RealityTargetSearch {
       state.discoveries.length,
       discovery.length,
     );
+    // Not in address order: a sweep through a subnet is the plain shape of
+    // a port scan. Results are keyed by address, so the order is free.
     if (!await batches(
       [
         for (final t in discovery)
           if (!state.discoveries.containsKey(t.ip)) t,
-      ],
+      ]..shuffle(random),
       false,
       (p) => state.discoveries[p.target.ip] = p,
     )) {

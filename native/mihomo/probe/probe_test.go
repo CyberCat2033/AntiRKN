@@ -214,3 +214,87 @@ func TestTransferCheckNeedsTheWholeDownload(t *testing.T) {
 		t.Fatalf("a check without Download must not transfer: %#v", result)
 	}
 }
+
+// silent accepts TCP and UDP but never answers, like a target cut in transit.
+func silent(t *testing.T) (string, netip.AddrPort) {
+	t.Helper()
+	tcp, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { tcp.Close() })
+	go func() {
+		for {
+			c, err := tcp.Accept()
+			if err != nil {
+				return
+			}
+			t.Cleanup(func() { c.Close() })
+		}
+	}()
+	udp, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { udp.Close() })
+	return "https://" + tcp.Addr().String() + "/generate_204", udp.LocalAddr().(*net.UDPAddr).AddrPort()
+}
+
+// One silent target must not delay the step: targets race, first success wins.
+func TestSilentTargetDoesNotDelayTheCheck(t *testing.T) {
+	target, _ := targets(t, false)
+	https, dns := silent(t)
+	target.HTTPS = append([]string{https}, target.HTTPS...)
+	target.DNS = append([]netip.AddrPort{dns}, target.DNS...)
+	started := time.Now()
+	result := Execute(context.Background(), Request{Mode: "control", YAML: "{}", UDP: true}, target)
+	if result.Status != "success" || !result.TCP || !result.UDP || result.Failure != "" {
+		t.Fatalf("unexpected result: %#v", result)
+	}
+	if elapsed := time.Since(started); elapsed > 1500*time.Millisecond {
+		t.Fatalf("a silent target held the check for %v", elapsed)
+	}
+	https2, _ := silent(t)
+	target.HTTPS = []string{https2, https2 + "?second"}
+	ctx, cancel := context.WithTimeout(context.Background(), 13*time.Second)
+	defer cancel()
+	started = time.Now()
+	if result := Execute(ctx, Request{Mode: "control", YAML: "{}"}, target); result.Status != "failed" || result.Failure != "timeout" {
+		t.Fatalf("every target silent: %#v", result)
+	}
+	if elapsed := time.Since(started); elapsed > httpsTimeout+time.Second {
+		t.Fatalf("silent targets were checked one after another: %v", elapsed)
+	}
+}
+
+// A stalled transfer with UDP must end as a failure before the deadline of the
+// worker instead of turning the whole check into not_tested/timeout.
+func TestStalledTransferEndsBeforeTheDeadline(t *testing.T) {
+	target, _ := targets(t, false)
+	release := make(chan struct{})
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", strconv.Itoa(DownloadBytes))
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(make([]byte, 20000))
+		w.(http.Flusher).Flush()
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(server.Close)
+	t.Cleanup(func() { close(release) })
+	target.RootCAs.AddCert(server.Certificate())
+	target.Download = server.URL + "/__down"
+	budget := 5 * time.Second
+	ctx, cancel := context.WithTimeout(context.Background(), budget)
+	defer cancel()
+	started := time.Now()
+	result := Execute(ctx, Request{Mode: "control", YAML: "{}", UDP: true, Download: true}, target)
+	if result.Status != "failed" || result.Code != "transfer_cut" || result.Failure != "transfer" || !result.UDP || result.Downloaded != 20000 {
+		t.Fatalf("unexpected result: %#v", result)
+	}
+	if elapsed := time.Since(started); elapsed > budget-stepMargin/2 {
+		t.Fatalf("the check used the whole budget: %v", elapsed)
+	}
+}

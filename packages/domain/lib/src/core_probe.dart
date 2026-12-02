@@ -72,6 +72,15 @@ enum ConnectionCheckStatus {
   cancelled,
 }
 
+/// Where an unsuccessful check stopped, in the order a check runs: the
+/// control destinations straight from this network, the server address,
+/// the handshake with the server (REALITY, TLS, VLESS), the 100 KB
+/// transfer, UDP.
+enum ConnectionCheckStep { controls, endpoint, handshake, transfer, udp }
+
+/// Core failure kinds of a server that was not reached at all.
+const _endpointFailures = {'timeout', 'unreachable', 'refused', 'unresolved'};
+
 final class ConnectionCheck {
   const ConnectionCheck({
     required this.status,
@@ -84,6 +93,34 @@ final class ConnectionCheck {
   final String code, networkIdentity;
   final DateTime at;
   final CoreTrafficCheck? traffic;
+
+  /// The step this check stopped at; null when it worked, was stopped or
+  /// never reached the network (no server access, busy, no core).
+  ConnectionCheckStep? get failedStep {
+    if (status == ConnectionCheckStatus.working ||
+        status == ConnectionCheckStatus.cancelled) {
+      return null;
+    }
+    if (code == 'control_failed' || code == 'target_unavailable') {
+      return ConnectionCheckStep.controls;
+    }
+    final t = traffic;
+    if (t == null || t.status == CoreTrafficStatus.success) return null;
+    if (code == 'endpoint_unreachable' ||
+        _endpointFailures.contains(t.endpoint) ||
+        t.failure == 'dial') {
+      return ConnectionCheckStep.endpoint;
+    }
+    if (code == 'transfer_cut' || t.failure == 'transfer') {
+      return ConnectionCheckStep.transfer;
+    }
+    if (t.failure == 'udp') return ConnectionCheckStep.udp;
+    if (!t.tcp &&
+        (t.failure.isNotEmpty || t.status == CoreTrafficStatus.failed)) {
+      return ConnectionCheckStep.handshake;
+    }
+    return null;
+  }
 }
 
 /// Shared policy for automatic checks, manual checks and upgrade comparisons.
@@ -92,10 +129,17 @@ final class ConnectionProbeEngine {
     required this.core,
     required this.network,
     required this.controls,
-  });
+    DateTime Function()? clock,
+  }) : clock = clock ?? DateTime.now;
   final CoreProbeTransport core;
   final IpProbeTransport network;
   final List<IpControl> controls;
+  final DateTime Function() clock;
+
+  /// How long passed control probes vouch for their network: checks in a row
+  /// do not probe ten control addresses again each time.
+  static const healthyFor = Duration(seconds: 60);
+  ({String network, DateTime at})? _healthy;
   bool _running = false;
   final _waitQueue = <Completer<void>>[];
   Future<ConnectionCheck> check(
@@ -117,7 +161,7 @@ final class ConnectionProbeEngine {
       code: code,
       traffic: traffic,
       networkIdentity: identity,
-      at: DateTime.now().toUtc(),
+      at: clock().toUtc(),
     );
     if (_running) {
       final wait = Completer<void>();
@@ -147,7 +191,7 @@ final class ConnectionProbeEngine {
         }
       }
 
-      Future<bool> healthy() async {
+      Future<bool> probeControls() async {
         final targets = controls
             .where((c) => c.target.address.family == IpFamily.ipv4)
             .take(10)
@@ -172,6 +216,22 @@ final class ConnectionProbeEngine {
           reached += values.where((v) => v.reachable).length;
         }
         return reached >= 9;
+      }
+
+      Future<bool> healthy() async {
+        final last = _healthy, now = clock();
+        // An unnamed network may be any network: it is never vouched for.
+        if (last != null &&
+            identity.isNotEmpty &&
+            last.network == identity &&
+            !now.isBefore(last.at) &&
+            now.difference(last.at) < healthyFor) {
+          return true;
+        }
+        _healthy = null;
+        if (!await probeControls()) return false;
+        _healthy = (network: identity, at: clock());
+        return true;
       }
 
       if (!await healthy()) {
@@ -212,17 +272,20 @@ final class ConnectionProbeEngine {
       );
       await sameNetwork();
       if (control.status != CoreTrafficStatus.success) {
+        _healthy = null;
         return result(
           ConnectionCheckStatus.networkProblem,
           'target_unavailable',
           traffic,
         );
       }
+      // The repeat keeps the transfer: without it a cut transfer would pass.
       traffic = await core.probe(
         proxy,
         token,
         udp: udp,
         directInterface: direct,
+        download: download,
       );
       await sameNetwork();
       if (traffic.status == CoreTrafficStatus.success) {

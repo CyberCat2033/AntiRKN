@@ -51,6 +51,28 @@ class NetworkController extends ChangeNotifier {
   List<AddressChoice> choices(AddressRole role) =>
       inventory == null ? [] : policy.choices(inventory!, role, now: clock());
 
+  /// The first ready public IPv4 of [serverId] that clients can connect to.
+  String? publicIpv4(String serverId) => inventory?.serverId != serverId
+      ? null
+      : choices(AddressRole.endpoint)
+            .where((c) => c.enabled && c.address.family == IpFamily.ipv4)
+            .firstOrNull
+            ?.host;
+
+  /// Where clients connect to [serverId]: its first public IPv4, otherwise
+  /// the SSH [sshHost] when it is a domain or a public IP; null if neither.
+  String? connectHost(String serverId, String sshHost) {
+    final ipv4 = publicIpv4(serverId);
+    if (ipv4 != null) return ipv4;
+    final host = sshHost.trim();
+    final ip = IpAddress.tryParse(host);
+    if (ip != null) {
+      return ip.category == IpCategory.publicUnicast ? ip.canonical : null;
+    }
+    // An SSH alias without a dot (`myvps`, `localhost`) is not a domain.
+    return host.contains('.') ? host : null;
+  }
+
   SelectionIssue? selectionIssue(AddressRole role) {
     final choice = selected(role);
     if (choice == null) return null;

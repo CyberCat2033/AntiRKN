@@ -328,6 +328,7 @@ class _ServerCatalogState extends State<ServerCatalog> {
                         controller: vpn,
                         serverId: c.selectedId!,
                         serverHost: host,
+                        network: session.network,
                         runner: session.runner,
                         motion: widget.motion,
                       ),

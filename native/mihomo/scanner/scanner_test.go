@@ -294,3 +294,25 @@ func TestRejectsUnboundedOrUnsafeRequests(t *testing.T) {
 		}
 	}
 }
+
+// The scan sends a browser ClientHello: GREASE values, h2 first, and no SNI
+// when the probe has no server name (discovery of the default host).
+func TestClientHelloLooksLikeABrowser(t *testing.T) {
+	a := newAuthority(t)
+	hellos := make(chan *tls.ClientHelloInfo, 2)
+	port := tlsServer(t, &tls.Config{Certificates: []tls.Certificate{a.leaf(t, "site.example.test")},
+		GetConfigForClient: func(hello *tls.ClientHelloInfo) (*tls.Config, error) { hellos <- hello; return nil, nil }})
+	for _, sni := range []string{"site.example.test", ""} {
+		if p := one(t, testConfig(a, nil), Target{IP: "127.0.0.1", Port: port, SNI: sni}); p.TLS != "ok" {
+			t.Fatalf("probe: %+v", p)
+		}
+		hello := <-hellos
+		grease := false
+		for _, id := range hello.Extensions {
+			grease = grease || id&0x0f0f == 0x0a0a && id>>8 == id&0xff
+		}
+		if hello.ServerName != sni || !grease || len(hello.SupportedProtos) != 2 || hello.SupportedProtos[0] != "h2" {
+			t.Fatalf("sni %q: name %q, extensions %v, alpn %v", sni, hello.ServerName, hello.Extensions, hello.SupportedProtos)
+		}
+	}
+}
