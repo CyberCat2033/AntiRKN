@@ -541,13 +541,12 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(start);
           await tester.pumpAndSettle();
-          final gently = find.byKey(
-            ValueKey('app-choice-${RealitySearchPace.gentle}'),
-          );
-          await tester.ensureVisible(gently);
+          // The pace is asked for; gently is chosen already.
+          final go = find.byKey(const ValueKey('reality-pace-start'));
+          await tester.ensureVisible(go);
           await tester.pumpAndSettle();
           await tester.runAsync(() async {
-            await tester.tap(gently);
+            await tester.tap(go);
             await tester.pump();
             while (c.running) {
               await Future<void>.delayed(const Duration(milliseconds: 5));
@@ -596,43 +595,84 @@ void main() {
       expect(find.textContaining('253 addresses'), findsOneWidget);
     });
 
-    testWidgets('the search starts only after its pace is chosen', (
+    testWidgets('a search asks for its pace until the choice is remembered', (
       tester,
     ) async {
-      final c = controller(World(), Settings());
+      tester.view.physicalSize = const Size(1000, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final settings = Settings();
+      final c = controller(World(), settings);
       await open(tester, c, server: '8.8.8.100');
       final en = AppLocalizationsEn();
       final start = find.byKey(const ValueKey('reality-search-start'));
-      await tester.tap(start);
-      await tester.pumpAndSettle();
-      expect(find.text(en.realitySearchPace), findsOneWidget);
-      expect(find.text(en.realitySearchGentleHelp), findsOneWidget);
-      expect(find.text(en.realitySearchFastHelp), findsOneWidget);
-      // Each pace shows its own time: minutes gently, seconds fast.
-      expect(
-        find.textContaining(RegExp(r'^Gently · about \d+ min$')),
-        findsOneWidget,
-      );
-      expect(
-        find.textContaining(RegExp(r'^Fast · about \d+ s$')),
-        findsOneWidget,
-      );
-      // Dismissed, the sheet starts nothing.
-      await tester.tapAt(const Offset(10, 10));
-      await tester.pumpAndSettle();
-      expect(c.state, isNull);
-      await tester.tap(start);
-      await tester.pumpAndSettle();
-      await tester.runAsync(() async {
-        await tester.tap(find.text(en.realitySearchFastHelp));
+      Future<void> run(Finder tap) => tester.runAsync(() async {
+        await tester.tap(tap);
         await tester.pump();
         while (c.running) {
           await Future<void>.delayed(const Duration(milliseconds: 5));
         }
       });
+
+      await tester.tap(start);
+      await tester.pumpAndSettle();
+      expect(find.text(en.realitySearchPace), findsOneWidget);
+      expect(find.text(en.realitySearchFastCaution), findsOneWidget);
+      // Each pace shows its own time: minutes gently, seconds fast.
+      expect(find.textContaining(RegExp(r'^about \d+ min$')), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^about \d+ s$')), findsOneWidget);
+      // Cancelled, the dialog starts nothing.
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(c.state, isNull);
+
+      await tester.tap(start);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('reality-pace-fast')));
+      await tester.tap(find.byKey(const ValueKey('reality-pace-remember')));
+      await tester.pumpAndSettle();
+      await run(find.byKey(const ValueKey('reality-pace-start')));
       await tester.pumpAndSettle();
       expect(c.pace, RealitySearchPace.fast);
+      expect(c.rememberedPace, RealitySearchPace.fast);
       expect(c.state!.phase, RealitySearchPhase.done);
+      // The source card names the remembered pace.
+      expect(find.textContaining(' · Fast · about '), findsOneWidget);
+
+      // Remembered: the next search starts at once.
+      await run(start);
+      await tester.pumpAndSettle();
+      expect(find.text(en.realitySearchPace), findsNothing);
+      expect(c.state!.phase, RealitySearchPhase.done);
+
+      // Where to search changes it back to asking, also after a restart.
+      await tester.tap(find.text('Change'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('reality-search-pace')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(en.realitySearchPaceAsk));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Apply'));
+      await tester.pumpAndSettle();
+      expect(c.rememberedPace, isNull);
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      final again = controller(World(), settings);
+      await tester.runAsync(() => again.ready);
+      expect(again.rememberedPace, isNull);
+    });
+
+    test('a remembered pace holds for every server of the device', () async {
+      final settings = Settings();
+      final c = controller(World(), settings);
+      await c.ready;
+      await c.rememberPace(RealitySearchPace.gentle);
+      final other = RealitySearchController(
+        serverId: 'server-2',
+        store: settings,
+        search: c.search,
+      );
+      await other.ready;
+      expect(other.rememberedPace, RealitySearchPace.gentle);
     });
 
     testWidgets('closing the page ends the finalist checks', (tester) async {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:antirkn_design_system/antirkn_design_system.dart';
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:flutter/material.dart';
@@ -133,6 +135,18 @@ class RealityTargetPage extends StatefulWidget {
 /// Neighbour ranges offered for a search (owner's choice, 2026-12-02): the
 /// smallest first and by default, the /24 only on request.
 const _prefixes = [26, 24];
+
+/// The pace setting of "Where to search": a remembered pace or none.
+enum _Pace {
+  ask(null),
+  gentle(RealitySearchPace.gentle),
+  fast(RealitySearchPace.fast);
+
+  const _Pace(this.pace);
+  final RealitySearchPace? pace;
+  static _Pace of(RealitySearchPace? pace) =>
+      values.firstWhere((v) => v.pace == pace);
+}
 
 /// The IPv4 network of [server] in /[prefix], as `a.b.c.d/prefix`.
 String _subnet(IpAddress server, int prefix) {
@@ -270,6 +284,7 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
   Future<void> _editSource() async {
     final l = AppLocalizations.of(context);
     var nextSource = source, nextPrefix = prefix;
+    var nextPace = c.rememberedPace;
     final text = TextEditingController(text: own);
     final applied = await showDialog<bool>(
       context: context,
@@ -318,6 +333,17 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
                   ),
                 ),
               ],
+              AppSelectField<_Pace>(
+                key: const ValueKey('reality-search-pace'),
+                value: _Pace.of(nextPace),
+                label: l.realitySearchPace,
+                options: [
+                  (_Pace.ask, l.realitySearchPaceAsk),
+                  (_Pace.gentle, l.realitySearchGentle),
+                  (_Pace.fast, l.realitySearchFast),
+                ],
+                onChanged: (v) => setDialog(() => nextPace = v.pace),
+              ),
             ],
           ),
           actions: [
@@ -341,6 +367,7 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
       prefix = nextPrefix;
       own = value;
     });
+    if (nextPace != c.rememberedPace) unawaited(c.rememberPace(nextPace));
   }
 
   String _phase(AppLocalizations l, RealitySearchState s) => switch (s.phase) {
@@ -360,6 +387,13 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
         : [
             if (source == _Source.neighbors) _subnet(p.server!, prefix),
             l.realitySearchAddresses(p.addresses.length),
+            if (c.rememberedPace case final pace?) ...[
+              switch (pace) {
+                RealitySearchPace.gentle => l.realitySearchGentle,
+                RealitySearchPace.fast => l.realitySearchFast,
+              },
+              _paceTime(l, p, pace),
+            ],
           ].join(' · ');
     return Card.filled(
       margin: const EdgeInsets.only(bottom: 12),
@@ -381,33 +415,93 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
     );
   }
 
-  /// Every search starts with a choice of its pace, each with its time
-  /// and what it risks; dismissing the sheet starts nothing (owner,
-  /// 2026-12-02).
+  /// A new search runs at the remembered pace, or asks for one first;
+  /// dismissing the question starts nothing (owner, 2026-12-02).
   Future<void> _start(AppLocalizations l, RealitySearchPlan plan) async {
-    String label(RealitySearchPace p, String name) =>
-        '$name · ${_estimate(l, realitySearchEstimate(plan.addresses.length, c.search.pacing(p)))}';
-    final pace = await showAppChoice<RealitySearchPace>(
-      context,
-      title: l.realitySearchPace,
-      value: RealitySearchPace.gentle,
-      options: [
-        (
-          RealitySearchPace.gentle,
-          label(RealitySearchPace.gentle, l.realitySearchGentle),
-        ),
-        (
-          RealitySearchPace.fast,
-          label(RealitySearchPace.fast, l.realitySearchFast),
-        ),
-      ],
-      descriptions: {
-        RealitySearchPace.gentle: l.realitySearchGentleHelp,
-        RealitySearchPace.fast: l.realitySearchFastHelp,
-      },
-    );
-    if (pace == null || !mounted || c.running) return;
+    var pace = c.rememberedPace;
+    if (pace == null) {
+      final picked = await _askPace(l, plan);
+      if (picked == null || !mounted) return;
+      pace = picked.pace;
+      if (picked.remember) unawaited(c.rememberPace(pace));
+    }
+    if (c.running) return;
     await c.start(plan, pace: pace);
+  }
+
+  String _paceTime(
+    AppLocalizations l,
+    RealitySearchPlan plan,
+    RealitySearchPace pace,
+  ) => _estimate(
+    l,
+    realitySearchEstimate(plan.addresses.length, c.search.pacing(pace)),
+  );
+
+  Future<({RealitySearchPace pace, bool remember})?> _askPace(
+    AppLocalizations l,
+    RealitySearchPlan plan,
+  ) {
+    var pace = RealitySearchPace.gentle, remember = false;
+    return showDialog<({RealitySearchPace pace, bool remember})>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialog) => AppFormDialog(
+          icon: Icons.speed,
+          title: Text(l.realitySearchPace),
+          subtitle: l.realitySearchPaceHelp,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppOptionCard(
+                key: const ValueKey('reality-pace-gentle'),
+                icon: Icons.hourglass_bottom,
+                title: l.realitySearchGentle,
+                badge: _paceTime(l, plan, RealitySearchPace.gentle),
+                description: l.realitySearchGentleHelp,
+                selected: pace == RealitySearchPace.gentle,
+                onTap: () => setDialog(() => pace = RealitySearchPace.gentle),
+              ),
+              const SizedBox(height: 12),
+              AppOptionCard(
+                key: const ValueKey('reality-pace-fast'),
+                icon: Icons.bolt,
+                title: l.realitySearchFast,
+                badge: _paceTime(l, plan, RealitySearchPace.fast),
+                description: l.realitySearchFastHelp,
+                caution: l.realitySearchFastCaution,
+                selected: pace == RealitySearchPace.fast,
+                onTap: () => setDialog(() => pace = RealitySearchPace.fast),
+              ),
+              const SizedBox(height: 8),
+              CheckboxListTile(
+                key: const ValueKey('reality-pace-remember'),
+                value: remember,
+                onChanged: (v) => setDialog(() => remember = v ?? false),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                title: Text(l.realitySearchRemember),
+                subtitle: Text(l.realitySearchRememberHelp),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+            ),
+            FilledButton.icon(
+              key: const ValueKey('reality-pace-start'),
+              onPressed: () =>
+                  Navigator.pop(context, (pace: pace, remember: remember)),
+              icon: const Icon(Icons.travel_explore),
+              label: Text(l.realitySearchStart),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   /// Seconds up to a minute and a half, whole minutes after it.
