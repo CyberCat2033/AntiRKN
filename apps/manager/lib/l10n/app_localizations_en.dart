@@ -6637,7 +6637,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sshGuardDisabledHint =>
-      'Password guessing is not blocked. Turn the protection back on with the switch.';
+      'Password guessing is not blocked. Turn the protection back on with its switch on the About server page.';
 
   @override
   String get sshGuardOffTitle => 'Turn off SSH protection?';

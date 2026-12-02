@@ -11411,7 +11411,7 @@ abstract class AppLocalizations {
   /// No description provided for @sshGuardDisabledHint.
   ///
   /// In en, this message translates to:
-  /// **'Password guessing is not blocked. Turn the protection back on with the switch.'**
+  /// **'Password guessing is not blocked. Turn the protection back on with its switch on the About server page.'**
   String get sshGuardDisabledHint;
 
   /// No description provided for @sshGuardOffTitle.

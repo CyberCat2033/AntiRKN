@@ -2354,7 +2354,7 @@
   "sshGuardTurningOff": "Turning off…",
   "sshGuardTurningOn": "Turning on…",
   "sshGuardSwitch": "Protection on",
-  "sshGuardDisabledHint": "Password guessing is not blocked. Turn the protection back on with the switch.",
+  "sshGuardDisabledHint": "Password guessing is not blocked. Turn the protection back on with its switch on the About server page.",
   "sshGuardOffTitle": "Turn off SSH protection?",
   "sshGuardOffMessage": "Password guessing on the server will no longer be blocked, and blocked addresses can connect again. fail2ban stays installed: you can turn the protection back on here.",
   "sshGuardOffConfirm": "Turn off",

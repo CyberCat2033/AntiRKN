@@ -10,10 +10,10 @@ import '../runner/runner_panel.dart';
 import 'ssh_controller.dart';
 import 'ssh_panel.dart';
 
-/// The row of the server's guard against SSH password guessing: its state
-/// in words and Retry / Install where the person may ask for it. The
-/// numbers (rule, ports, banned addresses, the failure) live in its
-/// details. Hidden while the state is unknown or the runner does not offer
+/// The row of the server's guard against SSH password guessing: its on/off
+/// switch, its state in words when the switch alone does not tell it, and
+/// Retry / Install where the person may ask for it. The numbers (rule,
+/// ports, banned addresses, the failure) live in its details. Hidden while the state is unknown or the runner does not offer
 /// the guard. While the row is shown, the guard is read and, as long as the
 /// runner works on it, read again.
 class SshGuardTile extends StatefulWidget {
@@ -74,6 +74,44 @@ class _SshGuardTileState extends State<SshGuardTile> {
         final failure = _failure(state);
         final issue = guard.retryIssue;
         final live = _live(c);
+        final status = _plain(state, live)
+            ? null
+            : state.settling
+            ? AppBusyLine(
+                key: const ValueKey('ssh-guard-status'),
+                label: sshGuardStatusLabel(l, state),
+                busy: live && _working(state),
+                keepLabel: true,
+                motion: widget.motion,
+              )
+            : Text(
+                key: const ValueKey('ssh-guard-status'),
+                sshGuardStatusLabel(l, state),
+                style: failure ? TextStyle(color: colors.error) : null,
+              );
+        final lines = [
+          ?status,
+          if (!live)
+            Text(
+              key: const ValueKey('ssh-guard-stale'),
+              l.sshGuardStale,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          if (issue != null)
+            Text(
+              key: const ValueKey('ssh-guard-issue'),
+              sshGuardIssueLabel(l, issue),
+              style: TextStyle(color: colors.error),
+            ),
+          if (state.retryable)
+            Padding(
+              padding: const EdgeInsets.only(top: AppLayout.smallGap),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: SshGuardRetryButton(controller: c),
+              ),
+            ),
+        ];
         return ListTile(
           key: const ValueKey('ssh-guard'),
           leading: Icon(
@@ -83,46 +121,17 @@ class _SshGuardTileState extends State<SshGuardTile> {
             color: failure ? colors.error : null,
           ),
           title: Text(l.sshGuardTitle),
-          subtitle: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (state.settling)
-                AppBusyLine(
-                  key: const ValueKey('ssh-guard-status'),
-                  label: sshGuardStatusLabel(l, state),
-                  busy: live && _working(state),
-                  keepLabel: true,
-                  motion: widget.motion,
-                )
-              else
-                Text(
-                  key: const ValueKey('ssh-guard-status'),
-                  sshGuardStatusLabel(l, state),
-                  style: failure ? TextStyle(color: colors.error) : null,
+          subtitle: lines.isEmpty
+              ? null
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: lines,
                 ),
-              if (!live)
-                Text(
-                  key: const ValueKey('ssh-guard-stale'),
-                  l.sshGuardStale,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              if (issue != null)
-                Text(
-                  key: const ValueKey('ssh-guard-issue'),
-                  sshGuardIssueLabel(l, issue),
-                  style: TextStyle(color: colors.error),
-                ),
-              if (state.retryable)
-                Padding(
-                  padding: const EdgeInsets.only(top: AppLayout.smallGap),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: SshGuardRetryButton(controller: c),
-                  ),
-                ),
-            ],
-          ),
-          trailing: const Icon(Icons.chevron_right),
+          // The one on/off of the guard, on the row as Internet egress has
+          // it; the details only describe it.
+          trailing: state.switchable
+              ? SshGuardSwitch(controller: c)
+              : const Icon(Icons.chevron_right),
           onTap: () => showAppAdaptiveDetails(
             context,
             title: l.sshGuardTitle,
@@ -162,7 +171,8 @@ class SshGuardRetryButton extends StatelessWidget {
   }
 }
 
-/// The person's on/off for the app's own guard; turning it off asks first.
+/// The person's on/off for the app's own guard, on its row; turning it off
+/// asks first.
 class SshGuardSwitch extends StatelessWidget {
   const SshGuardSwitch({required this.controller, super.key});
   final SshController controller;
@@ -192,15 +202,15 @@ class SshGuardSwitch extends StatelessWidget {
     final reason = _actionReason(l, controller);
     return AppDisabledReason(
       reason: reason,
-      child: AppFormSwitch(
-        key: const ValueKey('ssh-guard-switch'),
-        switchKey: const ValueKey('ssh-guard-switch-toggle'),
-        title: l.sshGuardSwitch,
-        value: state.enabled,
-        padding: EdgeInsets.zero,
-        onChanged: reason == null && !guard.acting
-            ? (value) => _set(context, value)
-            : null,
+      child: Semantics(
+        label: l.sshGuardSwitch,
+        child: Switch(
+          key: const ValueKey('ssh-guard-switch'),
+          value: state.enabled,
+          onChanged: reason == null && !guard.acting
+              ? (value) => _set(context, value)
+              : null,
+        ),
       ),
     );
   }
@@ -221,6 +231,16 @@ bool _failure(SshGuardState state) =>
     !state.retryRequested &&
     (state.phase == SshGuardPhase.failed ||
         state.phase == SshGuardPhase.degraded);
+
+/// Plainly on or off, as the switch already shows: no words needed for it.
+bool _plain(SshGuardState state, bool live) =>
+    live &&
+    state.switchable &&
+    !state.switching &&
+    !state.retryRequested &&
+    state.code == null &&
+    (state.phase == SshGuardPhase.active ||
+        state.phase == SshGuardPhase.disabled);
 
 /// The runner installs or configures now, rather than waiting its turn.
 bool _working(SshGuardState state) =>
@@ -313,34 +333,34 @@ class _SshGuardDetails extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AppStatusCard(
-            title: sshGuardStatusLabel(l, state),
-            message: message,
-            tone: switch (phase) {
-              _ when _failure(state) => AppStatusCardTone.error,
-              SshGuardPhase.active when !state.retryRequested =>
-                AppStatusCardTone.ok,
-              _ => AppStatusCardTone.neutral,
-            },
-            icon: switch (phase) {
-              _ when state.retryRequested || state.switching =>
-                Icons.hourglass_top,
-              SshGuardPhase.disabled => Icons.remove_moderator_outlined,
-              SshGuardPhase.active => Icons.check,
-              SshGuardPhase.failed ||
-              SshGuardPhase.degraded => Icons.priority_high,
-              SshGuardPhase.pending ||
-              SshGuardPhase.installing ||
-              SshGuardPhase.configuring => Icons.hourglass_top,
-              SshGuardPhase.removed || SshGuardPhase.unsupported => Icons.block,
-              SshGuardPhase.foreign => Icons.info_outline,
-            },
-            busy: guard.reading || live && _working(state),
-          ),
-          if (state.switchable) ...[
-            const SizedBox(height: AppLayout.smallGap),
-            SshGuardSwitch(controller: controller),
-          ],
+          // A plain "on" says nothing the rule below does not; "off" keeps
+          // its card, since the sheet has no switch to show it.
+          if (!_plain(state, live) || phase == SshGuardPhase.disabled)
+            AppStatusCard(
+              title: sshGuardStatusLabel(l, state),
+              message: message,
+              tone: switch (phase) {
+                _ when _failure(state) => AppStatusCardTone.error,
+                SshGuardPhase.active when !state.retryRequested =>
+                  AppStatusCardTone.ok,
+                _ => AppStatusCardTone.neutral,
+              },
+              icon: switch (phase) {
+                _ when state.retryRequested || state.switching =>
+                  Icons.hourglass_top,
+                SshGuardPhase.disabled => Icons.remove_moderator_outlined,
+                SshGuardPhase.active => Icons.check,
+                SshGuardPhase.failed ||
+                SshGuardPhase.degraded => Icons.priority_high,
+                SshGuardPhase.pending ||
+                SshGuardPhase.installing ||
+                SshGuardPhase.configuring => Icons.hourglass_top,
+                SshGuardPhase.removed ||
+                SshGuardPhase.unsupported => Icons.block,
+                SshGuardPhase.foreign => Icons.info_outline,
+              },
+              busy: guard.reading || live && _working(state),
+            ),
           if (guard.retryIssue case final issue?)
             AppNotice(
               key: const ValueKey('ssh-guard-details-issue'),
@@ -354,7 +374,8 @@ class _SshGuardDetails extends StatelessWidget {
               child: SshGuardRetryButton(controller: controller),
             ),
           ],
-          const SizedBox(height: AppLayout.gap),
+          if (!_plain(state, live) || phase == SshGuardPhase.disabled)
+            const SizedBox(height: AppLayout.gap),
           Text(
             l.sshGuardRule(
               state.maxRetry,

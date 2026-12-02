@@ -6661,7 +6661,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get sshGuardDisabledHint =>
-      'Подбор пароля не блокируется. Включите защиту снова переключателем.';
+      'Подбор пароля не блокируется. Включите защиту снова переключателем на странице «О сервере».';
 
   @override
   String get sshGuardOffTitle => 'Выключить защиту SSH?';

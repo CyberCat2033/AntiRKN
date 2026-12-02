@@ -89,6 +89,18 @@ void main() {
     'disabled': l.sshGuardDisabled,
   };
   const retryable = {'failed', 'degraded', 'removed'};
+  // Plainly on or off: the row's switch says it, without words.
+  const plain = {'active', 'disabled'};
+  const switchable = {
+    'active',
+    'pending',
+    'installing',
+    'configuring',
+    'failed',
+    'degraded',
+    'removed',
+    'disabled',
+  };
 
   for (final width in [390.0, 700.0, 1000.0, 1400.0]) {
     testWidgets('every state in words at width $width and text ×2', (
@@ -102,7 +114,21 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(seconds: 1));
         expect(find.text(l.sshGuardTitle), findsOneWidget, reason: phase);
-        expect(find.text(label), findsOneWidget, reason: phase);
+        expect(
+          find.text(label),
+          plain.contains(phase) ? findsNothing : findsOneWidget,
+          reason: phase,
+        );
+        expect(
+          find.byKey(const ValueKey('ssh-guard-switch')),
+          switchable.contains(phase) ? findsOneWidget : findsNothing,
+          reason: phase,
+        );
+        expect(
+          find.byIcon(Icons.chevron_right),
+          switchable.contains(phase) ? findsNothing : findsOneWidget,
+          reason: phase,
+        );
         expect(
           find.byKey(const ValueKey('ssh-guard-retry')),
           retryable.contains(phase) ? findsOneWidget : findsNothing,
@@ -142,7 +168,10 @@ void main() {
     final c = await showRow(tester, GuardTransport());
     await tester.tap(find.text(l.sshGuardTitle));
     await tester.pumpAndSettle();
-    expect(inDetails(find.text(l.sshGuardActive)), findsOneWidget);
+    // No "On" card and no second switch: the row has the one switch.
+    expect(find.text(l.sshGuardActive), findsNothing);
+    expect(inDetails(find.byType(AppStatusCard)), findsNothing);
+    expect(inDetails(find.byType(Switch)), findsNothing);
     expect(inDetails(find.text(l.sshGuardBansTitle)), findsOneWidget);
     expect(inDetails(find.text('2')), findsOneWidget);
     expect(inDetails(find.text('203.0.113.7')), findsOneWidget);
@@ -292,8 +321,11 @@ void main() {
     );
     expect(button.onPressed, isNull);
     expect(
-      find.byWidgetPredicate(
-        (w) => w is Tooltip && w.message == l.uiBusyServerOperation,
+      find.ancestor(
+        of: find.byKey(const ValueKey('ssh-guard-retry')),
+        matching: find.byWidgetPredicate(
+          (w) => w is Tooltip && w.message == l.uiBusyServerOperation,
+        ),
       ),
       findsOneWidget,
     );
@@ -455,13 +487,7 @@ void main() {
     ) async {
       final remote = GuardTransport();
       final c = await showRow(tester, remote, width: width);
-      await openDetails(tester);
-      final toggle = inDetails(
-        find.descendant(
-          of: find.byKey(const ValueKey('ssh-guard-switch')),
-          matching: find.byType(Switch),
-        ),
-      );
+      final toggle = find.byKey(const ValueKey('ssh-guard-switch'));
       expect(tester.widget<Switch>(toggle).value, isTrue);
       await tester.tap(toggle);
       await tester.pumpAndSettle();
@@ -479,29 +505,37 @@ void main() {
       expect(remote.switches, [false]);
       expect(remote.submissions, 0);
       expect(tester.widget<Switch>(toggle).value, isFalse);
+      expect(find.text(l.sshGuardTurningOff), findsOneWidget);
+      // The ring of the switching guard never settles.
+      await tester.tap(find.text(l.sshGuardTitle));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
       expect(inDetails(find.text(l.sshGuardTurningOff)), findsOneWidget);
-      expect(find.text(l.sshGuardTurningOff), findsNWidgets(2));
-      // The daemon turned it off: the row says so, without an error colour.
+      // The daemon turned it off: the details say so, without an error
+      // colour, and have no switch of their own.
       remote.guard = guardFixture('disabled');
       await c.runner.sshGuard.refresh();
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(inDetails(find.text(l.sshGuardDisabled)), findsOneWidget);
       expect(inDetails(find.text(l.sshGuardDisabledHint)), findsOneWidget);
+      expect(inDetails(find.byType(Switch)), findsNothing);
       expect(inDetails(find.text(l.sshGuardBansTitle)), findsNothing);
       expect(
         inDetails(find.byKey(const ValueKey('ssh-guard-retry'))),
         findsNothing,
       );
-      // On again: no question.
-      await tester.ensureVisible(toggle);
+      await tester.tapAt(const Offset(4, 4));
       await tester.pumpAndSettle();
+      // The row: plainly off, so the switch alone tells it.
+      expect(find.text(l.sshGuardDisabled), findsNothing);
+      // On again: no question.
       await tester.tap(toggle);
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(find.text(l.sshGuardOffTitle), findsNothing);
       expect(remote.switches, [false, true]);
-      expect(inDetails(find.text(l.sshGuardTurningOn)), findsOneWidget);
+      expect(find.text(l.sshGuardTurningOn), findsOneWidget);
       expect(tester.takeException(), isNull);
       await close(tester, c);
     });
@@ -512,30 +546,25 @@ void main() {
   ) async {
     final remote = GuardTransport()..guard = guardFixture('foreign');
     final c = await showRow(tester, remote);
+    expect(find.byType(Switch), findsNothing);
     await openDetails(tester);
-    expect(
-      inDetails(find.byKey(const ValueKey('ssh-guard-switch'))),
-      findsNothing,
-    );
+    expect(inDetails(find.byType(Switch)), findsNothing);
     await close(tester, c);
     final busy = await showRow(
       tester,
       GuardTransport(),
       before: (c) => c.runner.busy = true,
     );
-    await openDetails(tester);
+    final toggle = find.byKey(const ValueKey('ssh-guard-switch'));
+    expect(tester.widget<Switch>(toggle).onChanged, isNull);
     expect(
-      tester
-          .widget<Switch>(
-            inDetails(
-              find.descendant(
-                of: find.byKey(const ValueKey('ssh-guard-switch')),
-                matching: find.byType(Switch),
-              ),
-            ),
-          )
-          .onChanged,
-      isNull,
+      find.ancestor(
+        of: toggle,
+        matching: find.byWidgetPredicate(
+          (w) => w is Tooltip && w.message == l.uiBusyServerOperation,
+        ),
+      ),
+      findsOneWidget,
     );
     busy.runner.busy = false;
     await close(tester, busy);
