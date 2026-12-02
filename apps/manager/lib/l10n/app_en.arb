@@ -658,6 +658,7 @@
   "vpnPanelRequired": "Connect to the server to load the panel and inbounds. Client management requires access to the panel API.",
   "vpnRunnerNotReady": "The server service needs an update. Open this server to update it.",
   "vpnPanelLogin": "Sign in to 3x-ui on this server to continue.",
+  "vpnPanelChecking": "Checking 3x-ui on this server. The app sends the changes once the check passes.",
   "vpnDeletionOtherDevice": "Another device is removing this client. Open the details to continue on this device.",
   "vpnRestoreReview": "Restored from a backup. Open the details to continue.",
   "vpnWaitingRemoval": "Waiting for the client removal to finish on this server.",

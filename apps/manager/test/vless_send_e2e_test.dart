@@ -119,6 +119,7 @@ class _App {
   late final server = _Server(store);
   final connector = FakeConnector();
   final lines = <String>[];
+  var now = DateTime.utc(2026, 12, 2);
   late final ServerCatalogController catalog;
   late final VpnController vpn;
 
@@ -141,9 +142,11 @@ class _App {
       remoteIssue: wiring.remoteIssue,
       connectForAction: wiring.connectForAction,
       ensurePanel: wiring.ensurePanel,
+      recheckPanel: wiring.recheckPanel,
       waitForRunner: wiring.waitForRunner,
       connectForDeletion: wiring.connectForDeletion,
       timer: (_, _) => Timer(Duration.zero, () {}),
+      clock: () => now,
     );
     await catalog.load();
     await vpn.load();
@@ -157,8 +160,17 @@ class _App {
   }
 
   /// "Add server": a new card, its SSH profile saved and connected, the
-  /// runner and the 3x-ui panel ready, as the guide leaves them.
-  Future<SshController> addServer() async {
+  /// runner and the 3x-ui panel ready, as the guide leaves them; without
+  /// [panel], a server that has no 3x-ui yet.
+  Future<SshController> addServer({bool panel = true}) async {
+    if (!panel) {
+      server.discovery = {
+        'failed': false,
+        'cliAvailable': false,
+        'panels': <Object?>[],
+      };
+      server.recoveredAccess = null;
+    }
     catalog.add();
     final session = catalog.selected!;
     await pumpEventQueue();
@@ -172,7 +184,7 @@ class _App {
     await session.connect();
     expect(session.stage, SshStage.connected);
     expect(await session.runner.ensurePanelReady(), isTrue);
-    expect(session.runner.panelVerifiedAt, isNotNull);
+    expect(session.runner.panelVerifiedAt, panel ? isNotNull : isNull);
     return session;
   }
 
@@ -186,7 +198,10 @@ class _App {
   }
 
   Iterable<String> get submittedKinds => server.requests
-      .where((r) => r.json['action'] == 'submit')
+      .where(
+        (r) =>
+            r.json['action'] == 'submit' && r.json['kind'] != 'panel_install',
+      )
       .map((r) => r.json['kind'] as String);
 
   String get log => lines.join('\n');
@@ -292,6 +307,74 @@ void _wired() {
       await pumpEventQueue();
     }
     expect(app.submittedKinds, ['vless_apply', 'vless_apply']);
+  });
+
+  test('a panel whose first check after its install failed: the inbound '
+      'goes once the check passes, without a press', () async {
+    final session = await app.addServer(panel: false);
+    final runner = session.runner;
+    runner.chooseComponents();
+    runner.selectPanel(true);
+    await runner.preparePanel();
+    await runner.applyPanel();
+    final id = runner.selected!.id;
+    app.server.job = runnerJob(
+      id,
+      kind: 'panel_install',
+      count: 6,
+      interval: 1,
+      progress: 6,
+      status: 'succeeded',
+      sequence: 9,
+    );
+    // The runner now reports the panel it installed.
+    app.server.discovery = _Server(app.store).discovery;
+    app.server.recoveredAccess = {
+      ..._Server(app.store).recoveredAccess!,
+      'id': id,
+    };
+    // Xray is not running yet when the app checks the new panel.
+    app.server.panelIssue = 'panel_not_ready';
+    await runner.pollActiveJob();
+    // The session checks its privileges again and reads the panels anew.
+    await pumpEventQueue();
+    expect(runner.panelAccess?.id, id);
+    expect(runner.panelVerifiedAt, isNull);
+    expect(runner.panelLoginRequired, isFalse);
+    expect(app.vpn.remoteIssue?.call('one'), 'vpn_panel_not_ready');
+
+    // The form's save checks the panel once more; it still fails.
+    await app.vpn.saveInbound(v.inbound('one', _inboundId));
+    await app.vpn.prepareAndApply(serverIds: {'one'});
+    expect(app.vpn.error, 'vpn_panel_not_ready');
+    expect(app.vpn.sendsByItself('one'), isTrue);
+    await app.vpn.reconcile();
+    expect(
+      app.log,
+      contains(
+        'vpn_panel_recheck server=one issue=vpn_panel_not_ready '
+        'result=false',
+      ),
+    );
+    expect(app.vpn.sendIssue('one'), 'vpn_panel_not_ready');
+    expect(app.submittedKinds, isEmpty);
+
+    // Xray is up now; nobody presses anything.
+    app.server.panelIssue = null;
+    for (var i = 0; i < 6 && app.submittedKinds.isEmpty; i++) {
+      app.now = app.now.add(const Duration(seconds: 15));
+      await app.vpn.reconcile();
+      await pumpEventQueue();
+    }
+    expect(
+      app.log,
+      contains(
+        'vpn_panel_recheck server=one issue=vpn_panel_not_ready '
+        'result=true',
+      ),
+    );
+    expect(app.submittedKinds, ['vless_apply']);
+    expect(app.log, isNot(contains('vpn_panel_login')));
   });
 
   test('a runner busy with a REALITY check delays the send, no more', () async {

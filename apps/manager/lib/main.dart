@@ -959,6 +959,7 @@ class _ManagerShellState extends State<ManagerShell>
         tlsScanner: MihomoTlsScanner(),
         connectForAction: wiring.connectForAction,
         ensurePanel: wiring.ensurePanel,
+        recheckPanel: wiring.recheckPanel,
         waitForRunner: wiring.waitForRunner,
         connectForDeletion: wiring.connectForDeletion,
         repository: widget.servers as VpnRepository,

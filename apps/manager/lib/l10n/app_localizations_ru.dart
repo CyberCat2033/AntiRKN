@@ -1729,6 +1729,10 @@ class AppLocalizationsRu extends AppLocalizations {
       'Войдите в 3x-ui на этом сервере, чтобы продолжить.';
 
   @override
+  String get vpnPanelChecking =>
+      'Проверяем 3x-ui на этом сервере. Приложение отправит изменения, когда проверка пройдёт.';
+
+  @override
   String get vpnDeletionOtherDevice =>
       'Клиента удаляет другое устройство. Откройте подробности, чтобы продолжить на этом устройстве.';
 

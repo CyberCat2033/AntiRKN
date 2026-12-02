@@ -73,6 +73,7 @@ bool _transientIssue(Object? code) =>
     code == null ||
     code == 'vpn_connection' ||
     code == 'vpn_runner_busy' ||
+    code == 'vpn_panel_checking' ||
     _transientSshIssues.contains(code);
 
 const _failedJobStates = {'failed', 'partially_applied', 'needs_attention'};

@@ -107,6 +107,56 @@ void main() {
     },
   );
 
+  // RU 2026-12-02: the first check after an install failed once (Xray not
+  // running yet, a busy runner), and VLESS work asked to log in to the
+  // panel the app had just installed.
+  for (final (name, code, issue) in [
+    ('Xray not running yet', 'ok', 'panel_not_ready'),
+    ('a busy runner', 'probe_busy', null),
+  ]) {
+    test('an installed panel whose first check failed ($name) needs no '
+        'login and is checked again', () async {
+      final c = create();
+      addTearDown(c.dispose);
+      c.chooseComponents();
+      c.selectPanel(true);
+      await c.preparePanel();
+      await c.applyPanel();
+      final id = c.selected!.id;
+      remote.job = runnerJob(
+        id,
+        kind: 'panel_install',
+        count: 6,
+        interval: 1,
+        progress: 6,
+        status: 'succeeded',
+        sequence: 9,
+      );
+      remote.panelVerifyCode = code;
+      remote.panelIssue = issue;
+      await c.refresh();
+      expect(remote.panelChecks, 1);
+      expect(c.panelLoginRequired, isFalse);
+      expect(c.panelVerifiedAt, isNull);
+      expect(c.panelIssue, issue ?? code);
+      if (issue != null) {
+        // The access the install created is kept, unverified.
+        expect(c.panelAccess?.id, id);
+        expect(
+          ((jsonDecode(store.value!) as Map)['panelAccess'] as Map)['id'],
+          id,
+        );
+      }
+      remote.panelVerifyCode = 'ok';
+      remote.panelIssue = null;
+      expect(await c.ensurePanelReady(), isTrue);
+      expect(remote.panelChecks, 2);
+      expect(c.panelAccess?.id, id);
+      expect(c.panelVerifiedAt, isNotNull);
+      expect(c.panelLoginRequired, isFalse);
+    });
+  }
+
   test('request contract rejects wrong step counts and unknown commands', () {
     final valid = {
       'version': 1,

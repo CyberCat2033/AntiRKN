@@ -132,7 +132,9 @@ class RunnerController extends ChangeNotifier {
   /// [panelVerifiedAt], [panelLoginRequired] and [panelIssue].
   Future<bool> ensurePanelReady() async {
     if (!await ensureReady()) return false;
-    if (panelAccess != null && panelVerifiedAt == null && !panelLoginRequired) {
+    if ((panelAccess != null || _installedPanelId != null) &&
+        panelVerifiedAt == null &&
+        !panelLoginRequired) {
       await verifyPanel();
       // A refused or failed check is [panelIssue], not an unready runner;
       // only a connection lost during it is.
@@ -2495,6 +2497,15 @@ class RunnerController extends ChangeNotifier {
     return _verifyPanelNow();
   }
 
+  /// The panel a succeeded install on this page created, until its access
+  /// is the one kept.
+  String? get _installedPanelId =>
+      selected?.kind == 'panel_install' &&
+          selected?.status == 'succeeded' &&
+          panelAccess?.id != selected!.id
+      ? selected!.id
+      : null;
+
   Future<void> _verifyPanelNow() => _run((remote, token) async {
     final id =
         selected?.kind == 'panel_install' && selected?.status == 'succeeded'
@@ -3078,9 +3089,21 @@ class RunnerController extends ChangeNotifier {
       panelIssue = issue;
       return;
     }
-    if (!result.panelVerified || result.panelAccess?.id != id) {
-      if (panelAccess == null) {
-        panelLoginRequired = true;
+    if (issue != null ||
+        !result.panelVerified ||
+        result.panelAccess?.id != id) {
+      // Only a refused login (above) asks for the credentials. A check that
+      // failed for a passing reason (Xray not running yet, a login limit,
+      // a busy runner) keeps the access unverified, also the one a panel
+      // install just created, and is checked again (RU 2026-12-02: the
+      // first check after an install failed once, and VLESS work asked to
+      // log in to a panel the app had just installed).
+      if (panelAccess == null && result.panelAccess?.id == id) {
+        panelAccess = result.panelAccess;
+        panelVerifiedAt = null;
+        panelIssue = issue;
+        await _save();
+        return;
       }
       panelVerifiedAt = null;
       panelIssue = issue;

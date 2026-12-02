@@ -25,6 +25,13 @@ String? vpnRemoteIssue(SshController? session, String target) {
   if (!isAwgTarget(target) &&
       !isTtTarget(target) &&
       (runner.panelAccess == null || runner.panelVerifiedAt == null)) {
+    // Only a refused login or a panel without access needs the person. A
+    // kept access that is not checked yet (the session came back, the
+    // panels were read again) is being checked, not a login to ask for.
+    if (runner.panelLoginRequired || runner.panelAccess == null) {
+      return 'vpn_panel_login';
+    }
+    if (runner.panelIssue == null) return 'vpn_panel_checking';
     return vpnPanelIssue(runner.panelIssue);
   }
   return null;
@@ -86,6 +93,22 @@ final class VpnCatalogWiring {
 
   Future<bool> ensurePanel(String id) async =>
       await catalog()?.sessionFor(id)?.runner.ensurePanelReady() == true;
+
+  /// Checks the 3x-ui panel of [id] again over its open connection, never
+  /// connecting: null when there is none or the runner is busy, so the
+  /// automatic send neither opens SSH nor counts a check it did not make.
+  Future<bool?> recheckPanel(String id) async {
+    final runner = catalog()?.sessionFor(id)?.runner;
+    if (runner == null ||
+        !runner.connected ||
+        runner.busy ||
+        runner.backgroundBusy) {
+      return null;
+    }
+    // True from [RunnerController.ensurePanelReady] is a ready runner; the
+    // panel passed only when it is verified.
+    return await runner.ensurePanelReady() && runner.panelVerifiedAt != null;
+  }
 
   Future<void> waitForRunner(String id) async =>
       await catalog()?.sessionFor(id)?.runner.waitUntilIdle();

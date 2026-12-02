@@ -3092,6 +3092,12 @@ abstract class AppLocalizations {
   /// **'Sign in to 3x-ui on this server to continue.'**
   String get vpnPanelLogin;
 
+  /// No description provided for @vpnPanelChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking 3x-ui on this server. The app sends the changes once the check passes.'**
+  String get vpnPanelChecking;
+
   /// No description provided for @vpnDeletionOtherDevice.
   ///
   /// In en, this message translates to:

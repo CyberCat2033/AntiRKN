@@ -348,17 +348,31 @@ const vpnRemoteIssues = {
   'vpn_panel_limited',
   'vpn_panel_unreachable',
   'vpn_panel_not_ready',
+  'vpn_panel_checking',
 };
 
 /// The [vpnRemoteIssues] code of a VLESS target whose panel is not verified,
 /// from the runner's [panelIssue] of the last verification: the person sees
 /// why (login limited, panel unreachable, Xray not running) instead of only
-/// "log in to 3x-ui".
+/// "log in to 3x-ui". A check refused because the runner was busy (a
+/// connection check or a scan held its lock) is that, not a login.
 String vpnPanelIssue(String? panelIssue) => switch (panelIssue) {
   'panel_login_limited' => 'vpn_panel_limited',
   'panel_unreachable' => 'vpn_panel_unreachable',
   'panel_not_ready' => 'vpn_panel_not_ready',
+  'probe_busy' || 'busy' || 'xray_check_busy' => 'vpn_runner_busy',
   _ => 'vpn_panel_login',
+};
+
+/// Codes of a 3x-ui panel whose check failed for a passing reason, or was
+/// not made yet: the automatic send checks the panel again
+/// ([VpnController.recheckPanel]) instead of waiting for the person.
+const _panelRecheckIssues = {
+  'vpn_runner_busy',
+  'vpn_panel_limited',
+  'vpn_panel_unreachable',
+  'vpn_panel_not_ready',
+  'vpn_panel_checking',
 };
 
 /// Refusals of an automatic send that pass by themselves: a busy runner,
@@ -398,6 +412,7 @@ class VpnController extends ChangeNotifier {
     this.connectForDeletion,
     this.connectForAction,
     this.ensurePanel,
+    this.recheckPanel,
     this.waitForRunner,
     this.remoteIssue,
     this.recovery,
@@ -537,6 +552,16 @@ class VpnController extends ChangeNotifier {
   /// (`RunnerController.ensurePanelReady`). AmneziaWG and TrustTunnel
   /// targets never call it: they do not need the panel.
   final Future<bool> Function(String serverId)? ensurePanel;
+
+  /// Checks the 3x-ui panel of [serverId] again over the connection it
+  /// already has, without connecting: true when it passed, false when it
+  /// did not, null when no check was made now (no connection, a runner
+  /// operation in flight). The automatic send calls it for a panel whose
+  /// check failed once for a passing reason ([_panelRecheckIssues]), at
+  /// most once per [_autoRetryPause] and only in the foreground (RU
+  /// 2026-12-02: one failed check after the SSH session dropped left the
+  /// inbound unsent until the person pressed a button).
+  final Future<bool?> Function(String serverId)? recheckPanel;
 
   /// Completes when the runner of [serverId] has no operation in flight
   /// (`RunnerController.waitUntilIdle`, background ones included).
@@ -1939,10 +1964,12 @@ class VpnController extends ChangeNotifier {
             ? workspace.resourceWorkspaceId(id)
             : connection?.panelId ?? previous?['panelId'] as String?;
         if (panelId == null) {
-          // A runner still busy is that, not a missing panel.
+          // A runner still busy, or a panel whose check failed for a
+          // passing reason, is that, not a missing panel.
+          final why = remoteIssue?.call(id);
           throw FormatException(
-            remoteIssue?.call(id) == 'vpn_runner_busy'
-                ? 'vpn_runner_busy'
+            why != null && _panelRecheckIssues.contains(why)
+                ? why
                 : 'vpn_panel_required',
           );
         }
@@ -2723,8 +2750,53 @@ class VpnController extends ChangeNotifier {
     return null;
   }
 
-  /// Codes of an unusable connection that pass without the person.
-  static const _selfHealingRemoteIssues = {'vpn_runner_busy'};
+  /// Whether an unusable connection's [code] passes without the person: a
+  /// busy runner, and a panel the automatic send checks again.
+  bool _selfHealing(String code) =>
+      code == 'vpn_runner_busy' ||
+      recheckPanel != null && _panelRecheckIssues.contains(code);
+
+  /// The automatic panel checks per server since the panel last passed.
+  final _panelRechecks = <String, ({int attempts, DateTime at})>{};
+  final _panelRechecking = <String>{};
+
+  /// Checks the panel of [target]'s server again when [code] says its
+  /// last check failed for a passing reason, in the foreground and after
+  /// the pause since the previous automatic check.
+  Future<void> _recheckPanel(String target, String code) async {
+    final check = recheckPanel;
+    if (check == null ||
+        !_foreground ||
+        isAwgTarget(target) ||
+        isTtTarget(target) ||
+        !_panelRecheckIssues.contains(code)) {
+      return;
+    }
+    final server = vpnServerId(target);
+    final last = _panelRechecks[server];
+    if (_panelRechecking.contains(server) ||
+        last != null &&
+            _now().difference(last.at) < _autoRetryPause(last.attempts)) {
+      return;
+    }
+    _panelRechecking.add(server);
+    final bool? passed;
+    try {
+      passed = await check(server);
+    } finally {
+      _panelRechecking.remove(server);
+    }
+    if (passed == null || _disposed) return;
+    syncDiag('vpn_panel_recheck server=$server issue=$code result=$passed');
+    if (passed && remote(target) != null) {
+      _panelRechecks.remove(server);
+    } else {
+      _panelRechecks[server] = (
+        attempts: (last?.attempts ?? 0) + 1,
+        at: _now(),
+      );
+    }
+  }
 
   /// What the automatic send does with what [target] lacks on its server:
   /// the one decision for [_sendMissing], the notice and the resource card.
@@ -2751,10 +2823,7 @@ class VpnController extends ChangeNotifier {
       final code = remoteIssue?.call(target) ?? 'vpn_connection';
       // An approved change goes once the connection is usable.
       if (record?['authorizedPayload'] != null) return SendOffline(code);
-      return SendBlocked(
-        code,
-        selfHealing: _selfHealingRemoteIssues.contains(code),
-      );
+      return SendBlocked(code, selfHealing: _selfHealing(code));
     }
     if (attempts) {
       if (_failedReads[target] case final failed?
@@ -2800,8 +2869,18 @@ class VpnController extends ChangeNotifier {
     // fresh server, saved while it could not be reached) is expected too.
     final targets = {...workspace.servers.keys, ...workspace.serverIds};
     for (final id in targets) {
+      var status = _sendStatus(id, attempts: false);
+      if (status.blocker case final code?) {
+        await _recheckPanel(id, code);
+        if (_disposed) return;
+        status = _sendStatus(id, attempts: false);
+      } else if (status is SendReady && !isAwgTarget(id) && !isTtTarget(id)) {
+        // The panel passed (also through a person's action): a later
+        // failure starts with the shortest pause again.
+        _panelRechecks.remove(vpnServerId(id));
+      }
       final VpnRemote r;
-      switch (_sendStatus(id, attempts: false)) {
+      switch (status) {
         case SendNothing():
           // A server in service mode, even on its way back, gets only its
           // own flows and never feeds the shared background issue.

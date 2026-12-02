@@ -79,6 +79,7 @@ String vpnMessage(AppLocalizations l, String code) => switch (code) {
   'vpn_panel_limited' => l.panelLoginLimited,
   'vpn_panel_unreachable' => l.panelUnreachable,
   'vpn_panel_not_ready' => l.panelNotReady,
+  'vpn_panel_checking' => l.vpnPanelChecking,
   'vpn_deletion_other_device' => l.vpnDeletionOtherDevice,
   'vpn_restore_review' => l.vpnRestoreReview,
   'vpn_waiting_removal' => l.vpnWaitingRemoval,

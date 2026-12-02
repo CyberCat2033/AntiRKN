@@ -1723,6 +1723,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get vpnPanelLogin => 'Sign in to 3x-ui on this server to continue.';
 
   @override
+  String get vpnPanelChecking =>
+      'Checking 3x-ui on this server. The app sends the changes once the check passes.';
+
+  @override
   String get vpnDeletionOtherDevice =>
       'Another device is removing this client. Open the details to continue on this device.';
 
