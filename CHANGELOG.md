@@ -13,6 +13,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Bare full-width progress bars are gone. Running work now shows a small ring next to words saying what is happening ("Waiting to publish", "Saving…", "Checking for updates…"), in a pill as wide as its text. It appears only if the work takes longer than a moment, so short requests no longer flash. In dialogs the ring sits on the button you pressed. Background refreshes of the server list float over it without moving the rows.
 - Settings → About now shows sections in this order: Purpose, Licenses (with disclaimer and source code), Version, and Report a problem in a separate block at the bottom.
 - The SSH protection wizard has less text: shorter server card banner, title, description, Cloud Firewall notice and field labels; the password label no longer gets cut off on phones.
 - The server runner keeps its 3x-ui panel login between requests instead of logging in for each one, and a REALITY target check no longer holds up other server requests. Before, a series of target checks right after creating a VLESS inbound could make the panel refuse logins for a while and leave the inbound unsent. Server runner v104.

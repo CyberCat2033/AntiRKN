@@ -121,6 +121,11 @@ class _ClientEgressCardState extends State<ClientEgressCard> {
           c.busy ||
           c.actionPending ||
           job?.terminal == false;
+      final jobLabel = job == null || job.status == 'succeeded'
+          ? null
+          : job.events.isNotEmpty
+          ? runnerEventLabel(l, job.events.last.code)
+          : runnerStateLabel(l, job.status);
       final failure =
           issue ??
           (c.responseCode?.startsWith('egress_') == true
@@ -183,20 +188,16 @@ class _ClientEgressCardState extends State<ClientEgressCard> {
                   l.relayDirectCount(c.relayInbounds.length),
                   key: const ValueKey('client-egress-relay'),
                 ),
-              // A finished apply needs no line; a running or failed one does.
-              if (job != null && job.status != 'succeeded')
+              // A finished apply needs no line; a running or failed one
+              // does, with the ring while work on this card runs.
+              if (jobLabel != null || busy && !dialogOpen)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    job.events.isNotEmpty
-                        ? runnerEventLabel(l, job.events.last.code)
-                        : runnerStateLabel(l, job.status),
+                  child: AppBusyLine(
+                    busy: busy && !dialogOpen,
+                    keepLabel: jobLabel != null,
+                    label: jobLabel ?? l.serverBusyRequest,
                   ),
-                ),
-              if (busy && !dialogOpen)
-                const Padding(
-                  padding: EdgeInsets.only(top: 8),
-                  child: AppProgressBar(),
                 ),
               if (stale)
                 AppNotice(
@@ -262,7 +263,7 @@ class ClientEgressForm extends StatefulWidget {
 class _ClientEgressFormState extends State<ClientEgressForm> {
   final uri = TextEditingController(), socks = TextEditingController();
   static const externalChoice = 'vless://';
-  bool visible = false, busy = false, fromCatalog = false;
+  bool visible = false, busy = false, applying = false, fromCatalog = false;
   String? target, issue;
   int? inbound;
   late final String observedHash;
@@ -343,7 +344,7 @@ class _ClientEgressFormState extends State<ClientEgressForm> {
 
   Future<void> apply() async {
     setState(() {
-      busy = true;
+      busy = applying = true;
       issue = null;
     });
     try {
@@ -420,7 +421,7 @@ class _ClientEgressFormState extends State<ClientEgressForm> {
         );
       }
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) setState(() => busy = applying = false);
     }
   }
 
@@ -535,10 +536,12 @@ class _ClientEgressFormState extends State<ClientEgressForm> {
                 error: true,
                 margin: const EdgeInsets.only(top: 12),
               ),
-            if (busy)
-              const Padding(
-                padding: EdgeInsets.only(top: 12),
-                child: AppProgressBar(),
+            // Reading the inbounds of the chosen server; applying shows
+            // on its button.
+            if (busy && !applying)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: AppBusyLine(label: l.serverBusyRequest),
               ),
           ],
         ),
@@ -547,10 +550,11 @@ class _ClientEgressFormState extends State<ClientEgressForm> {
             onPressed: busy ? null : () => Navigator.pop(context),
             child: Text(l.sshCancel),
           ),
-          FilledButton(
+          FilledButton.icon(
             key: const ValueKey('client-egress-apply'),
             onPressed: busy ? null : apply,
-            child: Text(l.egressApply),
+            icon: applying ? const AppBusyIcon() : null,
+            label: Text(l.egressApply),
           ),
         ],
       ),

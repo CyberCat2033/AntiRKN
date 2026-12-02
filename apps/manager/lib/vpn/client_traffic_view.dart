@@ -57,10 +57,7 @@ class _RefreshButton extends StatelessWidget {
           ? null
           : () => controller.refresh(connect: true),
       icon: controller.busy
-          ? const SizedBox.square(
-              dimension: 20,
-              child: AppProgressRing(strokeWidth: 2),
-            )
+          ? const AppBusyIcon(size: 20)
           : const Icon(Icons.refresh),
     ),
   );

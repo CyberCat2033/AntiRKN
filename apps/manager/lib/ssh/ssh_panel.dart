@@ -163,6 +163,7 @@ class _SshPanelState extends State<SshPanel> {
             SshStage.idle => Icons.link_off,
             _ => Icons.sync,
           },
+          busy: _showsProgress(c),
         ),
         title: _stageLabel(l, c.stage),
         subtitle: Text(
@@ -352,7 +353,6 @@ class _SshPanelState extends State<SshPanel> {
     return [
       if (c.hasSavedProfile || c.stage != SshStage.idle) ...[
         _status(context, c),
-        if (_showsProgress(c)) const AppProgressBar(),
         const SizedBox(height: AppLayout.gap),
       ],
       ?_issue(c, l),
@@ -434,10 +434,6 @@ class _SshPanelState extends State<SshPanel> {
                 ),
                 const SizedBox(height: 4),
                 _supporting(context, l.sshKeyHelp),
-                if (c.picking) ...[
-                  const SizedBox(height: AppLayout.smallGap),
-                  const AppProgressBar(),
-                ],
                 const SizedBox(height: AppLayout.smallGap),
                 Wrap(
                   spacing: AppLayout.smallGap,
@@ -449,7 +445,9 @@ class _SshPanelState extends State<SshPanel> {
                       child: OutlinedButton.icon(
                         key: const ValueKey('ssh-pick-key'),
                         onPressed: c.editing ? c.importKey : null,
-                        icon: const Icon(Icons.file_open_outlined),
+                        icon: c.picking
+                            ? const AppBusyIcon()
+                            : const Icon(Icons.file_open_outlined),
                         label: Text(l.sshPickKey),
                       ),
                     ),
@@ -506,8 +504,14 @@ class _SshPanelState extends State<SshPanel> {
             issue,
           ],
           const SizedBox(height: AppLayout.gap),
-          if (_showsProgress(c)) const AppProgressBar(),
-          Semantics(liveRegion: true, child: Text(_stageLabel(l, c.stage))),
+          Semantics(
+            liveRegion: true,
+            child: AppBusyLine(
+              busy: _showsProgress(c),
+              keepLabel: true,
+              label: _stageLabel(l, c.stage),
+            ),
+          ),
           const SizedBox(height: AppLayout.gap),
           if (widget.showConnectionActions)
             Wrap(
@@ -553,7 +557,10 @@ class _SshPanelState extends State<SshPanel> {
         children: [
           // One bar: a vault write the person waits for, else the
           // connection (UI-42).
-          if (c.vaultSaving && !_wizardOpen) const AppProgressBar(),
+          AppBusyLine(
+            busy: c.vaultSaving && !_wizardOpen,
+            label: l.uiBusySaving,
+          ),
           if (c.vaultError case final issue?)
             AppNotice(message: vaultIssueLabel(l, issue), error: true),
           if (!c.initialised && !c.vaultBusy)

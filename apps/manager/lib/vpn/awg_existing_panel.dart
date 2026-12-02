@@ -287,7 +287,6 @@ class _EditExistingAwgState extends State<_EditExistingAwg> {
                     }),
                   ),
                 ),
-              if (busy) const AppProgressBar(),
               if (error != null)
                 AppNotice(message: vpnMessage(l, error!), error: true),
               if (preview != null) ...[
@@ -306,7 +305,7 @@ class _EditExistingAwgState extends State<_EditExistingAwg> {
           onPressed: busy ? null : () => Navigator.pop(context),
           child: Text(l.sshCancel),
         ),
-        FilledButton(
+        FilledButton.icon(
           onPressed: busy
               ? null
               : () async {
@@ -358,7 +357,8 @@ class _EditExistingAwgState extends State<_EditExistingAwg> {
                     if (mounted) setState(() => busy = false);
                   }
                 },
-          child: Text(preview == null ? l.uiCheck : l.uiApply),
+          icon: busy ? const AppBusyIcon() : null,
+          label: Text(preview == null ? l.uiCheck : l.uiApply),
         ),
       ],
     );

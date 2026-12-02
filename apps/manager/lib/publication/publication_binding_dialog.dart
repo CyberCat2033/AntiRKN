@@ -22,7 +22,7 @@ class PublicationBindingDialog extends StatefulWidget {
 class _PublicationBindingDialogState extends State<PublicationBindingDialog> {
   final link = TextEditingController();
   PublicationBindingPreview? preview;
-  bool busy = false, picking = false;
+  bool busy = false, picking = false, binding = false;
   String? issue;
   @override
   void initState() {
@@ -94,7 +94,7 @@ class _PublicationBindingDialogState extends State<PublicationBindingDialog> {
       if (!mounted || target == null) return;
     }
     setState(() {
-      busy = true;
+      busy = binding = true;
       issue = null;
     });
     try {
@@ -115,7 +115,7 @@ class _PublicationBindingDialogState extends State<PublicationBindingDialog> {
         });
       }
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) setState(() => busy = binding = false);
     }
   }
 
@@ -172,9 +172,12 @@ class _PublicationBindingDialogState extends State<PublicationBindingDialog> {
               Wrap(
                 spacing: 8,
                 children: [
-                  OutlinedButton(
+                  OutlinedButton.icon(
                     onPressed: busy ? null : inspect,
-                    child: Text(l.publicationInspect),
+                    icon: busy && !picking && !binding
+                        ? const AppBusyIcon()
+                        : null,
+                    label: Text(l.publicationInspect),
                   ),
                   TextButton.icon(
                     key: const ValueKey('publication-pick-file'),
@@ -187,8 +190,7 @@ class _PublicationBindingDialogState extends State<PublicationBindingDialog> {
                 ],
               ),
               if (!c.pickerReady) Text(l.publicationPickerSetupHelp),
-              if (busy) const AppProgressBar(),
-              if (picking) Text(l.publicationPickerWaiting),
+              AppBusyLine(busy: picking, label: l.publicationPickerWaiting),
               if (issue != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
@@ -253,12 +255,13 @@ class _PublicationBindingDialogState extends State<PublicationBindingDialog> {
                 : () => Navigator.pop(context),
             child: Text(l.sshCancel),
           ),
-          FilledButton(
+          FilledButton.icon(
             key: const ValueKey('publication-bind-confirm'),
             onPressed: busy || (value == null && link.text.trim().isEmpty)
                 ? null
                 : submit,
-            child: Text(l.publicationBindConfirm),
+            icon: binding ? const AppBusyIcon() : null,
+            label: Text(l.publicationBindConfirm),
           ),
         ],
       ),

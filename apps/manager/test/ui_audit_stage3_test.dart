@@ -207,7 +207,7 @@ void main() {
 
   group('UI-40 protocol tab', () {
     for (final running in [true, false]) {
-      testWidgets('one bar while busy (job running: $running)', (tester) async {
+      testWidgets('one busy line (job running: $running)', (tester) async {
         final vpn = f.controller(f.MemoryVpn(), {});
         await tester.runAsync(vpn.load);
         vpn.workspace = vpn.workspace.copy(
@@ -229,7 +229,9 @@ void main() {
             ),
           ),
         );
-        expect(find.byType(LinearProgressIndicator), findsOneWidget);
+        await tester.pump(AppDelayedStatus.delay);
+        expect(find.byType(AppBusyIcon), findsOneWidget);
+        expect(find.byType(LinearProgressIndicator), findsNothing);
         await _release(tester, [vpn]);
       });
     }
@@ -333,7 +335,7 @@ void main() {
     await _release(tester, [vpn, r]);
   });
 
-  testWidgets('UI-42 a vault write during a connection shows one bar', (
+  testWidgets('UI-42 a vault write during a connection shows one line', (
     tester,
   ) async {
     final c = ssh.controller(ssh.FakeVault(), ssh.FakeConnector());
@@ -343,7 +345,11 @@ void main() {
       ..vaultBusy = true;
     await tester.pumpWidget(_app(SshPanel(controller: c)));
     expect(c.unlocked && c.busy && c.vaultSaving, isTrue);
-    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    await tester.pump(AppDelayedStatus.delay);
+    final l = AppLocalizations.of(tester.element(find.byType(SshPanel)));
+    expect(find.byType(AppBusyIcon), findsOneWidget);
+    expect(find.text(l.uiBusySaving), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
     c.stage = SshStage.idle;
     await _release(tester, [c]);
   });

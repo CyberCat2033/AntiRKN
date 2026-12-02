@@ -238,6 +238,11 @@ class _RelayInboundSectionState extends State<RelayInboundSection> {
       final blocked = relayBlockedReason(l, target, on);
       final canChange = !busy && c.canRequestAction && blocked == null;
       final own = job != null && job.id == startedJob;
+      final jobLabel = job == null || !(running || own)
+          ? null
+          : job.events.isNotEmpty && job.status != 'succeeded'
+          ? runnerEventLabel(l, job.events.last.code)
+          : runnerStateLabel(l, job.status);
       final failure = issue != null
           ? runnerCodeLabel(l, issue!)
           : job != null && own && job.terminal && job.status != 'succeeded'
@@ -292,19 +297,15 @@ class _RelayInboundSectionState extends State<RelayInboundSection> {
                 child: Text(l.relayApplyAgain),
               ),
             ),
-          if (job != null && (running || own))
+          // The job's state, with the ring while work on the relay runs.
+          if (jobLabel != null || busy)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                job.events.isNotEmpty && job.status != 'succeeded'
-                    ? runnerEventLabel(l, job.events.last.code)
-                    : runnerStateLabel(l, job.status),
+              child: AppBusyLine(
+                busy: busy,
+                keepLabel: jobLabel != null,
+                label: jobLabel ?? l.serverBusyRequest,
               ),
-            ),
-          if (busy)
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
-              child: AppProgressBar(),
             ),
           if (failure != null)
             AppNotice(

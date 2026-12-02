@@ -198,10 +198,7 @@ class _ProfileShareSheetState extends State<ProfileShareSheet> {
                       // The generating card is the indicator while there is
                       // no profile yet (UI-47).
                       icon: regenerating && result != null
-                          ? const SizedBox.square(
-                              dimension: 24,
-                              child: AppProgressRing(strokeWidth: 2),
-                            )
+                          ? const AppBusyIcon(size: 24)
                           : const Icon(Icons.refresh),
                     ),
                     if (!widget.embedded)
@@ -227,10 +224,7 @@ class _ProfileShareSheetState extends State<ProfileShareSheet> {
                       padding: const EdgeInsets.all(AppLayout.gap),
                       child: Row(
                         children: [
-                          const SizedBox.square(
-                            dimension: 20,
-                            child: AppProgressRing(strokeWidth: 2),
-                          ),
+                          const AppBusyIcon(size: 20),
                           const SizedBox(width: AppLayout.gap),
                           Expanded(
                             child: Text(
@@ -348,10 +342,7 @@ class _ProfileShareSheetState extends State<ProfileShareSheet> {
                           (c.foregroundBusy ||
                               c.hasRunning ||
                               c.hasObservedRunning)
-                          ? const SizedBox.square(
-                              dimension: 18,
-                              child: AppProgressRing(strokeWidth: 2),
-                            )
+                          ? const AppBusyIcon()
                           : const Icon(Icons.cloud_upload_outlined),
                       label: Text(
                         (c.hasRunning || c.hasObservedRunning)

@@ -133,7 +133,6 @@ class ServerServiceModeSection extends StatelessWidget {
     listenable: vpn,
     builder: (context, _) {
       final l = AppLocalizations.of(context),
-          theme = Theme.of(context),
           mode = vpn.serviceModeOf(serverId),
           reason = busyReason(l, vpn: vpn),
           ready = vpn.canMutate;
@@ -196,18 +195,11 @@ class ServerServiceModeSection extends StatelessWidget {
               if (returning && !elsewhere)
                 notice(
                   issue == null
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              l.serviceModeReturning,
-                              style: theme.textTheme.bodyMedium,
-                            ),
-                            const SizedBox(height: 8),
-                            const AppProgressBar(
-                              key: ValueKey('service-mode-progress'),
-                            ),
-                          ],
+                      ? AppBusyLine(
+                          key: const ValueKey('service-mode-progress'),
+                          keepLabel: true,
+                          motion: motion,
+                          label: l.serviceModeReturning,
                         )
                       : AppNotice(
                           key: const ValueKey('service-mode-issue'),

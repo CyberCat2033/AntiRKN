@@ -1,3 +1,4 @@
+import 'package:antirkn_design_system/antirkn_design_system.dart';
 import 'dart:convert';
 
 import 'package:antirkn_domain/antirkn_domain.dart';
@@ -498,7 +499,13 @@ void main() {
         until: () =>
             find.text('Phone', skipOffstage: false).evaluate().isNotEmpty &&
             find
-                .byType(LinearProgressIndicator, skipOffstage: false)
+                .byWidgetPredicate(
+                  (w) =>
+                      w is AppBusyLine && w.busy ||
+                      w is AppBusyOverlay && w.busy ||
+                      w is AppBusyIcon,
+                  skipOffstage: false,
+                )
                 .evaluate()
                 .isEmpty,
       );

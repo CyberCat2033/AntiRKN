@@ -362,7 +362,7 @@ class _JobDetailsState extends State<_JobDetails> {
             subtitle: at == null ? null : Text(l.formatDateTime(at)),
           ),
           if (failed && reason != null) AppNotice(message: reason, error: true),
-          if (loading) const AppProgressBar(),
+          AppBusyLine(busy: loading, label: l.uiBusyLoading),
           if (!loading && full == null)
             AppNotice(message: l.uiActivityStepsUnavailable),
           if (job.events.isNotEmpty) ...[

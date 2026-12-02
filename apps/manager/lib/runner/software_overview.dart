@@ -426,7 +426,13 @@ class SoftwareOverview extends StatelessWidget {
     }
     if (core != null && !coreShown) content.add(core);
     if (updates != null) {
-      if (updates.busy) content.add(const AppProgressBar());
+      content.add(
+        AppBusyLine(
+          busy: updates.busy,
+          motion: motion,
+          label: l.uiBusyCheckingUpdates,
+        ),
+      );
       if (updates.failed) {
         content.add(AppNotice(message: l.updatesFailed, error: true));
       }

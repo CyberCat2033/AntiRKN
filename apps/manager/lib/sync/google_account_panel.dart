@@ -150,7 +150,7 @@ class _GoogleAccountPanelState extends State<GoogleAccountPanel> {
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_busy) const AppProgressBar(),
+        AppBusyLine(busy: _busy, label: l.googleWorking),
         if (error != null)
           AppNotice(
             key: const ValueKey('google-account-error'),

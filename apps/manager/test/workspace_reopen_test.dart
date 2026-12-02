@@ -1,3 +1,4 @@
+import 'package:antirkn_design_system/antirkn_design_system.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:antirkn_domain/antirkn_domain.dart';
@@ -102,7 +103,7 @@ void main() {
       // Until the new shell is ready the previous one stays visible, with
       // progress that blocks nothing else, in the saved theme.
       expect(find.byKey(const ValueKey('workspace-reopening')), findsOneWidget);
-      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.byType(AppBusyOverlay), findsOneWidget);
       expect(find.byType(RawImage), findsOneWidget);
       expect(
         tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,

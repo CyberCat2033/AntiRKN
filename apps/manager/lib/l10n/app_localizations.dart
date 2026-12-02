@@ -7604,6 +7604,24 @@ abstract class AppLocalizations {
   /// **'Loading data…'**
   String get uiBusyLoading;
 
+  /// No description provided for @uiBusySaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving…'**
+  String get uiBusySaving;
+
+  /// No description provided for @uiBusyDeleting.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting…'**
+  String get uiBusyDeleting;
+
+  /// No description provided for @uiBusyCheckingUpdates.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking for updates…'**
+  String get uiBusyCheckingUpdates;
+
   /// No description provided for @uiNeedsFirstConnect.
   ///
   /// In en, this message translates to:

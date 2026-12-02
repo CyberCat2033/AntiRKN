@@ -67,7 +67,6 @@ mixin TtPlannedState<T extends StatefulWidget> on State<T> {
   }
 
   List<Widget> status(AppLocalizations l) => [
-    if (busy) const AppProgressBar(),
     if (error != null) AppNotice(message: vpnMessage(l, error!), error: true),
     if (preview != null) ...[
       const Divider(),
@@ -94,10 +93,11 @@ mixin TtPlannedState<T extends StatefulWidget> on State<T> {
     ),
     if (preview != null)
       TextButton(onPressed: busy ? null : changed, child: Text(l.vpnEdit)),
-    FilledButton(
+    FilledButton.icon(
       key: const ValueKey('tt-plan-submit'),
       onPressed: busy ? null : submit,
-      child: Text(preview == null ? l.uiCheck : l.uiApply),
+      icon: busy ? const AppBusyIcon() : null,
+      label: Text(preview == null ? l.uiCheck : l.uiApply),
     ),
   ];
 }

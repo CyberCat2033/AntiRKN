@@ -371,7 +371,7 @@ class _ServerCatalogState extends State<ServerCatalog> {
               ],
       );
     }
-    return DragSelectList(
+    final list = DragSelectList(
       selection: selection,
       ids: c.servers.map((s) => s.id).toList(),
       enabled: !c.blocking,
@@ -422,12 +422,6 @@ class _ServerCatalogState extends State<ServerCatalog> {
                       ),
                       if (widget.cacheRefresh case final refresh?)
                         RestoredCacheNotice(refresh: refresh),
-                      // A fixed slot: the bar of a background refresh must not move
-                      // the list under the pointer (UI-63).
-                      SizedBox(
-                        height: 4,
-                        child: c.loading ? const AppProgressBar() : null,
-                      ),
                       if (c.error case final issue?) ...[
                         AppNotice(
                           message: vaultIssueLabel(l, issue),
@@ -654,6 +648,14 @@ class _ServerCatalogState extends State<ServerCatalog> {
           ],
         ),
       ),
+    );
+    // A background refresh floats over the list and never moves it under the
+    // pointer (UI-63).
+    return AppBusyOverlay(
+      busy: c.loading,
+      label: l.uiBusyLoading,
+      motion: widget.motion,
+      child: list,
     );
   }
 

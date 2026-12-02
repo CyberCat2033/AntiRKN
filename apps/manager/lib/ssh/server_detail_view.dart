@@ -956,10 +956,7 @@ class _ProtocolTile extends StatelessWidget {
                     ),
                     const Spacer(),
                     if (busy)
-                      const SizedBox.square(
-                        dimension: 20,
-                        child: AppProgressRing(strokeWidth: 2),
-                      )
+                      const AppBusyIcon(size: 20)
                     else if (onRemove != null)
                       AppMoreMenu(
                         buttonKey: ValueKey('protocol-menu-${section.name}'),

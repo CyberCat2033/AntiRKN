@@ -157,13 +157,7 @@ class _BackupDialogState extends State<_BackupDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Fixed height: the bar appearing must not move the form.
-                SizedBox(
-                  height: 4,
-                  child: c.busy ? const AppProgressBar() : null,
-                ),
-                const SizedBox(height: AppLayout.smallGap),
-                if (c.busy) Text(l.backupWorking),
+                AppBusyLine(busy: c.busy, label: l.backupWorking),
                 if (c.completed)
                   Text(l.backupSaved)
                 else if (summary != null) ...[

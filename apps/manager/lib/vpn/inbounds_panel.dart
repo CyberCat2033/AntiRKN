@@ -565,10 +565,13 @@ class InboundsPanelState extends State<InboundsPanel> {
             // The page's VpnPlanView shows a busy controller and
             // VpnJobView a running job; this bar covers the rest of a
             // deletion, so the tab has one indicator (UI-40).
-            if (deleting &&
-                !c.foregroundBusy &&
-                c.currentJob(serverId)?.terminal != false)
-              const AppProgressBar(),
+            AppBusyLine(
+              busy:
+                  deleting &&
+                  !c.foregroundBusy &&
+                  c.currentJob(serverId)?.terminal != false,
+              label: l.uiBusyDeleting,
+            ),
             if (deletionIssue != null)
               AppNotice(message: deletionIssue!, error: true),
             CatalogNormalContent(
@@ -1577,12 +1580,7 @@ class _InboundFormState extends State<InboundForm> {
                     }
                     _save();
                   },
-            icon: savePending
-                ? const SizedBox.square(
-                    dimension: 18,
-                    child: AppProgressRing(strokeWidth: 2),
-                  )
-                : null,
+            icon: savePending ? const AppBusyIcon() : null,
             label: Text(l.vpnSave),
           ),
         ),

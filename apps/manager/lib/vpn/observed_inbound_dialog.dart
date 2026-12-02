@@ -234,7 +234,7 @@ class _ObservedInboundDialogState extends State<ObservedInboundDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (loading) const AppProgressBar(),
+              AppBusyLine(busy: loading, label: l.uiBusyLoading),
               if (failed)
                 AppNotice(
                   error: true,

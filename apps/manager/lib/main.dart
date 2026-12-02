@@ -499,9 +499,12 @@ class _WorkspaceLauncherState extends State<WorkspaceLauncher>
                     fit: BoxFit.none,
                     alignment: Alignment.topLeft,
                   ),
-                  const Align(
-                    alignment: Alignment.topCenter,
-                    child: LinearProgressIndicator(),
+                  SafeArea(
+                    child: AppBusyOverlay(
+                      busy: true,
+                      label: AppLocalizations.of(context).uiBusyLoading,
+                      child: const SizedBox.expand(),
+                    ),
                   ),
                 ],
               ),

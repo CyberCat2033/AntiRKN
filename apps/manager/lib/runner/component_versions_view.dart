@@ -205,11 +205,7 @@ class _ComponentVersionsDialogState extends State<_ComponentVersionsDialog> {
     final theme = Theme.of(context);
     final children = <Widget>[];
     if (loading) {
-      children.addAll([
-        const AppProgressBar(),
-        const SizedBox(height: 12),
-        Text(l.versionsLoading),
-      ]);
+      children.add(AppBusyLine(keepLabel: true, label: l.versionsLoading));
     } else if (failed) {
       children.addAll([
         AppNotice(message: l.versionsFailed),
@@ -224,7 +220,7 @@ class _ComponentVersionsDialogState extends State<_ComponentVersionsDialog> {
       ]);
     } else {
       // The safety terms are shown once, in the confirmation.
-      if (resolving) children.add(const AppProgressBar());
+      if (resolving) children.add(AppBusyLine(label: l.versionsLoading));
       if (assetMissing) {
         children.add(AppNotice(message: l.versionsAssetMissing));
       }

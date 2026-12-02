@@ -29,7 +29,10 @@ class VpnPlanView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (showProgress && c.foregroundBusy) const AppProgressBar(),
+        AppBusyLine(
+          busy: showProgress && c.foregroundBusy,
+          label: l.serverBusyRequest,
+        ),
         if (c.visibleError case final error?)
           Semantics(
             liveRegion: true,

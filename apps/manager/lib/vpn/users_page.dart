@@ -1443,10 +1443,7 @@ class UserTile extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final Widget icon;
     if (pub.isUserInFlight(user.id)) {
-      icon = const SizedBox.square(
-        dimension: 18,
-        child: AppProgressRing(strokeWidth: 2),
-      );
+      icon = const AppBusyIcon();
     } else if (pub.isUserCompleted(user.id)) {
       icon = Icon(Icons.check_circle, color: colors.primary);
     } else if (pub.isUserFailed(user.id)) {

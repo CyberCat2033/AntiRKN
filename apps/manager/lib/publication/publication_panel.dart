@@ -127,7 +127,7 @@ class _PublicationSettingsState extends State<PublicationSettingsPanel> {
                 label: Text(l.publicationAuthorize),
               ),
             ),
-          if (c.editing) const AppProgressBar(),
+          AppBusyLine(busy: c.editing, label: l.googleWorking),
           // An unauthorized error and the account error read the same:
           // one line (UI-51).
           for (final message in {
@@ -315,10 +315,7 @@ class UserPublicationView extends StatelessWidget {
           error: failure != null,
           margin: EdgeInsets.zero,
           action: controller.settingsEditing
-              ? const SizedBox.square(
-                  dimension: 24,
-                  child: AppProgressRing(strokeWidth: 2),
-                )
+              ? const AppBusyIcon(size: 24)
               : TextButton(
                   key: ValueKey('publication-set-up-$userId'),
                   onPressed: controller.editing ? null : _setUp,
@@ -344,6 +341,7 @@ class UserPublicationView extends StatelessWidget {
           result['hash'] == savedHash &&
           queue?['status'] != 'error';
       final issue = queue?['issue'] as String?;
+      final working = !published && (controller.busy || isUserBusy);
       final isConflict =
           queue?['status'] == 'error' &&
           (issue == 'conflict' || issue == 'readback');
@@ -362,22 +360,23 @@ class UserPublicationView extends StatelessWidget {
             ),
           if (!(serverUnverified && result != null) &&
               !published &&
-              queue?['status'] == 'error')
+              queue?['status'] == 'error') ...[
             AppNotice(
               message: publicationMessage(l, issue),
               error: true,
               margin: EdgeInsets.zero,
-            )
-          else
-            Text(
-              serverUnverified && result != null
+            ),
+            AppBusyLine(busy: working, label: l.publicationWaiting),
+          ] else
+            AppBusyLine(
+              busy: working,
+              keepLabel: true,
+              label: serverUnverified && result != null
                   ? l.publicationPreviousVerified
                   : published
                   ? l.publicationPublished
                   : l.publicationWaiting,
             ),
-          if (!published && (controller.busy || isUserBusy))
-            const AppProgressBar(),
           if (!published) ...[
             const SizedBox(height: 8),
             Wrap(
@@ -598,7 +597,6 @@ class _RenameFolderDialogState extends State<_RenameFolderDialog> {
                   errorText: invalid ? l.publicationFolderNameInvalid : null,
                 ),
               ),
-              if (busy) const AppProgressBar(),
               if (failure != null)
                 AppNotice(
                   message: failure!,
@@ -613,10 +611,11 @@ class _RenameFolderDialogState extends State<_RenameFolderDialog> {
             onPressed: busy ? null : () => Navigator.pop(context),
             child: Text(l.backupCancel),
           ),
-          FilledButton(
+          FilledButton.icon(
             key: const ValueKey('publication-rename-save'),
             onPressed: busy ? null : _save,
-            child: Text(l.vpnSave),
+            icon: busy ? const AppBusyIcon() : null,
+            label: Text(l.vpnSave),
           ),
         ],
       ),
