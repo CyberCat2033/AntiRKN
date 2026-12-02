@@ -345,6 +345,50 @@ void main() {
     });
   }
 
+  testWidgets('a server saved after the old one was deleted moves on', (
+    tester,
+  ) async {
+    // Closed at the server stage with one server, which was deleted since.
+    final repo = _Repository()
+      ..settings[OnboardingController.settingKey] = jsonEncode({
+        'outcome': 'closed',
+        'stage': 'server',
+        'base': [1, 0, 0],
+      });
+    final shell = await _pump(tester, repository: repo);
+    final l = shell.l;
+    await _openSettingsGuide(tester);
+    await tester.tap(find.byIcon(Icons.dns_outlined).first);
+    await tester.pumpAndSettle();
+    expect(_inCard(l.onboardingAddServerTitle), findsOneWidget);
+    await _tap(tester, _addServer);
+    await tester.enterText(_field('ssh-host'), '203.0.113.10');
+    await tester.enterText(_field('ssh-user'), 'root');
+    await tester.enterText(_field('ssh-password'), 'test-only');
+    await tester.pump();
+    await _tap(tester, const ValueKey('ssh-connect'));
+    for (var i = 0; i < 20; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(_card),
+        matching: find.textContaining('${l.onboardingPhaseConnection} · '),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      (jsonDecode(repo.settings[OnboardingController.settingKey]!)
+          as Map<String, Object?>)['base'],
+      [0, 0, 0],
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('close from the offer, a step, a field and the pause note', (
     tester,
   ) async {

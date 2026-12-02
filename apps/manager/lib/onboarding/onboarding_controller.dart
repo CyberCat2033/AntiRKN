@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:flutter/foundation.dart';
@@ -151,15 +152,28 @@ class OnboardingController extends ChangeNotifier {
   }
 
   /// The guide reached [stage] on its own (the earlier ones are done) or
-  /// read the counts for a fresh run. Read during a build: it remembers
-  /// without notifying.
-  void reached(GuidePhase stage, GuideCounts counts) {
-    if (progress.stage == stage && progress.base != null) return;
+  /// read the app's [counts]; null while they are still loading. Read
+  /// during a build: it remembers without notifying.
+  ///
+  /// The counts a run began with only go down: a server, protocol or client
+  /// deleted since then lowers them, so the next one added still completes
+  /// its stage (RU 2026-12-02: a server saved after the old one was deleted
+  /// left the guide asking for a server again).
+  void reached(GuidePhase stage, GuideCounts? counts) {
+    final old = progress.base;
+    final base = old == null || counts == null
+        ? old ?? counts
+        : (
+            servers: math.min(old.servers, counts.servers),
+            protocols: math.min(old.protocols, counts.protocols),
+            clients: math.min(old.clients, counts.clients),
+          );
+    if (progress.stage == stage && base == old) return;
     // A new stage starts its forms from their first field.
     if (progress.stage != stage) progress.field = null;
     progress
       ..stage = stage
-      ..base ??= counts;
+      ..base = base;
     unawaited(_save(OnboardingOutcome.running));
   }
 

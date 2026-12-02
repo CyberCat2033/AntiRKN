@@ -96,7 +96,7 @@ class OnboardingGuide {
     final w = world();
     final step = resolveGuideStep(w, controller.progress);
     if (step.kind == GuideKind.field) controller.progress.field = step.target;
-    controller.reached(step.phase, w.counts);
+    controller.reached(step.phase, w.countsLoaded ? w.counts : null);
     final phases = w.phases;
     final stage = phases.indexOf(step.phase);
     final (title, body) = _text(l, step, w);

@@ -827,6 +827,28 @@ void main() {
       expect(next.progress.base, (servers: 1, protocols: 0, clients: 0));
     });
 
+    test('the counts a run began with are read once loaded and only go '
+        'down', () async {
+      final settings = _Settings();
+      final c = OnboardingController(settings: settings);
+      addTearDown(c.dispose);
+      await c.start();
+      // Still loading: the stage is kept, the counts are not.
+      c.reached(GuidePhase.server, null);
+      expect(c.progress.stage, GuidePhase.server);
+      expect(c.progress.base, isNull);
+      c.reached(GuidePhase.server, (servers: 2, protocols: 3, clients: 4));
+      expect(c.progress.base, (servers: 2, protocols: 3, clients: 4));
+      // Added ones do not raise them.
+      c.reached(GuidePhase.server, (servers: 3, protocols: 4, clients: 5));
+      expect(c.progress.base, (servers: 2, protocols: 3, clients: 4));
+      // Deleted ones lower them, so the next one added counts.
+      c.reached(GuidePhase.server, (servers: 0, protocols: 3, clients: 1));
+      expect(c.progress.base, (servers: 0, protocols: 3, clients: 1));
+      await Future<void>.delayed(Duration.zero);
+      expect(saved(settings)['base'], [0, 3, 1]);
+    });
+
     test('a guide the app closed under comes back paused', () async {
       final settings = _Settings();
       final c = OnboardingController(settings: settings);
