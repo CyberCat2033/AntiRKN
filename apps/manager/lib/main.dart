@@ -1209,8 +1209,8 @@ class _ManagerShellState extends State<ManagerShell>
               privileges: session.showPrivilegePrompt,
               runnerReady: runner.installed,
               installing:
-                  runner.queuedInstalls.contains('panel') ||
-                  (runner.hasUnfinishedJob && !runner.panelDetected),
+                  (runner.installing('panel') || runner.hasUnfinishedJob) &&
+                  !runner.panelDetected,
               panelDetected: runner.panelDetected,
               runnerBusy: runner.busy,
               auth: session.authMethod,
