@@ -435,7 +435,18 @@ def _fetch_awg_gomod(source_archive, go_archive, source_sha, go_sha, commit):
     return archive
 
 
-ALL_FIXTURES = ('panel', 'panel-core', 'xray-candidate', 'tt-endpoint', 'tt-previous', 'awg-source', 'awg-tools', 'awg-go', 'mihomo', 'awg-gomod')
+ALL_FIXTURES = ('panel', 'panel-core', 'xray-candidate', 'tt-endpoint', 'tt-previous', 'awg-source', 'awg-tools', 'awg-go', 'mihomo', 'awg-gomod',
+                'fail2ban-debs')
+
+# Offline closure of `apt-get install --no-install-recommends fail2ban` on the
+# pinned noble image: every other dependency (python3-systemd, nftables, ...)
+# is already in it. Launchpad keeps these files after the archive pool drops
+# a superseded version. Served in the VM as a local trusted apt repository.
+FAIL2BAN_DEBS = (
+    ('fail2ban_1.0.2-3ubuntu0.1_all.deb', 'f0f1047f6787d3cbf2552bdbcadd5752e50d618b7b9bb3eafdb9ec50f44ee469', 408694),
+    ('python3-pyasyncore_1.0.2-2_all.deb', '3e96681aafcad04d13f8587c0ddbba9b3df23a65088a7128cffc66bdc4ec13d7', 10130),
+)
+LAUNCHPAD_FILES = 'https://launchpad.net/ubuntu/+archive/primary/+files/'
 
 
 def fixture(name, fetch=False):
@@ -480,6 +491,12 @@ def fixture(name, fetch=False):
                 or sha256_file(archive) != meta.get('gomodSha256')):
             raise RuntimeError('Invalid/stale AWG Go module cache. Run: python3 tool/vm_regression.py --fetch')
         return archive
+    if name == 'fail2ban-debs':
+        directory = CACHE / 'fail2ban-debs'
+        directory.mkdir(mode=0o700, exist_ok=True)
+        for filename, sha256, size in FAIL2BAN_DEBS:
+            _download(LAUNCHPAD_FILES + filename, directory / filename, sha256, size, fetch=fetch)
+        return directory
     if name == 'mihomo':
         # Pinned official Mihomo v1.19.34 (same pin as tool/test_vless_vm.py).
         binary = CACHE / 'mihomo'
@@ -507,7 +524,7 @@ def fetch_all():
     print('OK ubuntu.img (%s)' % sha256_file(img)[:12], flush=True)
     for name in ALL_FIXTURES:
         path = fixture(name, fetch=True)
-        print('OK %s (%s)' % (name, sha256_file(path)[:12]), flush=True)
+        print('OK %s (%s)' % (name, sha256_file(path)[:12] if path.is_file() else 'directory'), flush=True)
 
 
 def verify_cache():
