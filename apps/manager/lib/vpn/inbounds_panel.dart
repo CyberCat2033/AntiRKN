@@ -19,6 +19,7 @@ import '../runner/runner_controller.dart';
 import '../runner/panel_login_view.dart';
 import 'vpn_plan_view.dart';
 import 'reality_scan_result.dart';
+import 'reality_search_server.dart';
 import 'reality_search_controller.dart';
 import 'reality_target_page.dart';
 import 'relay_inbound_view.dart';
@@ -147,6 +148,10 @@ class InboundsPanelState extends State<InboundsPanel> {
             onStage: onStage,
           );
         },
+        // The server knocks on its neighbours itself (owner, 2026-12-02).
+        serverSearch: ServerRealitySearch(
+          server: RunnerRealitySearchServer(() => runner),
+        ),
         onProbes: () => controller.connections.noteSearch(serverId),
         search: RealityTargetSearch(
           transport: scanner,
@@ -189,6 +194,9 @@ class InboundsPanelState extends State<InboundsPanel> {
   void _checkDiscovery() {
     final r = widget.runner;
     if (r == null || !mounted) return;
+    // A search the server ran while the app was closed is read on connect:
+    // the controller follows a saved running server search by itself.
+    if (r.installed && r.connected) realitySearch;
     final key =
         '${r.identity()}|${r.selected?.terminal == true ? r.selected?.id : ''}';
     if (r.installed &&

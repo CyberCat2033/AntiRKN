@@ -48,12 +48,19 @@ String realityVerifiedAddress(RealityCandidate c) =>
 
 /// Typical length of a search: most closed addresses answer at once, about
 /// four in ten wait for the connect timeout; batches wait out their pause,
-/// in the discovery and in the name check of up to 48 pairs.
-Duration realitySearchEstimate(int addresses, RealitySearchPacing pacing) {
+/// in the discovery and in the name check of up to 48 pairs. The server
+/// pauses after every round of [TlsScanLimits.concurrency] connections.
+Duration realitySearchEstimate(
+  int addresses,
+  RealitySearchPacing pacing, {
+  RealitySearchSite site = RealitySearchSite.device,
+}) {
   final limits = pacing.limits;
   final perAddress =
       limits.connect.inMilliseconds * .4 + 300 * .6; // ms, observed mix
-  final size = limits.batchSize.clamp(1, 1 << 16);
+  final size = site == RealitySearchSite.server
+      ? limits.concurrency
+      : limits.batchSize.clamp(1, 1 << 16);
   final batches = (addresses / size).ceil() + (48 / size).ceil();
   final pause = (pacing.pause + pacing.jitter ~/ 2).inMilliseconds;
   final ms =
@@ -74,6 +81,7 @@ class RealitySearchController extends ChangeNotifier {
   RealitySearchController({
     required this.serverId,
     required this.search,
+    this.serverSearch,
     this.store,
     this.checkFromServer,
     this.checkConnection,
@@ -84,6 +92,9 @@ class RealitySearchController extends ChangeNotifier {
   }
   final String serverId;
   final RealityTargetSearch search;
+
+  /// The search run by the server itself; null offers only this device.
+  final ServerRealitySearch? serverSearch;
   final SettingsStore? store;
 
   /// The 3x-ui check of one target and SNI made by the server; null when the
@@ -103,8 +114,8 @@ class RealitySearchController extends ChangeNotifier {
   )?
   checkConnection;
 
-  /// Told after every batch of probes, so other checks of this server
-  /// know the provider may limit it for a while.
+  /// Told after every batch of probes from this device, so other checks
+  /// of this server know the provider may limit it for a while.
   final void Function()? onProbes;
   final DateTime Function() clock;
 
@@ -161,6 +172,23 @@ class RealitySearchController extends ChangeNotifier {
   /// this device; null asks each time (owner, 2026-12-02).
   RealitySearchPace? rememberedPace;
   static const _paceKey = 'realitySearch.pace';
+
+  /// Where the saved or running search probes from.
+  RealitySearchSite site = RealitySearchSite.server;
+
+  /// Where a new search probes from without asking; null asks each time.
+  RealitySearchSite? rememberedSite;
+  static const _siteKey = 'realitySearch.site';
+
+  /// The id of the server's search being followed or saved.
+  String? remoteId;
+
+  /// The running server search was stopped by the user, not detached.
+  bool _stopping = false;
+
+  /// The server search is followed now but the runner cannot be reached:
+  /// it goes on there, and its results come at the next connection.
+  bool get waitingForServer => running && state?.code == 'server_waiting';
   bool running = false;
 
   /// The device network differs from the one the saved results come from.
@@ -184,9 +212,11 @@ class RealitySearchController extends ChangeNotifier {
       ? recommended.first
       : null;
 
-  /// A stopped search that can continue on the same network.
+  /// A stopped search that can continue on the same network. A stopped
+  /// server search starts anew: the server keeps no checkpoint to resume.
   bool get resumable =>
       !running &&
+      site == RealitySearchSite.device &&
       !otherNetwork &&
       state != null &&
       const {
@@ -199,6 +229,8 @@ class RealitySearchController extends ChangeNotifier {
     try {
       final saved = await store?.readSetting(_paceKey);
       rememberedPace ??= RealitySearchPace.values.asNameMap()[saved];
+      final where = await store?.readSetting(_siteKey);
+      rememberedSite ??= RealitySearchSite.values.asNameMap()[where];
     } catch (_) {
       // Unreadable: the pace is asked for, as before it was remembered.
     }
@@ -220,15 +252,29 @@ class RealitySearchController extends ChangeNotifier {
       restored
         ..phase = RealitySearchPhase.values.byName(json['phase'] as String)
         ..code = json['code'] as String;
-      // A search interrupted by closing the app is a stopped search.
-      if (!restored.finished) restored.phase = RealitySearchPhase.cancelled;
-      if (state == null) {
-        state = restored;
-        pace =
-            RealitySearchPace.values.asNameMap()[json['pace']] ??
-            RealitySearchPace.gentle;
+      final savedSite =
+          RealitySearchSite.values.asNameMap()[json['site']] ??
+          RealitySearchSite.device;
+      final savedRemote = json['remote'];
+      // The server goes on with its search while the app is closed: it is
+      // followed again. One from this device was stopped by the closing.
+      final attach =
+          !restored.finished &&
+          savedSite == RealitySearchSite.server &&
+          savedRemote is String &&
+          serverSearch != null;
+      if (!restored.finished && !attach) {
+        restored.phase = RealitySearchPhase.cancelled;
       }
+      if (state != null) return;
+      state = restored;
+      site = savedSite;
+      remoteId = savedRemote is String ? savedRemote : null;
+      pace =
+          RealitySearchPace.values.asNameMap()[json['pace']] ??
+          RealitySearchPace.gentle;
       _notify();
+      if (attach) unawaited(_run(plan, null, attach: true));
     } catch (_) {
       // A damaged or older entry is ignored; a new search replaces it.
     }
@@ -238,6 +284,11 @@ class RealitySearchController extends ChangeNotifier {
   Future<void> checkNetwork() async {
     final saved = state;
     if (saved == null || running) return;
+    if (saved.networkIdentity == realityServerNetwork) {
+      otherNetwork = false;
+      _notify();
+      return;
+    }
     try {
       final now = await search.network();
       otherNetwork = now.identity != saved.networkIdentity;
@@ -250,10 +301,24 @@ class RealitySearchController extends ChangeNotifier {
   Future<void> start(
     RealitySearchPlan plan, {
     RealitySearchPace pace = RealitySearchPace.gentle,
+    RealitySearchSite site = RealitySearchSite.server,
   }) async {
     if (running) return;
     this.pace = pace;
+    this.site = serverSearch == null ? RealitySearchSite.device : site;
     await _run(plan, null);
+  }
+
+  /// Remembers [site] for new searches, or asks again when it is null.
+  Future<void> rememberSite(RealitySearchSite? site) async {
+    rememberedSite = site;
+    _notify();
+    try {
+      await store?.writeSetting(_siteKey, site?.name ?? 'ask');
+    } catch (_) {
+      storeFailed = true;
+      _notify();
+    }
   }
 
   /// Remembers [pace] for new searches, or asks again when it is null.
@@ -276,30 +341,62 @@ class RealitySearchController extends ChangeNotifier {
 
   Future<void> _run(
     RealitySearchPlan plan,
-    Map<String, dynamic>? checkpoint,
-  ) async {
+    Map<String, dynamic>? checkpoint, {
+    bool attach = false,
+  }) async {
     if (running) return;
     running = true;
     otherNetwork = false;
     _finalistsHeld = false;
+    _stopping = false;
     final token = _token = CancellationToken();
     _notify();
+    void update(RealitySearchState s) {
+      if (site == RealitySearchSite.device && s.processed > 0 && !s.finished) {
+        probedAt = clock();
+        onProbes?.call();
+      }
+      state = s;
+      _save(s);
+      _notify();
+    }
+
     try {
-      final result = await search.run(
-        plan,
-        token,
-        (s) {
-          if (s.processed > 0 && !s.finished) {
-            probedAt = clock();
-            onProbes?.call();
-          }
-          state = s;
-          _save(s);
-          _notify();
-        },
-        checkpoint: checkpoint,
-        pace: pace,
-      );
+      final server = serverSearch;
+      final RealitySearchState result;
+      if (site == RealitySearchSite.server && server != null) {
+        final id = attach ? remoteId! : server.newId();
+        remoteId = id;
+        if (!attach) {
+          // Saved before the start, so a closed app finds the search again.
+          update(
+            RealitySearchState(plan, realityServerNetwork, clock())
+              ..total = plan.addresses.length,
+          );
+        }
+        result = await server.run(
+          id,
+          plan,
+          token,
+          update,
+          attach: attach,
+          pace: pace,
+          last: state,
+        );
+        if (_stopping) {
+          result
+            ..phase = RealitySearchPhase.cancelled
+            ..code = 'cancelled';
+        }
+      } else {
+        result = await search.run(
+          plan,
+          token,
+          update,
+          checkpoint: checkpoint,
+          pace: pace,
+        );
+      }
       state = result;
       _save(result);
     } catch (_) {
@@ -383,7 +480,15 @@ class RealitySearchController extends ChangeNotifier {
     _notify();
   }
 
-  void stop() => _token?.cancel();
+  /// Stops the search; a server search is cancelled on the server too.
+  void stop() {
+    final id = remoteId;
+    if (running && site == RealitySearchSite.server && id != null) {
+      _stopping = true;
+      unawaited(serverSearch?.server.cancel(id));
+    }
+    _token?.cancel();
+  }
 
   void _save(RealitySearchState s) {
     final encoded = jsonEncode({
@@ -391,6 +496,8 @@ class RealitySearchController extends ChangeNotifier {
       'phase': s.phase.name,
       'code': s.code,
       'pace': pace.name,
+      'site': site.name,
+      'remote': ?remoteId,
       if (probedAt != null) 'probedAt': probedAt!.toUtc().toIso8601String(),
       'checkpoint': s.toJson(),
     });

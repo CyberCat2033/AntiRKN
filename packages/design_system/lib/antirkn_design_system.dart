@@ -3198,20 +3198,23 @@ class AppFormDialog extends StatelessWidget {
           namesRoute: true,
           child: heading,
         ),
-        if (subtitle != null)
-          Padding(
-            padding: EdgeInsetsDirectional.only(
-              top: 4,
-              start: icon == null ? 0 : 36,
-            ),
-            child: Text(
-              subtitle!,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
+        // With content the supporting text scrolls with it, as in M3, so
+        // large text keeps the actions on screen.
+        if (subtitle != null && content == null) _subtitle(context),
       ],
+    );
+  }
+
+  Widget _subtitle(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: EdgeInsetsDirectional.only(top: 4, start: icon == null ? 0 : 36),
+      child: Text(
+        subtitle!,
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
     );
   }
 
@@ -3272,7 +3275,18 @@ class AppFormDialog extends StatelessWidget {
             fit: fullscreen ? FlexFit.tight : FlexFit.loose,
             child: SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(inset, 4, inset, 20),
-              child: content,
+              child: subtitle == null
+                  ? content
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: _subtitle(context),
+                        ),
+                        content!,
+                      ],
+                    ),
             ),
           ),
         if (actions?.isNotEmpty == true) _actions(context),

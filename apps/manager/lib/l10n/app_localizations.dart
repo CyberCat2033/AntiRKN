@@ -9368,17 +9368,77 @@ abstract class AppLocalizations {
   /// **'Ask on start'**
   String get realitySearchPaceAsk;
 
-  /// No description provided for @realitySearchPaceHelp.
-  ///
-  /// In en, this message translates to:
-  /// **'Addresses are checked from this device. After a search the provider may limit VPN to this server from this network for about 15 minutes; SSH and the rest of the internet keep working, and the limit lifts by itself. If you need the VPN right now, search from another network, such as mobile data.'**
-  String get realitySearchPaceHelp;
-
   /// No description provided for @realitySearchFastCaution.
   ///
   /// In en, this message translates to:
-  /// **'More connections a minute: the provider\'s limit after a search is more likely.'**
+  /// **'More connections a minute: the server\'s neighbours and the provider are more likely to take it for a scan.'**
   String get realitySearchFastCaution;
+
+  /// No description provided for @realitySearchServerFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The server could not go on with this search. Start a new one; if that does not help, reconnect to the server so the app service is updated.'**
+  String get realitySearchServerFailed;
+
+  /// No description provided for @realitySearchServerWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'No connection to the server. The search goes on there; the results appear once the connection is back.'**
+  String get realitySearchServerWaiting;
+
+  /// No description provided for @realitySearchServerRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'The search runs on the server. You can close the app: the results appear the next time you connect to the server.'**
+  String get realitySearchServerRunning;
+
+  /// No description provided for @realitySearchOnDeviceCaution.
+  ///
+  /// In en, this message translates to:
+  /// **'After the search the provider may limit VPN to the server from this network for about 15 minutes. SSH and the rest of the internet keep working.'**
+  String get realitySearchOnDeviceCaution;
+
+  /// No description provided for @realitySearchOnDeviceHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Addresses are checked from your network; keep the app open.'**
+  String get realitySearchOnDeviceHelp;
+
+  /// No description provided for @realitySearchOnDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'From this device'**
+  String get realitySearchOnDevice;
+
+  /// No description provided for @realitySearchOnServerHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'The server checks its neighbours itself; your network takes no part. You can close the app: the search goes on, and the results appear the next time you connect to the server.'**
+  String get realitySearchOnServerHelp;
+
+  /// No description provided for @realitySearchOnServer.
+  ///
+  /// In en, this message translates to:
+  /// **'On the server'**
+  String get realitySearchOnServer;
+
+  /// No description provided for @realitySearchSite.
+  ///
+  /// In en, this message translates to:
+  /// **'Where to check addresses'**
+  String get realitySearchSite;
+
+  /// No description provided for @realitySearchHowHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'You can remember the choice and change it later under Where to search → Change.'**
+  String get realitySearchHowHelp;
+
+  /// No description provided for @realitySearchHow.
+  ///
+  /// In en, this message translates to:
+  /// **'How to search'**
+  String get realitySearchHow;
 
   /// No description provided for @realitySearchAboutMinutes.
   ///
@@ -10409,7 +10469,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingRealityStartBody.
   ///
   /// In en, this message translates to:
-  /// **'Press “Start search” and choose a pace: “Gently” takes longer, but the connection check afterwards is more reliable. The app checks sites near the server.'**
+  /// **'Press “Start search” and choose where and how fast to search. “On the server” has the server check itself: your network takes no part, and you can close the app. The app checks sites near the server.'**
   String get onboardingRealityStartBody;
 
   /// No description provided for @onboardingRealitySearchingTitle.

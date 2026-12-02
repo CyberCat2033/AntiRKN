@@ -5450,12 +5450,48 @@ class AppLocalizationsEn extends AppLocalizations {
   String get realitySearchPaceAsk => 'Ask on start';
 
   @override
-  String get realitySearchPaceHelp =>
-      'Addresses are checked from this device. After a search the provider may limit VPN to this server from this network for about 15 minutes; SSH and the rest of the internet keep working, and the limit lifts by itself. If you need the VPN right now, search from another network, such as mobile data.';
+  String get realitySearchFastCaution =>
+      'More connections a minute: the server\'s neighbours and the provider are more likely to take it for a scan.';
 
   @override
-  String get realitySearchFastCaution =>
-      'More connections a minute: the provider\'s limit after a search is more likely.';
+  String get realitySearchServerFailed =>
+      'The server could not go on with this search. Start a new one; if that does not help, reconnect to the server so the app service is updated.';
+
+  @override
+  String get realitySearchServerWaiting =>
+      'No connection to the server. The search goes on there; the results appear once the connection is back.';
+
+  @override
+  String get realitySearchServerRunning =>
+      'The search runs on the server. You can close the app: the results appear the next time you connect to the server.';
+
+  @override
+  String get realitySearchOnDeviceCaution =>
+      'After the search the provider may limit VPN to the server from this network for about 15 minutes. SSH and the rest of the internet keep working.';
+
+  @override
+  String get realitySearchOnDeviceHelp =>
+      'Addresses are checked from your network; keep the app open.';
+
+  @override
+  String get realitySearchOnDevice => 'From this device';
+
+  @override
+  String get realitySearchOnServerHelp =>
+      'The server checks its neighbours itself; your network takes no part. You can close the app: the search goes on, and the results appear the next time you connect to the server.';
+
+  @override
+  String get realitySearchOnServer => 'On the server';
+
+  @override
+  String get realitySearchSite => 'Where to check addresses';
+
+  @override
+  String get realitySearchHowHelp =>
+      'You can remember the choice and change it later under Where to search → Change.';
+
+  @override
+  String get realitySearchHow => 'How to search';
 
   @override
   String realitySearchAboutMinutes(int minutes) {
@@ -6067,7 +6103,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingRealityStartBody =>
-      'Press “Start search” and choose a pace: “Gently” takes longer, but the connection check afterwards is more reliable. The app checks sites near the server.';
+      'Press “Start search” and choose where and how fast to search. “On the server” has the server check itself: your network takes no part, and you can close the app. The app checks sites near the server.';
 
   @override
   String get onboardingRealitySearchingTitle => 'Looking for a site…';

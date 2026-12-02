@@ -511,6 +511,8 @@ def worker_running(directory):
 # Synchronous RPCs of the SSH guard (ssh_guard.py), never jobs.
 SSH_GUARD_ACTIONS = ('ssh_guard_state', 'ssh_guard_retry', 'ssh_guard_unban', 'ssh_guard_enable',
                      'ssh_guard_disable')
+# A runner-side REALITY target search (tls_search.py): only its own files.
+TLS_SEARCH_ACTIONS = ('tls_search_start', 'tls_search_read', 'tls_search_cancel')
 
 class Store:
     def __init__(self, directory):
@@ -567,7 +569,8 @@ class Store:
         # remain available while a probe or Xray watchdog owns the filesystem
         # lease during a slow panel call or service restart.
         # The SSH guard's actions touch only its own files and jail.
-        if request.get('action') in ('status', 'list', 'cancel') + SSH_GUARD_ACTIONS:
+        # A search touches only its own files, never what the lock guards.
+        if request.get('action') in ('status', 'list', 'cancel') + SSH_GUARD_ACTIONS + TLS_SEARCH_ACTIONS:
             return self._request(request)
         import connectivity_probe as probes
         import xray_transaction as upgrade
@@ -617,6 +620,20 @@ class Store:
                 return self.response(error.code)
             except Exception:
                 return self.response('ssh_guard_failed')
+        if action in TLS_SEARCH_ACTIONS:
+            import tls_search
+            try:
+                if action == 'tls_search_start':
+                    value = tls_search.start(req['payload'])
+                else:
+                    if action == 'tls_search_cancel':
+                        tls_search.cancel(req['id'])
+                    value = tls_search.read(req['id'])
+                return {**self.response('ok'), 'tlsSearch': value}
+            except tls_search.SearchError as error:
+                return self.response(error.code)
+            except Exception:
+                return self.response('failed')
         if action in ('egress_state', 'egress_plan', 'egress_check', 'egress_access_plan', 'egress_access_read',
                       'egress_access_link'):
             import client_egress as egress
@@ -1515,6 +1532,12 @@ def daemon(directory=STATE):
                 health_store.close()
         heartbeat_thread = threading.Thread(target=heartbeat_loop, daemon=True)
         heartbeat_thread.start()
+        search_stop = threading.Event()
+        try:
+            import tls_search
+            threading.Thread(target=tls_search.serve, args=(search_stop,), daemon=True).start()
+        except Exception as error:
+            sys.stderr.write(f'[runner] tls search unavailable: {type(error).__name__}\n')
         stopping = False
         def stop(_signal, _frame):
             nonlocal stopping
@@ -1571,6 +1594,7 @@ def daemon(directory=STATE):
                 while not stopping and time.monotonic() < deadline:
                     time.sleep(min(0.1, max(0, deadline - time.monotonic())))
         finally:
+            search_stop.set()
             heartbeat_stop.set()
             heartbeat_thread.join(timeout=6)
             store.close()

@@ -78,6 +78,10 @@ final class World implements TlsScanTransport {
   }
 }
 
+/// The controller's clock: a check later than the cooldown after a search
+/// from this device is judged on its own.
+var controllerNow = now;
+
 RealitySearchController controller(
   World world,
   Settings settings, {
@@ -95,7 +99,7 @@ RealitySearchController controller(
   store: settings,
   checkFromServer: fromServer,
   checkConnection: connect,
-  clock: () => now,
+  clock: () => controllerNow,
   search: RealityTargetSearch(
     transport: world,
     network: () async => network,
@@ -110,6 +114,15 @@ RealitySearchController controller(
   ),
 );
 
+/// Lets a search started from the page's start dialog run to its end: it
+/// runs in the test's fake time, so time is pumped, not waited for.
+Future<void> settle(WidgetTester tester, RealitySearchController c) async {
+  await tester.pump();
+  for (var i = 0; i < 1000 && c.running; i++) {
+    await tester.pump(const Duration(milliseconds: 10));
+  }
+}
+
 Widget app(Widget home, {Locale locale = const Locale('en')}) => MaterialApp(
   theme: AppTheme.create(Brightness.light),
   locale: locale,
@@ -119,6 +132,7 @@ Widget app(Widget home, {Locale locale = const Locale('en')}) => MaterialApp(
 );
 
 void main() {
+  setUp(() => controllerNow = now);
   group('controller', () {
     test('a finished search is saved and offered after a restart', () async {
       final settings = Settings(), world = World();
@@ -414,6 +428,7 @@ void main() {
             connect: (_, _, _, _) async => check(status, code),
           );
           await c.start(RealitySearchPlan.neighbors('8.8.8.37'));
+          controllerNow = now.add(realitySearchCooldown);
           await c.checkWithMihomo(c.best!);
           expect(c.best != null, recommended);
           expect(c.candidates.single.fromMihomo!.code, code);
@@ -445,6 +460,7 @@ void main() {
         },
       );
       await c.start(RealitySearchPlan.neighbors('8.8.8.37'));
+      controllerNow = now.add(realitySearchCooldown);
       final key = c.best!.target.key;
       await c.checkWithMihomo(c.best!, port: 443);
       expect(ports, [443]);
@@ -458,6 +474,23 @@ void main() {
       expect(saved.step, ConnectionCheckStep.handshake);
       expect(saved.failure, 'reality_auth');
       expect((saved.port, saved.formPort), (34567, 443));
+    });
+
+    test('a failure right after a search from here is a likely limit, '
+        'not a rejection', () async {
+      final c = controller(
+        World(),
+        Settings(),
+        connect: (_, _, _, _) async =>
+            check(ConnectionCheckStatus.failed, 'connection_failed'),
+      );
+      await c.start(RealitySearchPlan.neighbors('8.8.8.37'));
+      expect(c.cooldownUntil, now.add(realitySearchCooldown));
+      final key = c.best!.target.key;
+      await c.checkWithMihomo(c.best!);
+      expect(c.outcomes[key], RealityConnectOutcome.blocked);
+      expect(c.best, isNotNull);
+      expect(c.candidates.first.fromMihomo!.code, realityCooldownCode);
     });
 
     test('an unconfirmed cleanup is shown, not saved as a result', () async {
@@ -545,14 +578,15 @@ void main() {
           final go = find.byKey(const ValueKey('reality-pace-start'));
           await tester.ensureVisible(go);
           await tester.pumpAndSettle();
-          await tester.runAsync(() async {
-            await tester.tap(go);
-            await tester.pump();
-            while (c.running) {
-              await Future<void>.delayed(const Duration(milliseconds: 5));
-            }
-          });
+          // The search starts after the dialog, in the test's fake time.
+          await tester.tap(go);
+          await settle(tester, c);
           await tester.pumpAndSettle();
+          await tester.scrollUntilVisible(
+            find.text('Search finished'),
+            100,
+            scrollable: list,
+          );
           expect(find.text('Search finished'), findsOneWidget);
           // Details of the best candidate sit beside the list when wide.
           expect(
@@ -606,21 +640,17 @@ void main() {
       await open(tester, c, server: '8.8.8.100');
       final en = AppLocalizationsEn();
       final start = find.byKey(const ValueKey('reality-search-start'));
-      Future<void> run(Finder tap) => tester.runAsync(() async {
+      Future<void> run(Finder tap) async {
         await tester.tap(tap);
-        await tester.pump();
-        while (c.running) {
-          await Future<void>.delayed(const Duration(milliseconds: 5));
-        }
-      });
+        await settle(tester, c);
+      }
 
       await tester.tap(start);
       await tester.pumpAndSettle();
       expect(find.text(en.realitySearchPace), findsOneWidget);
       expect(find.text(en.realitySearchFastCaution), findsOneWidget);
-      // Each pace shows its own time: minutes gently, seconds fast.
-      expect(find.textContaining(RegExp(r'^about \d+ min$')), findsOneWidget);
-      expect(find.textContaining(RegExp(r'^about \d+ s$')), findsOneWidget);
+      // Each pace shows its own time (the test paces have no pauses).
+      expect(find.textContaining(RegExp(r'^about \d+ s$')), findsNWidgets(2));
       // Cancelled, the dialog starts nothing.
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
@@ -760,6 +790,7 @@ void main() {
       final c = controller(World(), Settings());
       await tester.runAsync(() async {
         await c.start(RealitySearchPlan.neighbors('8.8.8.37'));
+        controllerNow = now.add(realitySearchCooldown);
         await open(tester, c);
       });
       await tester.tap(find.text('alpha.example').first);
@@ -802,6 +833,7 @@ void main() {
       await tester.runAsync(
         () => c.start(RealitySearchPlan.neighbors('8.8.8.37')),
       );
+      controllerNow = now.add(realitySearchCooldown);
       expect(c.serverUnavailable, isTrue);
       await open(tester, c);
       expect(
@@ -839,6 +871,7 @@ void main() {
       await tester.runAsync(
         () => c.start(RealitySearchPlan.neighbors('8.8.8.37')),
       );
+      controllerNow = now.add(realitySearchCooldown);
       await open(tester, c);
       final connect = find.byKey(
         const ValueKey('reality-connect-8.8.8.10|443|alpha.example'),
@@ -886,6 +919,7 @@ void main() {
         await tester.runAsync(
           () => c.start(RealitySearchPlan.neighbors('8.8.8.37')),
         );
+        controllerNow = now.add(realitySearchCooldown);
         await open(tester, c, port: 443);
         await tester.tap(find.text('alpha.example').first);
         await tester.pumpAndSettle();
@@ -928,6 +962,7 @@ void main() {
       await tester.runAsync(
         () => c.start(RealitySearchPlan.neighbors('8.8.8.37')),
       );
+      controllerNow = now.add(realitySearchCooldown);
       await open(tester, c);
       await tester.tap(find.text('alpha.example').first);
       await tester.pumpAndSettle();
@@ -977,6 +1012,7 @@ void main() {
       await tester.runAsync(
         () => c.start(RealitySearchPlan.neighbors('8.8.8.37')),
       );
+      controllerNow = now.add(realitySearchCooldown);
       await open(tester, c);
       final connect = find.byKey(
         const ValueKey('reality-connect-8.8.8.10|443|alpha.example'),
@@ -1017,6 +1053,7 @@ void main() {
       );
       await tester.runAsync(() async {
         await c.start(RealitySearchPlan.neighbors('8.8.8.37'));
+        controllerNow = now.add(realitySearchCooldown);
         await c.checkWithMihomo(c.best!);
       });
       await open(tester, c);
@@ -1060,6 +1097,7 @@ void main() {
       await tester.runAsync(
         () => c.start(RealitySearchPlan.neighbors('8.8.8.37')),
       );
+      controllerNow = now.add(realitySearchCooldown);
       await open(tester, c);
       await tester.tap(find.text('alpha.example').first);
       await tester.pumpAndSettle();
@@ -1120,6 +1158,7 @@ void main() {
       );
       await tester.runAsync(() async {
         await c.start(RealitySearchPlan.explicit(['8.8.8.10']));
+        controllerNow = now.add(realitySearchCooldown);
         await open(tester, c, locale: const Locale('ru'));
       });
       expect(find.textContaining('включён VPN'), findsOneWidget);
