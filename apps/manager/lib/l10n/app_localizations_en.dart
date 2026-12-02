@@ -715,8 +715,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Checks cover standard binary paths, systemd units and recognized images in local Docker. Custom paths, renamed images and rootless Docker may require a separate check. Detection does not confirm protocol compatibility.';
 
   @override
-  String get inventoryStale =>
-      'Previous observation. Refresh after connecting to get current data.';
+  String get inventoryStale => 'Data from the last connection.';
 
   @override
   String get inventoryDetected => 'Detected';
@@ -1856,8 +1855,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get updatesCheck => 'Check for updates';
 
   @override
-  String get updatesCheckedRecently =>
-      'Updates were checked moments ago; the result shown is current.';
+  String get updatesCheckedRecently => 'Updates were just checked.';
 
   @override
   String get updatesAutomatic => 'Check for new versions';
@@ -1866,8 +1864,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get updatesSuggestions => 'Suggest updates';
 
   @override
-  String get updatesFailed =>
-      'Could not check for updates. The previous result may be stale.';
+  String get updatesFailed => 'Could not check for updates.';
 
   @override
   String updatesChecked(String date) {
@@ -2163,7 +2160,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get componentUpdateUnverified =>
-      'This release is not yet included in the app’s verified versions. The installed version is retained.';
+      'The new version is not verified by the app yet.';
 
   @override
   String get observedTransportJson => 'Transport settings (JSON)';
@@ -2182,7 +2179,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get panelUpdateCompatibility =>
-      'Updates require verified versions of a standard 3x-ui installation with systemd and SQLite. Newer Xray cores are never downgraded.';
+      'Only verified versions of a standard 3x-ui (systemd, SQLite) are updated.';
 
   @override
   String get panelUpdatePreparing => 'Checking the installed panel';
@@ -4206,16 +4203,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get versionsLoading =>
-      'Getting the release list and the server state…';
+  String get versionsLoading => 'Loading versions…';
 
   @override
   String get versionsFailed =>
-      'Could not get the release list or the server state. Check the connection and try again.';
-
-  @override
-  String get versionsHelp =>
-      'A new version is installed with a check of real connections. If they stop working, or this device loses the server, the server returns the previous version by itself within 5 minutes. Older versions are not offered: you can only go back to the one that ran before the last update.';
+      'Could not load versions. Check the connection and try again.';
 
   @override
   String versionsInstalled(Object version) {
@@ -4223,20 +4215,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get versionsNothing => 'No newer versions and nothing to go back to.';
+  String get versionsNothing => 'No other versions.';
 
   @override
-  String get versionsVerified => 'checked by AntiRKN';
-
-  @override
-  String get versionsUnverified => 'not checked by AntiRKN';
+  String get versionsVerified => 'verified';
 
   @override
   String get versionsPreview => 'beta';
 
   @override
-  String get versionsPreviewWarning =>
-      'This is a beta: its developers do not consider it stable yet, and it may have bugs. Only stable versions are offered by themselves; when a stable one newer than this comes out, the app offers the update.';
+  String get versionsPreviewWarning => 'This is a beta and may have bugs.';
 
   @override
   String get versionsPrevious => 'previous version';
@@ -4264,7 +4252,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get versionsPanelCarriesXray =>
-      'The 3x-ui release carries its own Xray: the core changes together with the panel.';
+      'Xray changes together with the panel.';
 
   @override
   String versionsPanelRestoresXray(Object version) {
@@ -4273,31 +4261,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get versionsSafety =>
-      'Inbounds, clients and settings stay as they are. After the switch the server checks real connections; if this device does not confirm within 5 minutes, the server returns the current version.';
+      'Inbounds, clients and settings are kept. If the connection check does not pass within 5 minutes, the server returns the current version.';
 
   @override
   String get versionsAssetMissing =>
-      'This release has no file for this server\'s architecture or no checksum. Choose another version.';
+      'This release has no file for this server. Choose another version.';
 
   @override
   String get versionsAwgBuild =>
-      'AmneziaWG is built from source on the server: this takes several minutes.';
+      'AmneziaWG takes several minutes to build on the server.';
 
   @override
   String get versionsSafetyInstaller =>
-      'Keys and settings stay as they are. The new version goes into its own folder. Before the switch this device checks every enabled connection and repeats the checks after it. If a connection got worse, the checks are not confirmed within 5 minutes or the device loses the server, the server returns to the current version by itself. Without enabled connections the server only checks that the service starts.';
+      'Keys and settings are kept. If connections get worse or the check does not pass within 5 minutes, the server returns the current version.';
 
   @override
   String get versionsXraySafety =>
-      'Xray changes only with a check: real connections are tested before and after the switch, and the app must still sign in to 3x-ui and see the same inbounds. Otherwise, or if this device does not confirm within 5 minutes, the server returns the current version. Inbounds, clients and settings stay as they are.';
+      'Connections and the 3x-ui sign-in are checked before and after the switch. If the check does not pass within 5 minutes, the server returns the current version. Inbounds, clients and settings are kept.';
 
   @override
   String get versionsXrayUnavailable =>
-      'Xray can change only together with the connection check. Open the server\'s Updates page on a device that can test connections and choose the version again.';
-
-  @override
-  String get versionsHelpInstaller =>
-      'Newer releases are installed into their own folder next to the current one; betas are marked and installed only when you choose them. This device checks every enabled connection before and after the switch; if a connection got worse or the checks are not confirmed in time, the server returns to the current version by itself. Older versions are not offered.';
+      'Xray changes only with a connection check, which is not available right now. Try again later.';
 
   @override
   String get uiOperationRunning => 'In progress…';
@@ -4465,7 +4449,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get softwareAwgDockerUpdate =>
-      'AmneziaWG runs in Docker. The app does not update Docker containers: update the container image yourself.';
+      'AmneziaWG runs in Docker: update the container image yourself.';
 
   @override
   String get relayTitle => 'Direct exit for servers';

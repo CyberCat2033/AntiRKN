@@ -717,8 +717,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Проверяются стандартные пути программ, службы systemd и известные образы локального Docker. Нестандартные пути, переименованные образы и rootless Docker могут потребовать отдельной проверки. Обнаружение не подтверждает совместимость протокола.';
 
   @override
-  String get inventoryStale =>
-      'Предыдущий снимок. Для актуальных данных обновите сведения после подключения.';
+  String get inventoryStale => 'Данные с прошлого подключения.';
 
   @override
   String get inventoryDetected => 'Обнаружен';
@@ -1864,8 +1863,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get updatesCheck => 'Проверить обновления';
 
   @override
-  String get updatesCheckedRecently =>
-      'Обновления проверены только что, показан актуальный результат.';
+  String get updatesCheckedRecently => 'Обновления уже проверены.';
 
   @override
   String get updatesAutomatic => 'Проверять новые версии';
@@ -1874,8 +1872,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get updatesSuggestions => 'Предлагать обновления';
 
   @override
-  String get updatesFailed =>
-      'Не удалось проверить обновления. Предыдущий результат может быть устаревшим.';
+  String get updatesFailed => 'Не удалось проверить обновления.';
 
   @override
   String updatesChecked(String date) {
@@ -2169,7 +2166,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get componentUpdateUnverified =>
-      'Новая версия ещё не включена в проверенный набор приложения. Установленная версия сохранена.';
+      'Новая версия ещё не проверена приложением.';
 
   @override
   String get observedTransportJson => 'Настройки транспорта (JSON)';
@@ -2188,7 +2185,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get panelUpdateCompatibility =>
-      'Обновление доступно для проверенных версий стандартной установки 3x-ui с systemd и SQLite. Более новые ядра Xray не понижаются.';
+      'Обновляются только проверенные версии стандартной 3x-ui (systemd, SQLite).';
 
   @override
   String get panelUpdatePreparing => 'Проверка установленной панели';
@@ -4215,15 +4212,11 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get versionsLoading => 'Получаем список релизов и состояние сервера…';
+  String get versionsLoading => 'Загружаем версии…';
 
   @override
   String get versionsFailed =>
-      'Не удалось получить список релизов или состояние сервера. Проверьте связь и повторите.';
-
-  @override
-  String get versionsHelp =>
-      'Новая версия ставится с проверкой настоящих подключений. Если они перестанут работать или это устройство потеряет сервер, сервер сам вернёт прежнюю версию в течение 5 минут. Более старые версии не предлагаются: вернуться можно только к той, что стояла до последнего обновления.';
+      'Не удалось загрузить версии. Проверьте связь и повторите.';
 
   @override
   String versionsInstalled(Object version) {
@@ -4231,20 +4224,17 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get versionsNothing => 'Новее версий нет, возвращаться не к чему.';
+  String get versionsNothing => 'Других версий нет.';
 
   @override
-  String get versionsVerified => 'проверена AntiRKN';
-
-  @override
-  String get versionsUnverified => 'не проверена AntiRKN';
+  String get versionsVerified => 'проверена';
 
   @override
   String get versionsPreview => 'бета';
 
   @override
   String get versionsPreviewWarning =>
-      'Это бета-версия: её разработчики ещё не считают её стабильной, в ней возможны ошибки. Сами по себе предлагаются только стабильные версии; когда выйдет стабильная новее этой, приложение предложит обновиться.';
+      'Это бета-версия, в ней возможны ошибки.';
 
   @override
   String get versionsPrevious => 'прежняя версия';
@@ -4271,8 +4261,7 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get versionsPanelCarriesXray =>
-      'В релизе 3x-ui есть свой Xray: ядро сменится вместе с панелью.';
+  String get versionsPanelCarriesXray => 'Xray сменится вместе с панелью.';
 
   @override
   String versionsPanelRestoresXray(Object version) {
@@ -4281,31 +4270,27 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get versionsSafety =>
-      'Инбаунды, клиенты и настройки остаются как есть. После переключения сервер проверит настоящие подключения; если это устройство не подтвердит за 5 минут, сервер вернёт текущую версию.';
+      'Инбаунды, клиенты и настройки сохранятся. Если проверка подключений не пройдёт за 5 минут, сервер вернёт текущую версию.';
 
   @override
   String get versionsAssetMissing =>
-      'В этом релизе нет файла для архитектуры сервера или нет контрольной суммы. Выберите другую версию.';
+      'В релизе нет файла для этого сервера. Выберите другую версию.';
 
   @override
   String get versionsAwgBuild =>
-      'AmneziaWG собирается из исходного кода на сервере: это занимает несколько минут.';
+      'AmneziaWG собирается на сервере несколько минут.';
 
   @override
   String get versionsSafetyInstaller =>
-      'Ключи и настройки остаются как есть. Новая версия ставится в отдельную папку. Перед переключением это устройство проверит каждое включённое подключение и повторит проверки после него. Если подключение стало работать хуже, проверки не подтверждены за 5 минут или устройство потеряло связь с сервером, сервер сам вернёт текущую версию. Без включённых подключений сервер проверит только запуск службы.';
+      'Ключи и настройки сохранятся. Если подключения станут работать хуже или проверка не пройдёт за 5 минут, сервер вернёт текущую версию.';
 
   @override
   String get versionsXraySafety =>
-      'Xray меняется только с проверкой: настоящие подключения проверяются до и после переключения, а приложение должно по-прежнему входить в 3x-ui и видеть те же инбаунды. Иначе, или если это устройство не подтвердит за 5 минут, сервер вернёт текущую версию. Инбаунды, клиенты и настройки остаются как есть.';
+      'Подключения и вход в 3x-ui проверяются до и после смены. Если проверка не пройдёт за 5 минут, сервер вернёт текущую версию. Инбаунды, клиенты и настройки сохранятся.';
 
   @override
   String get versionsXrayUnavailable =>
-      'Xray меняется только вместе с проверкой подключений. Откройте страницу обновлений сервера на устройстве, которое может проверять подключения, и выберите версию снова.';
-
-  @override
-  String get versionsHelpInstaller =>
-      'Новые версии ставятся в отдельную папку рядом с текущей; бета-версии отмечены и ставятся только по вашему выбору. Это устройство проверяет каждое включённое подключение до и после переключения; если подключение стало работать хуже или проверки не подтверждены вовремя, сервер сам вернёт текущую версию. Более старые версии не предлагаются.';
+      'Xray меняется только с проверкой подключений, а сейчас она недоступна. Повторите позже.';
 
   @override
   String get uiOperationRunning => 'Выполняется…';
@@ -4476,7 +4461,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get softwareAwgDockerUpdate =>
-      'AmneziaWG работает в Docker. Приложение не обновляет Docker-контейнеры: обновите образ контейнера самостоятельно.';
+      'AmneziaWG в Docker: обновите образ контейнера сами.';
 
   @override
   String get relayTitle => 'Прямой выход для серверов';
