@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: the app uses the system's dynamic colour, so the launch
+     screen takes the same tones of the system palette (dynamic_color builds
+     its light scheme from them: primary accent1 40, secondaryContainer
+     accent2 90, onSecondaryContainer accent2 10, surfaceContainerLowest
+     neutral 100). -->
+<resources>
+    <color name="splash_background">@android:color/white</color>
+    <color name="splash_mark">@android:color/system_accent1_600</color>
+    <color name="splash_blade">@android:color/system_accent2_100</color>
+    <color name="splash_blade_bar">@android:color/system_accent2_900</color>
+</resources>

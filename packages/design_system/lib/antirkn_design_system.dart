@@ -105,6 +105,544 @@ final class AppProgressRing extends StatelessWidget {
   );
 }
 
+/// The app mark as an indeterminate loader: light runs along the open ring,
+/// the servers blink, the globe turns and the shield pulses. The shapes are
+/// those of `apps/manager/assets/branding/app_icon.svg`; every color is a
+/// [ColorScheme] role, so it follows light, dark and dynamic color. While
+/// animations are off it draws the still mark and runs no ticker.
+final class AppBrandLoader extends StatefulWidget {
+  const AppBrandLoader({super.key, this.size = 132, this.semanticsLabel});
+  final double size;
+  final String? semanticsLabel;
+
+  /// One loop: ring, globe, ring, shield, ring, servers.
+  static const period = Duration(milliseconds: 2700);
+
+  @override
+  State<AppBrandLoader> createState() => _AppBrandLoaderState();
+}
+
+class _AppBrandLoaderState extends State<AppBrandLoader>
+    with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: AppBrandLoader.period,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    return Semantics(
+      container: true,
+      label: widget.semanticsLabel,
+      child: RepaintBoundary(
+        child: SizedBox.square(
+          dimension: widget.size,
+          child: CustomPaint(
+            isComplex: true,
+            willChange: !still,
+            painter: _BrandMarkPainter(
+              progress: still ? null : _controller,
+              scheme: Theme.of(context).colorScheme,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+typedef _BrandArc = ({Path path, double start, double sweep});
+
+final class _BrandMarkPainter extends CustomPainter {
+  _BrandMarkPainter({required this.progress, required this.scheme})
+    : super(repaint: progress);
+
+  /// The loop 0..1, or null for the still mark.
+  final Animation<double>? progress;
+  final ColorScheme scheme;
+
+  // Coordinates of the foreground group of app_icon.svg (before its
+  // `translate(13.5 13.5) scale(.75)`); [_viewport] crops the empty margin.
+  static const _center = Offset(54, 54);
+  static const _viewport = 88.0;
+  static const _ringCenter = Offset(55, 53);
+  static const _ringMid = 31.0;
+  static const _ringOuter = 32.5;
+  static const _bladeYs = [41.4, 53.0, 64.6];
+  static const _globeCenter = Offset(74.5, 33);
+  static const _globeR = 13.0;
+  static const _shieldCenter = Offset(68, 75.2);
+
+  // The globe turns a quarter (one meridian step) per loop, with a boost
+  // while it is lit, so the loop is seamless.
+  static const _globeVelocity = (math.pi / 2) / (1 + 1.6 * 0.10 * 2 / math.pi);
+  static const _globeBoost = _globeVelocity * 1.6;
+
+  static final _arcs = <_BrandArc>[
+    _arc(28.35, 34.40, 62.39, 21.35, 60.32, 23.98, 32.10, 34.40),
+    _arc(86.45, 44.81, 82.60, 70.16, 82.60, 63.42, 83.87, 46.94),
+    _arc(58.10, 85.35, 28.35, 71.60, 32.10, 71.60, 56.00, 82.48),
+  ];
+  static final _globeClip = Path()
+    ..addOval(Rect.fromCircle(center: Offset.zero, radius: _globeR));
+  static final _stillMeridians = Path()
+    ..moveTo(0, -_globeR)
+    ..arcToPoint(
+      const Offset(0, _globeR),
+      radius: const Radius.circular(20),
+      clockwise: false,
+    )
+    ..moveTo(0, -_globeR)
+    ..arcToPoint(const Offset(0, _globeR), radius: const Radius.circular(20));
+  static final _shieldAtRest = _shield(0);
+
+  static _BrandArc _arc(
+    double x1,
+    double y1,
+    double x2,
+    double y2,
+    double x3,
+    double y3,
+    double x4,
+    double y4,
+  ) {
+    final start = math.atan2(y1 - _ringCenter.dy, x1 - _ringCenter.dx);
+    final end = math.atan2(y2 - _ringCenter.dy, x2 - _ringCenter.dx);
+    final path = Path()
+      ..moveTo(x1, y1)
+      ..arcToPoint(Offset(x2, y2), radius: const Radius.circular(_ringOuter))
+      ..lineTo(x3, y3)
+      ..arcToPoint(
+        Offset(x4, y4),
+        radius: const Radius.circular(29.5),
+        clockwise: false,
+      )
+      ..close();
+    return (path: path, start: start, sweep: end - start);
+  }
+
+  /// The shield with the lock; [lift] raises the shackle.
+  static Path _shield(double lift) => Path()
+    ..fillType = PathFillType.evenOdd
+    ..moveTo(66.2, 61.3)
+    ..quadraticBezierTo(68.0, 60.6, 69.8, 61.3)
+    ..lineTo(78.6, 64.7)
+    ..quadraticBezierTo(80.5, 65.4, 80.5, 67.5)
+    ..lineTo(80.5, 71.2)
+    ..cubicTo(80.5, 79.8, 75.2, 85.8, 69.4, 89.1)
+    ..quadraticBezierTo(68.0, 89.8, 66.6, 89.1)
+    ..cubicTo(60.8, 85.8, 55.5, 79.8, 55.5, 71.2)
+    ..lineTo(55.5, 67.5)
+    ..quadraticBezierTo(55.5, 65.4, 57.4, 64.7)
+    ..close()
+    ..moveTo(63.3, 72.0)
+    ..lineTo(63.3, 70.8 - lift)
+    ..arcToPoint(Offset(72.7, 70.8 - lift), radius: const Radius.circular(4.7))
+    ..lineTo(72.7, 72.0)
+    ..lineTo(73.1, 72.0)
+    ..arcToPoint(const Offset(75.1, 74.0), radius: const Radius.circular(2))
+    ..lineTo(75.1, 80.2)
+    ..arcToPoint(const Offset(73.1, 82.2), radius: const Radius.circular(2))
+    ..lineTo(62.9, 82.2)
+    ..arcToPoint(const Offset(60.9, 80.2), radius: const Radius.circular(2))
+    ..lineTo(60.9, 74.0)
+    ..arcToPoint(const Offset(62.9, 72.0), radius: const Radius.circular(2))
+    ..close()
+    ..moveTo(65.6, 72.0)
+    ..lineTo(65.6, 70.8 - lift)
+    ..arcToPoint(Offset(70.4, 70.8 - lift), radius: const Radius.circular(2.4))
+    ..lineTo(70.4, 72.0)
+    ..close()
+    ..moveTo(67.1, 77.28)
+    ..arcToPoint(
+      const Offset(68.9, 77.28),
+      radius: const Radius.circular(1.65),
+      largeArc: true,
+    )
+    ..lineTo(68.9, 79.5)
+    ..arcToPoint(const Offset(68.6, 79.8), radius: const Radius.circular(0.3))
+    ..lineTo(67.4, 79.8)
+    ..arcToPoint(const Offset(67.1, 79.5), radius: const Radius.circular(0.3))
+    ..close();
+
+  bool get _still => progress == null;
+
+  /// Accent of the lit parts: lighter than [ColorScheme.primary] in a dark
+  /// theme, deeper in a light one, so it never fades into the surface.
+  Color get _highlight => scheme.onPrimaryContainer;
+
+  /// Light halos are fainter on a light surface.
+  double get _glow => scheme.brightness == Brightness.dark ? 1 : 0.62;
+
+  double _globeSpin(double p) {
+    if (_still) return 0;
+    final boost = p <= 0.28
+        ? 0.0
+        : p >= 0.38
+        ? _globeBoost * 0.10 * (2 / math.pi)
+        : _globeBoost *
+              0.10 *
+              (1 - math.cos((p - 0.28) / 0.10 * math.pi)) /
+              math.pi;
+    return _globeVelocity * p + boost;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final side = math.min(size.width, size.height);
+    if (side <= 0) return;
+    final p = (progress?.value ?? 0) % 1.0;
+
+    var arc = -1;
+    var arcT = 0.0, globeBoost = 0.0, shieldPulse = 0.0;
+    if (!_still) {
+      if (p < 0.28) {
+        arc = 0;
+        arcT = p / 0.28;
+      } else if (p < 0.38) {
+        globeBoost = math.sin((p - 0.28) / 0.10 * math.pi);
+      } else if (p < 0.60) {
+        arc = 1;
+        arcT = (p - 0.38) / 0.22;
+      } else if (p < 0.70) {
+        shieldPulse = math.sin((p - 0.60) / 0.10 * math.pi);
+      } else if (p < 0.90) {
+        arc = 2;
+        arcT = (p - 0.70) / 0.20;
+      }
+    }
+
+    canvas
+      ..save()
+      ..translate(size.width / 2, size.height / 2)
+      ..scale(side / _viewport)
+      ..translate(-_center.dx, -_center.dy);
+    _paintRing(canvas, arc, arcT);
+    _paintServers(canvas, p);
+    _paintGlobe(canvas, _globeSpin(p), globeBoost);
+    _paintShield(canvas, p, shieldPulse);
+    if (arc >= 0) _paintComet(canvas, _arcs[arc], arcT);
+    canvas.restore();
+  }
+
+  void _paintRing(Canvas canvas, int active, double t) {
+    final primary = scheme.primary;
+    final base = Paint()..color = primary;
+    for (var i = 0; i < _arcs.length; i++) {
+      final arc = _arcs[i];
+      canvas.drawPath(arc.path, base);
+      if (i != active) continue;
+
+      final pad = 0.40 * arc.sweep;
+      final span = arc.sweep + 2 * pad;
+      final wave = pad + t * arc.sweep;
+      final half = 0.34 * arc.sweep;
+      final stops = [
+        ((wave - half) / span).clamp(0.0, 1.0),
+        (wave / span).clamp(0.0, 1.0),
+        ((wave + half) / span).clamp(0.0, 1.0),
+      ];
+      final rotation = GradientRotation(arc.start - pad);
+      final halo = primary.withValues(alpha: 0.34 * _glow);
+      final mid = Rect.fromCircle(center: _ringCenter, radius: _ringMid);
+      canvas.drawArc(
+        mid,
+        arc.start,
+        arc.sweep,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = 6.45
+          ..shader = SweepGradient(
+            endAngle: span,
+            transform: rotation,
+            stops: stops,
+            colors: [
+              halo.withValues(alpha: 0),
+              halo,
+              halo.withValues(alpha: 0),
+            ],
+          ).createShader(mid),
+      );
+      final lit = Color.lerp(primary, _highlight, 0.85)!;
+      canvas.drawPath(
+        arc.path,
+        Paint()
+          ..shader =
+              SweepGradient(
+                endAngle: span,
+                transform: rotation,
+                stops: stops,
+                colors: [
+                  lit.withValues(alpha: 0),
+                  lit,
+                  lit.withValues(alpha: 0),
+                ],
+              ).createShader(
+                Rect.fromCircle(center: _ringCenter, radius: _ringOuter),
+              ),
+      );
+    }
+  }
+
+  void _paintComet(Canvas canvas, _BrandArc arc, double t) {
+    final primary = scheme.primary;
+    for (var i = 5; i >= 0; i--) {
+      final trail = t - i * 0.055;
+      if (trail < -0.02 || trail > 1.02) continue;
+      final at = trail.clamp(0.0, 1.0);
+      final angle = arc.start + arc.sweep * at;
+      final center = Offset(
+        _ringCenter.dx + math.cos(angle) * _ringMid,
+        _ringCenter.dy + math.sin(angle) * _ringMid,
+      );
+      final alpha =
+          (math.pow(1 - i / 6, 1.6) * math.sin(at * math.pi) * 0.78 * _glow)
+              .clamp(0.0, 1.0)
+              .toDouble();
+      if (alpha < 0.01) continue;
+      final radius = 5.4 * (1 - i / 7);
+      canvas.drawCircle(
+        center,
+        radius,
+        Paint()
+          ..shader = RadialGradient(
+            stops: const [0.0, 0.35, 1.0],
+            colors: [
+              (i == 0 ? _highlight : primary).withValues(alpha: alpha),
+              primary.withValues(alpha: alpha * 0.42),
+              primary.withValues(alpha: 0),
+            ],
+          ).createShader(Rect.fromCircle(center: center, radius: radius)),
+      );
+    }
+  }
+
+  void _paintServers(Canvas canvas, double p) {
+    final primary = scheme.primary;
+    final body = Paint()..color = scheme.secondaryContainer;
+    final bar = scheme.onSecondaryContainer.withValues(alpha: 0.45);
+    for (var i = 0; i < _bladeYs.length; i++) {
+      // Each blade lights up in turn after the last arc.
+      var lit = 0.0, sheen = 0.5;
+      if (!_still) {
+        final trigger = (0.90 + i * 0.07) % 1.0;
+        var distance = (p - trigger).abs();
+        if (distance > 0.5) distance = 1 - distance;
+        final e = (1 - distance / 0.085).clamp(0.0, 1.0);
+        lit = e * e * (3 - 2 * e);
+        sheen = (((p - trigger) + 1.085) % 1.0) / 0.17;
+      }
+
+      final y = _bladeYs[i];
+      final dx = lit * 0.65;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(18.5 + dx, y - 5, 33.5, 10),
+          const Radius.circular(5),
+        ),
+        body,
+      );
+
+      final led = Offset(25.3 + dx, y);
+      final glowR = 4.8 + lit * 2.8;
+      final glowA = ((0.28 + lit * 0.60) * _glow).clamp(0.0, 1.0);
+      canvas
+        ..drawCircle(
+          led,
+          glowR,
+          Paint()
+            ..shader = RadialGradient(
+              stops: const [0.0, 0.45, 1.0],
+              colors: [
+                primary.withValues(alpha: glowA),
+                primary.withValues(alpha: glowA * 0.3),
+                primary.withValues(alpha: 0),
+              ],
+            ).createShader(Rect.fromCircle(center: led, radius: glowR)),
+        )
+        ..drawCircle(
+          led,
+          2.0 * (1 + lit * 0.18),
+          Paint()..color = Color.lerp(primary, _highlight, lit * 0.55)!,
+        );
+
+      final barRect = Rect.fromLTWH(31.3 + dx, y - 1.3, 14.2, 2.6);
+      final barShape = RRect.fromRectAndRadius(
+        barRect,
+        const Radius.circular(1.3),
+      );
+      if (lit > 0.01) {
+        final c = sheen.clamp(0.0, 1.0);
+        final peak = Color.lerp(
+          bar,
+          Color.lerp(primary, _highlight, 0.5),
+          (lit * 0.85).clamp(0.0, 1.0),
+        )!;
+        canvas.drawRRect(
+          barShape,
+          Paint()
+            ..shader = LinearGradient(
+              stops: [
+                (c - 0.34).clamp(0.0, 1.0),
+                c,
+                (c + 0.34).clamp(0.0, 1.0),
+              ],
+              colors: [bar, peak, bar],
+            ).createShader(barRect),
+        );
+      } else {
+        canvas.drawRRect(barShape, Paint()..color = bar);
+      }
+    }
+  }
+
+  void _paintGlobe(Canvas canvas, double spin, double boost) {
+    final primary = scheme.primary;
+    final haloA = ((0.14 + boost * 0.32) * _glow).clamp(0.0, 1.0);
+    canvas.drawCircle(
+      _globeCenter,
+      21.5,
+      Paint()
+        ..shader = RadialGradient(
+          stops: const [0.25, 0.65, 1.0],
+          colors: [
+            primary.withValues(alpha: haloA),
+            primary.withValues(alpha: haloA * 0.25),
+            primary.withValues(alpha: 0),
+          ],
+        ).createShader(Rect.fromCircle(center: _globeCenter, radius: 21.5)),
+    );
+
+    final color = Color.lerp(
+      primary,
+      _highlight,
+      (boost * 0.65).clamp(0.0, 1.0),
+    )!;
+    final lines = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.2
+      ..strokeJoin = StrokeJoin.round
+      ..color = color;
+
+    canvas
+      ..save()
+      ..translate(_globeCenter.dx, _globeCenter.dy)
+      ..scale(1 + boost * 0.035)
+      ..save()
+      ..clipPath(_globeClip)
+      ..drawLine(
+        const Offset(-_globeR, -3.9),
+        const Offset(_globeR, -3.9),
+        lines,
+      )
+      ..drawLine(
+        const Offset(-_globeR, 3.9),
+        const Offset(_globeR, 3.9),
+        lines,
+      );
+    if (_still) {
+      canvas.drawPath(_stillMeridians, lines);
+    } else {
+      // Two meridians a quarter turn apart; each one that reaches the rim
+      // hides under the outline as the next one comes out of the middle.
+      final phase = ((spin + math.pi / 4) % (math.pi / 2)) - math.pi / 2;
+      for (final phi in [phase, phase + math.pi / 2]) {
+        final s = math.sin(phi);
+        final rx = s.abs() * _globeR;
+        if (rx < 0.25) {
+          canvas.drawLine(
+            const Offset(0, -_globeR),
+            const Offset(0, _globeR),
+            lines,
+          );
+        } else {
+          canvas.drawArc(
+            Rect.fromCenter(
+              center: Offset.zero,
+              width: rx * 2,
+              height: _globeR * 2,
+            ),
+            s >= 0 ? -math.pi / 2 : math.pi / 2,
+            math.pi,
+            false,
+            lines,
+          );
+        }
+      }
+    }
+    canvas
+      ..restore()
+      ..drawCircle(
+        Offset.zero,
+        _globeR,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5
+          ..color = color,
+      )
+      ..restore();
+  }
+
+  void _paintShield(Canvas canvas, double p, double pulse) {
+    final primary = scheme.primary;
+    if (!_still && p >= 0.60 && p < 0.98) {
+      // A ring spreads from the shield after it pulses.
+      final rest = 1 - (p - 0.60) / 0.38;
+      final eased = 1 - rest * rest * rest;
+      final alpha = ((1 - eased) * 0.55 * _glow).clamp(0.0, 1.0);
+      if (alpha > 0.005) {
+        canvas.drawCircle(
+          _shieldCenter,
+          9.5 + 11.5 * eased,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.6 - 1.2 * eased
+            ..color = primary.withValues(alpha: alpha),
+        );
+      }
+    }
+    final lift = pulse * 0.42;
+    canvas
+      ..save()
+      ..translate(_shieldCenter.dx, _shieldCenter.dy)
+      ..scale(1 + pulse * 0.04)
+      ..translate(-_shieldCenter.dx, -_shieldCenter.dy)
+      ..drawPath(
+        lift < 0.001 ? _shieldAtRest : _shield(lift),
+        Paint()
+          ..color = Color.lerp(
+            primary,
+            _highlight,
+            (pulse * 0.45).clamp(0.0, 1.0),
+          )!,
+      )
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_BrandMarkPainter old) =>
+      old.scheme != scheme || old.progress != progress;
+}
+
 /// Opens a full page above the current one with the shared-axis transition
 /// of nested pages; [motion] and the system setting can turn it off.
 Future<T?> pushAppPage<T>(

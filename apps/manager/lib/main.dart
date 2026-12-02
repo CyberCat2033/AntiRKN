@@ -538,7 +538,12 @@ class _WorkspaceLauncherState extends State<WorkspaceLauncher>
                         ),
                       ),
                     )
-                  : const CircularProgressIndicator(),
+                  : AppBrandLoader(
+                      key: const ValueKey('workspace-loading'),
+                      semanticsLabel: AppLocalizations.of(
+                        context,
+                      ).uiBusyLoading,
+                    ),
             ),
           );
         },
