@@ -13,6 +13,7 @@ RunnerJob runnerJob(
   int interval = 2,
   List<Map<String, Object?>>? events,
   bool? cancelRequested,
+  bool? resumable,
 }) => RunnerJob.fromJson({
   'id': id,
   'kind': kind,
@@ -22,6 +23,11 @@ RunnerJob runnerJob(
   'interval': interval,
   'sequence': sequence,
   'cancelRequested': cancelRequested ?? status == 'cancelled',
+  // As the runner decides by default: a failed job with steps left.
+  'resumable':
+      resumable ??
+      const {'failed', 'partially_applied'}.contains(status) &&
+          progress < count,
   'events':
       events ??
       [

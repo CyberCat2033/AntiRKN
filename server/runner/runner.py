@@ -320,10 +320,11 @@ def prune_adoption_intents(store):
                 pass
 
 
-def checks_allow_resume(store, request):
+def checks_allow_resume(store, request, required=None):
     """A TrustTunnel/AmneziaWG update is checked from the device around the
     switch; a resume runs without anyone checking: never for a checked one,
-    nor for an unchecked one that now needs checks (or armed a window)."""
+    nor for an unchecked one that now needs checks (or armed a window).
+    [required] caches upgrade_checks.required per component for one reply."""
     if request.get('kind') != 'component_install':
         return True
     import upgrade_checks
@@ -332,9 +333,35 @@ def checks_allow_resume(store, request):
         value = upgrade_checks.subject(request)
         if 'deviceCheck' in value or window_record(store.directory, request['id']):
             return False
-        return not upgrade_checks.required(store, request['component'], 'component_install')
+        component = request['component']
+        required = {} if required is None else required
+        if component not in required:
+            required[component] = upgrade_checks.required(store, component, 'component_install')
+        return not required[component]
     except Exception:
         return False
+
+
+RESUMABLE_KINDS = ('panel_install', 'panel_update', 'vless_apply', 'awg_apply', 'awg_external_edit',
+                   'tt_apply', 'tt_external_edit', 'tt_certificate', 'component_install', 'protocol_remove',
+                   'inbound_update', 'inbound_remove', 'egress_access', 'relay_apply')
+
+
+def resumable(store, row, request, required=None):
+    """Whether resume continues this job: the one rule of the resume action
+    and of the job's "resumable", so the app offers Retry only when it can
+    work. Another job running (busy) does not count: that passes."""
+    kind = request['kind']
+    if kind not in RESUMABLE_KINDS or row['status'] not in ('failed', 'partially_applied'):
+        return False
+    if row['checkpoint'] >= request['count']:
+        return False  # Every step ran (a window rolled it back): a new attempt checks anew.
+    if kind in WORK_KINDS and work_expired(store.directory, row['id'], kind):
+        return False  # Its downloads and backups are gone: a new plan installs afresh.
+    if kind == 'egress_access' and row['checkpoint'] > 0 and \
+            not (store.directory / ('egress-access-' + row['id'] + '.json')).is_file():
+        return False  # Its intent expired: a new plan issues new access.
+    return checks_allow_resume(store, request, required)
 
 
 def slim_finished_job(directory, job_id):
@@ -513,10 +540,11 @@ class Store:
         self.db.execute('UPDATE jobs SET checkpoint=? WHERE id=?', (number, job_id))
         self.event(job_id, code, number if progress is None else progress, total)
 
-    def job(self, row, cursor=0):
+    def job(self, row, cursor=0, required=None):
         req = json.loads(row['request'])
         events = [json.loads(r[0]) for r in self.db.execute('SELECT event FROM events WHERE id=? AND sequence>? ORDER BY sequence', (row['id'], cursor))]
-        return dict(id=row['id'], kind=req['kind'], count=req['count'], interval=req['interval'], status=row['status'], checkpoint=row['checkpoint'], sequence=row['sequence'], cancelRequested=bool(row['cancel']), events=events)
+        return dict(id=row['id'], kind=req['kind'], count=req['count'], interval=req['interval'], status=row['status'], checkpoint=row['checkpoint'], sequence=row['sequence'], cancelRequested=bool(row['cancel']),
+                    resumable=resumable(self, row, req, required), events=events)
 
     def response(self, code, jobs=None):
         row = self.db.execute('SELECT heartbeat FROM health WHERE id=1').fetchone()
@@ -789,7 +817,8 @@ class Store:
             # changed and its outcome code, so a history shows time and
             # reason without a status read per job. The full timeline stays
             # with status. pageSize x 1 event keeps the reply small.
-            return self.response('ok', [self.job(row, max(row['sequence'] - 1, 0)) for row in rows])
+            required = {}  # Each component's installed files are read once per reply.
+            return self.response('ok', [self.job(row, max(row['sequence'] - 1, 0), required) for row in rows])
         self.db.execute('BEGIN IMMEDIATE')
         try:
             stopped = self.daemon_stopped()
@@ -815,18 +844,8 @@ class Store:
                 code = 'missing'
             elif action == 'resume':
                 original = json.loads(row['request'])
-                if original['kind'] not in ('panel_install', 'panel_update', 'vless_apply', 'awg_apply', 'awg_external_edit', 'tt_apply', 'tt_external_edit', 'tt_certificate', 'component_install', 'protocol_remove', 'inbound_update', 'inbound_remove', 'egress_access', 'relay_apply') or row['status'] not in ('failed', 'partially_applied'):
+                if not resumable(self, row, original):
                     code = 'conflict'
-                elif row['checkpoint'] >= original['count'] or not checks_allow_resume(self, original):
-                    # Every step ran (a window rolled it back), or the update
-                    # needs this device's checks again: a new attempt checks anew.
-                    code = 'conflict'
-                elif original['kind'] in WORK_KINDS and work_expired(self.directory, req['id'], original['kind']):
-                    # Its downloads and backups are gone: a new plan installs afresh.
-                    code = 'conflict'
-                elif original['kind'] == 'egress_access' and row['checkpoint'] > 0 and \
-                        not (self.directory / ('egress-access-' + req['id'] + '.json')).is_file():
-                    code = 'conflict'  # Its intent expired: a new plan issues new access.
                 elif self.db.execute("SELECT 1 FROM jobs WHERE status IN ('planned','running')").fetchone():
                     code = 'busy'
                 else:

@@ -1,8 +1,8 @@
 {
-  "version": 105,
-  "release": "5b96c05a27c37be7e94933f422c1cf04ddb82d4c5c7cff954c991cd019fae9c2",
+  "version": 106,
+  "release": "f7b422f968d79afad0b6362a41c75bb4469a89c2f1147f44b3871e0e413e0576",
   "hashes": {
-    "antirkn-runner.service": "4a92d1d7f179654c5b701aeb4925d2771e106364fd1eda34094e2ab15b07d387",
+    "antirkn-runner.service": "1c84d776c840914fce5299756bdea042264a22f76fd0b5df192d65b5430f1acd",
     "apt.py": "560c56b8a760f14dfec837e3c16ffdfc164c1996d6dc1a387244769f54e9befc",
     "awg.py": "073d136a134011cd5bb94937726cb320dded5659e4d708f8f80c611bbe96a2a4",
     "awg_contract.py": "d9abd0099d91d4088a11d4bf0018f53dbed3e2797f0416e434b72c89fcc0534c",
@@ -34,7 +34,7 @@
     "panel_update_release.py": "f0c1721b1f46d69af1d424605c0d60c732f3f0fa517821fc90cf520ff418541b",
     "protocol_remove.py": "870078422ddc901aa335040a045e2b1e473c54d4cb1ff379c442ad3e9b0de69a",
     "relay_inbound.py": "3044298ff7ad62b4799dd356fcc3d2c8788187e457d037342e6983de4e0e63f5",
-    "runner.py": "5ea041424694eee18ca31c896f7c5f445463dd099fe2bc0a3388e8bd794b6a12",
+    "runner.py": "9a565431fcc87e3f49e0b947437eddf06d625cbee8e145a44a164240e6b80c96",
     "runner_incidents.py": "c2a949fd49afc8a9e80406c5a8415f07cc2a5aa393e15b629545edd0675c58fb",
     "server_reboot.py": "06ca1821efc27214b05dbb600e1b7b673db435c75a07cc7a800f5f86bfe94620",
     "ssh_harden.py": "0c878b88d3942779f20662352511c3ad16b5f2851581b9a2d027a5641eed3503",

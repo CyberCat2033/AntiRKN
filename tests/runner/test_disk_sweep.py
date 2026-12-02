@@ -71,6 +71,7 @@ class WorkDirectoryTests(Base):
         work = self.component_work(job_id)
         slim_finished_jobs(self.store)
         self.assertTrue((work / 'go' / 'go' / 'bin' / 'go').exists())
+        self.assertTrue(self.store.request(dict(version=1, action='status', id=job_id, cursor=0))['jobs'][0]['resumable'])
         self.assertEqual(self.store.request(dict(version=1, action='resume', id=job_id))['code'], 'ok')
 
     def test_old_failed_install_expires_and_is_no_longer_resumable(self):
@@ -79,6 +80,7 @@ class WorkDirectoryTests(Base):
         work = self.component_work(job_id)
         slim_finished_jobs(self.store)
         self.assertEqual(sorted(p.name for p in work.iterdir()), ['expired', 'plan.json'])
+        self.assertFalse(self.store.request(dict(version=1, action='status', id=job_id, cursor=0))['jobs'][0]['resumable'])
         self.assertEqual(self.store.request(dict(version=1, action='resume', id=job_id))['code'], 'conflict')
 
     def test_a_newer_install_of_the_same_component_replaces_a_failed_one(self):

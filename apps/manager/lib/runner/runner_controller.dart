@@ -2999,12 +2999,12 @@ class RunnerController extends ChangeNotifier {
     await _submit(remote, token);
   });
 
-  /// Whether [job] failed in a way the server can continue from. A failed
-  /// component upgrade has already been rolled back, and so has a checked
-  /// install whose window ended (`upgrade_rolled_back`): nothing is left to
-  /// resume, a new choice of version starts it again.
+  /// Whether this page offers Retry for [job]: the server reports whether a
+  /// resume would continue it (checked updates, rolled back windows, expired
+  /// downloads are not), for the kinds this page resumes.
   static bool resumable(RunnerJob? job) =>
       job != null &&
+      job.resumable &&
       const {
         'panel_install',
         'panel_update',
@@ -3015,13 +3015,7 @@ class RunnerController extends ChangeNotifier {
         'awg_external_edit',
         'tt_external_edit',
         'tt_certificate',
-      }.contains(job.kind) &&
-      const {'failed', 'partially_applied'}.contains(job.status) &&
-      !job.events.any(
-        (e) =>
-            e.code == 'upgrade_rolled_back' ||
-            e.code == 'upgrade_rollback_failed',
-      );
+      }.contains(job.kind);
 
   void prepareResume() {
     if (busy || !resumable(selected)) return;
@@ -3034,8 +3028,7 @@ class RunnerController extends ChangeNotifier {
     if (id == null) return Future.value();
     return _run((remote, token) async {
       await _readJob(remote, token, id);
-      if (selected?.id != id ||
-          !const {'failed', 'partially_applied'}.contains(selected?.status)) {
+      if (selected?.id != id || !resumable(selected)) {
         throw const RunnerFailure(RunnerIssue.conflict);
       }
       if (_deviceId != null) {

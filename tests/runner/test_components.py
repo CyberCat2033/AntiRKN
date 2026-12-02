@@ -469,13 +469,61 @@ class CheckedInstallTests(unittest.TestCase):
         restore.assert_not_called()
         self.assertEqual(error.exception.code, 'upgrade_rollback_failed')
 
+    def described(self, job_id=None):
+        """The job's resumable as status and list report it, agreeing."""
+        job_id = job_id or self.request['id']
+        status = self.store.request(dict(version=1, action='status', id=job_id, cursor=0))['jobs'][0]
+        listed = [j for j in self.store.request(dict(version=1, action='list'))['jobs'] if j['id'] == job_id][0]
+        self.assertEqual(status['resumable'], listed['resumable'])
+        return status['resumable']
+
+    def resume(self, job_id=None):
+        return self.store.request(dict(version=1, action='resume', id=job_id or self.request['id']))['code']
+
     def test_a_job_whose_steps_all_ran_is_never_resumed(self):
         self.store.db.execute("UPDATE jobs SET status='failed', checkpoint=6"); self.store.db.commit()
-        self.assertEqual(self.store.request(dict(version=1, action='resume', id=self.request['id']))['code'], 'conflict')
+        self.assertFalse(self.described())
+        self.assertEqual(self.resume(), 'conflict')
 
     def test_a_checked_update_is_never_resumed_without_the_device(self):
         self.store.db.execute("UPDATE jobs SET status='failed', checkpoint=2"); self.store.db.commit()
-        self.assertEqual(self.store.request(dict(version=1, action='resume', id=self.request['id']))['code'], 'conflict')
+        self.assertFalse(self.described())
+        self.assertEqual(self.resume(), 'conflict')
+
+    def unchecked_failure(self):
+        """A failed unchecked update of the installed TrustTunnel, before its switch."""
+        with self.store.db:
+            self.store.db.execute('DELETE FROM jobs')
+        insert_job_row(self.store, request(), status='failed', checkpoint=2)
+        return request()['id']
+
+    def test_an_unchecked_update_that_now_needs_checks_offers_no_resume(self):
+        import upgrade_checks
+        job_id = self.unchecked_failure()
+        with patch('components.installed', return_value=self.target), \
+                patch.object(upgrade_checks, 'wanted', return_value={'1' * 32}):
+            self.assertFalse(self.described(job_id))
+            self.assertEqual(self.resume(job_id), 'conflict')
+
+    def test_an_unchecked_update_that_armed_a_window_offers_no_resume(self):
+        import upgrade_checks
+        job_id = self.unchecked_failure()
+        window = self.store.directory / ('upgrade-' + job_id)
+        window.mkdir()
+        (window / 'deadman.json').write_text('{}')
+        with patch('components.installed', return_value=self.target), \
+                patch.object(upgrade_checks, 'wanted', return_value=set()):
+            self.assertFalse(self.described(job_id))
+            self.assertEqual(self.resume(job_id), 'conflict')
+
+    def test_an_unchecked_update_without_connections_is_resumed(self):
+        import upgrade_checks
+        job_id = self.unchecked_failure()
+        with patch('components.installed', return_value=self.target), \
+                patch.object(upgrade_checks, 'wanted', return_value=set()):
+            self.assertTrue(self.described(job_id))
+            self.assertEqual(self.resume(job_id), 'ok')
+        self.assertFalse(self.described(job_id))  # Running again: nothing to resume.
 
     def test_a_window_whose_timer_did_not_start_is_closed_by_the_rollback(self):
         import component_upgrade

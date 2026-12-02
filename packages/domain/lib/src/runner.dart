@@ -399,6 +399,7 @@ final class RunnerJob {
       interval = json['interval'] as int,
       sequence = json['sequence'] as int,
       cancelRequested = json['cancelRequested'] as bool,
+      resumable = json['resumable'] as bool? ?? false,
       events = List.unmodifiable(
         (json['events'] as List).map(
           (e) => RunnerEvent.fromJson(Map<String, dynamic>.from(e as Map)),
@@ -455,6 +456,10 @@ final class RunnerJob {
   final int interval;
   final int sequence;
   final bool cancelRequested;
+
+  /// Whether the runner would continue this job on `resume` (runner v106+):
+  /// its own rule, so a Retry the server refuses is never offered.
+  final bool resumable;
   final List<RunnerEvent> events;
   bool get terminal => runnerStatusTerminal(status);
   Map<String, Object?> toJson() => {
@@ -466,6 +471,7 @@ final class RunnerJob {
     'interval': interval,
     'sequence': sequence,
     'cancelRequested': cancelRequested,
+    'resumable': resumable,
     'events': events.map((e) => e.toJson()).toList(),
   };
   RunnerJob mergeEvents(RunnerJob? previous) {

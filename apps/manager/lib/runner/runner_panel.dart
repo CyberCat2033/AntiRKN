@@ -61,6 +61,7 @@ class RunnerPanel extends StatelessWidget {
           : null;
       final resumable =
           failed &&
+          RunnerController.resumable(job) &&
           const {
             'protocol_remove',
             'inbound_update',

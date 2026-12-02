@@ -355,6 +355,22 @@ void main() {
     );
   });
 
+  test('a failed install the server would not continue offers no Retry', () {
+    // A checked update, one that now needs checks or whose downloads are
+    // gone: the server reports it, the app keeps no copy of the rule.
+    final job = runnerJob(
+      'a' * 32,
+      kind: 'component_install',
+      status: 'failed',
+      resumable: false,
+    );
+    expect(RunnerController.resumable(job), isFalse);
+    setup();
+    runner.selected = job;
+    runner.prepareResume();
+    expect(runner.resumePlan, isNull);
+  });
+
   test(
     'a non-ok upgrade check stops an update without submitting an unchecked job',
     () async {
