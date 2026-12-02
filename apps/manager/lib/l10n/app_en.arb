@@ -1617,6 +1617,8 @@
   "uiBusySaving": "Saving…",
   "uiBusyDeleting": "Deleting…",
   "uiBusyCheckingUpdates": "Checking for updates…",
+  "startupLoading": "Loading",
+  "startupSyncing": "Syncing",
   "uiNeedsFirstConnect": "Connect to the server to confirm its key",
   "serverBusyRequest": "Contacting the server…",
   "serverBusyApplying": "Applying changes…",

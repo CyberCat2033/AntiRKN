@@ -7622,6 +7622,18 @@ abstract class AppLocalizations {
   /// **'Checking for updates…'**
   String get uiBusyCheckingUpdates;
 
+  /// No description provided for @startupLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading'**
+  String get startupLoading;
+
+  /// No description provided for @startupSyncing.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing'**
+  String get startupSyncing;
+
   /// No description provided for @uiNeedsFirstConnect.
   ///
   /// In en, this message translates to:

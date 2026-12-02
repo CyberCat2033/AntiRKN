@@ -368,8 +368,8 @@ void main() {
     expect(retry, findsNothing);
     final loading = find.byKey(const ValueKey('workspace-loading'));
     expect(loading, findsOneWidget);
-    expect(tester.widget(loading), isA<AppBrandLoader>());
-    expect(find.bySemanticsLabel('Loading data…'), findsOneWidget);
+    expect(tester.widget(loading), isA<AppBrandLoadingView>());
+    expect(find.bySemanticsLabel('Loading'), findsOneWidget);
     expect(opens, 2);
   });
 
