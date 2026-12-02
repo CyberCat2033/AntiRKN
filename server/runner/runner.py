@@ -54,6 +54,7 @@ discover_panel = _Lazy('panel_discovery', 'discover')
 connect_existing = _Lazy('panel_discovery', 'connect_existing')
 external_access = _Lazy('panel_discovery', 'external_access')
 ComponentInstaller = _Lazy('components', 'ComponentInstaller')
+ComponentPreparer = _Lazy('components', 'ComponentPreparer')
 ProtocolRemoval = _Lazy('protocol_remove', 'ProtocolRemoval')
 protocol_removal_plan = _Lazy('protocol_remove', 'plan')
 SshHardenJob = _Lazy('ssh_harden', 'SshHardenJob')
@@ -125,8 +126,9 @@ RETAIN_SECONDS = 30 * 86400
 RETAINED_KINDS = ('panel_install', 'component_install', 'panel_update', 'ssh_harden',
                   'component_upgrade_apply', 'egress_access', 'egress_apply', 'relay_apply')
 # Per-job work directories of installs and updates (prefix order matters:
-# 'panel-' would also match 'panel-update-').
-WORK_PREFIXES = (('panel-update-', 'panel_update'), ('component-', 'component_install'), ('panel-', 'panel_install'))
+# 'panel-' would also match 'panel-update-', 'component-' 'component-prepare-').
+WORK_PREFIXES = (('panel-update-', 'panel_update'), ('component-prepare-', 'component_prepare'),
+                 ('component-', 'component_install'), ('panel-', 'panel_install'))
 WORK_KINDS = tuple(kind for _, kind in WORK_PREFIXES)
 WORK_EXPIRED = 'expired'
 RESUME_SECONDS = 7 * 86400  # A failed install keeps its downloads for a resume this long.
@@ -343,7 +345,8 @@ def checks_allow_resume(store, request, required=None):
 
 
 RESUMABLE_KINDS = ('panel_install', 'panel_update', 'vless_apply', 'awg_apply', 'awg_external_edit',
-                   'tt_apply', 'tt_external_edit', 'tt_certificate', 'component_install', 'protocol_remove',
+                   'tt_apply', 'tt_external_edit', 'tt_certificate', 'component_install', 'component_prepare',
+                   'protocol_remove',
                    'inbound_update', 'inbound_remove', 'egress_access', 'relay_apply')
 
 
@@ -370,7 +373,7 @@ def slim_finished_job(directory, job_id):
     MB per AmneziaWG build, kept forever before)."""
     if not job_id or not isinstance(job_id, str):
         return
-    for prefix in ('component-', 'panel-'):
+    for prefix in ('component-prepare-', 'component-', 'panel-'):
         work = Path(directory) / (prefix + job_id)
         if not work.is_dir() or work.is_symlink():
             continue
@@ -401,6 +404,8 @@ def _left_no_effect(work, kind):
     """A failed job whose files serve only a resume: nothing of it is in effect."""
     if kind == 'component_install':
         return not (work / 'target.json').exists()
+    if kind == 'component_prepare':
+        return True  # It only fills its own directory and the release cache.
     if kind == 'panel_install':
         return not (work / 'ownership.json').exists()
     return not (work / 'switch-started').exists() and not (work / 'rollback-started').exists()
@@ -900,7 +905,7 @@ class Store:
         transaction."""
         request = json.loads(row['request'])
         code = 'cancelled' if cancel else 'failed'
-        if row['checkpoint'] > 0 and request['kind'] != 'diagnostic':
+        if row['checkpoint'] > 0 and request['kind'] not in ('diagnostic', 'component_prepare'):
             status = 'partially_applied'  # Earlier steps changed the server.
         elif request['kind'] in ('apt_update', 'apt_upgrade') and (self.directory / ('apt-' + row['id'] + '.started')).exists():
             # Its transient apt unit runs on (or ran) without the worker.
@@ -1276,8 +1281,8 @@ class Store:
                 # are of no further use. needs_attention keeps them.
                 cleanup_job_transients(self.directory, job_id)
             return 0.1
-        if req['kind'] == 'component_install':
-            installer = ComponentInstaller(self, req)
+        if req['kind'] in ('component_install', 'component_prepare'):
+            installer = (ComponentInstaller if req['kind'] == 'component_install' else ComponentPreparer)(self, req)
             try:
                 if row['cancel']:
                     status = installer.abort()
@@ -1291,18 +1296,21 @@ class Store:
             except (ComponentError, ComponentUpgradeError, PanelError, OSError, ValueError, KeyError, TypeError,
                     subprocess.SubprocessError) as error:
                 # A device-check refusal before the switch is its own code (upgrade_checks_*).
-                code = error.code if isinstance(error, (ComponentError, ComponentUpgradeError)) else 'component_partial'
+                code = (error.code if isinstance(error, (ComponentError, ComponentUpgradeError))
+                        else 'component_partial' if req['kind'] == 'component_install' else 'failed')
                 status = installer.abort()
                 if status == 'cancelled' and code != 'cancelled':
                     status = 'failed'
             self.finish(job_id, status, code, req['count'])
             if status == 'succeeded':
                 slim_finished_job(self.directory, job_id)
-                try:
-                    from components import prune_versions
-                    prune_versions(self, req['component'])
-                except Exception as error:
-                    sys.stderr.write(f'[runner] version sweep skipped: {type(error).__name__}\n')
+                if req['kind'] == 'component_install':
+                    try:
+                        from components import prune_versions, sweep_cache
+                        prune_versions(self, req['component'])
+                        sweep_cache(self)
+                    except Exception as error:
+                        sys.stderr.write(f'[runner] version sweep skipped: {type(error).__name__}\n')
             return 0.1
         if req['kind'] in ('panel_install', 'panel_update'):
             installer = (PanelUpdate if req['kind'] == 'panel_update' else PanelInstaller)(self, req)
@@ -1421,6 +1429,10 @@ def sweep_disk(store):
         from components import sweep_versions
         sweep_versions(store)
 
+    def prepared(store):
+        from components import sweep_cache
+        sweep_cache(store)
+
     def egress(store):
         from egress_access import settle
         now = time.time()
@@ -1436,7 +1448,7 @@ def sweep_disk(store):
         drop_closed_windows(store, time.time() - RESUME_SECONDS)
 
     for name, sweep in (('job directory', slim_finished_jobs), ('egress access', egress), ('component versions', versions),
-                        ('upgrade windows', windows), ('runner versions', lambda store: prune_runner_versions())):
+                        ('prepared components', prepared), ('upgrade windows', windows), ('runner versions', lambda store: prune_runner_versions())):
         try:
             sweep(store)
         except Exception as error:

@@ -67,6 +67,20 @@ class InstallRemote extends FakeRunnerTransport {
   /// What the job is when its submission is answered.
   String outcome = 'awaiting';
 
+  /// The `component_prepare` jobs submitted before the checks, and what
+  /// such a job is when its submission is answered.
+  final prepared = <RunnerRequest>[];
+  String prepareOutcome = 'succeeded';
+
+  RunnerJob prepareJob(String id, String status) => runnerJob(
+    id,
+    kind: 'component_prepare',
+    count: 3,
+    interval: 1,
+    status: status,
+    progress: status == 'succeeded' ? 3 : 1,
+  );
+
   /// Non-`ok` code or missing plan returned by `component_upgrade_check`.
   String? upgradeCheckCode;
   bool omitUpgradePlan = false;
@@ -98,6 +112,17 @@ class InstallRemote extends FakeRunnerTransport {
     String? sudoPassword,
   }) async {
     final action = request.json['action'] as String;
+    if (action == 'submit' && request.json['kind'] == 'component_prepare') {
+      log.add('component_prepare');
+      prepared.add(request);
+      job = prepareJob(request.id!, prepareOutcome);
+      return RunnerResponse.fromJson({
+        'version': 1,
+        'code': 'ok',
+        'alive': true,
+        'jobs': [job!.toJson()],
+      });
+    }
     if (action != 'status' && action != 'list') log.add(action);
     if (action == 'submit') {
       job = outcome == 'awaiting'
@@ -311,6 +336,7 @@ void main() {
     await runner.installComponent('trusttunnel');
     expect(log, isNot(contains('probe_begin')));
     expect(log, isNot(contains('component_upgrade_check')));
+    expect(log, isNot(contains('component_prepare')));
     expect(remote.submissions, 1);
     expect(payload, throwsA(anything)); // The payload is '' (pinned).
     expect(runner.upgradeCheckPhase, isNull);
@@ -320,6 +346,7 @@ void main() {
     setup(resources: const []);
     await runner.installComponent('trusttunnel');
     expect(log, isNot(contains('probe_begin')));
+    expect(log, isNot(contains('component_prepare')));
     expect(remote.submissions, 1);
     expect(runner.upgradeCheckPhase, isNull);
   });
@@ -418,4 +445,74 @@ void main() {
       expect(runner.componentRunnerPlan, isNull);
     },
   );
+
+  test('a checked update prepares its release before any lease', () async {
+    setup();
+    final choice = {'version': '1.2.0', 'archive': <String, Object?>{}};
+    await runner.installComponent('trusttunnel', choice: choice);
+    expect(runner.upgradeCheckPhase, 'committed');
+    // The download and build happen before the checks: the install then
+    // only copies the prepared programs within the leases' time.
+    expect(
+      log.indexOf('component_upgrade_check'),
+      lessThan(log.indexOf('component_prepare')),
+    );
+    expect(
+      log.indexOf('component_prepare'),
+      lessThan(log.indexOf('probe_begin')),
+    );
+    final request = remote.prepared.single.json;
+    expect(request['component'], 'trusttunnel');
+    expect(request['count'], 3);
+    expect(jsonDecode(request['payload'] as String), choice);
+    expect(remote.submissions, 1);
+  });
+
+  test('a release that was not prepared opens no checks', () async {
+    setup();
+    remote.prepareOutcome = 'failed';
+    await runner.installComponent('trusttunnel');
+    expect(log, isNot(contains('probe_begin')));
+    expect(remote.submissions, 0);
+    expect(runner.upgradeCheckPhase, isNull);
+    expect(runner.selected?.kind, 'component_prepare');
+    expect(runner.installing('trusttunnel'), isFalse);
+    // Retry continues the preparation on the server.
+    expect(RunnerController.resumable(runner.selected), isTrue);
+  });
+
+  test('the checks wait until the release is prepared', () async {
+    setup();
+    remote.prepareOutcome = 'running';
+    var done = false;
+    final update = runner
+        .installComponent('trusttunnel')
+        .whenComplete(() => done = true);
+    while (!log.contains('component_prepare')) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(done, isFalse);
+    expect(log, isNot(contains('probe_begin')));
+    expect(runner.installing('trusttunnel'), isTrue);
+    remote.job = remote.prepareJob(runner.selected!.id, 'succeeded');
+    await runner.pollActiveJob();
+    await update.timeout(const Duration(seconds: 5));
+    expect(runner.upgradeCheckPhase, 'committed');
+    expect(remote.submissions, 1);
+  });
+
+  test('a stopped preparation ends the update', () async {
+    setup();
+    remote.prepareOutcome = 'running';
+    final update = runner.installComponent('trusttunnel');
+    while (!log.contains('component_prepare')) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    remote.job = remote.prepareJob(runner.selected!.id, 'cancelled');
+    await runner.pollActiveJob();
+    await update.timeout(const Duration(seconds: 5));
+    expect(log, isNot(contains('probe_begin')));
+    expect(remote.submissions, 0);
+  });
 }

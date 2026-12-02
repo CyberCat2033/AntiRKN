@@ -140,6 +140,25 @@ final class RunnerRequest {
           }),
     'fingerprint': plan.fingerprint,
   });
+
+  /// Downloads, builds and checks the TrustTunnel or AmneziaWG release of
+  /// [choice] ('' = the pinned one) on the server without installing it.
+  /// A checked update runs it before the device's checks open, so the
+  /// install then fits their time ([RunnerRequest.componentInstall]).
+  factory RunnerRequest.componentPrepare(
+    String id,
+    String component, {
+    String choice = '',
+  }) => RunnerRequest.fromJson({
+    'version': 1,
+    'action': 'submit',
+    'id': id,
+    'kind': 'component_prepare',
+    'count': 3,
+    'interval': 1,
+    'component': component,
+    'payload': choice,
+  });
   factory RunnerRequest.realityScan(String id, String target, String sni) =>
       RunnerRequest.fromJson({
         'version': 1,
@@ -417,6 +436,7 @@ final class RunnerJob {
           'tt_external_edit',
           'tt_certificate',
           'component_install',
+          'component_prepare',
           'component_upgrade_apply',
           'protocol_remove',
           'server_reboot',

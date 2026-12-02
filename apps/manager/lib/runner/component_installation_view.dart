@@ -70,7 +70,7 @@ class ComponentInstallationView extends StatelessWidget {
           ),
         // A checked update shows its own outcome above; one the server
         // rolled back has nothing to resume (a new choice starts it again).
-        if (job?.kind == 'component_install' &&
+        if (RunnerController.componentKinds.contains(job?.kind) &&
             c.upgradeCheckPhase == null &&
             const {'failed', 'partially_applied'}.contains(job?.status))
           AppNotice(
@@ -133,13 +133,18 @@ SoftwareProgress? componentProgress(
   final job = c.selected;
   final kinds = panel
       ? const {'panel_install', 'panel_update'}
-      : const {'component_install', 'component_upgrade_apply'};
+      : const {
+          'component_install',
+          'component_prepare',
+          'component_upgrade_apply',
+        };
   if (job == null || job.terminal || !kinds.contains(job.kind)) return null;
   final code = job.events.lastOrNull?.code;
   return (
     step: job.cancelRequested
         ? l.runnerCancelRequested
-        : job.kind == 'component_install'
+        // A prepare job's steps are the first three of the install.
+        : RunnerController.componentKinds.contains(job.kind)
         ? componentActiveStepLabel(l, job.checkpoint)
         : code == null || const {'planned', 'running'}.contains(code)
         ? l.upgradeChecksUpgrading
@@ -150,7 +155,12 @@ SoftwareProgress? componentProgress(
         : null,
     stop: FilledButton.tonal(
       key: const ValueKey('component-cancel'),
-      onPressed: !c.busy && !c.actionPending && !job.cancelRequested
+      // The install of a checked update waits for its prepare job while
+      // the action is pending: that job is stopped here.
+      onPressed:
+          !c.busy &&
+              (!c.actionPending || job.kind == 'component_prepare') &&
+              !job.cancelRequested
           ? c.cancelJob
           : null,
       child: Text(l.softwareStop),
@@ -217,7 +227,7 @@ String? _cardOf(String? component) => component == 'xray' ? 'panel' : component;
 bool jobOnSoftwareCard(RunnerController c, RunnerJob job) =>
     job.kind == 'panel_install' ||
     job.kind == 'panel_update' ||
-    ((job.kind == 'component_install' ||
+    ((RunnerController.componentKinds.contains(job.kind) ||
             job.kind == 'component_upgrade_apply') &&
         softwareComponentKeys.any((k) => hostsComponentInstallation(c, k)));
 
@@ -229,6 +239,7 @@ bool hostsComponentInstallation(RunnerController c, String key) =>
     (_cardOf(c.activeComponent) == key &&
         const {
           'component_install',
+          'component_prepare',
           'component_upgrade',
           'component_upgrade_apply',
         }.contains(c.selected?.kind) &&

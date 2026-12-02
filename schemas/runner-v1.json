@@ -99,6 +99,7 @@
           "panel_install",
           "vless_apply",
           "component_install",
+          "component_prepare",
           "apt_update",
           "apt_upgrade",
           "inbound_update",
@@ -539,6 +540,16 @@
         "payload",
         "fingerprint"
       ],
+      "component_prepare": [
+        "version",
+        "action",
+        "id",
+        "kind",
+        "count",
+        "interval",
+        "component",
+        "payload"
+      ],
       "apt_update": [
         "version",
         "action",
@@ -712,6 +723,10 @@
       },
       "component_install": {
         "count": 6,
+        "interval": 1
+      },
+      "component_prepare": {
+        "count": 3,
         "interval": 1
       },
       "apt_update": {

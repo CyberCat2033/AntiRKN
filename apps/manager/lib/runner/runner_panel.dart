@@ -38,7 +38,8 @@ class RunnerPanel extends StatelessWidget {
       final event = job?.events.where((e) => e.code != 'succeeded').lastOrNull;
       // ComponentInstallationView owns an active install's step, progress
       // and cancel (UI-39).
-      final installationOwned = active && job.kind == 'component_install';
+      final installationOwned =
+          active && RunnerController.componentKinds.contains(job.kind);
       final showJob =
           job != null &&
           !installationOwned &&
@@ -255,7 +256,7 @@ class RunnerPanel extends StatelessWidget {
                   (k) => hostsComponentInstallation(c, k),
                 ) &&
                 (active || failed) &&
-                job.kind == 'component_install')
+                RunnerController.componentKinds.contains(job.kind))
               ComponentInstallationView(controller: c),
           ],
         ),

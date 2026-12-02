@@ -176,7 +176,7 @@ class RunnerController extends ChangeNotifier {
         : pending?.json['kind'];
     return component == 'panel'
         ? kind == 'panel_install'
-        : kind == 'component_install' && activeComponent == component;
+        : componentKinds.contains(kind) && activeComponent == component;
   }
 
   /// The install of [component] succeeded and its job is still the shown
@@ -1924,7 +1924,7 @@ class RunnerController extends ChangeNotifier {
     final job = selected;
     if (job == null || !job.terminal || _disposed) return;
     _dismiss(job);
-    if (job.kind == 'component_install') activeComponent = null;
+    if (componentKinds.contains(job.kind)) activeComponent = null;
     _notify();
     while ((busy || backgroundBusy) && !_disposed) {
       final idle = _idle;
@@ -1936,7 +1936,7 @@ class RunnerController extends ChangeNotifier {
       if (selected?.id != job.id || selected?.terminal != true) return;
       dismissedJobId = job.id;
       _dismissedAt = job.sequence;
-      if (job.kind == 'component_install') activeComponent = null;
+      if (componentKinds.contains(job.kind)) activeComponent = null;
       await _save();
     });
   }
@@ -2628,6 +2628,7 @@ class RunnerController extends ChangeNotifier {
         // client to the configuration the plan's fingerprint covers.
         componentPlan = null;
         componentRunnerPlan = null;
+        if (!await _prepareRelease(component)) return;
         await _checkedUpgrade(component, targets, (deviceCheck) async {
           await prepareComponent(component, choice: choice);
           if (componentPlan?.canApply != true) {
@@ -2640,6 +2641,72 @@ class RunnerController extends ChangeNotifier {
     }
     await applyComponent();
   }
+
+  /// How long [installComponent] waits for the server to prepare a release.
+  /// The job goes on without the app; a later update finds it prepared.
+  @visibleForTesting
+  Duration prepareWait = const Duration(minutes: 40);
+
+  /// Downloads, builds and checks the release of [component] on the server
+  /// (`component_prepare`) before the device's checks of an update open.
+  /// The checked install must switch within the checks' leases (about
+  /// 4–9 minutes), and an AmneziaWG build alone may take 20: it then only
+  /// copies the prepared programs. A release prepared earlier is ready at
+  /// once. True when the release is prepared; the job shows why not.
+  Future<bool> _prepareRelease(String component) async {
+    // A background poll in flight would make the submission a silent no-op.
+    while ((busy || backgroundBusy) && !_disposed) {
+      final idle = _idle;
+      if (idle == null) break;
+      await idle.future;
+    }
+    String? id;
+    await _run((remote, token) async {
+      final random = Random.secure();
+      final jobId = List.generate(
+        16,
+        (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+      ).join();
+      activeComponent = component;
+      pending = RunnerRequest.componentPrepare(
+        jobId,
+        component,
+        choice: componentChoice,
+      );
+      selected = null;
+      cursor = 0;
+      await _save();
+      token.check();
+      id = jobId;
+      await _submit(remote, token);
+    });
+    if (id == null || selected?.id != id) return false;
+    // The background poll reads the job; Stop cancels it on the server.
+    final done = Completer<void>();
+    void check() {
+      final job = selected;
+      if (_disposed || error != null || job?.id != id || job!.terminal) {
+        if (!done.isCompleted) done.complete();
+      }
+    }
+
+    addListener(check);
+    final limit = Timer(prepareWait, () {
+      if (!done.isCompleted) done.complete();
+    });
+    try {
+      check();
+      await done.future;
+    } finally {
+      limit.cancel();
+      removeListener(check);
+    }
+    return selected?.id == id && selected?.status == 'succeeded';
+  }
+
+  /// Job kinds of a TrustTunnel or AmneziaWG install: the install and the
+  /// preparation of its release before a checked update ([_prepareRelease]).
+  static const componentKinds = {'component_install', 'component_prepare'};
 
   /// Whether the server names connections to check (or failed to list them).
   static bool _checkedTargets(Map targets) =>
@@ -3009,6 +3076,7 @@ class RunnerController extends ChangeNotifier {
         'panel_install',
         'panel_update',
         'component_install',
+        'component_prepare',
         'protocol_remove',
         'inbound_update',
         'inbound_remove',

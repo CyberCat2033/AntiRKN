@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import tarfile
 import tempfile
+import time
 import unittest
 import signal
 import subprocess
@@ -537,3 +538,157 @@ class CheckedInstallTests(unittest.TestCase):
         window = json.loads((self.store.directory / ('upgrade-' + self.request['id']) / 'deadman.json').read_text())
         self.assertTrue(window['rolledBack'])
         self.assertFalse(component_upgrade.window_open(self.store.directory, self.request['id']))
+
+
+def prepare_request(component='amneziawg', job='c' * 32):
+    return dict(version=1, action='submit', kind='component_prepare', component=component, payload='',
+                id=job, count=3, interval=1)
+
+
+class PreparedReleaseTests(unittest.TestCase):
+    """component_prepare downloads and builds a release before the device's
+    checks of an update open; the checked component_install then takes it."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.store = Store(self.root)
+        self.addCleanup(self.store.close)
+        self.addCleanup(components.BUILD_PROCESSES.clear)
+        self.release = components.RELEASES['amneziawg']
+        self.plan = dict(state='update', supported=True, fingerprint='b' * 64)
+        p = patch('components.component_plan', side_effect=lambda *args: dict(self.plan))
+        p.start()
+        self.addCleanup(p.stop)
+        self.downloads = []
+
+    def fake_download(self):
+        """ComponentInstaller.download that only records the archive."""
+        return lambda installer, name, artifact: self.downloads.append(name)
+
+    @staticmethod
+    def fake_build(installer):
+        output = installer.directory / 'output'
+        output.mkdir(mode=0o700, exist_ok=True)
+        for name in components.names('amneziawg') + ('LICENSE',):
+            (output / name).write_bytes(name.encode())
+        return True
+
+    def job(self, job_id):
+        return self.store.request(dict(version=1, action='status', id=job_id, cursor=0))['jobs'][0]
+
+    def prepare(self, job='c' * 32):
+        self.store.request(prepare_request(job=job))
+        with patch.object(ComponentInstaller, 'download', self.fake_download()), \
+                patch.object(ComponentInstaller, 'build', PreparedReleaseTests.fake_build):
+            for _ in range(6):
+                self.store.tick()
+        return self.job(job)
+
+    def test_the_request_is_a_job_of_three_steps_without_a_plan_fingerprint(self):
+        self.assertEqual(validate_request(prepare_request())['kind'], 'component_prepare')
+        for delta in ({'count': 6}, {'fingerprint': 'a' * 64}, {'component': '../x'}):
+            with self.subTest(delta=delta), self.assertRaises(ValueError):
+                validate_request({**prepare_request(), **delta})
+
+    def test_a_prepared_release_is_built_once_and_kept_outside_the_job(self):
+        job = self.prepare()
+        self.assertEqual((job['status'], job['checkpoint']), ('succeeded', 3))
+        self.assertIn('component_built', [e['code'] for e in job['events']])
+        self.assertEqual(sorted(self.downloads), sorted(self.release['archives']))
+        files = components.cached_files(self.root, 'amneziawg', self.release)
+        self.assertEqual(sorted(files), sorted(components.names('amneziawg') + ('LICENSE',)))
+        # The job's own downloads and build tree do not stay.
+        self.assertFalse((self.root / ('component-prepare-' + 'c' * 32) / 'output').exists())
+        # Asked again: nothing to download or build.
+        self.downloads.clear()
+        again = self.prepare('d' * 32)
+        self.assertEqual((again['status'], again['checkpoint']), ('succeeded', 3))
+        self.assertEqual(self.downloads, [])
+
+    def test_a_current_or_foreign_installation_prepares_nothing(self):
+        for job, state, code in (('a' * 32, 'current', 'component_conflict'),
+                                 ('b' * 32, 'conflict', 'component_conflict'),
+                                 ('e' * 32, 'incompatible', 'component_incompatible')):
+            with self.subTest(state=state):
+                self.plan['state'] = state
+                result = self.prepare(job)
+                self.assertEqual(result['status'], 'failed')
+                self.assertEqual(result['events'][-1]['code'], code)
+        self.assertIsNone(components.cached_files(self.root, 'amneziawg', self.release))
+
+    def installer_at_step_one(self, job='f' * 32):
+        request = dict(version=1, action='submit', kind='component_install', component='amneziawg', payload='',
+                       id=job, count=6, interval=1, fingerprint='b' * 64)
+        insert_job_row(self.store, request, status='running', checkpoint=1)
+        installer = ComponentInstaller(self.store, request)
+        installer.directory.mkdir(mode=0o700)
+        (installer.directory / 'plan.json').write_text(json.dumps(dict(fingerprint='b' * 64)))
+        return installer
+
+    def test_the_install_takes_the_prepared_release_without_downloading_or_building(self):
+        self.prepare()
+        installer = self.installer_at_step_one()
+        self.downloads.clear()
+        with patch.object(ComponentInstaller, 'download', self.fake_download()):
+            self.assertTrue(installer.step(1))
+        self.assertEqual(self.downloads, [])
+        output = installer.directory / 'output'
+        self.assertEqual((output / 'amneziawg-go').read_bytes(), b'amneziawg-go')
+        with patch('subprocess.Popen') as popen, patch.object(ComponentInstaller, 'verify') as verify:
+            self.assertTrue(installer.step(2))
+        popen.assert_not_called()  # No Go build.
+        verify.assert_called_once_with(output)
+        self.assertEqual(self.job('f' * 32)['checkpoint'], 3)
+
+    def test_a_damaged_prepared_release_is_downloaded_and_built_again(self):
+        self.prepare()
+        entry = components.cache_entry(self.root, 'amneziawg', self.release)
+        (entry / 'awg').write_bytes(b'changed')
+        self.assertIsNone(components.cached_files(self.root, 'amneziawg', self.release))
+        installer = self.installer_at_step_one()
+        self.downloads.clear()
+        with patch.object(ComponentInstaller, 'download', self.fake_download()):
+            installer.step(1)
+        self.assertEqual(sorted(self.downloads), sorted(self.release['archives']))
+        self.assertFalse((installer.directory / '.build_prepared').exists())
+
+    def test_another_release_of_the_component_replaces_the_prepared_one(self):
+        old = self.root / 'component-cache' / 'amneziawg' / ('0' * 64)
+        old.mkdir(parents=True, mode=0o700)
+        self.prepare()
+        self.assertEqual([p.name for p in old.parent.iterdir()],
+                         [components.release_hash('amneziawg', self.release)])
+
+    def test_a_stopped_prepare_failed_and_resumes_its_own_downloads(self):
+        insert_job_row(self.store, prepare_request(), status='running', checkpoint=2, created=0)
+        with self.store.db:
+            self.store.settle_stopped(self.store.db.execute('SELECT * FROM jobs').fetchone(), cancel=False)
+        job = self.job('c' * 32)
+        self.assertEqual(job['status'], 'failed')  # Nothing on the server changed.
+        self.assertTrue(job['resumable'])
+
+    def test_the_sweep_drops_installed_old_and_orphaned_copies(self):
+        self.prepare()
+        entry = components.cache_entry(self.root, 'amneziawg', self.release)
+        orphan = entry.parent / ('.' + 'a' * 32)
+        orphan.mkdir()
+        with patch('components.installed', return_value=None):
+            components.sweep_cache(self.store)
+        self.assertTrue(entry.is_dir())
+        self.assertFalse(orphan.exists())
+        # Installed, but an open confirmation window may still roll it back.
+        window = self.root / ('upgrade-' + 'b' * 32)
+        window.mkdir()
+        (window / 'deadman.json').write_text(json.dumps(dict(confirmed=False, rolledBack=False)))
+        with patch('components.installed', return_value=dict(release=entry.name)):
+            components.sweep_cache(self.store)
+            self.assertTrue(entry.is_dir())
+            (window / 'deadman.json').write_text(json.dumps(dict(confirmed=True)))
+            components.sweep_cache(self.store)
+        self.assertFalse(entry.exists())
+        self.prepare('d' * 32)
+        with patch('components.installed', return_value=None):
+            components.sweep_cache(self.store, now=time.time() + components.CACHE_SECONDS + 1)
+        self.assertFalse(entry.exists())

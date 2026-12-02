@@ -147,7 +147,7 @@ class SoftwareOverview extends StatelessWidget {
       // choice, a note instead.
       final applyAction = !detected || (canUpdate && !inDocker) || xrayUpdate;
       final installingThis =
-          (c.selected?.kind == 'component_install' ||
+          (RunnerController.componentKinds.contains(c.selected?.kind) ||
               c.selected?.kind == 'component_upgrade' ||
               c.selected?.kind == 'component_upgrade_apply') &&
           c.selected?.terminal == false &&
