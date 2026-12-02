@@ -136,6 +136,49 @@ void main() {
       expect(VpnWorkspace.decode(jsonEncode(legacy)).awgInterfaces, isEmpty);
     },
   );
+  testWidgets('a new AWG interface starts with the first public IPv4', (
+    tester,
+  ) async {
+    final network = NetworkController(reader: SampleInventoryReader());
+    addTearDown(network.dispose);
+    Future<TextEditingController> open(bool existing) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          theme: AppTheme.create(Brightness.light),
+          home: Scaffold(
+            body: AwgForm(
+              key: UniqueKey(),
+              serverId: 'sample-vps',
+              spec: {...spec(), 'endpoint': ''},
+              network: network,
+              motion: MotionPreference.off,
+              existing: existing,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      return tester
+          .widget<TextField>(find.byKey(const ValueKey('awg-endpoint')))
+          .controller!;
+    }
+
+    // The inventory may arrive after the form opened.
+    final endpoint = await open(false);
+    expect(endpoint.text, '');
+    await tester.runAsync(network.load);
+    await tester.pump();
+    expect(endpoint.text, '93.184.215.14');
+    // An owner's edit is kept when the inventory refreshes.
+    await tester.enterText(find.byKey(const ValueKey('awg-endpoint')), '');
+    network.accept(network.inventory!);
+    await tester.pump();
+    expect(endpoint.text, '');
+    expect((await open(false)).text, '93.184.215.14');
+    expect((await open(true)).text, '');
+  });
   for (final locale in ['ru', 'en']) {
     testWidgets('AWG form manual endpoint and linked ports $locale width 390', (
       tester,

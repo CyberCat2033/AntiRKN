@@ -242,8 +242,28 @@ class _AwgFormState extends State<AwgForm> {
   };
   bool invalid = false;
   late bool automaticPort = spec['port'] == spec['externalPort'];
+
+  /// A new interface starts with the server's first public IPv4, also when
+  /// the inventory arrives after the form opened, until the owner edits it.
+  bool endpointEdited = false;
+  @override
+  void initState() {
+    super.initState();
+    if (widget.existing) return;
+    suggestEndpoint();
+    widget.network.addListener(suggestEndpoint);
+  }
+
+  void suggestEndpoint() {
+    final endpoint = fields['endpoint']!;
+    if (endpointEdited || endpoint.text.trim().isNotEmpty) return;
+    final host = widget.network.publicIpv4(widget.serverId);
+    if (host != null) endpoint.text = host;
+  }
+
   @override
   void dispose() {
+    widget.network.removeListener(suggestEndpoint);
     for (final f in fields.values) {
       f.dispose();
     }
@@ -288,7 +308,7 @@ class _AwgFormState extends State<AwgForm> {
                 controller: fields['endpoint']!,
                 motion: widget.motion,
                 role: AddressRole.endpoint,
-                onChanged: (_) => setState(() {}),
+                onChanged: (_) => setState(() => endpointEdited = true),
               ),
               field('port', l.awgPort, number: true),
             ],

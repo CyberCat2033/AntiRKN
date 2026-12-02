@@ -51,6 +51,14 @@ class NetworkController extends ChangeNotifier {
   List<AddressChoice> choices(AddressRole role) =>
       inventory == null ? [] : policy.choices(inventory!, role, now: clock());
 
+  /// The first ready public IPv4 of [serverId] that clients can connect to.
+  String? publicIpv4(String serverId) => inventory?.serverId != serverId
+      ? null
+      : choices(AddressRole.endpoint)
+            .where((c) => c.enabled && c.address.family == IpFamily.ipv4)
+            .firstOrNull
+            ?.host;
+
   SelectionIssue? selectionIssue(AddressRole role) {
     final choice = selected(role);
     if (choice == null) return null;
