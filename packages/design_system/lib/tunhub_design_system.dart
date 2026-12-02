@@ -4927,12 +4927,17 @@ class AppListDetail extends StatefulWidget {
     required this.detail,
     required this.motion,
     this.resizeLabel,
+    this.onClose,
     super.key,
   });
   final Widget list;
 
   /// The open item; null: none, the list alone.
   final Widget? detail;
+
+  /// Closes the open item. Given, Back (gesture, key or mouse button)
+  /// closes the item first while its page is shown, before leaving it.
+  final VoidCallback? onClose;
   final MotionPreference motion;
 
   /// Names the handle between the panes for screen readers and its
@@ -4998,7 +5003,7 @@ class _AppListDetailState extends State<AppListDetail> {
       // From the width as it is now: several moves can come in one frame.
       void resize(double by) =>
           setState(() => _listWidth = _clamp(current() + by, width));
-      return ClipRect(
+      final panes = ClipRect(
         child: Stack(
           children: [
             AnimatedPositionedDirectional(
@@ -5090,6 +5095,17 @@ class _AppListDetailState extends State<AppListDetail> {
             ),
           ],
         ),
+      );
+      final close = widget.onClose;
+      // Always in the tree, so that the panes keep their state; a hidden
+      // page leaves Back to the shown one.
+      final closes = open && close != null && AppPageVisibility.of(context);
+      return PopScope(
+        canPop: !closes,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && closes) close();
+        },
+        child: panes,
       );
     },
   );

@@ -188,6 +188,32 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('on a wide window Back closes the card beside the list before '
+      'leaving the page', (tester) async {
+    await open(tester, width: 1400);
+    final row = find.byKey(ValueKey('client-${f.alice}'));
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    // Back (Android gesture or key, the mouse button) closes the card first.
+    expect(await navigator.maybePop(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfileShareSheet), findsNothing);
+    expect(tester.getSize(row).width, greaterThan(1200));
+
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfileShareSheet), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfileShareSheet), findsNothing);
+
+    // With the card closed, Back is no longer held by the page.
+    expect(
+      ModalRoute.of(tester.element(row))!.popDisposition,
+      RoutePopDisposition.bubble,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('with motion on, the card sits at the top of its pane and the '
       'handle resizes the panes', (tester) async {
     await open(tester, width: 1400, motion: MotionPreference.system);

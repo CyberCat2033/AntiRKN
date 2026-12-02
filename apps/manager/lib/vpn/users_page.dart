@@ -1072,6 +1072,7 @@ class _UsersPageState extends State<UsersPage> {
       resizeLabel: l.uiResizePanes,
       list: page,
       detail: _pane(c),
+      onClose: () => setState(() => _opened = null),
     );
   }
 }
