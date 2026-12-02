@@ -236,10 +236,28 @@ class Fixture:
     def row(self, remark):
         return next(r for r in self.rows() if r['remark'] == remark)
 
-    def configure(self, template, remove=None, add=None, last=False):
+    def configure(self, template, inbound_id, remove=None, add=None, last=False):
         return self.vm("import relay_inbound as r;p=json.load(sys.stdin)\n"
-                       "print(json.dumps(r.configure(p['t'],p['remove'],p['add'],p['last'])))",
-                       dict(t=template, remove=remove, add=add, last=last))
+                       "print(json.dumps(r.configure(p['t'],r.key_for(p['panel'],p['id']),p['remove'],p['add'],p['last'])))",
+                       dict(t=template, panel=PANEL_ID, id=inbound_id, remove=remove, add=add, last=last))
+
+    def panel_rules(self, body, data=None):
+        """Edit the panel's routing rules as its owner would, then restart Xray."""
+        changed = self.api("from client_egress import read_template\nfrom panel_api import restart_xray\nfrom vless import canonical\n"
+                           "p=json.load(sys.stdin);t,u=read_template(api);rules=t['routing']['rules']\n" + body +
+                           "\napi.call('/panel/api/xray/update',dict(xraySetting=canonical(t),outboundTestUrl=u),form=True)\n"
+                           "o=read_template(api)[0];restart_xray(api)\n"
+                           "print(json.dumps([[a,b] for a,b in zip(t['routing']['rules'],o['routing']['rules']) if a!=b]"
+                           " if o!=t else None))", data)
+        if changed is not None:
+            print('    panel normalized the rules: %s' % json.dumps(changed), flush=True)
+
+    def foreign_uuid(self, remark, email):
+        return self.api("from observed_inbounds import object_field\np=json.load(sys.stdin)\n"
+                        "row=next(r for r in api.call('/panel/api/inbounds/list') if r['remark']==p['remark'])\n"
+                        "row=api.call('/panel/api/inbounds/get/%d'%row['id'])\n"
+                        "print(json.dumps(next(c['id'] for c in object_field(row['settings'])['clients'] if c.get('email')==p['email'])))",
+                        dict(remark=remark, email=email))
 
     def job(self, action, kind, payload, key):
         planned = self.rpc(dict(version=1, action=action, payload=json.dumps(payload)))
@@ -343,13 +361,16 @@ def exit_is(fx, uri, expected, label, attempts=3):
     check(seen == want, label)
 
 
-def relay_objects(template, tags):
-    """Our outbound once and exactly our rules, each right before the egress rule (or last)."""
-    from_tag = lambda tag: dict(type='field', inboundTag=[tag], outboundTag='antirkn-relay-direct')
+def relay_objects(template, pairs):
+    """Our outbound once and exactly our rules, each right before the egress
+    rule (or last). ``pairs``: (tag, inbound id); a rule admits only the
+    inbound's service client."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'server/runner'))
+    import relay_inbound
     outbounds = [x for x in template['outbounds'] if x.get('tag') == 'antirkn-relay-direct']
     rules = template['routing']['rules']
     ours = [x for x in rules if x.get('outboundTag') == 'antirkn-relay-direct']
-    return outbounds, ours, [from_tag(t) for t in tags]
+    return outbounds, ours, [relay_inbound.rule(t, relay_inbound.key_for(PANEL_ID, i)) for t, i in pairs]
 
 
 def same_rules(ours, wanted):
@@ -393,7 +414,8 @@ def setup(fx, bundle):
     plan = json.loads(python(bundle['panel_inspector'], json.dumps(dict(port=2053)).encode()).stdout)['panelPlan']
     panel_dir = '/var/lib/antirkn-runner/panel-' + PANEL_ID
     remote('mkdir -m 700 -p ' + panel_dir)
-    upload(lib.fixture('panel'), panel_dir + '/release.tar.gz')
+    upload(lib.fixture('panel'), panel_dir + '/release.tar.gz', mode='600')
+    upload(lib.fixture('panel-core'), panel_dir + '/core.zip', mode='600')
     job = fx.rpc.run_job(dict(version=1, action='submit', id=PANEL_ID, kind='panel_install', count=6, interval=1,
                               port=2053, fingerprint=plan['fingerprint']), timeout=600)
     check(job['status'] == 'succeeded', 'panel_installed')
@@ -439,8 +461,8 @@ def scenario(fx, exit_node):
     status, job = fx.relay(R['id'], True)
     check(status == 'succeeded', 'relay_enabled_internal')
     T2 = fx.template()
-    check(T2 == fx.configure(T1, add=R['tag']), 'template_readback_equals_expected')
-    outbounds, ours, wanted = relay_objects(T2, [R['tag']])
+    check(T2 == fx.configure(T1, R['id'], add=R['tag']), 'template_readback_equals_expected')
+    outbounds, ours, wanted = relay_objects(T2, [(R['tag'], R['id'])])
     check(outbounds == [dict(tag='antirkn-relay-direct', protocol='freedom', settings={})], 'relay_outbound_exact_once')
     check(ours == wanted, 'relay_rule_exact')
     check(T2['routing']['rules'].index(wanted[0]) + 1 == egress_index(T2), 'relay_rule_right_before_egress_rule')
@@ -467,10 +489,12 @@ def scenario(fx, exit_node):
     status, _ = fx.relay(O['id'], True)
     check(status == 'succeeded', 'relay_enabled_observed')
     T3 = fx.template()
-    check(T3 == fx.configure(T2, add=O['tag']), 'observed_template_readback_equals_expected')
+    check(T3 == fx.configure(T2, O['id'], add=O['tag']), 'observed_template_readback_equals_expected')
     code, uri_o = fx.link(O['id'], O['port'])
     check(code == 'ok', 'observed_relay_link_issued')
     exit_is(fx, uri_o, DIRECT, 'observed_relay_traffic_exits_directly')
+    foreign_uri = fx.user_link(O['remark'], fx.foreign_uuid(O['remark'], 'foreign-fixture'), O['port'])
+    exit_is(fx, foreign_uri, VIA_EXIT, 'foreign_client_of_relay_inbound_via_exit')
 
     # 5. Guards while relay is on.
     resources = specs()
@@ -493,7 +517,7 @@ def scenario(fx, exit_node):
     T4 = fx.template()
     check(not any(x.get('tag', '').startswith('antirkn-client-egress') for x in T4['outbounds'] + T4.get('inbounds', [])),
           'egress_objects_removed')
-    check(relay_objects(T4, [R['tag'], O['tag']])[1] == relay_objects(T3, [R['tag'], O['tag']])[2], 'relay_rules_survive_egress_disable')
+    check(relay_objects(T4, [])[1] == relay_objects(T3, [(R['tag'], R['id']), (O['tag'], O['id'])])[2], 'relay_rules_survive_egress_disable')
     check(fx.rpc(dict(version=1, action='protocol_remove_plan', protocol='vless')).get('code') == 'relay_disable_first',
           'guard_remove_panel_relay')
     exit_is(fx, uri_r, DIRECT, 'relay_direct_without_egress')
@@ -503,8 +527,8 @@ def scenario(fx, exit_node):
     T5 = fx.template()
     index = egress_index(T5)
     rules = T5['routing']['rules']
-    check(index is not None and rules.index(relay_objects(T5, [R['tag']])[2][0]) < index
-          and rules.index(relay_objects(T5, [O['tag']])[2][0]) < index, 'relay_rules_before_egress_after_reenable')
+    check(index is not None and rules.index(relay_objects(T5, [(R['tag'], R['id'])])[2][0]) < index
+          and rules.index(relay_objects(T5, [(O['tag'], O['id'])])[2][0]) < index, 'relay_rules_before_egress_after_reenable')
     exit_is(fx, uri_r, DIRECT, 'relay_direct_after_egress_reenable')
     exit_is(fx, uri_o, DIRECT, 'observed_direct_after_egress_reenable')
     exit_is(fx, client_uri, VIA_EXIT, 'catalogue_via_exit_after_reenable')
@@ -514,7 +538,7 @@ def scenario(fx, exit_node):
     check(vless_apply(fx, specs(relay_port=2446)) == 'succeeded', 'relay_inbound_port_edited')
     R2 = fx.row(R['remark'])
     check(R2['tag'] != R['tag'], 'panel_recomputed_tag')
-    check(relay_objects(fx.template(), [])[1] == relay_objects(T5, [R2['tag'], O['tag']])[2], 'panel_rewrote_relay_rule_tag')
+    check(relay_objects(fx.template(), [])[1] == relay_objects(T5, [(R2['tag'], R['id']), (O['tag'], O['id'])])[2], 'panel_rewrote_relay_rule_tag')
     state = {e['inboundId']: (e['tag'], e['stale']) for e in fx.relay_state()['relay']['inbounds']}
     check(state == {R['id']: (R2['tag'], False), O['id']: (O['tag'], False)}, 'relay_state_not_stale_when_panel_follows')
     code, uri_r2 = fx.link(R['id'], 2446)
@@ -522,7 +546,7 @@ def scenario(fx, exit_node):
     exit_is(fx, uri_r2, DIRECT, 'retagged_relay_still_direct')
     status, _ = fx.relay(R['id'], True)
     check(status == 'succeeded', 'reapply_after_panel_retag_succeeds')
-    _, ours, wanted = relay_objects(fx.template(), [R2['tag'], O['tag']])
+    _, ours, wanted = relay_objects(fx.template(), [(R2['tag'], R['id']), (O['tag'], O['id'])])
     check(same_rules(ours, wanted), 'reapply_keeps_exact_rules')
 
     # A panel that does not follow the tag in routing (simulated: our rule
@@ -544,7 +568,7 @@ def scenario(fx, exit_node):
     stale = {e['inboundId']: e['stale'] for e in fx.relay_state()['relay']['inbounds']}
     check(stale == {R['id']: False, O['id']: False}, 'relay_state_fresh_after_repair')
     T6 = fx.template()
-    _, ours, wanted = relay_objects(T6, [R3['tag'], O['tag']])
+    _, ours, wanted = relay_objects(T6, [(R3['tag'], R['id']), (O['tag'], O['id'])])
     check(same_rules(ours, wanted), 'old_tag_rule_replaced')
     exit_is(fx, uri_r3, DIRECT, 'repaired_relay_exits_directly')
     R2, uri_r2 = R3, uri_r3
@@ -553,7 +577,7 @@ def scenario(fx, exit_node):
     status, _ = fx.relay(O['id'], False)
     check(status == 'succeeded', 'relay_disabled_observed')
     T7 = fx.template()
-    check(T7 == fx.configure(T6, remove=O['tag']), 'observed_rule_removed_exactly')
+    check(T7 == fx.configure(T6, O['id'], remove=O['tag']), 'observed_rule_removed_exactly')
     check(relay_objects(T7, [])[0] != [], 'outbound_kept_for_remaining_relay')
     check(not [e for e in fx.row(OBSERVED_REMARK)['emails'] if e.startswith('ar_relay_')]
           and 'foreign-fixture' in fx.row(OBSERVED_REMARK)['emails'], 'observed_service_client_revoked_foreign_kept')
@@ -563,7 +587,7 @@ def scenario(fx, exit_node):
     status, _ = fx.relay(R['id'], False)
     check(status == 'succeeded', 'relay_disabled_internal')
     T8 = fx.template()
-    check(T8 == fx.configure(T7, remove=R2['tag'], last=True), 'relay_objects_removed_exactly')
+    check(T8 == fx.configure(T7, R['id'], remove=R2['tag'], last=True), 'relay_objects_removed_exactly')
     check(relay_objects(T8, [])[:2] == ([], []), 'no_relay_objects_left')
     check(fx.relay_state()['relay']['inbounds'] == [], 'relay_state_empty')
     check(fx.link(R['id'], 2448)[0] == 'relay_missing', 'relay_link_refused_after_disable')
@@ -578,6 +602,33 @@ def scenario(fx, exit_node):
     status, _ = fx.egress(None)
     check(status == 'succeeded', 'egress_disabled')
     check(fx.template() == T0, 'original_panel_template_restored')
+
+    # Direct rules of the panel's owner: the exit goes ahead of them, its
+    # check reports one added later, applying again moves ahead of it.
+    catch_all = dict(type='field', network='tcp,udp', outboundTag='direct')
+    fx.panel_rules("rules.insert(1,p)", catch_all)
+    T9 = fx.template()
+    exit_is(fx, client_uri, DIRECT, 'owner_direct_rule_without_egress')
+    status, _ = fx.egress(exit_node.link)
+    check(status == 'succeeded', 'egress_enabled_over_owner_direct_rule')
+    exit_is(fx, client_uri, VIA_EXIT, 'owner_direct_rule_does_not_bypass_exit')
+    check(fx.rpc(dict(version=1, action='egress_check', id=PANEL_ID)).get('code') == 'ok', 'egress_check_ok_over_owner_rule')
+    # 3x-ui keeps its API rule first: the earliest place is second.
+    fx.panel_rules("rules.insert(1,p)", dict(catch_all, network='tcp'))
+    check(fx.rpc(dict(version=1, action='egress_check', id=PANEL_ID)).get('code') == 'egress_conflict',
+          'egress_check_reports_later_direct_rule')
+    status, _ = fx.egress(exit_node.link)
+    check(status == 'succeeded', 'egress_reapplied_over_later_direct_rule')
+    exit_is(fx, client_uri, VIA_EXIT, 'reapplied_exit_ahead_of_later_rule')
+    check(fx.rpc(dict(version=1, action='egress_check', id=PANEL_ID)).get('code') == 'ok', 'egress_check_ok_after_reapply')
+    status, _ = fx.egress(None)
+    check(status == 'succeeded', 'egress_disabled_again')
+    T10 = fx.template()
+    rules = T10['routing']['rules']
+    check(rules[1] == dict(catch_all, network='tcp') and rules[:1] + rules[2:] == T9['routing']['rules'],
+          'owner_rules_restored_in_order')
+    fx.panel_rules("del rules[1:3]", {})
+    check(fx.template() == T0, 'owner_rules_removed')
     check(fx.rpc(dict(version=1, action='protocol_remove_plan', protocol='vless')).get('code') == 'ok', 'panel_removal_allowed_again')
 
 
@@ -585,6 +636,7 @@ def main():
     bundle = lib.current_bundle()
     lib.ensure_image()
     lib.fixture('panel')
+    lib.fixture('panel-core')
     run_dir = lib.RUNS / ('relay-' + datetime.datetime.now().strftime('%Y%m%d-%H%M%S'))
     run_dir.mkdir(mode=0o700, parents=True)
     vm = lib.Vm()
