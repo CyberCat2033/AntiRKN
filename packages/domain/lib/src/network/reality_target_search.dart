@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import '../core_probe.dart';
 import '../ssh.dart';
 import 'ip_address.dart';
 import 'ip_diagnostics.dart';
@@ -130,6 +131,10 @@ final class RealityMihomoCheck {
     required this.at,
     this.networkIdentity = '',
     this.duration,
+    this.step,
+    this.failure = '',
+    this.port,
+    this.formPort,
   });
   final RealityMihomoStatus status;
   final String code, networkIdentity;
@@ -138,18 +143,35 @@ final class RealityMihomoCheck {
   /// How long the traffic part took; null when unknown.
   final Duration? duration;
 
+  /// Where an unsuccessful check stopped, and the core's failure kind there
+  /// ('' = none); diagnostics for the owner.
+  final ConnectionCheckStep? step;
+  final String failure;
+
+  /// Port of the temporary inbound, and the port of the inbound being
+  /// edited that was asked for; they differ when the server had that port
+  /// taken. Null when unknown.
+  final int? port, formPort;
+
   Map<String, Object?> toJson() => {
     'status': status.name,
     'code': code,
     'network': networkIdentity,
     'at': at.toUtc().toIso8601String(),
     if (duration != null) 'ms': duration!.inMilliseconds,
+    if (step != null) 'step': step!.name,
+    if (failure.isNotEmpty) 'failure': failure,
+    if (port != null) 'port': port,
+    if (formPort != null) 'formPort': formPort,
   };
 
   factory RealityMihomoCheck.fromJson(Object? json) {
     final at = json is Map ? DateTime.tryParse('${json['at']}') : null;
     final status = json is Map
         ? RealityMihomoStatus.values.asNameMap()[json['status']]
+        : null;
+    final step = json is Map
+        ? ConnectionCheckStep.values.asNameMap()[json['step']]
         : null;
     if (json is! Map ||
         status == null ||
@@ -160,7 +182,15 @@ final class RealityMihomoCheck {
         json['ms'] != null &&
             (json['ms'] is! int ||
                 (json['ms'] as int) < 0 ||
-                (json['ms'] as int) > 600000)) {
+                (json['ms'] as int) > 600000) ||
+        json['step'] != null && step == null ||
+        json['failure'] != null &&
+            (json['failure'] is! String ||
+                !RegExp(
+                  r'^[a-z_]{1,40}$',
+                ).hasMatch(json['failure'] as String)) ||
+        !_optionalPort(json['port']) ||
+        !_optionalPort(json['formPort'])) {
       throw const FormatException('search_checkpoint');
     }
     return RealityMihomoCheck(
@@ -171,9 +201,16 @@ final class RealityMihomoCheck {
       code: json['code'] as String,
       at: at,
       networkIdentity: json['network'] as String,
+      step: step,
+      failure: json['failure'] as String? ?? '',
+      port: json['port'] as int?,
+      formPort: json['formPort'] as int?,
     );
   }
 }
+
+bool _optionalPort(Object? value) =>
+    value == null || value is int && value >= 1 && value <= 65535;
 
 /// One check of an IP + SNI pair made by the managed server itself. It is
 /// not a scan: only chosen finalists are checked, one request each.

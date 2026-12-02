@@ -6695,8 +6695,44 @@ abstract class AppLocalizations {
   /// No description provided for @connectionEndpointUnreachable.
   ///
   /// In en, this message translates to:
-  /// **'The server address does not answer from this network, it is likely blocked by the provider. The settings are fine: move the protocol to another server address.'**
+  /// **'The server address does not answer from this network right now. If other sites open, the provider may be limiting access to this address, sometimes only for a while. Try again later or from another network; if it lasts, move the protocol to another server address.'**
   String get connectionEndpointUnreachable;
+
+  /// No description provided for @connectionStepControls.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped at the control destinations: this network does not reach them directly.'**
+  String get connectionStepControls;
+
+  /// No description provided for @connectionStepEndpoint.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped at the server address: the device did not reach the server port.'**
+  String get connectionStepEndpoint;
+
+  /// No description provided for @connectionStepHandshake.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped at the handshake with the server (REALITY, TLS or VLESS).'**
+  String get connectionStepHandshake;
+
+  /// No description provided for @connectionStepTransfer.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped at the 100 KB transfer: the connection opened and was cut.'**
+  String get connectionStepTransfer;
+
+  /// No description provided for @connectionStepUdp.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped at UDP: TCP works, UDP does not go through.'**
+  String get connectionStepUdp;
+
+  /// No description provided for @connectionRetrySoon.
+  ///
+  /// In en, this message translates to:
+  /// **'The server may still be starting the connection: it is checked once more in about 20 s.'**
+  String get connectionRetrySoon;
 
   /// No description provided for @connectionCancelled.
   ///
@@ -9739,6 +9775,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'100 KB went through; the check took {seconds} s'**
   String realityConnectWorksTime(String seconds);
+
+  /// No description provided for @realityConnectOtherPort.
+  ///
+  /// In en, this message translates to:
+  /// **'Checked on port {port}: port {formPort} is taken on the server. A provider or a hosting firewall may let these ports through differently.'**
+  String realityConnectOtherPort(int port, int formPort);
+
+  /// No description provided for @realityConnectFormPort.
+  ///
+  /// In en, this message translates to:
+  /// **'Checked on port {port}, the port of this inbound.'**
+  String realityConnectFormPort(int port);
 
   /// No description provided for @realityConnectSnackWorks.
   ///

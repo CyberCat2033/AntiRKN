@@ -3813,7 +3813,31 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get connectionEndpointUnreachable =>
-      'Адрес сервера не отвечает из этой сети, похоже, его блокирует провайдер. Настройки в порядке: перенесите протокол на другой адрес сервера.';
+      'Адрес сервера сейчас не отвечает из этой сети. Если остальные сайты открываются, провайдер может ограничивать доступ к этому адресу, иногда на время. Повторите позже или из другой сети; если не проходит, перенесите протокол на другой адрес сервера.';
+
+  @override
+  String get connectionStepControls =>
+      'Остановилось на контрольных адресах: эта сеть не открывает их напрямую.';
+
+  @override
+  String get connectionStepEndpoint =>
+      'Остановилось на адресе сервера: устройство не достучалось до порта сервера.';
+
+  @override
+  String get connectionStepHandshake =>
+      'Остановилось на рукопожатии с сервером (REALITY, TLS или VLESS).';
+
+  @override
+  String get connectionStepTransfer =>
+      'Остановилось на скачивании 100 КБ: соединение открылось и оборвалось.';
+
+  @override
+  String get connectionStepUdp =>
+      'Остановилось на UDP: TCP работает, UDP не проходит.';
+
+  @override
+  String get connectionRetrySoon =>
+      'Сервер может ещё запускать подключение: проверим ещё раз примерно через 20 с.';
 
   @override
   String get connectionCancelled => 'Проверка остановлена';
@@ -5657,6 +5681,16 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String realityConnectWorksTime(String seconds) {
     return '100 КБ прошли, проверка заняла $seconds с';
+  }
+
+  @override
+  String realityConnectOtherPort(int port, int formPort) {
+    return 'Проверка шла на порту $port: порт $formPort на сервере занят. Провайдер или фаервол хостера могут пропускать эти порты по-разному.';
+  }
+
+  @override
+  String realityConnectFormPort(int port) {
+    return 'Проверка шла на порту $port, как у этого inbound.';
   }
 
   @override

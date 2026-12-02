@@ -3804,7 +3804,31 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get connectionEndpointUnreachable =>
-      'The server address does not answer from this network, it is likely blocked by the provider. The settings are fine: move the protocol to another server address.';
+      'The server address does not answer from this network right now. If other sites open, the provider may be limiting access to this address, sometimes only for a while. Try again later or from another network; if it lasts, move the protocol to another server address.';
+
+  @override
+  String get connectionStepControls =>
+      'Stopped at the control destinations: this network does not reach them directly.';
+
+  @override
+  String get connectionStepEndpoint =>
+      'Stopped at the server address: the device did not reach the server port.';
+
+  @override
+  String get connectionStepHandshake =>
+      'Stopped at the handshake with the server (REALITY, TLS or VLESS).';
+
+  @override
+  String get connectionStepTransfer =>
+      'Stopped at the 100 KB transfer: the connection opened and was cut.';
+
+  @override
+  String get connectionStepUdp =>
+      'Stopped at UDP: TCP works, UDP does not go through.';
+
+  @override
+  String get connectionRetrySoon =>
+      'The server may still be starting the connection: it is checked once more in about 20 s.';
 
   @override
   String get connectionCancelled => 'Check stopped';
@@ -5639,6 +5663,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String realityConnectWorksTime(String seconds) {
     return '100 KB went through; the check took $seconds s';
+  }
+
+  @override
+  String realityConnectOtherPort(int port, int formPort) {
+    return 'Checked on port $port: port $formPort is taken on the server. A provider or a hosting firewall may let these ports through differently.';
+  }
+
+  @override
+  String realityConnectFormPort(int port) {
+    return 'Checked on port $port, the port of this inbound.';
   }
 
   @override

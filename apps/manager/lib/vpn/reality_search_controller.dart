@@ -44,6 +44,10 @@ Duration realitySearchEstimate(int addresses, RealityTargetSearch search) {
   return Duration(milliseconds: ms.round());
 }
 
+/// [value] when it is a TCP port, else null: a saved result must load again.
+int? _port(int? value) =>
+    value != null && value >= 1 && value <= 65535 ? value : null;
+
 /// One search per server, alive while its VLESS panel is. Its checkpoint and
 /// result stay on this device (settings store), never in sync.
 class RealitySearchController extends ChangeNotifier {
@@ -68,10 +72,13 @@ class RealitySearchController extends ChangeNotifier {
 
   /// Traffic from this device through a temporary inbound with the chosen
   /// Target and SNI (FR-SNI, level 4); null without a server connection.
+  /// [port] is the port of the inbound being edited (null = any); the
+  /// traffic stage reports the port the temporary inbound got.
   final Future<ConnectionCheck> Function(
     RealityTargetChoice choice,
     CancellationToken cancellation,
-    void Function(int stage) onStage,
+    void Function(int stage, [int? port]) onStage,
+    int? port,
   )?
   checkConnection;
   final DateTime Function() clock;
@@ -307,9 +314,10 @@ class RealitySearchController extends ChangeNotifier {
     });
   }
 
-  /// Runs only on request: it adds and removes an inbound on the server.
+  /// Runs only on request: it adds and removes an inbound on the server,
+  /// on [port] (the port of the inbound being edited) when it is free there.
   /// Closing its details does not stop it; [cancelConnection] does.
-  Future<void> checkWithMihomo(RealityCandidate candidate) async {
+  Future<void> checkWithMihomo(RealityCandidate candidate, {int? port}) async {
     final check = checkConnection, s = state, key = candidate.target.key;
     if (check == null ||
         s == null ||
@@ -324,15 +332,19 @@ class RealitySearchController extends ChangeNotifier {
     _notify();
     ConnectionCheck? result;
     DateTime? trafficStarted, trafficEnded;
+    int? probedPort;
     try {
-      result = await check(realityChoice(candidate), token, (stage) {
-        if (stage == 1) trafficStarted = clock();
+      result = await check(realityChoice(candidate), token, (stage, [probed]) {
+        if (stage == 1) {
+          trafficStarted = clock();
+          probedPort = probed;
+        }
         if (stage == 2) trafficEnded = clock();
         if (connecting.containsKey(key)) {
           connecting[key] = stage;
           _notify();
         }
-      });
+      }, port);
     } catch (_) {
       result = null;
     }
@@ -373,6 +385,16 @@ class RealitySearchController extends ChangeNotifier {
         duration: started != null && ended != null
             ? ended.difference(started)
             : null,
+        step: result.failedStep,
+        failure:
+            result.status != ConnectionCheckStatus.working &&
+                RegExp(
+                  r'^[a-z_]{1,40}$',
+                ).hasMatch(result.traffic?.failure ?? '')
+            ? result.traffic!.failure
+            : '',
+        port: _port(probedPort),
+        formPort: _port(port),
       );
       _save(s);
     }

@@ -343,8 +343,12 @@ class VpnController extends ChangeNotifier {
     Timer Function(Duration, void Function(Timer))? timer,
     DateTime Function()? clock,
   }) : _now = clock ?? DateTime.now {
-    connections = ConnectionChecks(this, connectionProbe, probeStore)
-      ..addListener(_connectionsChanged);
+    connections = ConnectionChecks(
+      this,
+      connectionProbe,
+      probeStore,
+      clock: _now,
+    )..addListener(_connectionsChanged);
     _timer = (timer ?? Timer.periodic)(const Duration(seconds: 5), (_) {
       if (_foreground) unawaited(reconcile());
     });

@@ -72,6 +72,15 @@ enum ConnectionCheckStatus {
   cancelled,
 }
 
+/// Where an unsuccessful check stopped, in the order a check runs: the
+/// control destinations straight from this network, the server address,
+/// the handshake with the server (REALITY, TLS, VLESS), the 100 KB
+/// transfer, UDP.
+enum ConnectionCheckStep { controls, endpoint, handshake, transfer, udp }
+
+/// Core failure kinds of a server that was not reached at all.
+const _endpointFailures = {'timeout', 'unreachable', 'refused', 'unresolved'};
+
 final class ConnectionCheck {
   const ConnectionCheck({
     required this.status,
@@ -84,6 +93,34 @@ final class ConnectionCheck {
   final String code, networkIdentity;
   final DateTime at;
   final CoreTrafficCheck? traffic;
+
+  /// The step this check stopped at; null when it worked, was stopped or
+  /// never reached the network (no server access, busy, no core).
+  ConnectionCheckStep? get failedStep {
+    if (status == ConnectionCheckStatus.working ||
+        status == ConnectionCheckStatus.cancelled) {
+      return null;
+    }
+    if (code == 'control_failed' || code == 'target_unavailable') {
+      return ConnectionCheckStep.controls;
+    }
+    final t = traffic;
+    if (t == null || t.status == CoreTrafficStatus.success) return null;
+    if (code == 'endpoint_unreachable' ||
+        _endpointFailures.contains(t.endpoint) ||
+        t.failure == 'dial') {
+      return ConnectionCheckStep.endpoint;
+    }
+    if (code == 'transfer_cut' || t.failure == 'transfer') {
+      return ConnectionCheckStep.transfer;
+    }
+    if (t.failure == 'udp') return ConnectionCheckStep.udp;
+    if (!t.tcp &&
+        (t.failure.isNotEmpty || t.status == CoreTrafficStatus.failed)) {
+      return ConnectionCheckStep.handshake;
+    }
+    return null;
+  }
 }
 
 /// Shared policy for automatic checks, manual checks and upgrade comparisons.

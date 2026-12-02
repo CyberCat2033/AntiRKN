@@ -122,7 +122,7 @@ class InboundsPanelState extends State<InboundsPanel> {
         // A finalist check; it waits for the runner operation in flight.
         checkFromServer: (target, sni) async =>
             await runner?.scanReality(target, sni),
-        checkConnection: (choice, cancellation, onStage) async {
+        checkConnection: (choice, cancellation, onStage, port) async {
           final panel = runner?.panelAccess;
           if (panel == null) {
             return ConnectionCheck(
@@ -137,6 +137,7 @@ class InboundsPanelState extends State<InboundsPanel> {
             endpoint: serverIpv4.isNotEmpty ? serverIpv4 : serverHost,
             target: choice.target,
             sni: choice.sni,
+            port: port,
             cancellation: cancellation,
             onStage: onStage,
           );
@@ -1081,11 +1082,12 @@ class InboundsPanelState extends State<InboundsPanel> {
         scanReality: runner?.scanReality,
         findTarget: search == null
             ? null
-            : (context) => showRealityTargetSearch(
+            : (context, port) => showRealityTargetSearch(
                 context,
                 controller: search,
                 serverAddress: serverIpv4,
                 motion: motion,
+                port: port,
               ),
       ),
       animationStyle: AnimationStyle(
@@ -1129,7 +1131,9 @@ class InboundForm extends StatefulWidget {
   scanReality;
 
   /// Opens the REALITY target search; the form keeps its draft meanwhile.
-  final Future<RealityTargetChoice?> Function(BuildContext context)? findTarget;
+  /// [port] is the form's listen port, where candidates are checked.
+  final Future<RealityTargetChoice?> Function(BuildContext context, int? port)?
+  findTarget;
 
   @override
   State<InboundForm> createState() => _InboundFormState();
@@ -1213,7 +1217,10 @@ class _InboundFormState extends State<InboundForm> {
   }
 
   Future<void> findTarget() async {
-    final choice = await widget.findTarget?.call(context);
+    final choice = await widget.findTarget?.call(
+      context,
+      int.tryParse(fields['port']!.text.trim()),
+    );
     if (choice != null && mounted) await _useAndCheck(choice);
   }
 

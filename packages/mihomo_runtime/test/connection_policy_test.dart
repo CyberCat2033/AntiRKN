@@ -15,6 +15,17 @@ const bad = CoreTrafficCheck(
   udpTested: true,
 );
 
+extension on CoreTrafficCheck {
+  CoreTrafficCheck copyFailure(String failure) => CoreTrafficCheck(
+    status: status,
+    code: code,
+    tcp: tcp,
+    udp: udp,
+    udpTested: udpTested,
+    failure: failure,
+  );
+}
+
 class Network implements IpProbeTransport {
   int goodControls = 10, probes = 0;
   String identity = 'wifi-1';
@@ -71,6 +82,102 @@ class Core implements CoreProbeTransport {
 }
 
 void main() {
+  group('failed step', () {
+    ConnectionCheck check(
+      ConnectionCheckStatus status,
+      String code, [
+      CoreTrafficCheck? traffic,
+    ]) => ConnectionCheck(
+      status: status,
+      code: code,
+      at: DateTime.utc(2026),
+      traffic: traffic,
+    );
+    CoreTrafficCheck failed({
+      String code = 'connection_failed',
+      String failure = '',
+      String endpoint = '',
+      bool tcp = false,
+    }) => CoreTrafficCheck(
+      status: CoreTrafficStatus.failed,
+      code: code,
+      failure: failure,
+      endpoint: endpoint,
+      tcp: tcp,
+    );
+    const f = ConnectionCheckStatus.failed;
+    for (final (name, value, step) in [
+      (
+        'working',
+        check(ConnectionCheckStatus.working, 'connected', good),
+        null,
+      ),
+      ('cancelled', check(ConnectionCheckStatus.cancelled, 'cancelled'), null),
+      (
+        'no access',
+        check(ConnectionCheckStatus.notTested, 'diagnostic_access'),
+        null,
+      ),
+      (
+        'controls',
+        check(ConnectionCheckStatus.networkProblem, 'control_failed'),
+        ConnectionCheckStep.controls,
+      ),
+      (
+        'direct target down',
+        check(
+          ConnectionCheckStatus.networkProblem,
+          'target_unavailable',
+          failed(failure: 'tls'),
+        ),
+        ConnectionCheckStep.controls,
+      ),
+      (
+        'blocked address',
+        check(
+          f,
+          'endpoint_unreachable',
+          failed(failure: 'timeout', endpoint: 'timeout'),
+        ),
+        ConnectionCheckStep.endpoint,
+      ),
+      (
+        'closed port',
+        check(
+          f,
+          'connection_failed',
+          failed(failure: 'eof', endpoint: 'refused'),
+        ),
+        ConnectionCheckStep.endpoint,
+      ),
+      (
+        'reality',
+        check(
+          f,
+          'connection_failed',
+          failed(failure: 'reality_auth', endpoint: 'reachable'),
+        ),
+        ConnectionCheckStep.handshake,
+      ),
+      (
+        'transfer',
+        check(
+          f,
+          'transfer_cut',
+          failed(code: 'transfer_cut', failure: 'transfer', tcp: true),
+        ),
+        ConnectionCheckStep.transfer,
+      ),
+      (
+        'udp',
+        check(f, 'udp_failed', bad.copyFailure('udp')),
+        ConnectionCheckStep.udp,
+      ),
+    ]) {
+      test(name, () => expect(value.failedStep, step));
+    }
+  });
+
   late Network network;
   late Core core;
   late CancellationToken token;

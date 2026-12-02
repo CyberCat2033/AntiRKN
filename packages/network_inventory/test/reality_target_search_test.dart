@@ -586,6 +586,46 @@ void main() {
       );
     });
 
+    test('the step and ports of a Mihomo check travel too', () async {
+      final done = await search(
+        FakeTransport(),
+      ).run(plan, CancellationToken(), (_) {});
+      final key = done.pairs.keys.first;
+      done.mihomoChecks[key] = RealityMihomoCheck(
+        status: RealityMihomoStatus.failed,
+        code: 'endpoint_unreachable',
+        at: now,
+        step: ConnectionCheckStep.endpoint,
+        failure: 'timeout',
+        port: 34567,
+        formPort: 443,
+      );
+      final json =
+          jsonDecode(jsonEncode(done.toJson())) as Map<String, dynamic>;
+      final restored = RealitySearchState.fromJson(
+        json,
+        plan,
+      ).mihomoChecks[key]!;
+      expect(restored.step, ConnectionCheckStep.endpoint);
+      expect(restored.failure, 'timeout');
+      expect((restored.port, restored.formPort), (34567, 443));
+      for (final (field, value) in [
+        ('step', 'nowhere'),
+        ('failure', 'Bad Kind'),
+        ('port', 0),
+        ('formPort', 70000),
+        ('port', '443'),
+      ]) {
+        final broken = jsonDecode(jsonEncode(json)) as Map<String, dynamic>;
+        ((broken['mihomoChecks'] as Map)[key] as Map)[field] = value;
+        expect(
+          () => RealitySearchState.fromJson(broken, plan),
+          throwsA(isA<FormatException>()),
+          reason: '$field=$value',
+        );
+      }
+    });
+
     test('a network change stops the search between batches', () async {
       var calls = 0;
       final state = await search(

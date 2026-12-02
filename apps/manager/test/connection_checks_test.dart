@@ -52,6 +52,46 @@ class Probe implements CoreProbeTransport {
   }
 }
 
+/// Answers proxied probes from [script] in turn (then success); the direct
+/// control probe always works.
+class ScriptedProbe extends Probe {
+  ScriptedProbe(this.script);
+  final List<CoreTrafficCheck> script;
+  var proxied = 0;
+  @override
+  Future<CoreTrafficCheck> probe(
+    Map<String, Object?>? proxy,
+    CancellationToken cancellation, {
+    required bool udp,
+    String directInterface = '',
+    bool download = false,
+  }) async {
+    final success = await super.probe(
+      proxy,
+      cancellation,
+      udp: udp,
+      directInterface: directInterface,
+      download: download,
+    );
+    if (proxy == null) return success;
+    final i = proxied++;
+    return i < script.length ? script[i] : success;
+  }
+}
+
+const _handshakeFailure = CoreTrafficCheck(
+  status: CoreTrafficStatus.failed,
+  code: 'connection_failed',
+  failure: 'reality_auth',
+  endpoint: 'reachable',
+);
+const _blockedAddress = CoreTrafficCheck(
+  status: CoreTrafficStatus.failed,
+  code: 'connection_failed',
+  failure: 'timeout',
+  endpoint: 'timeout',
+);
+
 class DiagnosticRemote extends f.Remote {
   DiagnosticRemote(super.store, this.cleanup);
   final Map<String, Object?> cleanup;
@@ -319,6 +359,46 @@ void main() {
       expect(probe.proxies.whereType<Map>(), isEmpty);
     });
 
+    test(
+      'the form port is asked for; traffic reports the port given',
+      () async {
+        final store = f.MemoryVpn(), probe = Probe(), r = TargetRemote(store);
+        final c = create(store, r, probe, 'one');
+        addTearDown(c.dispose);
+        await c.load();
+        final stages = <(int, int?)>[];
+        final check = await c.connections.checkRealityTarget(
+          serverId: 'one',
+          panelId: f.panel,
+          endpoint: '203.0.113.10',
+          target: 'alpha.example:443',
+          sni: 'alpha.example',
+          port: 443,
+          onStage: (stage, [port]) => stages.add((stage, port)),
+        );
+        expect(check.status, ConnectionCheckStatus.working, reason: check.code);
+        expect(r.payload?['port'], 443);
+        // The fixture server had the port taken and chose another one.
+        expect(stages, [(0, null), (1, 23456), (2, null)]);
+      },
+    );
+
+    test('an invalid form port is not sent', () async {
+      final store = f.MemoryVpn(), r = TargetRemote(store);
+      final c = create(store, r, Probe(), 'one');
+      addTearDown(c.dispose);
+      await c.load();
+      await c.connections.checkRealityTarget(
+        serverId: 'one',
+        panelId: f.panel,
+        endpoint: '203.0.113.10',
+        target: 'alpha.example:443',
+        sni: 'alpha.example',
+        port: 70000,
+      );
+      expect(r.payload?.containsKey('port'), isFalse);
+    });
+
     test('an unfinished cleanup replaces a working result', () async {
       final (check, _, _) = await run(
         (s) =>
@@ -328,6 +408,138 @@ void main() {
         (check.status, check.code),
         (ConnectionCheckStatus.notTested, 'cleanup_pending'),
       );
+    });
+  });
+
+  group('first check after a change', () {
+    late DateTime now;
+    setUp(() {
+      now = DateTime.utc(2026, 12, 2, 12);
+      ConnectionChecks.postChangeRetry = const Duration(milliseconds: 30);
+    });
+    tearDown(
+      () => ConnectionChecks.postChangeRetry = const Duration(seconds: 20),
+    );
+
+    Future<(VpnController, ScriptedProbe, ConnectionTarget)> applied(
+      List<CoreTrafficCheck> script,
+    ) async {
+      final store = f.MemoryVpn(), probe = ScriptedProbe(script);
+      final c = VpnController(
+        repository: store,
+        remote: (id) => VpnRemote(
+          transport: f.Remote(store),
+          panelId: f.panel,
+          identity: 'identity-$id',
+        ),
+        template: () => f.template,
+        connectionProbe: ConnectionProbeEngine(
+          core: probe,
+          network: Net(),
+          controls: [
+            for (var i = 1; i <= 10; i++)
+              IpControl('c$i', 'p$i', IpProbeTarget('192.0.2.$i', 443)),
+          ],
+        ),
+        timer: (d, f) => Timer(Duration.zero, () {}),
+        clock: () => now,
+      );
+      addTearDown(c.dispose);
+      await c.load();
+      await c.saveUser(VpnUser(id: f.alice, login: 'alice', name: 'Alice'));
+      await c.saveInbound(f.inbound('one', '1' * 32));
+      await c.prepare();
+      await c.apply();
+      await idle(c);
+      return (c, probe, (target: 'one', resource: '1' * 32));
+    }
+
+    Future<void> settle(VpnController c) async {
+      for (var i = 0; i < 40; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      await idle(c);
+    }
+
+    for (final (later, expected) in [
+      (<CoreTrafficCheck>[], ConnectionCheckStatus.working),
+      ([_handshakeFailure, _handshakeFailure], ConnectionCheckStatus.failed),
+    ]) {
+      test(
+        'a failure is repeated once after the pause: ${expected.name}',
+        () async {
+          final (c, probe, key) = await applied([
+            _handshakeFailure,
+            _handshakeFailure,
+            ...later,
+          ]);
+          final first = c.connections.result(key);
+          expect(first?.code, 'connection_failed');
+          expect(first?.failedStep, ConnectionCheckStep.handshake);
+          expect(c.connections.retrying(key), isTrue);
+          expect(probe.proxied, 2, reason: 'the engine repeats once itself');
+          // The timer ran, but by the clock the pause is not over yet.
+          await settle(c);
+          expect(probe.proxied, 2);
+          now = now.add(const Duration(seconds: 21));
+          c.notifyListeners();
+          await settle(c);
+          expect(probe.proxied, 2 + (later.isEmpty ? 1 : 2));
+          expect(c.connections.result(key)?.status, expected);
+          expect(c.connections.retrying(key), isFalse);
+          // One repeat, not a series.
+          now = now.add(const Duration(minutes: 1));
+          c.notifyListeners();
+          await settle(c);
+          expect(probe.proxied, 2 + (later.isEmpty ? 1 : 2));
+        },
+      );
+    }
+
+    test('an address silent from this network is not asked again', () async {
+      final (c, probe, key) = await applied([_blockedAddress, _blockedAddress]);
+      final result = c.connections.result(key)!;
+      expect(result.code, 'endpoint_unreachable');
+      expect(result.failedStep, ConnectionCheckStep.endpoint);
+      expect(c.connections.retrying(key), isFalse);
+      now = now.add(const Duration(seconds: 21));
+      c.notifyListeners();
+      await settle(c);
+      expect(probe.proxied, 2);
+    });
+
+    testWidgets('the tile shows the step and the coming repeat', (
+      tester,
+    ) async {
+      late VpnController c;
+      late ConnectionTarget key;
+      await tester.runAsync(() async {
+        (c, _, key) = await applied([_handshakeFailure, _handshakeFailure]);
+        c.connections.setForeground(false);
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(
+            body: ConnectionCheckView(
+              controller: c,
+              target: key,
+              onEdit: () {},
+            ),
+          ),
+        ),
+      );
+      final l = await AppLocalizations.delegate.load(const Locale('en'));
+      expect(
+        find.text(
+          '${l.connectionStepHandshake}\n${l.technicalCode('reality_auth')}'
+          '\n${l.connectionCheckEndpoint('reachable')}',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(l.connectionRetrySoon), findsOneWidget);
     });
   });
 

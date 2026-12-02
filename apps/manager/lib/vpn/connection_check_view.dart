@@ -36,6 +36,32 @@ String connectionCheckMessage(AppLocalizations l, ConnectionCheck check) {
   };
 }
 
+/// Where an unsuccessful check stopped, for the owner's diagnosis.
+String connectionStepText(AppLocalizations l, ConnectionCheckStep step) =>
+    switch (step) {
+      ConnectionCheckStep.controls => l.connectionStepControls,
+      ConnectionCheckStep.endpoint => l.connectionStepEndpoint,
+      ConnectionCheckStep.handshake => l.connectionStepHandshake,
+      ConnectionCheckStep.transfer => l.connectionStepTransfer,
+      ConnectionCheckStep.udp => l.connectionStepUdp,
+    };
+
+/// The step a failed [check] stopped at, with the core's failure kind and
+/// what the server address answered; null when there is nothing to add.
+String? connectionFailureDetail(AppLocalizations l, ConnectionCheck check) {
+  if (check.status != ConnectionCheckStatus.failed) return null;
+  final step = check.failedStep;
+  if (step == null) return null;
+  final traffic = check.traffic;
+  return [
+    connectionStepText(l, step),
+    if (traffic != null && traffic.failure.isNotEmpty)
+      l.technicalCode(traffic.failure),
+    if (traffic != null && traffic.endpoint.isNotEmpty)
+      l.connectionCheckEndpoint(traffic.endpoint),
+  ].join('\n');
+}
+
 class ConnectionCheckView extends StatelessWidget {
   const ConnectionCheckView({
     required this.controller,
@@ -56,6 +82,12 @@ class ConnectionCheckView extends StatelessWidget {
           final state = c.viewState(target);
           final running = state.running, result = state.result;
           final available = state.available, reasonCode = state.reasonCode;
+          final detail = running || result == null
+              ? null
+              : connectionFailureDetail(l, result);
+          final small = Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: Theme.of(context).colorScheme.outline,
+          );
           final reasonText = switch (reasonCode) {
             'vpn_disabled' => l.vpnDisabled,
             'vpn_pending' => l.vpnApplying,
@@ -78,6 +110,16 @@ class ConnectionCheckView extends StatelessWidget {
                 if (running) Text(l.connectionChecking),
                 if (!running && result != null)
                   Text(connectionCheckMessage(l, result)),
+                if (detail != null)
+                  Text(
+                    detail,
+                    key: ValueKey(
+                      'connection-detail-${target.target}-${target.resource}',
+                    ),
+                    style: small,
+                  ),
+                if (!running && result != null && c.retrying(target))
+                  Text(l.connectionRetrySoon, style: small),
                 if (!running && result == null && reasonText != null)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 4),

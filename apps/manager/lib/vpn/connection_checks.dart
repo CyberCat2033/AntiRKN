@@ -29,14 +29,46 @@ class _Entry {
 
 /// Device-local intentions run only after the exact resource has been read back.
 class ConnectionChecks extends ChangeNotifier {
-  ConnectionChecks(this.owner, this.engine, this.store) {
+  ConnectionChecks(
+    this.owner,
+    this.engine,
+    this.store, {
+    DateTime Function()? clock,
+  }) : clock = clock ?? DateTime.now {
     owner.addListener(_changed);
     unawaited(_restore());
   }
   final VpnController owner;
   final ConnectionProbeEngine? engine;
   final SettingsStore? store;
+  final DateTime Function() clock;
   final _pending = <ConnectionTarget>{};
+
+  /// The first check after a change that failed is repeated once after
+  /// [postChangeRetry]: the server may still be starting the inbound
+  /// (REALITY answers some seconds after Xray restarts). One repeat, not a
+  /// series: repeated failed handshakes from one network to the server
+  /// address are what a provider may start to block.
+  @visibleForTesting
+  static Duration postChangeRetry = const Duration(seconds: 20);
+
+  /// Targets whose post-change repeat is due at the time; they stay pending.
+  final _retryAt = <ConnectionTarget, DateTime>{};
+
+  /// Pending targets whose first check after the change already ran.
+  final _retried = <ConnectionTarget>{};
+  Timer? _postChangeTimer;
+
+  /// A post-change repeat of [key] is waiting.
+  bool retrying(ConnectionTarget key) => _retryAt.containsKey(key);
+
+  /// A failure that a server still starting the inbound can explain. An
+  /// address that does not answer from this network is not asked again soon.
+  static bool _retriesAfterChange(ConnectionCheck check) =>
+      check.status == ConnectionCheckStatus.failed &&
+          check.code != 'endpoint_unreachable' ||
+      check.status == ConnectionCheckStatus.notTested &&
+          check.code == 'timeout';
   final _external =
       <ConnectionTarget, ({Map<String, Object?> spec, String identity})>{};
   final _results = <ConnectionTarget, _Entry>{};
@@ -137,6 +169,8 @@ class ConnectionChecks extends ChangeNotifier {
       _signatures.remove(evicted);
       _results.remove(evicted);
       _busyBackoff.remove(evicted);
+      _retryAt.remove(evicted);
+      _retried.remove(evicted);
     }
     _external[key] = (spec: Map.of(spec), identity: identity);
     _signatures.remove(key);
@@ -430,10 +464,17 @@ class ConnectionChecks extends ChangeNotifier {
     required String endpoint,
     required String target,
     required String sni,
+
+    /// Port of the inbound being edited: the server opens the temporary
+    /// inbound there when the port is free, otherwise on a free high port.
+    /// Runner v104 accepts it; [owner.remote] exists only while the installed
+    /// runner is the bundled release (an older one is updated first).
+    int? port,
     CancellationToken? cancellation,
 
-    /// 0 creating the temporary inbound, 1 traffic, 2 removing it.
-    void Function(int stage)? onStage,
+    /// 0 creating the temporary inbound, 1 traffic through it on the port
+    /// it got, 2 removing it.
+    void Function(int stage, [int? port])? onStage,
   }) async {
     final token = cancellation ?? CancellationToken();
     ConnectionCheck outcome(ConnectionCheckStatus status, String code) =>
@@ -464,6 +505,7 @@ class ConnectionChecks extends ChangeNotifier {
             'panel': panelId,
             'target': target,
             'sni': sni,
+            if (port != null && port >= 1 && port <= 65535) 'port': port,
           }),
         }),
         token,
@@ -477,6 +519,7 @@ class ConnectionChecks extends ChangeNotifier {
         );
       }
       final client = (observation['clients'] as List).single as Map;
+      final probed = (observation['spec'] as Map)['port'];
       final fields = vlessProxyFields(
         name: 'reality-target-check',
         spec: {
@@ -492,7 +535,7 @@ class ConnectionChecks extends ChangeNotifier {
         }
         entered = true;
       }
-      onStage?.call(1);
+      onStage?.call(1, probed is int ? probed : null);
       return engine!.check(fields, token, udp: false, download: true);
     }
 
@@ -687,6 +730,8 @@ class ConnectionChecks extends ChangeNotifier {
   Future<void> mark(ConnectionTarget key) async {
     _results.remove(key);
     _busyBackoff.remove(key);
+    _retryAt.remove(key);
+    _retried.remove(key);
     final value = spec(key);
     if (value?['enabled'] == true && value?['deleted'] != true) {
       _pending.add(key);
@@ -704,6 +749,8 @@ class ConnectionChecks extends ChangeNotifier {
     _signatures.removeWhere((key, _) => belongs(key));
     _results.removeWhere((key, _) => belongs(key));
     _busyBackoff.removeWhere((key, _) => belongs(key));
+    _retryAt.removeWhere((key, _) => belongs(key));
+    _retried.removeWhere(belongs);
     skipped.removeWhere(belongs);
     await _save();
     if (!_disposed) notifyListeners();
@@ -781,14 +828,26 @@ class ConnectionChecks extends ChangeNotifier {
           .toList();
       _pending.removeAll(missing);
       if (missing.isNotEmpty) unawaited(_save());
-      final now = DateTime.now();
+      final now = DateTime.now(), at = clock();
       final next = _pending.where((k) {
         if (!_ready(k)) return false;
+        if (_retryAt[k] case final due? when at.isBefore(due)) return false;
         final last = _busyBackoff[k];
         return last == null ||
             now.difference(last) > const Duration(seconds: 15);
       }).firstOrNull;
-      if (next != null) await check(next);
+      if (next != null) {
+        await check(next);
+        return;
+      }
+      // A repeat not due yet by the clock is asked for again when it is.
+      final due = _retryAt.entries
+          .where((e) => _pending.contains(e.key) && at.isBefore(e.value))
+          .map((e) => e.value)
+          .fold<DateTime?>(null, (a, b) => a == null || b.isBefore(a) ? b : a);
+      if (due != null && _postChangeTimer?.isActive != true) {
+        _postChangeTimer = Timer(due.difference(at), _changed);
+      }
     });
   }
 
@@ -811,6 +870,9 @@ class ConnectionChecks extends ChangeNotifier {
     _activeTargets.add(key);
     current = _activeTargets.firstOrNull;
     final signature = _signature(key);
+    // The first check of a change; a repeat already ran is the last one.
+    final afterChange = _pending.contains(key) && !_retried.contains(key);
+    _retryAt.remove(key);
     notifyListeners();
     ConnectionCheck outcome(ConnectionCheckStatus status, String code) =>
         ConnectionCheck(status: status, code: code, at: DateTime.now().toUtc());
@@ -903,8 +965,15 @@ class ConnectionChecks extends ChangeNotifier {
           _busyRetry = Timer(const Duration(seconds: 16), _changed);
         } else {
           _busyBackoff.remove(key);
-          if (result.status != ConnectionCheckStatus.cancelled) {
+          if (afterChange && _retriesAfterChange(result)) {
+            // Stays pending; shown as failed with a repeat on the way.
+            _retried.add(key);
+            _retryAt[key] = clock().add(postChangeRetry);
+            _postChangeTimer?.cancel();
+            _postChangeTimer = Timer(postChangeRetry, _changed);
+          } else if (result.status != ConnectionCheckStatus.cancelled) {
             _pending.remove(key);
+            _retried.remove(key);
           }
         }
         await _save();
@@ -931,6 +1000,7 @@ class ConnectionChecks extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _busyRetry?.cancel();
+    _postChangeTimer?.cancel();
     cancel(retryOnResume: true);
     owner.removeListener(_changed);
     super.dispose();

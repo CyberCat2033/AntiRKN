@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../l10n/app_localizations.dart';
+import 'connection_check_view.dart';
 import 'reality_search_controller.dart';
 
 /// Opens the search above the REALITY form; the form keeps its draft and
@@ -14,6 +15,9 @@ Future<RealityTargetChoice?> showRealityTargetSearch(
   required RealitySearchController controller,
   required String serverAddress,
   required MotionPreference motion,
+
+  /// Port of the inbound being edited; its connection checks run there.
+  int? port,
 }) async {
   // A search still running when the page opens checks its finalists again.
   controller.allowFinalists();
@@ -24,6 +28,7 @@ Future<RealityTargetChoice?> showRealityTargetSearch(
       builder: (_) => RealityTargetPage(
         controller: controller,
         serverAddress: serverAddress,
+        port: port,
       ),
     );
   } finally {
@@ -110,12 +115,17 @@ class RealityTargetPage extends StatefulWidget {
   const RealityTargetPage({
     required this.controller,
     required this.serverAddress,
+    this.port,
     super.key,
   });
   final RealitySearchController controller;
 
   /// Public IPv4 of the server whose neighbours are searched; '' if unknown.
   final String serverAddress;
+
+  /// Port of the inbound being edited, where connection checks run when
+  /// the server has it free; null = any free port.
+  final int? port;
   @override
   State<RealityTargetPage> createState() => _RealityTargetPageState();
 }
@@ -770,7 +780,7 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
       key: ValueKey('reality-connect-$key'),
       onPressed: c.running || c.connecting.isNotEmpty
           ? null
-          : () => c.checkWithMihomo(candidate),
+          : () => c.checkWithMihomo(candidate, port: widget.port),
       icon: const Icon(Icons.network_check),
       label: Text(label),
     );
@@ -857,11 +867,48 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
           l.realityConnectCleanupHelp,
         ),
       };
+      // A stopped check or an unconfirmed removal saved nothing: the saved
+      // check, if any, is an earlier one.
+      final saved =
+          outcome == RealityConnectOutcome.cancelled ||
+              outcome == RealityConnectOutcome.cleanupPending
+          ? null
+          : candidate.fromMihomo;
+      final small = theme.textTheme.bodySmall?.copyWith(
+        color: theme.colorScheme.outline,
+      );
+      final step = saved?.status == RealityMihomoStatus.working
+          ? null
+          : saved?.step;
+      final port = saved?.port, formPort = saved?.formPort;
       child = Column(
         key: ValueKey('result-${outcome.name}'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           AppOperationStatus(tone: tone, title: title, message: message),
+          if (step != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                [
+                  connectionStepText(l, step),
+                  if (saved!.failure.isNotEmpty) l.technicalCode(saved.failure),
+                ].join('\n'),
+                key: ValueKey('reality-connect-step-$key'),
+                style: small,
+              ),
+            ),
+          if (port != null && formPort != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                port == formPort
+                    ? l.realityConnectFormPort(port)
+                    : l.realityConnectOtherPort(port, formPort),
+                key: ValueKey('reality-connect-port-$key'),
+                style: small,
+              ),
+            ),
           const SizedBox(height: 8),
           start(l.realityConnectAgain),
         ],
