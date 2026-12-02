@@ -209,30 +209,42 @@ void _wired() {
   });
   tearDown(() => app.dispose());
 
-  test('a server added in this session: the send names why it waits', () async {
+  test('a server added in this session is sent to at once', () async {
+    var busy = false;
+    void watch() => busy |= app.catalog.loading || app.catalog.refreshing;
+    app.catalog.addListener(watch);
+    addTearDown(() => app.catalog.removeListener(watch));
     await app.addServer();
-    // The catalogue list is read again only by the list view or a restart.
-    expect(app.catalog.servers.map((s) => s.id), isNot(contains('one')));
+    // Listed as soon as its profile is saved, without the list view, a
+    // restart or a progress indicator.
+    expect(app.catalog.servers.map((s) => s.id), contains('one'));
+    expect(busy, isFalse);
     expect(app.vpn.remote('one'), isNotNull);
     await app.vpn.saveInbound(v.inbound('one', _inboundId));
-    // The form's save and the "Send to server" button.
-    await app.vpn.prepareAndApply(serverIds: {'one'});
-    expect(app.vpn.error, 'vpn_server_unknown');
-    expect(app.log, contains('vpn_prepare target=one skip=vpn_server_unknown'));
-    // The automatic pass does not promise what it will not do.
-    await app.vpn.reconcile();
-    expect(app.vpn.missingOnServer('one'), 1);
-    expect(app.vpn.sendsByItself('one'), isFalse);
-    expect(app.vpn.sendIssue('one'), 'vpn_server_unknown');
-    expect(app.submittedKinds, isEmpty);
-    expect(app.log, isNot(contains('skip=no_plans')));
-
-    // Once the list is read again, the same button sends it.
-    await app.catalog.load();
+    // The form's save: the same path as the guide's.
     await app.vpn.prepareAndApply(serverIds: {'one'});
     expect(app.vpn.error, isNull);
     expect(app.submittedKinds, ['vless_apply']);
     expect(app.log, contains('vpn_prepare target=one plan=preview'));
+    expect(app.log, isNot(contains('skip=')));
+    await app.vpn.reconcile();
+    expect(app.vpn.missingOnServer('one'), 0);
+  });
+
+  test('a server the list still lacks: the send names why', () async {
+    await app.addServer();
+    // The list read failed (RU 2026-12-02: no Secret Service): the server
+    // stays out of the list, and the send says so instead of nothing.
+    app.catalog.servers = const [];
+    await app.vpn.saveInbound(v.inbound('one', _inboundId));
+    await app.vpn.prepareAndApply(serverIds: {'one'});
+    expect(app.vpn.error, 'vpn_server_unknown');
+    expect(app.log, contains('vpn_prepare target=one skip=vpn_server_unknown'));
+    await app.vpn.reconcile();
+    expect(app.vpn.sendsByItself('one'), isFalse);
+    expect(app.vpn.sendIssue('one'), 'vpn_server_unknown');
+    expect(app.submittedKinds, isEmpty);
+    expect(app.log, isNot(contains('skip=no_plans')));
   });
 
   test(

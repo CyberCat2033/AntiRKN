@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:flutter/foundation.dart';
 
@@ -6,6 +8,7 @@ import 'egress_follower.dart';
 import '../network/address_availability.dart';
 import '../network/ip_diagnostics_controller.dart';
 import '../network/network_controller.dart';
+import '../sync/sync_diag.dart';
 import 'ssh_controller.dart';
 
 class ServerCatalogController extends ChangeNotifier {
@@ -118,6 +121,7 @@ class ServerCatalogController extends ChangeNotifier {
 
   Future<void> load({String? password}) async {
     if (loading || _disposed) return;
+    _listTried.clear();
     loading = true;
     refreshing = servers.isNotEmpty && password == null && error == null;
     error = null;
@@ -362,8 +366,49 @@ class ServerCatalogController extends ChangeNotifier {
   }
 
   void _sessionChanged() {
-    if (!_disposed) notifyListeners();
+    if (_disposed) return;
+    // "Add server" saves the profile through the session's vault; the list
+    // has it only once read again. Until then VPN work, which plans only
+    // listed servers, could not send to it (RU 2026-12-02).
+    if (!loading &&
+        _sessions.entries.any(
+          (e) =>
+              e.value.hasSavedProfile &&
+              !_listTried.contains(e.key) &&
+              !servers.any((s) => s.id == e.key),
+        )) {
+      unawaited(_syncList());
+    }
+    notifyListeners();
   }
+
+  /// Saved sessions the quiet list read already looked for; [load] resets.
+  final _listTried = <String>{};
+  Future<void>? _listSync;
+
+  /// Reads the list again without [loading]/[refreshing]: no progress, no
+  /// active work, nothing for the person to wait for. One at a time.
+  Future<void> _syncList() => _listSync ??= () async {
+    _listTried.addAll([
+      for (final e in _sessions.entries)
+        if (e.value.hasSavedProfile) e.key,
+    ]);
+    try {
+      final next = await repository.listServers();
+      if (_disposed || loading) return;
+      servers = next;
+      for (final session in _sessions.values) {
+        session.updateJumpCandidates(next);
+      }
+      notifyListeners();
+    } on VaultFailure catch (e) {
+      syncDiag('catalog_sync fail=${e.issue.name}');
+    } catch (_) {
+      syncDiag('catalog_sync fail=unavailable');
+    } finally {
+      _listSync = null;
+    }
+  }();
 
   Future<void> showList() async {
     selected?.closeSettings();
