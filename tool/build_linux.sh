@@ -12,6 +12,7 @@ BUILD_MODE="release"
 DO_CLEAN=false
 DO_ARCHIVE=true
 DEFINES_FILE=""
+VERSION_ARG=""
 
 # Цвета для терминала
 RED='\033[0;31m'
@@ -46,12 +47,15 @@ show_help() {
   --debug               Собрать отладочную версию (Debug)
   --clean               Выполнить flutter clean перед сборкой
   --no-archive          Не упаковывать бандл в tar.gz
+  --version=X.Y.Z       Версия сборки (по умолчанию — из pubspec.yaml);
+                        build-номер считается из неё, как в CI
   --defines=<путь>      Путь к JSON-файлу с Google Dart defines
   -h, --help            Показать эту справку
 
 Примеры:
   bash tool/build_linux.sh
   bash tool/build_linux.sh --debug --no-archive
+  bash tool/build_linux.sh --version=0.9.0
   bash tool/build_linux.sh --defines=~/.config/tunhub/google/binding-build-defines.json
 EOF
 }
@@ -73,6 +77,9 @@ for arg in "$@"; do
       ;;
     --defines=*)
       DEFINES_FILE="${arg#*=}"
+      ;;
+    --version=*)
+      VERSION_ARG="${arg#*=}"
       ;;
     -h|--help)
       show_help
@@ -189,7 +196,21 @@ if [ -z "$DEFINES_FILE" ]; then
   fi
 fi
 
-EXTRA_BUILD_ARGS=()
+# Версия и build-номер — тем же модулем, что в CI (X*10000 + Y*100 + Z).
+if [ -n "$VERSION_ARG" ]; then
+  VERSION_SOURCE=(--tag "v$VERSION_ARG")
+else
+  VERSION_SOURCE=(--pubspec "$MANAGER_DIR/pubspec.yaml")
+fi
+if ! VERSION_INFO="$(GITHUB_OUTPUT='' python3 "$ROOT_DIR/tool/ci/release_version.py" "${VERSION_SOURCE[@]}")"; then
+  print_error "Некорректная версия: $VERSION_INFO"
+  exit 1
+fi
+VERSION="$(sed -n 's/^version=//p' <<<"$VERSION_INFO")"
+BUILD_NUMBER="$(sed -n 's/^build=//p' <<<"$VERSION_INFO")"
+echo "  Версия сборки: $VERSION (build $BUILD_NUMBER)"
+
+EXTRA_BUILD_ARGS=(--build-name "$VERSION" --build-number "$BUILD_NUMBER")
 # Settings → About shows the commit, as in CI builds.
 if COMMIT="$(git -C "$ROOT_DIR" rev-parse HEAD 2>/dev/null)"; then
   EXTRA_BUILD_ARGS+=("--dart-define=TUNHUB_COMMIT=$COMMIT")
@@ -267,6 +288,24 @@ if [ ! -f "$EXECUTABLE" ]; then
   exit 1
 fi
 
+# Flutter для Linux пишет version.json из pubspec и не учитывает --build-name /
+# --build-number, а встроенное обновление берёт текущую версию именно оттуда.
+VERSION_JSON="$BUNDLE_DIR/data/flutter_assets/version.json"
+python3 - "$VERSION_JSON" "$VERSION" "$BUILD_NUMBER" << 'PY'
+import json, os, sys, tempfile
+path, version, build = sys.argv[1:]
+with open(path, encoding='utf-8') as source:
+    info = json.load(source)
+if (info.get('version'), info.get('build_number')) != (version, build):
+    info.update(version=version, build_number=build)
+    handle, temp = tempfile.mkstemp(dir=os.path.dirname(path))
+    with os.fdopen(handle, 'w', encoding='utf-8') as target:
+        json.dump(info, target, separators=(',', ':'))
+    os.chmod(temp, 0o644)
+    os.replace(temp, path)
+PY
+print_success "version.json: $VERSION (build $BUILD_NUMBER)"
+
 # Убеждаемся в наличии прав на запуск
 chmod +x "$EXECUTABLE"
 if [ -f "$MIHOMO_BIN" ]; then
@@ -305,27 +344,25 @@ if [ $LDD_ERRORS -gt 0 ]; then
 fi
 
 # ------------------------------------------------------------------------------
-# 7. Упаковка релизного архива (tar.gz)
+# 7. Упаковка релизного архива (tar.gz) — тем же упаковщиком, что в CI
 # ------------------------------------------------------------------------------
+# Архив с install.sh, .desktop, иконкой и маркером install-kind: его ставят
+# `./install.sh`, и встроенное обновление знает, как приложение установлено.
+if [ "$DO_ARCHIVE" = true ] && [ "$BUILD_MODE" != release ]; then
+  print_warning "Debug-сборка не упаковывается: архив только для --release"
+  DO_ARCHIVE=false
+fi
 if [ "$DO_ARCHIVE" = true ]; then
   print_step "Упаковка бандла в релизный архив..."
 
-  RUNNER_VERSION="unknown"
-  LOCK_FILE="$ROOT_DIR/schemas/runner-release-lock.json"
-  if [ -f "$LOCK_FILE" ]; then
-    RUNNER_VERSION="v$(python3 -c "import json; print(json.load(open('$LOCK_FILE'))['version'])")"
-  fi
-
   RELEASES_DIR="$MANAGER_DIR/build/releases"
   mkdir -p "$RELEASES_DIR"
-
-  ARCHIVE_NAME="tunhub-linux-x64-${RUNNER_VERSION}-${BUILD_MODE}.tar.gz"
+  ARCHIVE_NAME="$(python3 "$ROOT_DIR/tool/ci/package.py" name --version "$VERSION" --kind linux-tarball)"
   ARCHIVE_PATH="$RELEASES_DIR/$ARCHIVE_NAME"
-  LATEST_PATH="$RELEASES_DIR/tunhub-linux-x64-latest.tar.gz"
+  rm -f -- "$ARCHIVE_PATH" "$ARCHIVE_PATH.sha256"
 
-  # Создаем архив с сохранением прав
-  tar -czf "$ARCHIVE_PATH" -C "$BUNDLE_DIR" .
-  cp -f "$ARCHIVE_PATH" "$LATEST_PATH"
+  SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT_DIR" log -1 --format=%ct)}" \
+    python3 "$ROOT_DIR/tool/ci/package.py" tarball --bundle "$BUNDLE_DIR" --version "$VERSION" --out "$RELEASES_DIR"
 
   ARCHIVE_SIZE=$(wc -c < "$ARCHIVE_PATH")
   ARCHIVE_SHA=$(sha256sum "$ARCHIVE_PATH" | awk '{print $1}')
@@ -351,6 +388,9 @@ if [ "$DO_ARCHIVE" = true ]; then
   echo "Релизный архив:"
   echo "  $ARCHIVE_PATH"
   echo "  (Контрольная сумма: $ARCHIVE_PATH.sha256)"
+  echo ""
+  echo "Установка для текущего пользователя (~/.local/opt/tunhub):"
+  echo "  tar -xzf $ARCHIVE_PATH -C <каталог> && <каталог>/${ARCHIVE_NAME%.tar.gz}/install.sh"
   echo ""
 fi
 echo "Запуск приложения:"

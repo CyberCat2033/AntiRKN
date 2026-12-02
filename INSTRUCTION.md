@@ -184,7 +184,7 @@ cd TunHub
 4. Загружает Dart-зависимости.
 5. Компилирует нативное ядро Mihomo и релизный Linux-бандл.
 6. Проверяет динамическую линковку библиотек (`ldd`), исключая падение при запуске.
-7. Упаковывает релиз в архив `.tar.gz` и генерирует контрольную сумму SHA-256.
+7. Упаковывает релиз в архив `.tar.gz` тем же упаковщиком, что и CI (с `install.sh`), и генерирует контрольную сумму SHA-256.
 
 **Команда запуска сборки:**
 ```bash
@@ -195,14 +195,15 @@ bash tool/build_linux.sh
 - `--release` — собрать оптимизированную релизную версию (по умолчанию);
 - `--debug` — собрать версию для отладки;
 - `--clean` — выполнить `flutter clean` перед сборкой;
-- `--no-archive` — только скомпилировать, без упаковки в `tar.gz`;
+- `--no-archive` — только скомпилировать, без упаковки в `tar.gz` (debug-сборка не упаковывается никогда);
+- `--version=X.Y.Z` — версия сборки вместо версии из `pubspec.yaml`; build-номер считается из неё, как в CI;
 - `--defines=<путь>` — передать файл с внешними Google build defines.
 
 **Результат работы скрипта:**
 - Исполняемый бандл: `apps/manager/build/linux/x64/release/bundle/`
 - Исполняемый файл: `apps/manager/build/linux/x64/release/bundle/tunhub`
-- Готовый архив: `apps/manager/build/releases/tunhub-linux-x64-v<версия runner>-release.tar.gz` (копия последней сборки: `tunhub-linux-x64-latest.tar.gz`)
-- Чексумма: `apps/manager/build/releases/tunhub-linux-x64-v<версия runner>-release.tar.gz.sha256`
+- Готовый архив: `apps/manager/build/releases/TunHub-v<версия>-linux-x64.tar.gz` — такой же, как в релизах. Установка: распаковать и запустить `./install.sh` из каталога `TunHub-v<версия>-linux-x64` (ставит в `~/.local/opt/tunhub`, приложение потом обновляется само)
+- Чексумма: `apps/manager/build/releases/TunHub-v<версия>-linux-x64.tar.gz.sha256`
 
 ---
 
