@@ -179,8 +179,11 @@ final class _BrandMarkPainter extends CustomPainter {
   final ColorScheme scheme;
 
   // Coordinates of the foreground group of app_icon.svg (before its
-  // `translate(13.5 13.5) scale(.75)`); [_viewport] crops the empty margin.
-  static const _center = Offset(54, 54);
+  // `translate(12.5 13.5) scale(.75)`); [_viewport] crops the empty margin.
+  // The group sits 1 icon unit left of the canvas centre so the bright parts
+  // (ring, globe, shield) look centred; [_center] is the canvas centre in
+  // group coordinates, so the loader matches the launch-screen mark.
+  static const _center = Offset(54 + 1 / 0.75, 54);
   static const _viewport = 88.0;
   static const _ringCenter = Offset(55, 53);
   static const _ringMid = 31.0;
