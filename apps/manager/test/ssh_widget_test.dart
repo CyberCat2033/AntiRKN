@@ -1,3 +1,4 @@
+import 'package:antirkn_design_system/antirkn_design_system.dart';
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:antirkn_manager/l10n/app_localizations.dart';
 import 'package:antirkn_manager/language_controller.dart';
@@ -17,6 +18,53 @@ class _Languages implements LanguagePreferenceStore {
 }
 
 void main() {
+  testWidgets('the guide card leaves the chosen key and its hint in view', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1000, 900);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final l = lookupAppLocalizations(const Locale('en'));
+    final c = controller(FakeVault(), FakeConnector());
+    await prepare(c);
+    c.setAuth(SshAuthMethod.privateKey);
+    final spotlight = AppSpotlightController()
+      ..source = (_) => const AppSpotlightRequest(
+        target: 'ssh-pick-key',
+        above: true,
+        focus: AppSpotlightFocus.keep,
+        card: AppCoachCard(
+          title: 'Key file',
+          message: 'Choose the private key file.',
+          actions: [],
+        ),
+      );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        builder: (context, child) =>
+            AppSpotlight(controller: spotlight, child: child!),
+        home: Scaffold(
+          body: SingleChildScrollView(child: SshPanel(controller: c)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final card = tester.getRect(find.byKey(const ValueKey('app-coach-card')));
+    for (final text in [l.sshNoKey, l.sshKeyHelp, l.sshPickKey]) {
+      expect(find.text(text).hitTestable(), findsOneWidget, reason: text);
+      expect(card.overlaps(tester.getRect(find.text(text))), isFalse);
+    }
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    spotlight.dispose();
+    c.dispose();
+    c.network.dispose();
+  });
+
   for (final language in ['ru', 'en']) {
     for (final width in [390.0, 1400.0]) {
       testWidgets(

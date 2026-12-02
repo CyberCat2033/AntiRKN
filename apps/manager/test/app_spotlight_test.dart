@@ -393,6 +393,21 @@ void main() {
         .getRect(find.byKey(const ValueKey('i1')))
         .expandToInclude(tester.getRect(find.text('Section 1')));
     expect(card.overlaps(hole), isFalse);
+    // The rounded opening leaves the label's square corners uncut.
+    final label = tester.getRect(find.text('Section 1')).deflate(1);
+    final text = tester.renderObject(find.text('Section 1'));
+    for (final corner in [
+      label.topLeft,
+      label.topRight,
+      label.bottomLeft,
+      label.bottomRight,
+    ]) {
+      expect(
+        tester.hitTestOnBinding(corner).path.any((e) => e.target == text),
+        isTrue,
+        reason: '$corner',
+      );
+    }
     // Focus is on the destination itself: the keyboard opens it.
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();

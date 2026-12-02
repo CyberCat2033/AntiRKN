@@ -5036,6 +5036,9 @@ class _AppSpotlightState extends State<AppSpotlight> {
             hole = hole?.expandToInclude(rect) ?? rect;
           }
         }
+        // Parts are bare icons and text with square corners: without the
+        // extra room the rounded opening cuts the corners of the label.
+        if (target.widget.part) hole = hole?.inflate(_SpotlightVeil.partInset);
       }
       if (_revealed != id) {
         _revealed = id;
@@ -5312,6 +5315,11 @@ class _SpotlightVeil extends CustomPainter {
   final Color veil, outline;
 
   static const _inset = 4.0;
+
+  /// Extra room around a target made of parts ([AppSpotlightTarget.part]).
+  /// A square corner stays inside an opening of radius r when the opening
+  /// is at least r·(1 − 1/√2) larger: 6.5 for the 22 here, so 4 + 4.
+  static const partInset = 4.0;
 
   RRect? get _opening {
     final rect = hole?.inflate(_inset);

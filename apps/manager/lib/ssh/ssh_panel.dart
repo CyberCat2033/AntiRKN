@@ -425,24 +425,26 @@ class _SshPanelState extends State<SshPanel> {
               id: 'ssh-password',
             ),
           if (c.authMethod == SshAuthMethod.privateKey) ...[
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  c.keyName ?? l.sshNoKey,
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-                const SizedBox(height: 4),
-                _supporting(context, l.sshKeyHelp),
-                const SizedBox(height: AppLayout.smallGap),
-                Wrap(
-                  spacing: AppLayout.smallGap,
-                  runSpacing: AppLayout.smallGap,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    AppSpotlightTarget(
-                      id: 'ssh-pick-key',
-                      child: OutlinedButton.icon(
+            // The guide highlights the whole block: its card must not hide
+            // the chosen key's name or the hint above the button.
+            AppSpotlightTarget(
+              id: 'ssh-pick-key',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    c.keyName ?? l.sshNoKey,
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 4),
+                  _supporting(context, l.sshKeyHelp),
+                  const SizedBox(height: AppLayout.smallGap),
+                  Wrap(
+                    spacing: AppLayout.smallGap,
+                    runSpacing: AppLayout.smallGap,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      OutlinedButton.icon(
                         key: const ValueKey('ssh-pick-key'),
                         onPressed: c.editing ? c.importKey : null,
                         icon: c.picking
@@ -450,16 +452,16 @@ class _SshPanelState extends State<SshPanel> {
                             : const Icon(Icons.file_open_outlined),
                         label: Text(l.sshPickKey),
                       ),
-                    ),
-                    if (c.picking)
-                      TextButton(
-                        key: const ValueKey('ssh-pick-cancel'),
-                        onPressed: c.cancelKeyImport,
-                        child: Text(l.sshCancel),
-                      ),
-                  ],
-                ),
-              ],
+                      if (c.picking)
+                        TextButton(
+                          key: const ValueKey('ssh-pick-cancel'),
+                          onPressed: c.cancelKeyImport,
+                          child: Text(l.sshCancel),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
             ),
             _field(
               c.passphrase,
