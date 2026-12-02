@@ -581,6 +581,8 @@
   "vpnExternalPort": "Порт подключения к inbound",
   "vpnSni": "Имя сервера (SNI)",
   "vpnTarget": "REALITY target (хост:порт)",
+  "vpnTargetInvalid": "Укажите хост и порт латиницей: example.com:443 или [2001:db8::1]:443. Кириллический домен запишите как xn--….",
+  "vpnSniInvalid": "Укажите доменное имя латиницей, без порта. Кириллический домен запишите как xn--….",
   "vpnPath": "Путь XHTTP",
   "vpnHost": "Host XHTTP (необязательно)",
   "vpnMode": "Режим XHTTP",

@@ -2864,6 +2864,18 @@ abstract class AppLocalizations {
   /// **'REALITY target (host:port)'**
   String get vpnTarget;
 
+  /// No description provided for @vpnTargetInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a host and port in Latin letters: example.com:443 or [2001:db8::1]:443. Write a non-Latin domain as xn--….'**
+  String get vpnTargetInvalid;
+
+  /// No description provided for @vpnSniInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a domain name in Latin letters, without a port. Write a non-Latin domain as xn--….'**
+  String get vpnSniInvalid;
+
   /// No description provided for @vpnPath.
   ///
   /// In en, this message translates to:

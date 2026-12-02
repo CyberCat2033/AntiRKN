@@ -1588,6 +1588,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get vpnTarget => 'REALITY target (host:port)';
 
   @override
+  String get vpnTargetInvalid =>
+      'Enter a host and port in Latin letters: example.com:443 or [2001:db8::1]:443. Write a non-Latin domain as xn--….';
+
+  @override
+  String get vpnSniInvalid =>
+      'Enter a domain name in Latin letters, without a port. Write a non-Latin domain as xn--….';
+
+  @override
   String get vpnPath => 'XHTTP path';
 
   @override

@@ -620,6 +620,8 @@
   "vpnExternalPort": "Inbound port for connections",
   "vpnSni": "Server name (SNI)",
   "vpnTarget": "REALITY target (host:port)",
+  "vpnTargetInvalid": "Enter a host and port in Latin letters: example.com:443 or [2001:db8::1]:443. Write a non-Latin domain as xn--….",
+  "vpnSniInvalid": "Enter a domain name in Latin letters, without a port. Write a non-Latin domain as xn--….",
   "vpnPath": "XHTTP path",
   "vpnHost": "XHTTP Host (optional)",
   "vpnMode": "XHTTP mode",

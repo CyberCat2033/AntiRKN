@@ -188,6 +188,51 @@ final class VpnUser {
   };
 }
 
+final _hostPort = RegExp(
+  r'^(?:\[([0-9A-Fa-f:.]+)\]|([A-Za-z0-9.\-]+)):([0-9]{1,5})$',
+);
+
+/// `host:port` or `[IPv6]:port`, port 1–65535; null otherwise. The host is
+/// ASCII only: a non-ASCII name is written as `xn--…` (Dart has no IDNA,
+/// and `Uri` would percent-encode it). An IPv6 host comes without brackets.
+/// Shared by [VlessInbound] and the inbound form.
+({String host, int port})? parseHostPort(String value) {
+  final m = _hostPort.firstMatch(value);
+  if (m == null) return null;
+  final ipv6 = m.group(1);
+  if (ipv6 != null) {
+    try {
+      Uri.parseIPv6Address(ipv6);
+    } on FormatException {
+      return null;
+    }
+  }
+  final port = int.parse(m.group(3)!);
+  if (port < 1 || port > 65535) return null;
+  return (host: ipv6 ?? m.group(2)!, port: port);
+}
+
+Map get _vlessFields =>
+    (((vlessSchema['properties'] as Map)['resources'] as Map)['items']
+            as Map)['properties']
+        as Map;
+
+bool _vlessFieldValid(String key, String value) {
+  try {
+    validateVlessSchema(value, _vlessFields[key] as Map);
+    return true;
+  } on FormatException {
+    return false;
+  }
+}
+
+/// A REALITY target the domain accepts: the schema pattern plus `host:port`.
+bool validVlessTarget(String value) =>
+    _vlessFieldValid('target', value) && parseHostPort(value) != null;
+
+/// An SNI the domain accepts (the schema pattern; ASCII only).
+bool validVlessSni(String value) => _vlessFieldValid('sni', value);
+
 final class VlessInbound {
   VlessInbound({required this.serverId, required Map<String, Object?> spec})
     : spec = Map.unmodifiable({
@@ -222,12 +267,7 @@ final class VlessInbound {
         !['auto', 'stream-one'].contains(spec['mode'])) {
       throw const FormatException('vless_invalid');
     }
-    final target = Uri.tryParse('http://${spec['target']}');
-    if (target == null ||
-        target.host.isEmpty ||
-        !target.hasPort ||
-        target.port < 1 ||
-        target.port > 65535) {
+    if (parseHostPort(spec['target'] as String) == null) {
       throw const FormatException('vless_invalid');
     }
     validateXhttpOptions(spec);

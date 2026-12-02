@@ -1187,6 +1187,9 @@ class _InboundFormState extends State<InboundForm> {
   }
 
   bool invalid = false;
+
+  /// "Save" was pressed: an empty Target or SNI is an error from now on.
+  bool showFieldErrors = false;
   bool regenerated = false;
   bool scanning = false;
   bool scanFailed = false;
@@ -1209,6 +1212,31 @@ class _InboundFormState extends State<InboundForm> {
         isDefaultXhttpPath(fields['path']!.text)) {
       fields['path']!.text = newXhttpPath();
     }
+  }
+
+  bool get _tls => spec['security'] == 'tls';
+
+  /// Target as it will be saved, checked by the domain's own rule, so a
+  /// value the save would refuse is named on its field (RU 2026-12-02: a
+  /// Cyrillic target gave only the general "check names" notice).
+  String? _targetError(AppLocalizations l) {
+    final text = fields['target']!.text.trim();
+    if (_tls || text.isEmpty && !showFieldErrors) return null;
+    return validVlessTarget(normalizeRealityTarget(text))
+        ? null
+        : l.vpnTargetInvalid;
+  }
+
+  String? _sniError(AppLocalizations l) {
+    final text = fields['sni']!.text.trim();
+    if (text.isEmpty && !showFieldErrors) return null;
+    return validVlessSni(text) ? null : l.vpnSniInvalid;
+  }
+
+  bool get _fieldsValid {
+    final target = fields['target']!.text.trim();
+    return (_tls || validVlessTarget(normalizeRealityTarget(target))) &&
+        validVlessSni(fields['sni']!.text.trim());
   }
 
   /// Fills Target and SNI with a verified pair; SNI no longer follows Target.
@@ -1373,7 +1401,9 @@ class _InboundFormState extends State<InboundForm> {
                   child: field(
                     'target',
                     l.vpnTarget,
-                    error: scanFailed ? l.realityScanFailed : null,
+                    error:
+                        _targetError(l) ??
+                        (scanFailed ? l.realityScanFailed : null),
                   ),
                 ),
                 AppFormActionRow(
@@ -1395,7 +1425,8 @@ class _InboundFormState extends State<InboundForm> {
                       busy: scanning,
                       onPressed:
                           widget.scanReality == null ||
-                              fields['target']!.text.trim().isEmpty
+                              fields['target']!.text.trim().isEmpty ||
+                              _targetError(l) != null
                           ? null
                           : scan,
                     ),
@@ -1411,7 +1442,7 @@ class _InboundFormState extends State<InboundForm> {
                     }),
                   ),
               ],
-              field('sni', l.vpnSni),
+              field('sni', l.vpnSni, error: _sniError(l)),
               if (!tls) ...[
                 AppFormAction(
                   buttonKey: const ValueKey('vpn-reality-regenerate'),
@@ -1581,6 +1612,10 @@ class _InboundFormState extends State<InboundForm> {
                       // Something opened above the form meanwhile (the
                       // address picker): saving would close that instead.
                       if (ModalRoute.of(context)?.isCurrent == false) return;
+                    }
+                    if (!_fieldsValid) {
+                      setState(() => showFieldErrors = true);
+                      return;
                     }
                     if (!await _targetAccepted() || !mounted) return;
                     _save();

@@ -1,22 +1,17 @@
+import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 
+/// The SNI that follows a typed REALITY target: its DNS name, or `''` for an
+/// IP address or a target the domain would refuse. Never a percent-encoded
+/// name (RU 2026-12-02: a Cyrillic target filled SNI as `%D0%B0…`).
 String realityTargetHost(String target) {
-  try {
-    final uri = Uri.parse('tcp://${target.trim()}');
-    if (uri.userInfo.isNotEmpty ||
-        uri.path.isNotEmpty ||
-        uri.hasQuery ||
-        uri.hasFragment) {
-      return '';
-    }
-    final host = uri.host.replaceAll('[', '').replaceAll(']', '');
-    // IP addresses cannot supply a DNS SNI; the scan can still show certificate names.
-    if (host.contains(':') || RegExp(r'^[0-9.]+$').hasMatch(host)) return '';
-    return host;
-  } catch (_) {
-    return '';
-  }
+  final parsed = parseHostPort(normalizeRealityTarget(target.trim()));
+  if (parsed == null) return '';
+  final host = parsed.host;
+  // IP addresses cannot supply a DNS SNI; the scan can still show certificate names.
+  if (host.contains(':') || RegExp(r'^[0-9.]+$').hasMatch(host)) return '';
+  return host;
 }
 
 String normalizeRealityTarget(String target) {

@@ -1592,6 +1592,14 @@ class AppLocalizationsRu extends AppLocalizations {
   String get vpnTarget => 'REALITY target (хост:порт)';
 
   @override
+  String get vpnTargetInvalid =>
+      'Укажите хост и порт латиницей: example.com:443 или [2001:db8::1]:443. Кириллический домен запишите как xn--….';
+
+  @override
+  String get vpnSniInvalid =>
+      'Укажите доменное имя латиницей, без порта. Кириллический домен запишите как xn--….';
+
+  @override
   String get vpnPath => 'Путь XHTTP';
 
   @override
