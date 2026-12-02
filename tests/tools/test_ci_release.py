@@ -65,37 +65,37 @@ class DefinesTest(unittest.TestCase):
     def test_project_required_for_release(self):
         with self.assertRaises(ValueError):
             google_defines.defines({}, allow_placeholder=False)
-        self.assertEqual(google_defines.defines({}, True)['ANTIRKN_GOOGLE_PROJECT_ID'], google_defines.PLACEHOLDER)
+        self.assertEqual(google_defines.defines({}, True)['TUNHUB_GOOGLE_PROJECT_ID'], google_defines.PLACEHOLDER)
 
     def test_only_public_keys(self):
-        values = google_defines.defines({'ANTIRKN_GOOGLE_PROJECT_ID': 'antirkn-prod', 'ANTIRKN_GOOGLE_PICKER_APP_ID': '123',
-                                         'ANTIRKN_GOOGLE_CLIENT_SECRET': 'x'}, False)
-        self.assertEqual(sorted(values), ['ANTIRKN_GOOGLE_PICKER_APP_ID', 'ANTIRKN_GOOGLE_PROJECT_ID'])
+        values = google_defines.defines({'TUNHUB_GOOGLE_PROJECT_ID': 'tunhub-prod', 'TUNHUB_GOOGLE_PICKER_APP_ID': '123',
+                                         'TUNHUB_GOOGLE_CLIENT_SECRET': 'x'}, False)
+        self.assertEqual(sorted(values), ['TUNHUB_GOOGLE_PICKER_APP_ID', 'TUNHUB_GOOGLE_PROJECT_ID'])
         with self.assertRaises(ValueError):
-            google_defines.defines({'ANTIRKN_GOOGLE_PROJECT_ID': 'Bad_ID'}, False)
+            google_defines.defines({'TUNHUB_GOOGLE_PROJECT_ID': 'Bad_ID'}, False)
 
     def test_desktop_client(self):
-        client = {'ANTIRKN_GOOGLE_PROJECT_ID': 'antirkn-prod',
-                  'ANTIRKN_GOOGLE_DESKTOP_CLIENT_ID': '123-abc.apps.googleusercontent.com',
-                  'ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET': 'GOCSPX-fixture'}
+        client = {'TUNHUB_GOOGLE_PROJECT_ID': 'tunhub-prod',
+                  'TUNHUB_GOOGLE_DESKTOP_CLIENT_ID': '123-abc.apps.googleusercontent.com',
+                  'TUNHUB_GOOGLE_DESKTOP_CLIENT_SECRET': 'GOCSPX-fixture'}
         # Android and other non-desktop builds never receive the desktop client.
-        self.assertNotIn('ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET', google_defines.defines(client, False))
+        self.assertNotIn('TUNHUB_GOOGLE_DESKTOP_CLIENT_SECRET', google_defines.defines(client, False))
         values = google_defines.defines(client, False, desktop=True)
-        self.assertEqual(values['ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET'], 'GOCSPX-fixture')
-        self.assertEqual(values['ANTIRKN_GOOGLE_DESKTOP_CLIENT_ID'], '123-abc.apps.googleusercontent.com')
+        self.assertEqual(values['TUNHUB_GOOGLE_DESKTOP_CLIENT_SECRET'], 'GOCSPX-fixture')
+        self.assertEqual(values['TUNHUB_GOOGLE_DESKTOP_CLIENT_ID'], '123-abc.apps.googleusercontent.com')
         # Release desktop builds require it; fork check builds may go without.
         with self.assertRaises(ValueError):
-            google_defines.defines({'ANTIRKN_GOOGLE_PROJECT_ID': 'antirkn-prod'}, False, desktop=True)
-        self.assertNotIn('ANTIRKN_GOOGLE_DESKTOP_CLIENT_ID', google_defines.defines({}, True, desktop=True))
-        for broken in ({'ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET': ''},
-                       {'ANTIRKN_GOOGLE_DESKTOP_CLIENT_ID': 'evil.example.com'},
-                       {'ANTIRKN_GOOGLE_PROJECT_ID': ''}):
+            google_defines.defines({'TUNHUB_GOOGLE_PROJECT_ID': 'tunhub-prod'}, False, desktop=True)
+        self.assertNotIn('TUNHUB_GOOGLE_DESKTOP_CLIENT_ID', google_defines.defines({}, True, desktop=True))
+        for broken in ({'TUNHUB_GOOGLE_DESKTOP_CLIENT_SECRET': ''},
+                       {'TUNHUB_GOOGLE_DESKTOP_CLIENT_ID': 'evil.example.com'},
+                       {'TUNHUB_GOOGLE_PROJECT_ID': ''}):
             with self.assertRaises(ValueError) as caught:
                 google_defines.defines(dict(client, **broken), True, desktop=True)
             self.assertNotIn('GOCSPX-fixture', str(caught.exception))
 
     def test_desktop_client_file(self):
-        installed = {'project_id': 'antirkn-prod', 'client_id': '123-abc.apps.googleusercontent.com',
+        installed = {'project_id': 'tunhub-prod', 'client_id': '123-abc.apps.googleusercontent.com',
                      'client_secret': 'GOCSPX-fixture'}
         with tempfile.TemporaryDirectory() as temporary:
             client, out = Path(temporary) / 'client.json', Path(temporary) / 'defines.json'
@@ -103,11 +103,11 @@ class DefinesTest(unittest.TestCase):
             code, _ = quiet(google_defines.main, ['--desktop-client', str(client), '--out', str(out)])
             self.assertEqual(code, 0)
             values = json.loads(out.read_text())
-            self.assertEqual(values['ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET'], 'GOCSPX-fixture')
-            self.assertEqual(values['ANTIRKN_GOOGLE_PROJECT_ID'], 'antirkn-prod')
+            self.assertEqual(values['TUNHUB_GOOGLE_DESKTOP_CLIENT_SECRET'], 'GOCSPX-fixture')
+            self.assertEqual(values['TUNHUB_GOOGLE_PROJECT_ID'], 'tunhub-prod')
             self.assertEqual(out.stat().st_mode & 0o777, 0o600)
             with self.assertRaises(ValueError):
-                google_defines.desktop_client_environ(client, {'ANTIRKN_GOOGLE_PROJECT_ID': 'other-project'})
+                google_defines.desktop_client_environ(client, {'TUNHUB_GOOGLE_PROJECT_ID': 'other-project'})
             client.write_text('{}')
             code, output = quiet(google_defines.main, ['--desktop-client', str(client), '--out', str(out)])
             self.assertEqual(code, 1)
@@ -142,8 +142,8 @@ def fake_bundle(directory, executable):
     (directory / 'data/flutter_assets').mkdir(parents=True)
     (directory / executable).write_bytes(b'\x7fELF fake')
     os.chmod(str(directory / executable), 0o755)
-    (directory / 'lib/antirkn-mihomo').write_bytes(b'core')
-    os.chmod(str(directory / 'lib/antirkn-mihomo'), 0o755)
+    (directory / 'lib/tunhub-mihomo').write_bytes(b'core')
+    os.chmod(str(directory / 'lib/tunhub-mihomo'), 0o755)
     (directory / 'data/flutter_assets/AssetManifest.bin').write_bytes(b'assets')
     return directory
 
@@ -151,33 +151,33 @@ def fake_bundle(directory, executable):
 class PackageTest(unittest.TestCase):
     def test_tarball_layout_marker_and_reproducibility(self):
         with tempfile.TemporaryDirectory() as temporary:
-            bundle = fake_bundle(Path(temporary) / 'bundle', 'antirkn_manager')
+            bundle = fake_bundle(Path(temporary) / 'bundle', 'tunhub')
             first = package.tarball(bundle, '1.2.0', Path(temporary) / 'a', 1700000000)
             second = package.tarball(bundle, '1.2.0', Path(temporary) / 'b', 1700000000)
-            self.assertEqual(first.name, 'AntiRKN-v1.2.0-linux-x64.tar.gz')
+            self.assertEqual(first.name, 'TunHub-v1.2.0-linux-x64.tar.gz')
             self.assertEqual(first.read_bytes(), second.read_bytes())
             with tarfile.open(str(first)) as archive:
-                top = 'AntiRKN-v1.2.0-linux-x64'
+                top = 'TunHub-v1.2.0-linux-x64'
                 self.assertEqual(archive.extractfile(top + '/install-kind').read(), b'linux-tarball\n')
-                self.assertEqual(archive.getmember(top + '/antirkn_manager').mode, 0o755)
-                self.assertEqual(archive.getmember(top + '/lib/antirkn-mihomo').mode, 0o755)
+                self.assertEqual(archive.getmember(top + '/tunhub').mode, 0o755)
+                self.assertEqual(archive.getmember(top + '/lib/tunhub-mihomo').mode, 0o755)
                 for name in ('LICENSE', 'DISCLAIMER.md'):
                     self.assertEqual(archive.extractfile(top + '/' + name).read(), (package.ROOT / name).read_bytes())
                 self.assertTrue(all(name == top or name.startswith(top + '/') for name in archive.getnames()))
                 # Per-user install for any distribution: script, menu entry, icon.
                 self.assertEqual(archive.getmember(top + '/install.sh').mode, 0o755)
-                self.assertIn(b'Exec=antirkn_manager', archive.extractfile(top + '/org.antirkn.antirkn_manager.desktop').read())
-                self.assertTrue(archive.getmember(top + '/org.antirkn.antirkn_manager.png').size > 0)
+                self.assertIn(b'Exec=tunhub', archive.extractfile(top + '/org.tunhub.manager.desktop').read())
+                self.assertTrue(archive.getmember(top + '/org.tunhub.manager.png').size > 0)
 
     def test_portable_zip(self):
         with tempfile.TemporaryDirectory() as temporary:
-            bundle = fake_bundle(Path(temporary) / 'bundle', 'antirkn_manager.exe')
+            bundle = fake_bundle(Path(temporary) / 'bundle', 'tunhub.exe')
             target = package.portable(bundle, '1.2.0', Path(temporary) / 'out', 1700000000)
-            self.assertEqual(target.name, 'AntiRKN-v1.2.0-windows-x64-portable.zip')
+            self.assertEqual(target.name, 'TunHub-v1.2.0-windows-x64-portable.zip')
             with zipfile.ZipFile(str(target)) as archive:
-                top = 'AntiRKN-v1.2.0-windows-x64-portable/'
+                top = 'TunHub-v1.2.0-windows-x64-portable/'
                 self.assertEqual(archive.read(top + 'install-kind'), b'windows-portable\n')
-                self.assertIn(top + 'antirkn_manager.exe', archive.namelist())
+                self.assertIn(top + 'tunhub.exe', archive.namelist())
                 self.assertIn(top + 'LICENSE', archive.namelist())
                 self.assertIn(top + 'DISCLAIMER.md', archive.namelist())
 
@@ -194,10 +194,10 @@ class PackageTest(unittest.TestCase):
             return result
 
         with tempfile.TemporaryDirectory() as temporary:
-            bundle = fake_bundle(Path(temporary) / 'bundle', 'antirkn_manager')
+            bundle = fake_bundle(Path(temporary) / 'bundle', 'tunhub')
             first = package.deb(bundle, '1.2.0', Path(temporary) / 'a', 1700000000)
             second = package.deb(bundle, '1.2.0', Path(temporary) / 'b', 1700000000)
-            self.assertEqual(first.name, 'AntiRKN-v1.2.0-linux-x64.deb')
+            self.assertEqual(first.name, 'TunHub-v1.2.0-linux-x64.deb')
             self.assertEqual(first.read_bytes(), second.read_bytes())
             parts = members(first)
             self.assertEqual(list(parts), ['debian-binary', 'control.tar.gz', 'data.tar.gz'])
@@ -205,43 +205,43 @@ class PackageTest(unittest.TestCase):
             with tarfile.open(fileobj=io.BytesIO(parts['control.tar.gz'])) as archive:
                 control = archive.extractfile('./control').read().decode()
                 md5sums = archive.extractfile('./md5sums').read().decode()
-            self.assertIn('Package: antirkn\n', control)
+            self.assertIn('Package: tunhub\n', control)
             self.assertIn('Version: 1.2.0\n', control)
             self.assertIn('Architecture: amd64\n', control)
             self.assertIn('Depends: libgtk-3-0t64 | libgtk-3-0, libsecret-1-0\n', control)
             with tarfile.open(fileobj=io.BytesIO(parts['data.tar.gz'])) as archive:
                 names = archive.getnames()
-                self.assertEqual(archive.getmember('./opt/antirkn/antirkn_manager').mode, 0o755)
-                self.assertEqual(archive.getmember('./opt/antirkn/lib/antirkn-mihomo').mode, 0o755)
-                link = archive.getmember('./usr/bin/antirkn_manager')
+                self.assertEqual(archive.getmember('./opt/tunhub/tunhub').mode, 0o755)
+                self.assertEqual(archive.getmember('./opt/tunhub/lib/tunhub-mihomo').mode, 0o755)
+                link = archive.getmember('./usr/bin/tunhub')
                 self.assertTrue(link.issym())
-                self.assertEqual(link.linkname, '/opt/antirkn/antirkn_manager')
+                self.assertEqual(link.linkname, '/opt/tunhub/tunhub')
                 self.assertTrue(all(m.uid == 0 and m.gid == 0 for m in archive.getmembers()))
             # Root-owned install: no marker, so the app only reports new versions.
-            self.assertNotIn('./opt/antirkn/install-kind', names)
+            self.assertNotIn('./opt/tunhub/install-kind', names)
             for name in ('LICENSE', 'DISCLAIMER.md', 'data/flutter_assets/AssetManifest.bin'):
-                self.assertIn('./opt/antirkn/' + name, names)
-            self.assertIn('./usr/share/applications/org.antirkn.antirkn_manager.desktop', names)
-            self.assertIn('./usr/share/icons/hicolor/256x256/apps/org.antirkn.antirkn_manager.png', names)
-            self.assertIn('opt/antirkn/antirkn_manager\n', md5sums)
-            self.assertTrue(names.index('./opt/antirkn') < names.index('./opt/antirkn/antirkn_manager'))
+                self.assertIn('./opt/tunhub/' + name, names)
+            self.assertIn('./usr/share/applications/org.tunhub.manager.desktop', names)
+            self.assertIn('./usr/share/icons/hicolor/256x256/apps/org.tunhub.manager.png', names)
+            self.assertIn('opt/tunhub/tunhub\n', md5sums)
+            self.assertTrue(names.index('./opt/tunhub') < names.index('./opt/tunhub/tunhub'))
 
     def test_appdir(self):
         with tempfile.TemporaryDirectory() as temporary:
-            bundle = fake_bundle(Path(temporary) / 'bundle', 'antirkn_manager')
+            bundle = fake_bundle(Path(temporary) / 'bundle', 'tunhub')
             appdir = package.appdir(bundle, Path(temporary) / 'AppDir')
             self.assertEqual((appdir / 'install-kind').read_text(), 'linux-appimage\n')
             self.assertTrue(os.access(str(appdir / 'AppRun'), os.X_OK))
-            desktop = (appdir / 'org.antirkn.antirkn_manager.desktop').read_text()
-            self.assertIn('Exec=antirkn_manager', desktop)
-            self.assertIn('Icon=org.antirkn.antirkn_manager', desktop)
-            self.assertTrue((appdir / 'org.antirkn.antirkn_manager.png').is_file())
+            desktop = (appdir / 'org.tunhub.manager.desktop').read_text()
+            self.assertIn('Exec=tunhub', desktop)
+            self.assertIn('Icon=org.tunhub.manager', desktop)
+            self.assertTrue((appdir / 'org.tunhub.manager.png').is_file())
             self.assertTrue((appdir / 'LICENSE').is_file())
             self.assertTrue((appdir / 'DISCLAIMER.md').is_file())
 
     def test_rejects_existing_marker_and_symlinks(self):
         with tempfile.TemporaryDirectory() as temporary:
-            bundle = fake_bundle(Path(temporary) / 'bundle', 'antirkn_manager')
+            bundle = fake_bundle(Path(temporary) / 'bundle', 'tunhub')
             (bundle / 'install-kind').write_text('linux-tarball\n')
             with self.assertRaises(ValueError):
                 package.tarball(bundle, '1.2.0', Path(temporary) / 'out', 0)
@@ -252,9 +252,9 @@ class PackageTest(unittest.TestCase):
 
     def test_installer_marker_and_script(self):
         self.assertEqual((ROOT / 'packaging/windows/install-kind').read_text(), 'windows-installer\n')
-        script = (ROOT / 'packaging/windows/antirkn.iss').read_text(encoding='utf-8')
+        script = (ROOT / 'packaging/windows/tunhub.iss').read_text(encoding='utf-8')
         for line in ('PrivilegesRequired=lowest', 'AppId={{F122C408-92CD-4DEA-895B-655A4CDABC33}',
-                     'CloseApplications=yes', 'AppMutex=', 'OutputBaseFilename=AntiRKN-v{#AppVersion}-windows-x64-setup'):
+                     'CloseApplications=yes', 'AppMutex=', 'OutputBaseFilename=TunHub-v{#AppVersion}-windows-x64-setup'):
             self.assertIn(line, script)
         self.assertNotIn('[UninstallDelete]\n', script)
         self.assertNotIn('{userappdata}', script)
@@ -285,7 +285,7 @@ class AssetsTest(unittest.TestCase):
         self.assertIn('img.shields.io/badge/tar.gz-x64-', table)
         code, output = quiet(release_assets.main, ['downloads', '--version', version])
         self.assertEqual(code, 0)
-        self.assertIn('CyberCat2033/AntiRKN/releases/download/%s/' % self.TAG, output)
+        self.assertIn('CyberCat2033/TunHub/releases/download/%s/' % self.TAG, output)
 
     def fixture(self, directory):
         version = self.TAG[1:]
@@ -296,14 +296,14 @@ class AssetsTest(unittest.TestCase):
             data = name.encode()
             (directory / name).write_bytes(data)
             item = {'kind': kind, 'arch': arch, 'fileName': name, 'size': len(data), 'sha256': sha(data),
-                    'url': 'https://github.com/CyberCat2033/AntiRKN/releases/download/%s/%s' % (self.TAG, name)}
+                    'url': 'https://github.com/CyberCat2033/TunHub/releases/download/%s/%s' % (self.TAG, name)}
             if kind == 'android-apk':
                 code = android_release.expected_code(arch, self.BUILD)
                 meta['apks'][name] = {'arch': arch, 'versionCode': code}
                 item.update(versionCode=code, certSha256=self.CERT)
             if kind not in release_assets.RELEASE_ONLY:
                 artifacts.append(item)
-        payload = {'schemaVersion': 1, 'appId': 'org.antirkn.manager', 'channel': 'stable', 'version': version,
+        payload = {'schemaVersion': 1, 'appId': 'org.tunhub.manager', 'channel': 'stable', 'version': version,
                    'build': self.BUILD, 'tag': self.TAG, 'commit': self.COMMIT, 'minSupportedBuild': 1,
                    'releasedAt': '2026-11-27T00:00:00Z', 'notesUrl': 'https://github.com/x', 'artifacts': artifacts}
         return payload, meta
@@ -322,7 +322,7 @@ class AssetsTest(unittest.TestCase):
             payload, meta = self.fixture(directory)
             raw = json.dumps(payload).encode()
             envelope = Path(temporary) / 'app-update-stable.json'
-            envelope.write_text(json.dumps({'format': 'antirkn-app-update', 'signatures': [{'keyId': 'k1', 'sig': 'x'}],
+            envelope.write_text(json.dumps({'format': 'tunhub-app-update', 'signatures': [{'keyId': 'k1', 'sig': 'x'}],
                                             'payload': base64.urlsafe_b64encode(raw).decode().rstrip('=')}))
             self.run_check(directory, payload, meta, envelope)
             lines = release_assets.sums(directory, '1.2.0', [])
@@ -340,7 +340,7 @@ class AssetsTest(unittest.TestCase):
             lambda p, m: [a.update(certSha256='c' * 64) for a in p['artifacts'] if a['kind'] == 'android-apk'],
             # The .deb is a release asset only; old clients reject unknown kinds.
             lambda p, m: p['artifacts'].append(dict(p['artifacts'][-1], kind='linux-deb',
-                                                    fileName='AntiRKN-v1.2.0-linux-x64.deb')),
+                                                    fileName='TunHub-v1.2.0-linux-x64.deb')),
         ]
         for index, mutate in enumerate(mutations):
             with self.subTest(index=index), tempfile.TemporaryDirectory() as temporary:
@@ -388,7 +388,7 @@ class AndroidTest(unittest.TestCase):
         payload = {'build': build, 'artifacts': [{'kind': 'android-apk', 'arch': arch, 'versionCode': code, 'certSha256': cert}
                                                  for arch, code in codes.items()]}
         path = directory / 'previous.json'
-        path.write_text(json.dumps({'format': 'antirkn-app-update', 'signatures': [],
+        path.write_text(json.dumps({'format': 'tunhub-app-update', 'signatures': [],
                                     'payload': base64.urlsafe_b64encode(json.dumps(payload).encode()).decode()}))
         return path
 
@@ -412,7 +412,7 @@ class AndroidTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             with self.assertRaises(android_release.ReleaseError) as raised:
                 android_release.sign(Path(temporary), Path(temporary) / 'out', 'b' * 64, Path(temporary),
-                                     {'ANTIRKN_ANDROID_KEYSTORE_PASSWORD': 'hunter2'})
+                                     {'TUNHUB_ANDROID_KEYSTORE_PASSWORD': 'hunter2'})
             self.assertNotIn('hunter2', str(raised.exception))
 
     def test_digest_normalization(self):

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:flutter/foundation.dart';
 
 import '../runner/runner_controller.dart';

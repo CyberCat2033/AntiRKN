@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_ssh_transport/antirkn_ssh_transport.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_ssh_transport/tunhub_ssh_transport.dart';
 
 // All connection material is confined to the private disposable VM folders.
 Future<void> main(List<String> args) async {
@@ -22,7 +22,7 @@ Future<void> main(List<String> args) async {
         (jsonDecode(await File('$path/credentials.json').readAsString())
                 as Map)['password']
             as String;
-    for (final user in ['root', 'antirkn']) {
+    for (final user in ['root', 'tunhub']) {
       final prefix = 'server${index + 1}_$user';
       final connection = await const DartSshConnector().connect(
         SshProfile(

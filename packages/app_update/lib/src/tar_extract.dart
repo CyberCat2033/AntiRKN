@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 
 const _block = 512;
 const _unsafe = AppUpdateFailure(AppUpdateCode.archiveUnsafe);

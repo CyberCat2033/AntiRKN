@@ -115,7 +115,7 @@ def _load_errors():
     from tt_common import TtError
     from awg import AwgError
 
-STATE = Path('/var/lib/antirkn-runner')
+STATE = Path('/var/lib/tunhub-runner')
 HEARTBEAT_INTERVAL = 3
 ALIVE_WITHIN = 15  # The app's "runner alive" indicator.
 STALE_AFTER = 30  # A worker silent this long has stopped, if it holds no lock.
@@ -146,7 +146,7 @@ TABLES = (
     'CREATE TABLE IF NOT EXISTS step_crashes (id TEXT PRIMARY KEY, checkpoint INTEGER NOT NULL, attempts INTEGER NOT NULL)',
 )
 TABLE_NAMES = frozenset(statement.split()[5] for statement in TABLES)
-INPUT_PROMPT = '__ANTIRKN_RUNNER_INPUT__'
+INPUT_PROMPT = '__TUNHUB_RUNNER_INPUT__'
 
 
 def strict_json(raw):
@@ -169,7 +169,7 @@ RECOVERABLE_KINDS = ('awg_apply', 'awg_external_edit', 'tt_apply', 'tt_external_
 
 
 def clear_managed_clients(store):
-    """Drop clients and peers that AntiRKN does not own from managed resources.
+    """Drop clients and peers that TunHub does not own from managed resources.
 
     Each resource is handled on its own: a failure no longer hides behind
     ``ok`` nor stops the remaining resources, and a record's hash follows the
@@ -1408,12 +1408,12 @@ class Store:
         return req['interval']
 
 
-RUNNER_BASE = Path('/usr/local/lib/antirkn-runner')
+RUNNER_BASE = Path('/usr/local/lib/tunhub-runner')
 # Where files written by a runner name its own directory: AWG PostUp/PostDown
 # hooks, the egress, certificate and watchdog units, transient units.
 RUNNER_REFERENCES = (Path('/etc/systemd/system'), Path('/run/systemd/transient'), Path('/run/systemd/system'),
-                     Path('/etc/antirkn-components'), Path('/etc/amnezia'), Path('/etc/amneziawg'))
-RUNNER_PATH = re.compile(rb'/usr/local/lib/antirkn-runner/(v[0-9]{1,6})/')
+                     Path('/etc/tunhub-components'), Path('/etc/amnezia'), Path('/etc/amneziawg'))
+RUNNER_PATH = re.compile(rb'/usr/local/lib/tunhub-runner/(v[0-9]{1,6})/')
 
 
 def runner_references(roots=RUNNER_REFERENCES, proc=Path('/proc')):

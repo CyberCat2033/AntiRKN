@@ -13,7 +13,7 @@ mkdir -p "$out" "$work"
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$root" log -1 --format=%ct)}"
 
 python3 "$root/tool/ci/package.py" tarball --bundle "$bundle" --version "$version" --out "$out"
-appdir="$work/AntiRKN.AppDir"
+appdir="$work/TunHub.AppDir"
 if [ -e "$appdir" ]; then
   echo "::error::$appdir already exists; use a fresh work directory"
   exit 1
@@ -21,12 +21,12 @@ fi
 python3 "$root/tool/ci/package.py" appdir --bundle "$bundle" --out "$appdir"
 
 tarball="$out/$(python3 "$root/tool/ci/package.py" name --version "$version" --kind linux-tarball)"
-top="AntiRKN-v$version-linux-x64"
+top="TunHub-v$version-linux-x64"
 # List once: `tar | grep -q` exits early, tar then fails on SIGPIPE and
 # pipefail turns a found entry into a failure.
 listing="$(tar -tzf "$tarball")"
 grep -qx "$top/install-kind" <<<"$listing" || { echo "::error::tarball has no install-kind"; exit 1; }
-grep -qx "$top/lib/antirkn-mihomo" <<<"$listing" || { echo "::error::tarball has no Mihomo core"; exit 1; }
+grep -qx "$top/lib/tunhub-mihomo" <<<"$listing" || { echo "::error::tarball has no Mihomo core"; exit 1; }
 grep -qx "$top/install.sh" <<<"$listing" || { echo "::error::tarball has no install.sh"; exit 1; }
 sh -n "$root/packaging/linux/install.sh"
 
@@ -36,8 +36,8 @@ if command -v dpkg-deb > /dev/null; then
   # The runner's own dpkg reads the hand-built archive: control and layout.
   dpkg-deb --info "$deb" > /dev/null
   contents="$(dpkg-deb --contents "$deb")"
-  grep -q ' \./opt/antirkn/lib/antirkn-mihomo$' <<<"$contents" || { echo "::error::.deb has no Mihomo core"; exit 1; }
-  grep -q ' \./usr/bin/antirkn_manager -> /opt/antirkn/antirkn_manager$' <<<"$contents" || { echo "::error::.deb has no launcher"; exit 1; }
+  grep -q ' \./opt/tunhub/lib/tunhub-mihomo$' <<<"$contents" || { echo "::error::.deb has no Mihomo core"; exit 1; }
+  grep -q ' \./usr/bin/tunhub -> /opt/tunhub/tunhub$' <<<"$contents" || { echo "::error::.deb has no launcher"; exit 1; }
   if grep -q '/install-kind$' <<<"$contents"; then echo "::error::.deb must not carry install-kind"; exit 1; fi
 fi
 
@@ -60,7 +60,7 @@ image="$(cd "$(dirname "$image")" && pwd)/$(basename "$image")"  # the smoke che
   cd "$work"
   timeout 300 "$image" --appimage-extract > /dev/null
   test "$(cat squashfs-root/install-kind)" = linux-appimage
-  test -x squashfs-root/lib/antirkn-mihomo
+  test -x squashfs-root/lib/tunhub-mihomo
   test -x squashfs-root/AppRun
 ) || { echo "::error::AppImage smoke check failed"; exit 1; }
 echo "package_linux: $tarball $deb $image"

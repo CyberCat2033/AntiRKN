@@ -2,13 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/backup/backup_controller.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/vpn/connection_checks.dart';
-import 'package:antirkn_manager/vpn/profile_share_sheet.dart';
-import 'package:antirkn_manager/vpn/vpn_controller.dart';
-import 'package:antirkn_mihomo_runtime/antirkn_mihomo_runtime.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/backup/backup_controller.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/vpn/connection_checks.dart';
+import 'package:tunhub/vpn/profile_share_sheet.dart';
+import 'package:tunhub/vpn/vpn_controller.dart';
+import 'package:tunhub_mihomo_runtime/tunhub_mihomo_runtime.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -172,7 +172,7 @@ class MockTransactionalBackupStore implements WorkspaceBackupStore {
     String password,
   ) async {
     prepareCount++;
-    // Check fixed binary magic header 'AntiRKNB'
+    // Check fixed binary magic header 'TunHubB'
     if (bytes.length < 8 ||
         bytes[0] != 65 ||
         bytes[1] != 110 ||

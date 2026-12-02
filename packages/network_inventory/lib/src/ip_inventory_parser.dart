@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 
 enum InventoryDocument { addresses, routesV4, routesV6, rulesV4, rulesV6 }
 

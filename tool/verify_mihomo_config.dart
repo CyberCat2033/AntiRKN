@@ -1,12 +1,12 @@
 // Uses only public, deliberately non-operational compiler fixtures.
 import 'dart:convert';
 import 'dart:io';
-import 'package:antirkn_profile_compiler/antirkn_profile_compiler.dart';
+import 'package:tunhub_profile_compiler/tunhub_profile_compiler.dart';
 import 'package:yaml/yaml.dart';
 import '../packages/profile_compiler/test/support/fixtures.dart';
 
 Future<void> main(List<String> args) async {
-  final worker = File('build/mihomo/linux/antirkn-mihomo').absolute.path;
+  final worker = File('build/mihomo/linux/tunhub-mihomo').absolute.path;
   final base = File('base.yml').readAsStringSync();
   final resources = <String, String>{};
   if (args.contains('--download')) {
@@ -40,7 +40,7 @@ Future<void> main(List<String> args) async {
     String yaml,
     Map<String, String> data,
   ) async {
-    final dir = await Directory.systemTemp.createTemp('antirkn-core-fixture-');
+    final dir = await Directory.systemTemp.createTemp('tunhub-core-fixture-');
     try {
       final process = await Process.start(worker, [
         dir.path,

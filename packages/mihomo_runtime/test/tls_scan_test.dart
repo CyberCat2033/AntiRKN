@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_mihomo_runtime/antirkn_mihomo_runtime.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_mihomo_runtime/tunhub_mihomo_runtime.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const revision = '0455d0d28c4526937380505153e65a843d8612e8';
@@ -243,7 +243,7 @@ void main() {
   group('scanner', () {
     late Directory dir;
     setUp(
-      () async => dir = await Directory.systemTemp.createTemp('antirkn-tls-'),
+      () async => dir = await Directory.systemTemp.createTemp('tunhub-tls-'),
     );
     tearDown(() => dir.delete(recursive: true));
 
@@ -325,7 +325,7 @@ void main() {
         (TlsScanStatus.cancelled, 'cancelled'),
       );
     });
-    final worker = File('../../build/mihomo/linux/antirkn-mihomo').absolute;
+    final worker = File('../../build/mihomo/linux/tunhub-mihomo').absolute;
     test(
       'packaged worker answers with one observation per target',
       () async {

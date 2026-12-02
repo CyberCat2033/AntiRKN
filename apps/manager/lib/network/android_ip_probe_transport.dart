@@ -1,8 +1,8 @@
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:flutter/services.dart';
 
 class AndroidIpProbeTransport implements IpProbeTransport {
-  static const channel = MethodChannel('org.antirkn/ip_diagnostics');
+  static const channel = MethodChannel('org.tunhub/ip_diagnostics');
   @override
   Future<ProbeNetwork> network() async {
     final value = (await channel.invokeMapMethod<String, dynamic>('network'))!;

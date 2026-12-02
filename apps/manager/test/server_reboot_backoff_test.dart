@@ -1,7 +1,7 @@
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/ssh/server_reboot_view.dart';
-import 'package:antirkn_manager/ssh/ssh_controller.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/ssh/server_reboot_view.dart';
+import 'package:tunhub/ssh/ssh_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

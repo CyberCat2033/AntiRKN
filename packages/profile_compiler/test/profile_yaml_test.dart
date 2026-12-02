@@ -1,5 +1,5 @@
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_profile_compiler/src/profile_yaml.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_profile_compiler/src/profile_yaml.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 

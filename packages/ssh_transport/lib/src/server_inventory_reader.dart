@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 
 import 'inventory_probes.dart';
 import 'parallel_reads.dart';
@@ -323,11 +323,11 @@ VpnComponent? componentForUnit(String name) {
   }
   if (RegExp(r'^x-ui(?:[.@-])').hasMatch(name)) return VpnComponent.panel;
   if (RegExp(r'^xray(?:[.@-])').hasMatch(name)) return VpnComponent.xray;
-  if (name == 'antirkn-trusttunnel.service' ||
+  if (name == 'tunhub-trusttunnel.service' ||
       RegExp(r'^trusttunnel(?:[.@-])').hasMatch(name)) {
     return VpnComponent.trustTunnel;
   }
-  if (name.startsWith('antirkn-awg@') ||
+  if (name.startsWith('tunhub-awg@') ||
       name.startsWith('awg-quick@') ||
       RegExp(r'^amneziawg(?:[.@-])').hasMatch(name)) {
     return VpnComponent.amneziaWg;

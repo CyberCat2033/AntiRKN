@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 
 /// A failed read can still return switches loaded before the failure.
 typedef AppUpdatePreferences = ({

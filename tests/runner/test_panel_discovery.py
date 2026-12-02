@@ -46,7 +46,7 @@ class DiscoveryTests(unittest.TestCase):
     def test_temporary_target_probe_inbounds_are_not_listed(self):
         db = sqlite3.connect(self.path)
         db.execute('INSERT INTO inbounds VALUES (2, ?, 1, ?, 23456, ?, ?)',
-            ('AntiRKN:probe:' + 'e' * 32, '', 'vless', json.dumps(dict(network='tcp', security='reality'))))
+            ('TunHub:probe:' + 'e' * 32, '', 'vless', json.dumps(dict(network='tcp', security='reality'))))
         db.commit(); db.close()
         result = read_database(self.path, 'systemd')
         self.assertEqual([row['id'] for row in result['inbounds']], [1])

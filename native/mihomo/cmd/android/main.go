@@ -6,12 +6,12 @@ package main
 import "C"
 
 import (
-	"antirkn.local/mihomo/runtime"
+	"tunhub.local/mihomo/runtime"
 	"encoding/json"
 )
 
-//export antirknValidate
-func antirknValidate(input *C.char, directory *C.char) *C.char {
+//export tunhubValidate
+func tunhubValidate(input *C.char, directory *C.char) *C.char {
 	result := runtime.Execute([]byte(C.GoString(input)), C.GoString(directory))
 	data, _ := json.Marshal(result)
 	return C.CString(string(data))

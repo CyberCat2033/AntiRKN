@@ -127,7 +127,7 @@ def build(store, p, r, old, current, preview=False):
         if not old or not r['deleted']:
             raise VlessError('vpn_adoption_conflict')
         return intent(old, current, None, [], old['proxy'])
-    if row.get('remark', '').startswith('AntiRKN:'):
+    if row.get('remark', '').startswith('TunHub:'):
         raise VlessError('vpn_adoption_conflict')
     if not old and (r['port'] != row['port'] or r['enabled'] != row['enable']):
         raise VlessError('vpn_adoption_conflict')

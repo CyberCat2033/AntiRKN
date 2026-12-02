@@ -1,4 +1,4 @@
-module antirkn.local/mihomo
+module tunhub.local/mihomo
 
 go 1.26.0
 

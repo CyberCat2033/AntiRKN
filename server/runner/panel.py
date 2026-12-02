@@ -26,8 +26,8 @@ PANEL = Path('/usr/local/x-ui')
 CORE = 'bin/xray-linux-amd64'  # The Xray binary inside PANEL.
 DATABASE = Path('/etc/x-ui')
 UNIT = Path('/etc/systemd/system/x-ui.service')
-BOOT_UNIT = Path('/etc/systemd/system/antirkn-x-ui-bootstrap.service')
-KEY = Path('/etc/antirkn-runner/panel.key')
+BOOT_UNIT = Path('/etc/systemd/system/tunhub-x-ui-bootstrap.service')
+KEY = Path('/etc/tunhub-runner/panel.key')
 CLI = Path('/usr/bin/x-ui')
 STEPS = 6
 
@@ -76,7 +76,7 @@ def _atomic_write(path, mode, fill, owner=None):
     # A unique, exclusively created name: the RPC process and the daemon may
     # write the same record at once, and a fixed name let them interleave.
     # The suffix stays, staging scans skip files ending with it.
-    temp = path.with_name('.' + path.name + '.' + secrets.token_hex(8) + '.antirkn-tmp')
+    temp = path.with_name('.' + path.name + '.' + secrets.token_hex(8) + '.tunhub-tmp')
     # All parents are root-owned and never supplied by the RPC caller.
     fd = os.open(str(temp), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode)
     try:
@@ -275,7 +275,7 @@ def access_for(job_id, port):
         raise PanelError('panel_conflict')
     password = base64.urlsafe_b64encode(hmac.new(key,
         ('3x-ui/admin/' + job_id).encode(), hashlib.sha256).digest()).decode().rstrip('=')
-    path_file = DATABASE / '.antirkn-webpath'
+    path_file = DATABASE / '.tunhub-webpath'
     base_path = '/'
     if path_file.exists():
         safe_file(path_file, 128)
@@ -284,14 +284,14 @@ def access_for(job_id, port):
         if not re.fullmatch(r'/[A-Za-z0-9_-]{24}/', base_path):
             raise PanelError('panel_conflict')
     versions = {k: RELEASE[k] for k in ('panelVersion', 'xrayVersion')}
-    version_file = DATABASE / '.antirkn-versions'
+    version_file = DATABASE / '.tunhub-versions'
     if version_file.exists():
         safe_file(version_file, 1024)
         recorded = json.loads(version_file.read_text())
         if recorded.get('id') != job_id:
             raise PanelError('panel_conflict')
         versions = {k: recorded[k] for k in versions}
-    return dict(id=job_id, port=port, basePath=base_path, username='antirkn', password=password, **versions)
+    return dict(id=job_id, port=port, basePath=base_path, username='tunhub', password=password, **versions)
 
 
 
@@ -326,7 +326,7 @@ def install_cli():
     if len(raw) != RELEASE['cli']['bytes'] or hashlib.sha256(raw).hexdigest() != RELEASE['cli']['sha256']:
         raise PanelError('panel_checksum_failed')
     import tempfile
-    fd, temporary = tempfile.mkstemp(prefix='.antirkn-x-ui-', dir=str(CLI.parent))
+    fd, temporary = tempfile.mkstemp(prefix='.tunhub-x-ui-', dir=str(CLI.parent))
     try:
         with os.fdopen(fd, 'wb') as stream:
             stream.write(raw); stream.flush(); os.fsync(stream.fileno())
@@ -340,7 +340,7 @@ def install_cli():
 
 
 def unit_source(private=False):
-    return ('[Unit]\nDescription=AntiRKN managed 3x-ui\nAfter=network.target\n'
+    return ('[Unit]\nDescription=TunHub managed 3x-ui\nAfter=network.target\n'
         '[Service]\nType=simple\nWorkingDirectory=/usr/local/x-ui\n'
         'ExecStart=/usr/local/x-ui/x-ui\nRestart=on-failure\nRestartSec=3\n'
         'UMask=0077\nEnvironment=XUI_DB_FOLDER=/etc/x-ui\n'
@@ -383,7 +383,7 @@ class PanelInstaller:
                 st = path.lstat()
                 if not stat.S_ISDIR(st.st_mode) or st.st_uid != 0 or st.st_mode & 0o022:
                     raise PanelError('panel_conflict')
-                marker = path / '.antirkn-owner'
+                marker = path / '.tunhub-owner'
                 safe_file(marker, 32)
                 if marker.read_text() != self.request['id']:
                     raise PanelError('panel_conflict')
@@ -476,11 +476,11 @@ class PanelInstaller:
         self.assert_owned()
         if not PANEL.exists():
             # Atomic rename on the same filesystem: staging lives under /usr/local.
-            staging = PANEL.with_name('.x-ui-antirkn-' + self.request['id'])
+            staging = PANEL.with_name('.x-ui-tunhub-' + self.request['id'])
             if staging.exists():
                 shutil.rmtree(str(staging))
             shutil.copytree(str(target), str(staging))
-            atomic_file(staging / '.antirkn-owner', self.request['id'].encode())
+            atomic_file(staging / '.tunhub-owner', self.request['id'].encode())
             staging.chmod(0o755)
             (staging / 'bin').chmod(0o755)
             os.rename(str(staging), str(PANEL))
@@ -492,9 +492,9 @@ class PanelInstaller:
             if digest(path) != expected:
                 raise PanelError('panel_conflict')
         if not DATABASE.exists():
-            staging_db = DATABASE.with_name('.x-ui-antirkn-' + self.request['id'])
+            staging_db = DATABASE.with_name('.x-ui-tunhub-' + self.request['id'])
             staging_db.mkdir(mode=0o700, exist_ok=True)
-            atomic_file(staging_db / '.antirkn-owner', self.request['id'].encode())
+            atomic_file(staging_db / '.tunhub-owner', self.request['id'].encode())
             os.rename(str(staging_db), str(DATABASE))
         if not KEY.exists():
             KEY.parent.mkdir(mode=0o700, exist_ok=True)
@@ -505,7 +505,7 @@ class PanelInstaller:
 
     def configure(self):
         self.assert_owned()
-        path_file = DATABASE / '.antirkn-webpath'
+        path_file = DATABASE / '.tunhub-webpath'
         if not path_file.exists():
             atomic_file(path_file, ('/' + secrets.token_urlsafe(18) + '/').encode())
         access = access_for(self.request['id'], self.request['port'])

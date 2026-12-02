@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// A bounded per-device journal independent of the workspace and backups.

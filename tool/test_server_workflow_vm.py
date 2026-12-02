@@ -11,14 +11,14 @@ from vm_regression_lib import bundle_from_git
 
 
 def main():
-    if not os.environ.get('ANTIRKN_VM_DIRECTORY', '').endswith('/server-workflow-test'):
+    if not os.environ.get('TUNHUB_VM_DIRECTORY', '').endswith('/server-workflow-test'):
         raise SystemExit('This destructive fixture requires the dedicated server-workflow-test VM')
     old = bundle_from_git('19fcc58')  # Runner v4, before the new workflow.
     new = bundle_strings()
-    key_before = remote('sha256sum /etc/antirkn-runner/panel.key').stdout
-    remote('systemctl stop antirkn-runner')
+    key_before = remote('sha256sum /etc/tunhub-runner/panel.key').stdout
+    remote('systemctl stop tunhub-runner')
     # Only replace this fixture's runner code. Keep jobs, panel, inbounds and keys.
-    remote('rm -rf /usr/local/lib/antirkn-runner /etc/systemd/system/antirkn-runner.service')
+    remote('rm -rf /usr/local/lib/tunhub-runner /etc/systemd/system/tunhub-runner.service')
     remote('systemctl daemon-reload')
     def inspect(sources):
         return json.loads(python(sources['runnerInspector'] + '\nprint(json.dumps(inspect_runner()))').stdout)
@@ -28,7 +28,7 @@ def main():
     plan = inspect(new)
     check(plan['upgradable'], 'v4_known_predecessor')
     check(install(new, plan)['active'], f'{rpc.version}_upgrade')
-    check(key_before == remote('sha256sum /etc/antirkn-runner/panel.key').stdout, 'panel_keys_preserved')
+    check(key_before == remote('sha256sum /etc/tunhub-runner/panel.key').stdout, 'panel_keys_preserved')
     time.sleep(2)
     discovery = rpc(dict(version=1, action='panel_discover'))
     check(discovery['panelAccess']['id'] == PANEL_ID, 'existing_access_recovered')

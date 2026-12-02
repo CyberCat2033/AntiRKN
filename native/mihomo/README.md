@@ -1,11 +1,11 @@
-# AntiRKN Mihomo runtime
+# TunHub Mihomo runtime
 
 Pinned upstream: https://github.com/MetaCubeX/mihomo/tree/v1.19.34
 Revision: 0455d0d28c4526937380505153e65a843d8612e8.
 This native wrapper is distributed under GPL-3.0, see LICENSE.
 The pinned module sources, checksums and replacement are in go.mod/go.sum;
 `go mod download` retrieves the corresponding unmodified dependency source.
-The AntiRKN source checkout contains the wrapper and build instructions; keep
+The TunHub source checkout contains the wrapper and build instructions; keep
 that source with any distributed binary. Dependency notices are generated into
 `notices/` beside each build and included in the application bundle.
 
@@ -13,9 +13,9 @@ Requires Go >= 1.26, Python 3; Android also NDK 28.2.13676358 (Linux host).
 From repository root:
 
 ```
-python3 tool/build_mihomo.py --target linux --output build/mihomo/linux/antirkn-mihomo
-python3 tool/build_mihomo.py --target windows --output build/mihomo/windows/antirkn-mihomo.exe
-python3 tool/build_mihomo.py --target android --abi arm64-v8a --ndk /path/to/ndk --output build/mihomo/android/arm64-v8a/libantirkn_mihomo.so
+python3 tool/build_mihomo.py --target linux --output build/mihomo/linux/tunhub-mihomo
+python3 tool/build_mihomo.py --target windows --output build/mihomo/windows/tunhub-mihomo.exe
+python3 tool/build_mihomo.py --target android --abi arm64-v8a --ndk /path/to/ndk --output build/mihomo/android/arm64-v8a/libtunhub_mihomo.so
 ```
 
 Normal Flutter desktop/Android builds invoke the same script. Outputs and module

@@ -1,15 +1,15 @@
 import 'dart:convert';
 
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_storage/antirkn_storage.dart' show openExternalUrl;
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_storage/tunhub_storage.dart' show openExternalUrl;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'l10n/app_localizations.dart';
 
-final appRepository = Uri.parse('https://github.com/CyberCat2033/AntiRKN');
+final appRepository = Uri.parse('https://github.com/CyberCat2033/TunHub');
 
 enum GitHubIssueKind { app, runner }
 

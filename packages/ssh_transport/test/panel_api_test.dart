@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_ssh_transport/src/panel_api.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_ssh_transport/src/panel_api.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -45,7 +45,7 @@ void main() {
     final access = PanelAccess.fromJson({
       'id': 'e' * 32,
       'port': 2053,
-      'username': 'antirkn',
+      'username': 'tunhub',
       'password': 'A' * 43,
       'panelVersion': '3.7.0',
       'xrayVersion': '26.7.28',

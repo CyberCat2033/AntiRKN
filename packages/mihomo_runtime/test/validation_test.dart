@@ -1,12 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_mihomo_runtime/antirkn_mihomo_runtime.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_mihomo_runtime/tunhub_mihomo_runtime.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  final worker = File('../../build/mihomo/linux/antirkn-mihomo').absolute.path;
+  final worker = File('../../build/mihomo/linux/tunhub-mihomo').absolute.path;
   Future<CoreConfigCheck> check(String yaml) => MihomoConfigValidator(
     workerPath: worker,
   ).validate(yaml, CancellationToken());
@@ -76,7 +76,7 @@ void main() {
     'cancelling a hung worker terminates it and removes its private home',
     () async {
       final dir = await Directory.systemTemp.createTemp(
-        'antirkn-worker-fixture-',
+        'tunhub-worker-fixture-',
       );
       addTearDown(() => dir.delete(recursive: true));
       final executable = File('${dir.path}/worker');

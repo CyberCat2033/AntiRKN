@@ -1,7 +1,7 @@
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_profile_compiler/antirkn_profile_compiler.dart'
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_profile_compiler/tunhub_profile_compiler.dart'
     show defaultClientFingerprint;
-import 'package:antirkn_profile_compiler/src/adopted_proxy.dart';
+import 'package:tunhub_profile_compiler/src/adopted_proxy.dart';
 import 'package:test/test.dart';
 
 void main() {

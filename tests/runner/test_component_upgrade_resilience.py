@@ -779,12 +779,12 @@ class ComponentUpgradeResilienceTests(unittest.TestCase):
             'installed': True,
             'binaryPath': str(active_bin),
             'source': 'native',
-            'units': ['antirkn-tt@test.service'],
+            'units': ['tunhub-tt@test.service'],
             'configPath': None,
             'ports': [8443],
             'healthTargets': [
                 {
-                    'unit_name': 'antirkn-tt@test.service',
+                    'unit_name': 'tunhub-tt@test.service',
                     'initial_state': 'active',
                     'initial_restarts': 0,
                     'config_path': None,
@@ -880,13 +880,13 @@ class ComponentUpgradeResilienceTests(unittest.TestCase):
         plan1 = {
             'component': 'trusttunnel',
             'installed': True,
-            'units': ['antirkn-tt@b.service', 'antirkn-tt@a.service'],
+            'units': ['tunhub-tt@b.service', 'tunhub-tt@a.service'],
             'currentVersion': '1.1.0',
         }
         plan2 = {
             'component': 'trusttunnel',
             'installed': True,
-            'units': ['antirkn-tt@a.service', 'antirkn-tt@b.service'],
+            'units': ['tunhub-tt@a.service', 'tunhub-tt@b.service'],
             'currentVersion': '1.1.0',
         }
         self.assertEqual(canonical_plan_fingerprint(plan1), canonical_plan_fingerprint(plan2))
@@ -911,14 +911,14 @@ class ComponentUpgradeResilienceTests(unittest.TestCase):
         self.assertFalse(hasattr(job, 'manifest'))
         fake_db_dir = Path(self.temp_dir.name) / 'etc_x_ui'
         fake_db_dir.mkdir(parents=True, exist_ok=True)
-        owner_file = fake_db_dir / '.antirkn-owner'
+        owner_file = fake_db_dir / '.tunhub-owner'
         owner_file.write_text('test_owner_123')
 
         with patch('panel.DATABASE', fake_db_dir), \
              patch('panel_discovery.EXTERNAL_ACCESS', fake_db_dir / '.external-access'), \
              patch('component_upgrade.installed_panel_versions', return_value={'panelVersion': '3.11.0', 'xrayVersion': '26.10.21'}):
             job._sync_panel_access_versions()
-            version_file = fake_db_dir / '.antirkn-versions'
+            version_file = fake_db_dir / '.tunhub-versions'
             self.assertTrue(version_file.exists())
             data = json.loads(version_file.read_text())
             self.assertEqual(data.get('id'), 'test_owner_123')
@@ -930,13 +930,13 @@ class ComponentUpgradeResilienceTests(unittest.TestCase):
         from component_upgrade import sync_installed_versions
         fake_db_dir = Path(self.temp_dir.name) / 'etc_x_ui_other'
         fake_db_dir.mkdir(parents=True, exist_ok=True)
-        (fake_db_dir / '.antirkn-owner').write_text('owner_a')
-        (fake_db_dir / '.antirkn-versions').write_text(json.dumps({'id': 'owner_b', 'panelVersion': '3.7.0', 'xrayVersion': '26.7.28'}))
+        (fake_db_dir / '.tunhub-owner').write_text('owner_a')
+        (fake_db_dir / '.tunhub-versions').write_text(json.dumps({'id': 'owner_b', 'panelVersion': '3.7.0', 'xrayVersion': '26.7.28'}))
         with patch('panel.DATABASE', fake_db_dir), \
              patch('panel_discovery.EXTERNAL_ACCESS', fake_db_dir / '.external-access'), \
              patch('component_upgrade.installed_panel_versions', return_value={'panelVersion': '3.11.0', 'xrayVersion': '26.10.21'}):
             sync_installed_versions()
-        data = json.loads((fake_db_dir / '.antirkn-versions').read_text())
+        data = json.loads((fake_db_dir / '.tunhub-versions').read_text())
         self.assertEqual(data, {'id': 'owner_b', 'panelVersion': '3.7.0', 'xrayVersion': '26.7.28'})
 
     def test_normalize_sha256_canonical_and_error_cases(self):
@@ -1161,7 +1161,7 @@ class ConfirmationWindowLifecycleTests(unittest.TestCase):
 
 
 class InstallerChosenReleaseTests(unittest.TestCase):
-    """Newer TrustTunnel/AmneziaWG releases through the AntiRKN installer."""
+    """Newer TrustTunnel/AmneziaWG releases through the TunHub installer."""
 
     COMMIT = 'c' * 40
 
@@ -1290,14 +1290,14 @@ class InstallerChosenReleaseTests(unittest.TestCase):
                 installer = components.ComponentInstaller(store, request)
             installer.directory.mkdir(parents=True)
             (installer.directory / 'target.json').write_text('{}')
-            plan = {'previous': {'release': 'a' * 64}, 'activeUnits': ['antirkn-awg@awg0.service']}
+            plan = {'previous': {'release': 'a' * 64}, 'activeUnits': ['tunhub-awg@awg0.service']}
             with patch('components.subprocess.run') as run:
                 self.assertTrue(installer.restore_previous(plan))
             self.assertEqual(os.readlink(root / 'current'), 'versions/' + 'a' * 64)
             self.assertFalse((installer.directory / 'target.json').exists())
             self.assertEqual([c.args[0] for c in run.call_args_list],
-                             [['/usr/bin/systemctl', 'restart', 'antirkn-awg@awg0.service'],
-                              ['/usr/bin/systemctl', 'is-active', '--quiet', 'antirkn-awg@awg0.service']])
+                             [['/usr/bin/systemctl', 'restart', 'tunhub-awg@awg0.service'],
+                              ['/usr/bin/systemctl', 'is-active', '--quiet', 'tunhub-awg@awg0.service']])
 
 
 class PanelClientRouteTests(unittest.TestCase):
@@ -1470,8 +1470,8 @@ class OwnedPanelVersionSelfHealTests(unittest.TestCase):
         install = {'version': 1, 'action': 'submit', 'id': panel_id, 'kind': 'panel_install', 'count': 6, 'interval': 1, 'port': 20530, 'fingerprint': 'd' * 64}
         store.db.execute('INSERT INTO jobs VALUES (?,?,?,6,0,0,?)', (panel_id, json.dumps(install), 'succeeded', time.time())); store.db.commit()
         db_dir = Path(temp.name) / 'etc_x_ui'; db_dir.mkdir()
-        (db_dir / '.antirkn-owner').write_text(panel_id)
-        (db_dir / '.antirkn-versions').write_text(json.dumps({'id': panel_id, 'panelVersion': '3.7.0', 'xrayVersion': '26.7.28'}))
+        (db_dir / '.tunhub-owner').write_text(panel_id)
+        (db_dir / '.tunhub-versions').write_text(json.dumps({'id': panel_id, 'panelVersion': '3.7.0', 'xrayVersion': '26.7.28'}))
         key = Path(temp.name) / 'panel.key'; key.write_bytes(b'k' * 32)
         with patch('panel.DATABASE', db_dir), patch('panel.KEY', key), patch('panel.safe_file'), \
              patch('component_upgrade.safe_file'), \

@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 
@@ -37,7 +37,7 @@ final class SystemTemplateFilePicker implements TemplateFilePicker {
   Future<ImportedTemplate?> _pickAndroid() async {
     try {
       final data = await const MethodChannel(
-        'org.antirkn/template_picker',
+        'org.tunhub/template_picker',
       ).invokeMapMethod<String, Object?>('pick');
       if (data == null) return null;
       return ImportedTemplate(

@@ -1,11 +1,11 @@
-name: antirkn_app_update
+name: tunhub_app_update
 description: Signed application update adapters (feed, download, Ed25519, desktop install). No Flutter.
 publish_to: none
 resolution: workspace
 environment:
   sdk: '>=3.11.0 <4.0.0'
 dependencies:
-  antirkn_domain:
+  tunhub_domain:
     path: ../domain
   cryptography: 2.9.0
   ffi: 2.2.0

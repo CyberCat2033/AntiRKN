@@ -1,6 +1,6 @@
 # Changelog
 
-All notable user-facing changes to AntiRKN are documented in this file.
+All notable user-facing changes to TunHub are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 versions follow [Semantic Versioning](https://semver.org/).
 
@@ -14,6 +14,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The app is renamed to TunHub. It installs as a new app (on Android the package is `org.tunhub.manager`), so the old one and its data stay until you remove them. To move your data, make a backup in the old app and restore it here: Restore from backup accepts the old app's backup files. New backups use the `.tunhub` extension.
 - SNI search now runs on the server itself by default: the server checks its neighbours, your network takes no part, and the provider no longer limits VPN from it after a search. You can close the app: the search goes on on the server, and its results appear the next time you connect to it. Start search asks where to check addresses (On the server or From this device, with a warning about the provider's possible limit) and the pace; Remember my choice keeps both, change them under Where to search → Change. Stopping a search stops it on the server too. Server runner v107.
 - The supporting text under a dialog's title now scrolls with its content, so with large text on a phone the dialog's buttons no longer go off screen.
 - SNI search lets you choose its pace: Start search opens a choice of Gently (one connection at a time with a 1–2 s pause, now the default) or Fast (the old pace, four connections at once), each with its search time and a note. With Remember my choice ticked it is not asked again; change the pace or bring the question back under Where to search → Change. A resumed search keeps the pace it started with.
@@ -30,7 +31,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Updates and Versions are shorter: the Versions window no longer opens with a paragraph of rules (the safety terms stay in the confirmation), versions are marked only when verified, and the notes on the Updates page fit in a line.
 - TrustTunnel and AmneziaWG updates are now checked from this device, like 3x-ui and Xray updates. Before the switch the app checks every enabled connection of the component and repeats the checks after it. The new version stays only if the connections work no worse. If they got worse, the checks are not confirmed within 5 minutes, or the device loses the server, the server returns the previous version by itself, even with the runner service stopped. Before, the server only checked that the port was open and kept a version that broke client connections while the port stayed up. A first install and an update without enabled connections are checked as before. Server runner v102.
 - TrustTunnel betas and release candidates can now be installed from Versions on the TrustTunnel card. They are marked "beta", and the confirmation warns that the developers do not consider them stable yet. Update still offers only stable releases; on a beta, the app offers the next stable one newer than it. Server runner v100.
-- A new TrustTunnel endpoint gets TrustTunnel 1.3.1 (before: 1.1.0). Servers on 1.1.0 keep working: their clients are still added and removed, and Updates offers 1.3.1, which keeps the endpoint and its clients. Client apps need no update: AntiRKN does not turn on the new 1.3 options. Server runner v97.
+- A new TrustTunnel endpoint gets TrustTunnel 1.3.1 (before: 1.1.0). Servers on 1.1.0 keep working: their clients are still added and removed, and Updates offers 1.3.1, which keeps the endpoint and its clients. Client apps need no update: TunHub does not turn on the new 1.3 options. Server runner v97.
 - Removing several clients at once revokes them together: one change per protocol on each server instead of one per client, so the removal finishes several times sooner.
 - A new server gets 3x-ui 3.11.0 with Xray 26.11.9, and the panel update brings an existing one to the same pair (before: 3x-ui 3.7.0 with Xray 26.7.28, updated to 3.8.0). Xray comes from its official release archive, verified by its checksum, instead of the older core bundled with 3x-ui. Servers on 3x-ui 3.7–3.10 keep working and can be updated. Server runner v96.
 - A client saved while the app was still applying the previous change now reaches the servers on the next pass; before, its access could wait until the next manual sync. While one protocol of a server is being changed, the app no longer sends the others only to have them refused, so a new client gets access sooner.
@@ -69,7 +70,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - While the server applies a change to a VLESS inbound, an AmneziaWG interface or a TrustTunnel endpoint, a separate strip with a status, a "0 / 3" counter and a cancel button no longer appears under the list for a couple of seconds. The job's progress, its current step and "Cancel server job" are now shown by the same "Applying changes…" banner at the top of the page, which no longer disappears when the request becomes a job.
 - A protocol that is being installed no longer offers to install it again. The card on the server page stayed busy only until you left the page: after coming back, tapping it asked "Install?" a second time while the installation was still running. The card now stays busy for the whole installation — while it waits its turn, runs, and until the server's software list shows the protocol — for VLESS, AmneziaWG and TrustTunnel alike.
 - Client statistics: traffic that went through a newly created protocol before its counters were first read was added to "All time" only, so the total exceeded the only month. It now counts for the current month. Traffic already counted that way stays in the total only. Server runner v101.
-- Uploading profiles to Drive while Drive publication is not set up no longer reports "Profiles published to Drive: 0 of 1". It now says publication is not set up and offers Set up publication: one tap creates the "AntiRKN profiles" folder shared by link, as Settings → Client profiles would, and uploads the profiles. The client card offers the same button instead of showing nothing. Publication switched off in the settings is reported as off and is not switched on by itself. If the upload is put off because the app is busy with another action, it says so instead of reporting zero uploads. The setup hint now names the right page, Settings → Client profiles.
+- Uploading profiles to Drive while Drive publication is not set up no longer reports "Profiles published to Drive: 0 of 1". It now says publication is not set up and offers Set up publication: one tap creates the "TunHub profiles" folder shared by link, as Settings → Client profiles would, and uploads the profiles. The client card offers the same button instead of showing nothing. Publication switched off in the settings is reported as off and is not switched on by itself. If the upload is put off because the app is busy with another action, it says so instead of reporting zero uploads. The setup hint now names the right page, Settings → Client profiles.
 - Choosing a server for Internet egress no longer says "An unsupported configuration was found" when the app could not read that server's panel (for example, with a VPN on the phone) or the server has no enabled VLESS inbound. The app now reads the panel again when you pick the server and says which of the two happened.
 - A VLESS inbound saved after the SSH session to the server dropped (for example during the REALITY target search) is now sent to the server. Before, the app kept the panel's access but forgot that it had been verified, did not verify it again, and left the inbound only on the phone without a word: the card said the server had not confirmed it yet, and Refresh did nothing. The panel is now verified again before the change; if its password no longer works, the app asks to sign in. An error from saving and sending is no longer cleared by the app's own background work before you see it, and the reason is written to the diagnostic log.
 - A VLESS inbound, AmneziaWG interface or TrustTunnel endpoint that never reached its server now reads "Not sent to the server yet" instead of waiting for the server to confirm it, and offers Send to server. The app also sends it by itself once the server can be reached: it reads the server first and sends only what is missing there.
@@ -87,11 +88,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- AntiRKN ships a default base config, so client profiles are built without choosing a YAML file first. Settings → Client profiles can reset your own file to it; the README links the file for download and editing. In it, AmneziaWG nodes are a hidden reserve matched by the app's name prefix, and an empty group rejects connections instead of sending them direct.
+- TunHub ships a default base config, so client profiles are built without choosing a YAML file first. Settings → Client profiles can reset your own file to it; the README links the file for download and editing. In it, AmneziaWG nodes are a hidden reserve matched by the app's name prefix, and an empty group rejects connections instead of sending them direct.
 - A visual guide over the real app. On a clean first launch it offers to walk from signing in to Google (a returning user's data comes back by itself; it can be passed by) through adding a server field by field, connecting, installing VLESS and adding an inbound, turning on profile publishing and adding a client, to the client's QR code. It can also go straight to restoring a backup. Each step dims the rest of the screen and outlines the real control, dialogs included; the guide follows Enter, focus and taps between fields and waits during long operations without blocking the app. It never types, presses or confirms anything itself. Skip closes it at any point; Back and Escape pause it with a Continue note. An existing workspace is never interrupted; Settings → Help → Getting started opens the guide at any time. Whether it was shown is stored on this device only. In the server form, Enter now moves to the next field.
 - The address sheet of a service form (VLESS, AmneziaWG, TrustTunnel) marks each public IP with the latest IP diagnostics result from this device: reachable, signs of blocking, no connection, error, outdated (older than 7 days) or not checked. A tooltip gives the protocol, the result and the time. A line at the bottom shows when the addresses were checked, explains the icons in use and has "Check", which runs the same diagnostics as the server page.
 - Settings → About shows the app version and build, the platform with CPU and install type, the bundled server runner version and the Mihomo core version. A button copies these details for a bug report, together with the build commit, update channel, OS version, runner release hash and the Flutter and Dart versions.
-- AntiRKN keeps a local history of unhandled Flutter and Dart errors. After restarting, it offers to open a report that can be reviewed before sharing via GitHub.
+- TunHub keeps a local history of unhandled Flutter and Dart errors. After restarting, it offers to open a report that can be reviewed before sharing via GitHub.
 - The service report preview and Settings → About can copy a short diagnostic summary and open a new GitHub issue in the browser.
 - Server About now shows runner failures retained across automatic restarts. If SSH is lost, the service status is shown as unknown. A preview lets you save a JSON report locally.
 
@@ -99,7 +100,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 - The base config check understands AND, OR and NOT rules and no longer warns about an empty proxy group that sets `empty-fallback`.
 - The TLS certificates of a TrustTunnel server show at once when its card opens: the last list read from the server is kept on the device and refreshed in the background.
-- Diagnostic `sync_diag` lines no longer appear in the terminal that started the app on Linux or Windows. Start the app with `ANTIRKN_DIAG=1` to get them; Android still writes them to logcat.
+- Diagnostic `sync_diag` lines no longer appear in the terminal that started the app on Linux or Windows. Start the app with `TUNHUB_DIAG=1` to get them; Android still writes them to logcat.
 - The update window opened from the home banner shows "What's new" collapsed: the version, size and buttons fit without scrolling, and a tap opens the changes.
 - A TLS certificate row deletes the certificate (with a confirmation) instead of opening an edit form that changed nothing for ACME. Tapping the row shows its details; certificates from server files or imported PEM can be edited from there.
 
@@ -185,8 +186,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 
 - The release page has a download table: one button per platform and package.
-- Linux, any distribution including Arch: the `.tar.gz` has `install.sh`, which installs the app for the current user in `~/.local/opt/antirkn` with a menu entry and the `antirkn_manager` command; it keeps updating itself (`./install.sh --uninstall` removes it, workspace data stays).
-- Linux: a `.deb` package for Ubuntu and Debian (`sudo apt install ./AntiRKN-…-linux-x64.deb`). It reports new versions with a link to the release page; the AppImage and the archive keep updating themselves.
+- Linux, any distribution including Arch: the `.tar.gz` has `install.sh`, which installs the app for the current user in `~/.local/opt/tunhub` with a menu entry and the `tunhub` command; it keeps updating itself (`./install.sh --uninstall` removes it, workspace data stays).
+- Linux: a `.deb` package for Ubuntu and Debian (`sudo apt install ./TunHub-…-linux-x64.deb`). It reports new versions with a link to the release page; the AppImage and the archive keep updating themselves.
 
 ### Changed
 
@@ -261,6 +262,6 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- First release: VPS setup and management over SSH with the `antirkn-runner` service on Ubuntu.
+- First release: VPS setup and management over SSH with the `tunhub-runner` service on Ubuntu.
 - VLESS, TrustTunnel and AmneziaWG resources, client users and Mihomo profile compilation.
 - Encrypted local storage, backups and Google Drive synchronization.

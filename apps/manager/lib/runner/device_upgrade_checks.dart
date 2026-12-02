@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import '../vpn/adoption_spec.dart';
@@ -134,7 +134,7 @@ class DeviceUpgradeChecks {
               ((r.spec['adoption'] as Map?)?['sourceId'] == '$id' &&
                       (r.spec['adoption'] as Map?)?['panelId'] == panelId ||
                   row['name'] ==
-                      'AntiRKN:${vpn.workspace.resourceWorkspaceId(r.serverId)}:${r.id}'),
+                      'TunHub:${vpn.workspace.resourceWorkspaceId(r.serverId)}:${r.id}'),
         )
         .firstOrNull;
     if (managed != null) {

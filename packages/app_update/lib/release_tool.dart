@@ -7,7 +7,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 
 import 'src/ed25519.dart';
 import 'src/github_http.dart';
@@ -15,7 +15,7 @@ import 'src/github_http.dart';
 export 'src/ed25519.dart' show signAppUpdatePayload, appUpdatePublicKeyOf;
 
 /// Environment variable with the base64url 32-byte Ed25519 seed.
-const appUpdateSigningKeyVariable = 'ANTIRKN_UPDATE_SIGNING_KEY';
+const appUpdateSigningKeyVariable = 'TUNHUB_UPDATE_SIGNING_KEY';
 
 final class ReleaseToolFailure implements Exception {
   const ReleaseToolFailure(this.code);
@@ -26,7 +26,7 @@ final class ReleaseToolFailure implements Exception {
 
 /// `(kind, arch)` of a release file name, null for unrelated files.
 (AppUpdateKind, String)? appUpdateArtifactOf(String fileName, String tag) {
-  final prefix = 'AntiRKN-$tag-';
+  final prefix = 'TunHub-$tag-';
   if (!fileName.startsWith(prefix)) return null;
   final rest = fileName.substring(prefix.length);
   const desktop = {

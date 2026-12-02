@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# AntiRKN: Автоматизированный скрипт сборки и упаковки для Linux (x64)
+# TunHub: Автоматизированный скрипт сборки и упаковки для Linux (x64)
 # ==============================================================================
 set -euo pipefail
 
@@ -52,7 +52,7 @@ show_help() {
 Примеры:
   bash tool/build_linux.sh
   bash tool/build_linux.sh --debug --no-archive
-  bash tool/build_linux.sh --defines=~/.config/antirkn/google/binding-build-defines.json
+  bash tool/build_linux.sh --defines=~/.config/tunhub/google/binding-build-defines.json
 EOF
 }
 
@@ -142,7 +142,7 @@ fi
 if [ ${#MISSING_DEPS[@]} -gt 0 ]; then
   print_error "Обнаружены отсутствующие зависимости: ${MISSING_DEPS[*]}"
   echo ""
-  echo "Для сборки AntiRKN под Linux установите недостающие пакеты:"
+  echo "Для сборки TunHub под Linux установите недостающие пакеты:"
   echo ""
   if [ ${#MISSING_PKGS_APT[@]} -gt 0 ]; then
     echo -e "${BOLD}Ubuntu / Debian / Linux Mint:${NC}"
@@ -182,7 +182,7 @@ echo "  Python:  $PYTHON_VER"
 # 2. Проверка Google defines
 # ------------------------------------------------------------------------------
 if [ -z "$DEFINES_FILE" ]; then
-  DEFAULT_DEFINES="$HOME/.config/antirkn/google/binding-build-defines.json"
+  DEFAULT_DEFINES="$HOME/.config/tunhub/google/binding-build-defines.json"
   if [ -f "$DEFAULT_DEFINES" ]; then
     DEFINES_FILE="$DEFAULT_DEFINES"
     print_warning "Найдены локальные Google defines: $DEFINES_FILE (будут использованы при сборке)"
@@ -192,7 +192,7 @@ fi
 EXTRA_BUILD_ARGS=()
 # Settings → About shows the commit, as in CI builds.
 if COMMIT="$(git -C "$ROOT_DIR" rev-parse HEAD 2>/dev/null)"; then
-  EXTRA_BUILD_ARGS+=("--dart-define=ANTIRKN_COMMIT=$COMMIT")
+  EXTRA_BUILD_ARGS+=("--dart-define=TUNHUB_COMMIT=$COMMIT")
 fi
 if [ -n "$DEFINES_FILE" ]; then
   if [ -f "$DEFINES_FILE" ]; then
@@ -208,10 +208,10 @@ fi
 
 # Desktop OAuth-клиент вшивается в сборку, как в CI. Значения идут через
 # временный файл 0600 (не через argv) и удаляются после сборки.
-DESKTOP_CLIENT="${ANTIRKN_DESKTOP_CLIENT:-$HOME/.config/antirkn/google/desktop-client.json}"
+DESKTOP_CLIENT="${TUNHUB_DESKTOP_CLIENT:-$HOME/.config/tunhub/google/desktop-client.json}"
 DESKTOP_DEFINES=""
 if [ -f "$DESKTOP_CLIENT" ]; then
-  DESKTOP_DEFINES="$(mktemp "${TMPDIR:-/tmp}/antirkn-desktop-defines.XXXXXX.json")"
+  DESKTOP_DEFINES="$(mktemp "${TMPDIR:-/tmp}/tunhub-desktop-defines.XXXXXX.json")"
   trap 'rm -f "$DESKTOP_DEFINES"' EXIT
   python3 "$ROOT_DIR/tool/ci/google_defines.py" --desktop-client "$DESKTOP_CLIENT" --out "$DESKTOP_DEFINES" > /dev/null
   EXTRA_BUILD_ARGS+=("--dart-define-from-file=$DESKTOP_DEFINES")
@@ -251,15 +251,15 @@ flutter pub get --enforce-lockfile || flutter pub get
 # ------------------------------------------------------------------------------
 # 5. Сборка Linux приложения
 # ------------------------------------------------------------------------------
-print_step "Компиляция AntiRKN Manager под Linux ($BUILD_MODE)..."
+print_step "Компиляция TunHub Manager под Linux ($BUILD_MODE)..."
 (
   cd "$MANAGER_DIR"
   flutter build linux "--$BUILD_MODE" --no-pub "${EXTRA_BUILD_ARGS[@]}"
 )
 
 BUNDLE_DIR="$MANAGER_DIR/build/linux/x64/$BUILD_MODE/bundle"
-EXECUTABLE="$BUNDLE_DIR/antirkn_manager"
-MIHOMO_BIN="$BUNDLE_DIR/lib/antirkn-mihomo"
+EXECUTABLE="$BUNDLE_DIR/tunhub"
+MIHOMO_BIN="$BUNDLE_DIR/lib/tunhub-mihomo"
 LIBAPP="$BUNDLE_DIR/lib/libapp.so"
 
 if [ ! -f "$EXECUTABLE" ]; then
@@ -319,9 +319,9 @@ if [ "$DO_ARCHIVE" = true ]; then
   RELEASES_DIR="$MANAGER_DIR/build/releases"
   mkdir -p "$RELEASES_DIR"
 
-  ARCHIVE_NAME="antirkn-linux-x64-${RUNNER_VERSION}-${BUILD_MODE}.tar.gz"
+  ARCHIVE_NAME="tunhub-linux-x64-${RUNNER_VERSION}-${BUILD_MODE}.tar.gz"
   ARCHIVE_PATH="$RELEASES_DIR/$ARCHIVE_NAME"
-  LATEST_PATH="$RELEASES_DIR/antirkn-linux-x64-latest.tar.gz"
+  LATEST_PATH="$RELEASES_DIR/tunhub-linux-x64-latest.tar.gz"
 
   # Создаем архив с сохранением прав
   tar -czf "$ARCHIVE_PATH" -C "$BUNDLE_DIR" .
@@ -341,7 +341,7 @@ fi
 # ------------------------------------------------------------------------------
 echo ""
 echo -e "${GREEN}${BOLD}================================================================${NC}"
-echo -e "${GREEN}${BOLD}              Сборка AntiRKN успешно завершена!                 ${NC}"
+echo -e "${GREEN}${BOLD}              Сборка TunHub успешно завершена!                 ${NC}"
 echo -e "${GREEN}${BOLD}================================================================${NC}"
 echo ""
 echo "Бинарный бандл готов к запуску:"
@@ -354,5 +354,5 @@ if [ "$DO_ARCHIVE" = true ]; then
   echo ""
 fi
 echo "Запуск приложения:"
-echo "  cd $BUNDLE_DIR && ./antirkn_manager"
+echo "  cd $BUNDLE_DIR && ./tunhub"
 echo ""

@@ -1,6 +1,6 @@
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_domain/src/runner_contract.g.dart' show runnerSchema;
-import 'package:antirkn_domain/src/vless_contract.g.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_domain/src/runner_contract.g.dart' show runnerSchema;
+import 'package:tunhub_domain/src/vless_contract.g.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Schema lengths count code points on both sides: Python's len() on the

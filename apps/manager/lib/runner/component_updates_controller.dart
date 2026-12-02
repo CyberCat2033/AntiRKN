@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:flutter/widgets.dart';
 import 'update_check_schedule.dart';
 

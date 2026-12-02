@@ -1,4 +1,4 @@
-package org.antirkn.antirkn_manager
+package org.tunhub.manager
 
 import android.app.Activity
 import android.content.Context
@@ -29,7 +29,7 @@ private val HTTP_STATUS_LINE = Regex("^HTTP/1\\.[01] 200( [^\\r\\n]*)?\\r?\\n")
 
 /** Only per-socket binding; never changes the process route or bypasses a VPN. */
 class IpDiagnosticsBridge(private val activity: Activity, messenger: BinaryMessenger) {
-    private val channel = MethodChannel(messenger, "org.antirkn/ip_diagnostics")
+    private val channel = MethodChannel(messenger, "org.tunhub/ip_diagnostics")
     private val connectivity = activity.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     private val workers = Executors.newFixedThreadPool(4)
     private val epoch = AtomicInteger()

@@ -1,6 +1,6 @@
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 
-export 'package:antirkn_domain/antirkn_domain.dart'
+export 'package:tunhub_domain/tunhub_domain.dart'
     show canonicalJson, canonicalValue;
 
 /// uTLS ClientHello of the TLS proxies (VLESS, TrustTunnel over HTTP/2): a

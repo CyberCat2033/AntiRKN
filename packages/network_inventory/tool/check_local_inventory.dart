@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:antirkn_network_inventory/antirkn_network_inventory.dart';
+import 'package:tunhub_network_inventory/tunhub_network_inventory.dart';
 
 /// Read-only developer smoke check. Runs locally, never against a VPS, and
 /// outputs only counts/version. Address and routing JSON stays in memory.

@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_network_inventory/antirkn_network_inventory.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_network_inventory/tunhub_network_inventory.dart';
 
 final observedAt = DateTime.utc(2026, 9, 13, 12);
 

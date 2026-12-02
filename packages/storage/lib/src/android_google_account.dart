@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_integrations/antirkn_integrations.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_integrations/tunhub_integrations.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/services.dart';
 import 'google_account_operation_queue.dart';
@@ -23,7 +23,7 @@ abstract interface class PublicationGoogleAuthorizationBridge {
 final class MethodChannelGoogleAuthorization
     implements GoogleAuthorizationBridge, PublicationGoogleAuthorizationBridge {
   const MethodChannelGoogleAuthorization();
-  static const _channel = MethodChannel('org.antirkn/google_authorization');
+  static const _channel = MethodChannel('org.tunhub/google_authorization');
   @override
   Future<String?> authorize({required bool interactive, String? email}) =>
       _authorize(interactive: interactive, email: email);
@@ -79,7 +79,7 @@ final class AndroidGoogleAccountService
         GoogleAccountProfileSource,
         RefreshableSyncAccessTokenProvider {
   AndroidGoogleAccountService({
-    this.projectId = const String.fromEnvironment('ANTIRKN_GOOGLE_PROJECT_ID'),
+    this.projectId = const String.fromEnvironment('TUNHUB_GOOGLE_PROJECT_ID'),
     VaultKeyStore keys = const PlatformVaultKeyStore(),
     GoogleAuthorizationBridge bridge = const MethodChannelGoogleAuthorization(),
     DriveHttp? http,

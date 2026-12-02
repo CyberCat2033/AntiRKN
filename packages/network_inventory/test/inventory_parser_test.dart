@@ -1,7 +1,7 @@
 import 'dart:convert';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_network_inventory/antirkn_network_inventory.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_network_inventory/tunhub_network_inventory.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';

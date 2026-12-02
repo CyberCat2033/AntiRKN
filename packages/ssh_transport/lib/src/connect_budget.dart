@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 
 /// Shared pausable connection timeout budget.
 ///

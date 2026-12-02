@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_sync/antirkn_sync.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_sync/tunhub_sync.dart';
 import 'package:test/test.dart';
 import 'publication_coordinator_test.dart' as f;
 
@@ -27,7 +27,7 @@ class FaultRemote extends f.Remote {
     required Map<String, String> properties,
   }) async {
     final res = await super.updateFile(expected, data, properties: properties);
-    if (loseRegistry && expected.properties['antirknUser'] == 'registry') {
+    if (loseRegistry && expected.properties['tunhubUser'] == 'registry') {
       loseRegistry = false;
       throw const PublicationFailure(PublicationIssue.network);
     }
@@ -41,7 +41,7 @@ class FaultRemote extends f.Remote {
   ) async {
     final res = await super.updateProperties(expected, properties);
     if (loseRetirement &&
-        properties['antirknUser']?.startsWith('retired:') == true) {
+        properties['tunhubUser']?.startsWith('retired:') == true) {
       loseRetirement = false;
       throw const PublicationFailure(PublicationIssue.network);
     }
@@ -231,7 +231,7 @@ void main() {
       expect(result['version'], 2);
       expect(remote.blobs[old]!.content, oldBytes);
       expect(remote.shared, contains(old));
-      expect(remote.blobs[old]!.properties['antirknUser'], 'retired:${f.user}');
+      expect(remote.blobs[old]!.properties['tunhubUser'], 'retired:${f.user}');
       repo.current = await f.draft('two');
       expect((await f.publish(repo, remote))['status'], 'published');
       expect(
@@ -271,7 +271,7 @@ void main() {
       await remote.paused.future;
       final registry = remote.blobs.entries
           .singleWhere(
-            (entry) => entry.value.properties['antirknUser'] == 'registry',
+            (entry) => entry.value.properties['tunhubUser'] == 'registry',
           )
           .value;
       final changed =
@@ -279,7 +279,7 @@ void main() {
       final users = changed['users'] as Map<String, dynamic>;
       users[f.user] = {...users[f.user] as Map, 'fileId': 'other-file'};
       registry.content = f.bytes(canonicalJson(changed));
-      registry.properties['antirknHash'] = await f.hash(registry.content);
+      registry.properties['tunhubHash'] = await f.hash(registry.content);
       registry.version++;
       remote.release.complete();
 
@@ -420,8 +420,8 @@ void main() {
       expect((await f.publish(newer, remote))['status'], 'published');
       remote.release.complete();
       expect((await running)['status'], 'error');
-      expect(remote.blobs[oldId]!.properties['antirknHead'], 'one');
-      expect(remote.blobs['legacy']!.properties['antirknHead'], 'three');
+      expect(remote.blobs[oldId]!.properties['tunhubHead'], 'one');
+      expect(remote.blobs['legacy']!.properties['tunhubHead'], 'three');
     },
   );
 
@@ -451,7 +451,7 @@ void main() {
         throwsA(isA<PublicationFailure>()),
       );
       remote.blobs['foreign'] = f.Blob(f.bytes('external'), {
-        'antirknUser': 'other',
+        'tunhubUser': 'other',
       });
       await expectLater(
         inspect(repo, remote, 'foreign'),
@@ -487,7 +487,7 @@ void main() {
       await f.coordinator(repo, remote).acceptBinding(reviewed);
       repo.current = await f.draft('two');
       expect((await f.publish(repo, remote))['status'], 'published');
-      expect(remote.blobs[publishedId]!.properties['antirknHead'], 'two');
+      expect(remote.blobs[publishedId]!.properties['tunhubHead'], 'two');
     },
   );
 }

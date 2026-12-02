@@ -1,4 +1,4 @@
-import 'package:antirkn_manager/update/app_update_platform.dart';
+import 'package:tunhub/update/app_update_platform.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -9,7 +9,7 @@ void main() {
     );
     // An unexpected failure is named by its type; its text may quote paths.
     final code = appUpdateUnavailableCode(
-      const FormatException('C:\\Users\\private\\antirkn_manager.exe'),
+      const FormatException('C:\\Users\\private\\tunhub.exe'),
     );
     expect(code, 'FormatException');
     expect(code, isNot(contains('private')));

@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:dartssh2/dartssh2.dart';
 
-const sudoPrompt = '__ANTIRKN_SUDO_PASSWORD__';
+const sudoPrompt = '__TUNHUB_SUDO_PASSWORD__';
 
 final class RemoteCommandResult {
   const RemoteCommandResult(

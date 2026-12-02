@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_storage/antirkn_storage.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_storage/tunhub_storage.dart';
 import 'package:flutter/material.dart';
 
 import '../app_strings.dart';

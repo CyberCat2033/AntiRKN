@@ -1,11 +1,11 @@
 import 'dart:io';
 
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/language_controller.dart';
-import 'package:antirkn_manager/main.dart';
-import 'package:antirkn_manager/template_settings.dart';
-import 'package:antirkn_profile_compiler/antirkn_profile_compiler.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/language_controller.dart';
+import 'package:tunhub/main.dart';
+import 'package:tunhub/template_settings.dart';
+import 'package:tunhub_profile_compiler/tunhub_profile_compiler.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -67,7 +67,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await languages.load();
     await tester.pumpWidget(
-      AntiRknApp(
+      TunHubApp(
         key: key,
         source: initialSource ?? source,
         pickTemplate: pickTemplate,

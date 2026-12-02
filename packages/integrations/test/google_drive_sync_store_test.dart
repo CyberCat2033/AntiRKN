@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_integrations/antirkn_integrations.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_integrations/tunhub_integrations.dart';
 import 'package:test/test.dart';
 import 'fixtures/drive_fixture.dart';
 

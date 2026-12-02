@@ -88,7 +88,7 @@ def parse_payload(raw):
 
 
 def marker(workspace, resource):
-    return 'AntiRKN:' + workspace + ':' + resource
+    return 'TunHub:' + workspace + ':' + resource
 
 
 _KEY_CACHE = {}
@@ -172,7 +172,7 @@ def accept_versions(panel_id, access, observed, persist):
         if persist:
             atomic_file(EXTERNAL_ACCESS, json.dumps({**external, **observed}).encode())
         return
-    owner = DATABASE / '.antirkn-owner'
+    owner = DATABASE / '.tunhub-owner'
     try:
         safe_file(owner, 64)
         owned = owner.read_text().strip() == panel_id
@@ -180,7 +180,7 @@ def accept_versions(panel_id, access, observed, persist):
         owned = False
     if not owned:
         raise VlessError('vless_conflict')
-    version_file = DATABASE / '.antirkn-versions'
+    version_file = DATABASE / '.tunhub-versions'
     recorded = {}
     if version_file.exists():
         try:
@@ -422,7 +422,7 @@ ALIASES = {'target': 'dest', 'dest': 'target'}
 MASKED = (None, '', '***', 'masked')
 
 
-# Every key of these sections comes from the AntiRKN resource spec.
+# Every key of these sections comes from the TunHub resource spec.
 OWNED_SECTIONS = frozenset(('streamSettings.xhttpSettings', 'streamSettings.xhttpSettings.xmux',
                             'streamSettings.xhttpSettings.headers'))
 
@@ -437,7 +437,7 @@ def _wild(value):
 
 
 def _covers(desired, actual, path, reasons):
-    """Every value AntiRKN sends is in actual. actual may add keys only with a
+    """Every value TunHub sends is in actual. actual may add keys only with a
     neutral value, except inside client records, which the panel annotates."""
     key = path.rsplit('.', 1)[-1]
     if path == 'settings.clients':
@@ -481,8 +481,8 @@ def _covers(desired, actual, path, reasons):
             if name in desired or ALIASES.get(name) in desired:
                 continue
             # Fields the panel adds on its own (encryption, ocspStapling,
-            # allocate, newer defaults...) never undo a value AntiRKN sent.
-            # Sections whose every key AntiRKN owns must not keep a value it
+            # allocate, newer defaults...) never undo a value TunHub sent.
+            # Sections whose every key TunHub owns must not keep a value it
             # dropped (e.g. sessionIDTable switched off in the app).
             if path == 'streamSettings' and name not in KNOWN_STREAM_KEYS:
                 reasons.append('unknown_stream_key:' + name)
@@ -513,7 +513,7 @@ def verify_inbound_spec(desired, actual_raw):
     или (False, ['reason_code_1', ...]) при расхождении.
     ЗАПРЕЩЕНО обращаться к БД внутри этой функции.
 
-    Сравнивается каждое значение, которое отправляет AntiRKN (сертификаты,
+    Сравнивается каждое значение, которое отправляет TunHub (сертификаты,
     minVersion, все поля xhttp, fingerprint/spiderX/xver REALITY, sniffing,
     remark...). Поля, которые панель добавляет сама, не считаются расхождением.
     """
@@ -636,7 +636,7 @@ def locate(rows, workspace, resource):
     return matches[0] if matches else None
 
 
-# Top-level panel columns AntiRKN never relies on for equality when they are
+# Top-level panel columns TunHub never relies on for equality when they are
 # absent from an older observation. 3x-ui adds such columns on upgrade with a
 # default value (3.11: excludeFromSub=false); that is not a foreign edit.
 _STRUCTURAL_KEYS = {'id', 'remark', 'enable', 'listen', 'port', 'protocol', 'settings', 'streamSettings', 'sniffing', 'tag'}

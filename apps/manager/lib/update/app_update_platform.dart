@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:antirkn_app_update/antirkn_app_update.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_mihomo_runtime/antirkn_mihomo_runtime.dart';
+import 'package:tunhub_app_update/tunhub_app_update.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_mihomo_runtime/tunhub_mihomo_runtime.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
@@ -14,7 +14,7 @@ import '../sync/sync_diag.dart';
 import 'app_update_controller.dart';
 import 'app_update_settings_store.dart';
 
-const _channel = MethodChannel('org.antirkn/app_update');
+const _channel = MethodChannel('org.tunhub/app_update');
 
 /// Android: the Kotlin PackageInstaller bridge checks package name,
 /// versionCode and signer before it opens a session.
@@ -175,7 +175,7 @@ Future<AppUpdateController> createAppUpdateController(
       syncDiag('app_update unavailable reason=unsupported_platform');
       return AppUpdateController(settings: updateSettings, openUrl: open);
     }
-    final cache = '${(await getTemporaryDirectory()).path}/antirkn-update';
+    final cache = '${(await getTemporaryDirectory()).path}/tunhub-update';
     return AppUpdateController(
       settings: updateSettings,
       openUrl: open,

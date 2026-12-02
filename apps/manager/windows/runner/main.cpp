@@ -8,15 +8,15 @@
 namespace {
 
 // Held for the whole process lifetime so the Inno Setup installer
-// (AppMutex in packaging/windows/antirkn.iss) sees a running instance and
+// (AppMutex in packaging/windows/tunhub.iss) sees a running instance and
 // does not replace its files. Several instances may run at once: an existing
 // mutex is not an error and nothing here blocks a second instance. A Global
 // mutex needs no administrator rights; failure to create one is ignored.
 class InstallerMutexes {
  public:
   InstallerMutexes()
-      : local_(::CreateMutexW(nullptr, FALSE, L"Local\\AntiRKNManagerRunning")),
-        global_(::CreateMutexW(nullptr, FALSE, L"Global\\AntiRKNManagerRunning")) {}
+      : local_(::CreateMutexW(nullptr, FALSE, L"Local\\TunHubManagerRunning")),
+        global_(::CreateMutexW(nullptr, FALSE, L"Global\\TunHubManagerRunning")) {}
   ~InstallerMutexes() {
     if (global_ != nullptr) ::CloseHandle(global_);
     if (local_ != nullptr) ::CloseHandle(local_);
@@ -55,7 +55,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"antirkn_manager", origin, size)) {
+  if (!window.Create(L"TunHub", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

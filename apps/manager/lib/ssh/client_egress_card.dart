@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -625,7 +625,7 @@ VlessInbound? egressInboundResource(
           !r.deleted &&
           ((r.spec['adoption'] as Map?)?['sourceId'] == '${row['id']}' ||
               row['name'] ==
-                  'AntiRKN:${vpn.workspace.resourceWorkspaceId(r.serverId)}:${r.id}'),
+                  'TunHub:${vpn.workspace.resourceWorkspaceId(r.serverId)}:${r.id}'),
     )
     .firstOrNull;
 

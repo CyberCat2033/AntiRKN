@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/runner/runner_controller.dart';
-import 'package:antirkn_manager/vpn/vpn_controller.dart';
-import 'package:antirkn_storage/antirkn_storage.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/runner/runner_controller.dart';
+import 'package:tunhub/vpn/vpn_controller.dart';
+import 'package:tunhub_storage/tunhub_storage.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 

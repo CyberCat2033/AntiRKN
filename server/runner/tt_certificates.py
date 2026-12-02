@@ -200,11 +200,11 @@ def install_certbot(package, job_id):
         return
     try:
         apt_run(['-o', 'APT::Update::Error-Mode=any', 'update'],
-                unit='antirkn-tt-certbot-' + identifier(job_id) + '-update')
+                unit='tunhub-tt-certbot-' + identifier(job_id) + '-update')
         version = certbot_candidate()
         apt_run(['--assume-yes', '--no-install-recommends', 'install',
                  'certbot=' + version],
-                unit='antirkn-tt-certbot-' + identifier(job_id))
+                unit='tunhub-tt-certbot-' + identifier(job_id))
     except AptError:
         raise TtError('tt_certbot_required')
     installed = package_plan()
@@ -251,7 +251,7 @@ def removal_plan(p, store):
 
 def removed_path(cid):
     """Outside CERT_ROOT (records() reads every subdirectory), on its mount."""
-    return CERT_ROOT.parent / ('.antirkn-certificate-removed-' + identifier(cid))
+    return CERT_ROOT.parent / ('.tunhub-certificate-removed-' + identifier(cid))
 
 
 def plan(req, store=None):
@@ -489,13 +489,13 @@ def activate(spec, old=None, cached=False):
 
 def timer_sources():
     return {
-        'antirkn-tt-certificates.service': ('[Unit]\nDescription=AntiRKN TrustTunnel certificate renewal and restart\nAfter=network-online.target\n'
+        'tunhub-tt-certificates.service': ('[Unit]\nDescription=TunHub TrustTunnel certificate renewal and restart\nAfter=network-online.target\n'
             '[Service]\nType=oneshot\nUMask=0077\nExecStart=/usr/bin/python3 -I ' + SCRIPT + ' watch\nTimeoutStartSec=900\n').encode(),
-        'antirkn-tt-certificates.timer': b'[Unit]\nDescription=Check TrustTunnel certificates\n[Timer]\nOnBootSec=1min\nOnUnitInactiveSec=1min\n[Install]\nWantedBy=timers.target\n',
+        'tunhub-tt-certificates.timer': b'[Unit]\nDescription=Check TrustTunnel certificates\n[Timer]\nOnBootSec=1min\nOnUnitInactiveSec=1min\n[Install]\nWantedBy=timers.target\n',
     }
 
 
-RUNNER_DIRECTORY = re.compile(rb'/usr/local/lib/antirkn-runner/v[0-9]{1,6}(?=/tt_certificates\.py )')
+RUNNER_DIRECTORY = re.compile(rb'/usr/local/lib/tunhub-runner/v[0-9]{1,6}(?=/tt_certificates\.py )')
 
 
 def managed_unit(current, source):
@@ -512,7 +512,7 @@ def install_timer():
             raise TtError('tt_conflict')
         atomic_file(p, source, 0o644)
     run(['/usr/bin/systemctl', 'daemon-reload'])
-    run(['/usr/bin/systemctl', 'enable', '--now', 'antirkn-tt-certificates.timer'])
+    run(['/usr/bin/systemctl', 'enable', '--now', 'tunhub-tt-certificates.timer'])
 
 
 LOG_BACKUPS = 10  # Certbot's default of 1000 rotated logs grew with every 12-hour renewal.
@@ -606,8 +606,8 @@ class CertificateJob:
             if moved.exists():
                 shutil.rmtree(str(moved))
             return 'tt_applying'
-        if not records() and (UNITS / 'antirkn-tt-certificates.timer').exists():
-            run(['/usr/bin/systemctl', 'disable', '--now', 'antirkn-tt-certificates.timer'], check=False)
+        if not records() and (UNITS / 'tunhub-tt-certificates.timer').exists():
+            run(['/usr/bin/systemctl', 'disable', '--now', 'tunhub-tt-certificates.timer'], check=False)
         return 'tt_checking'
 
     def step(self, checkpoint):

@@ -1,4 +1,4 @@
-# AntiRKN Manager
+# TunHub Manager
 
 Flutter GUI для Windows/Linux/Android. Состояние — прототип P0, описанный в [корневом README](../../README.md).
 

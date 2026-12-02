@@ -1,5 +1,5 @@
-name: antirkn_manager
-description: AntiRKN infrastructure manager.
+name: tunhub
+description: TunHub infrastructure manager.
 publish_to: none
 version: 0.1.6+106
 resolution: workspace
@@ -7,32 +7,32 @@ environment:
   sdk: '>=3.11.0 <4.0.0'
 dependencies:
   crypto: 3.0.7
-  antirkn_mihomo_runtime:
+  tunhub_mihomo_runtime:
     path: ../../packages/mihomo_runtime
   flutter:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
   intl: 0.20.2
-  antirkn_integrations:
+  tunhub_integrations:
     path: ../../packages/integrations
-  antirkn_sync:
+  tunhub_sync:
     path: ../../packages/sync
-  antirkn_storage:
+  tunhub_storage:
     path: ../../packages/storage
-  antirkn_ssh_transport:
+  tunhub_ssh_transport:
     path: ../../packages/ssh_transport
   dynamic_color: 1.8.1
   qr_flutter: 4.1.0
-  antirkn_design_system:
+  tunhub_design_system:
     path: ../../packages/design_system
-  antirkn_domain:
+  tunhub_domain:
     path: ../../packages/domain
-  antirkn_network_inventory:
+  tunhub_network_inventory:
     path: ../../packages/network_inventory
-  antirkn_profile_compiler:
+  tunhub_profile_compiler:
     path: ../../packages/profile_compiler
-  antirkn_app_update:
+  tunhub_app_update:
     path: ../../packages/app_update
   path_provider: ^2.1.6
   url_launcher: 6.3.2
@@ -46,7 +46,7 @@ flutter:
   generate: true
   uses-material-design: true
   assets:
-    - packages/antirkn_network_inventory/fixtures/one_vps.json
+    - packages/tunhub_network_inventory/fixtures/one_vps.json
     - assets/legal/LICENSE
     - assets/legal/go_licenses.json
     - assets/templates/default.yml

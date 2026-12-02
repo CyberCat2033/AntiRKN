@@ -27,7 +27,7 @@ def decode(raw):
 
 
 def check(row, entry):
-    if (row is None or row.get('remark', '').startswith('AntiRKN:')
+    if (row is None or row.get('remark', '').startswith('TunHub:')
             or digest(normal(row)) != entry['observedHash']):
         raise VlessError('vless_conflict')
 

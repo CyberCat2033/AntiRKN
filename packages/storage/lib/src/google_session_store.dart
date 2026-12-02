@@ -16,7 +16,7 @@ final class EncryptedGoogleSessionStore implements GoogleSessionStore {
   final VaultFileStore _files;
   final SecretKey _key;
   static final _cipher = AesGcm.with256bits();
-  static final _aad = utf8.encode('antirkn-device-google-session-v1');
+  static final _aad = utf8.encode('tunhub-device-google-session-v1');
 
   Future<String?> _decode(String? encoded) async {
     if (encoded == null) return null;

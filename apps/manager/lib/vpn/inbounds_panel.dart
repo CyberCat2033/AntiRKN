@@ -1,8 +1,8 @@
 import 'external_connection_check.dart';
 import 'connection_check_view.dart';
 import 'dart:async';
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../catalog_selection.dart';
@@ -229,7 +229,7 @@ class InboundsPanelState extends State<InboundsPanel> {
       (r.spec['adoption'] as Map?)?['sourceId'] == '${row['id']}' &&
           (r.spec['adoption'] as Map?)?['panelPort'] == panel['port'] ||
       row['name'] ==
-          'AntiRKN:${controller.workspace.resourceWorkspaceId(r.serverId)}:${r.id}';
+          'TunHub:${controller.workspace.resourceWorkspaceId(r.serverId)}:${r.id}';
 
   /// The direct exit candidate of a VLESS row of the connected panel; null
   /// for other protocols, other panels, before the panel login and while
@@ -302,7 +302,7 @@ class InboundsPanelState extends State<InboundsPanel> {
             (panel) => (panel['inbounds'] as List).any(
               (row) =>
                   (row as Map)['name'] ==
-                      'AntiRKN:${controller.workspace.resourceWorkspaceId(r.serverId)}:${r.id}' ||
+                      'TunHub:${controller.workspace.resourceWorkspaceId(r.serverId)}:${r.id}' ||
                   (r.spec['adoption'] as Map?)?['sourceId'] == '${row['id']}' &&
                       (r.spec['adoption'] as Map?)?['panelPort'] ==
                           panel['port'],

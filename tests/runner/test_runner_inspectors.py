@@ -36,7 +36,7 @@ class StandaloneInspectorTests(unittest.TestCase):
                 self.assertNotIn('ModuleNotFoundError', stderr)
                 if name != 'runnerInspector':
                     # Reached the input prompt, then failed only on empty input.
-                    self.assertIn('__ANTIRKN_RUNNER_INPUT__', stderr)
+                    self.assertIn('__TUNHUB_RUNNER_INPUT__', stderr)
 
     def test_plan_inspectors_resolve_every_module_they_use(self):
         # Module-level and in-function imports (panel.run imports sysutil
@@ -45,7 +45,7 @@ class StandaloneInspectorTests(unittest.TestCase):
                               ('runnerComponentInspector', ('panel', 'sysutil', 'components', 'component_releases'))):
             with self.subTest(inspector=name):
                 source = inspector(name)
-                head = source.split("print('__ANTIRKN_RUNNER_INPUT__'", 1)[0]
+                head = source.split("print('__TUNHUB_RUNNER_INPUT__'", 1)[0]
                 check = head + ''.join('import %s\n' % m for m in modules) + (
                     'import panel, sysutil\n'
                     "assert panel.run([sys.executable, '-c', 'pass'], timeout=30).returncode == 0\n"

@@ -29,11 +29,11 @@ def finish(req, timeout=300):
 
 
 def panel_code(code, data=None):
-    return python(f"import sys,json\nfrom pathlib import Path\nsys.path.insert(0,{rpc.runner_dir!r})\nfrom runner import Store\nfrom vless import panel_for\ns=Store(Path('/var/lib/antirkn-runner'))\na=panel_for(s,{PANEL_ID!r})\n" + code, data)
+    return python(f"import sys,json\nfrom pathlib import Path\nsys.path.insert(0,{rpc.runner_dir!r})\nfrom runner import Store\nfrom vless import panel_for\ns=Store(Path('/var/lib/tunhub-runner'))\na=panel_for(s,{PANEL_ID!r})\n" + code, data)
 
 
 def run():
-    if not os.environ.get('ANTIRKN_VM_DIRECTORY', '').endswith('/server-ui-test'):
+    if not os.environ.get('TUNHUB_VM_DIRECTORY', '').endswith('/server-ui-test'):
         raise SystemExit('Requires the isolated server-ui-test VM')
     sources = bundle_strings()
     def inspect(s): return json.loads(python(s['runnerInspector'] + '\nprint(json.dumps(inspect_runner()))').stdout)
@@ -55,9 +55,9 @@ def run():
         preview = json.loads(python(sources['runnerPanelInspector'], b'{"port":0}').stdout)['panelPlan']
         check(10000 <= preview['port'] <= 65535 and preview['portAvailable'], 'random_free_port')
         check(remote('test ! -e /etc/x-ui && test ! -e /usr/local/x-ui').returncode == 0, 'preview_no_installation')
-        directory = '/var/lib/antirkn-runner/panel-' + PANEL_ID
+        directory = '/var/lib/tunhub-runner/panel-' + PANEL_ID
         remote('mkdir -m 700 -p ' + directory)
-        with open('/tmp/antirkn-panel-release.tar.gz','rb') as stream:
+        with open('/tmp/tunhub-panel-release.tar.gz','rb') as stream:
             subprocess.run(ssh_command() + ['umask 077; cat > ' + directory + '/release.tar.gz'], stdin=stream, check=True)
         req = dict(version=1, action='submit', id=PANEL_ID, kind='panel_install', count=6, interval=1, port=preview['port'], fingerprint=preview['fingerprint'])
         job = finish(req)
@@ -98,29 +98,29 @@ print(row['id'])
     # Isolated file repository with one real Debian package: deterministic, no internet needed.
     python('''import hashlib,json,subprocess
 from pathlib import Path
-repo=Path('/var/lib/antirkn-apt-fixture');repo.mkdir(exist_ok=True);repo.chmod(0o755)
+repo=Path('/var/lib/tunhub-apt-fixture');repo.mkdir(exist_ok=True);repo.chmod(0o755)
 for source in Path('/etc/apt/sources.list.d').glob('*.sources'):source.rename(source.with_suffix('.disabled'))
 for source in Path('/etc/apt/sources.list.d').glob('*.list'):source.rename(source.with_suffix('.disabled'))
 for version in ['1.0','2.0']:
  root=repo/('pkg'+version);(root/'DEBIAN').mkdir(parents=True,exist_ok=True);(root/'etc').mkdir(exist_ok=True)
- (root/'DEBIAN/control').write_text('Package: antirkn-test-upgrade\\nVersion: '+version+'\\nArchitecture: all\\nMaintainer: Fixture <fixture@example.invalid>\\nDescription: Isolated upgrade fixture\\n')
- (root/'DEBIAN/conffiles').write_text('/etc/antirkn-apt-fixture.conf\\n')
- (root/'etc/antirkn-apt-fixture.conf').write_text('default-'+version+'\\n')
+ (root/'DEBIAN/control').write_text('Package: tunhub-test-upgrade\\nVersion: '+version+'\\nArchitecture: all\\nMaintainer: Fixture <fixture@example.invalid>\\nDescription: Isolated upgrade fixture\\n')
+ (root/'DEBIAN/conffiles').write_text('/etc/tunhub-apt-fixture.conf\\n')
+ (root/'etc/tunhub-apt-fixture.conf').write_text('default-'+version+'\\n')
  subprocess.run(['dpkg-deb','--build',str(root),str(repo/(version+'.deb'))],check=True,stdout=subprocess.DEVNULL)
 subprocess.run(['dpkg','--force-confnew','-i',str(repo/'1.0.deb')],check=True,stdout=subprocess.DEVNULL)
-Path('/etc/antirkn-apt-fixture.conf').write_text('owner-local-setting\\n')
+Path('/etc/tunhub-apt-fixture.conf').write_text('owner-local-setting\\n')
 raw=(repo/'2.0.deb').read_bytes()
 (repo/'Packages').write_text((repo/'pkg2.0/DEBIAN/control').read_text()+'Filename: 2.0.deb\\nSize: '+str(len(raw))+'\\nSHA256: '+hashlib.sha256(raw).hexdigest()+'\\n\\n')
-Path('/etc/apt/sources.list.d/antirkn-fixture.list').write_text('deb [trusted=yes] file:'+str(repo)+' ./\\n')
+Path('/etc/apt/sources.list.d/tunhub-fixture.list').write_text('deb [trusted=yes] file:'+str(repo)+' ./\\n')
 ''')
     req = dict(version=1, action='submit', id=secrets.token_hex(16), kind='apt_update', count=2, interval=1)
     check(finish(req)['status']=='succeeded','real_apt_indexes')
     plan = rpc(dict(version=1,action='apt_plan'))['aptPlan']
-    check(any(p['name']=='antirkn-test-upgrade' and p['version']=='2.0' for p in plan['packages']),'real_apt_preview')
+    check(any(p['name']=='tunhub-test-upgrade' and p['version']=='2.0' for p in plan['packages']),'real_apt_preview')
     req=dict(version=1,action='submit',id=secrets.token_hex(16),kind='apt_upgrade',count=2,interval=1,fingerprint=plan['fingerprint'])
     check(finish(req)['status']=='succeeded','real_apt_upgrade')
-    check(remote("dpkg-query -W -f='${Version}' antirkn-test-upgrade").stdout==b'2.0','apt_version_verified')
-    check(remote('cat /etc/antirkn-apt-fixture.conf').stdout==b'owner-local-setting\n','apt_local_config_preserved')
+    check(remote("dpkg-query -W -f='${Version}' tunhub-test-upgrade").stdout==b'2.0','apt_version_verified')
+    check(remote('cat /etc/tunhub-apt-fixture.conf').stdout==b'owner-local-setting\n','apt_local_config_preserved')
     check(rpc(dict(version=1,action='apt_plan'))['aptPlan']['packages']==[],'apt_no_remaining_updates')
     (ROOT/'docs/evidence/server-ui-ubuntu.json').write_text(json.dumps(dict(results=RESULTS,panel='3.7.0',xray='26.7.28',runner=rpc.version,apt='Ubuntu file repository; real dpkg 1.0 -> 2.0'),indent=2)+'\n')
 

@@ -36,7 +36,7 @@ class GenerateAppUpdateTests(unittest.TestCase):
 
     def test_signed_limits_are_exported(self):
         source = (ROOT / TARGET).read_text()
-        self.assertIn("const appUpdateSignaturePrefix = 'antirkn-app-update-v1';", source)
+        self.assertIn("const appUpdateSignaturePrefix = 'tunhub-app-update-v1';", source)
         self.assertIn("'release-assets.githubusercontent.com'", source)
 
 

@@ -31,22 +31,22 @@ def main():
     def wait(req):
         return rpc.wait_job(req['id'], timeout=600)
     def reset_panel():
-        remote('systemctl stop x-ui antirkn-x-ui-bootstrap', check=False)
+        remote('systemctl stop x-ui tunhub-x-ui-bootstrap', check=False)
         remote('systemctl disable x-ui', check=False)
-        remote('rm -rf /usr/local/x-ui /etc/x-ui /etc/systemd/system/x-ui.service /etc/systemd/system/antirkn-x-ui-bootstrap.service')
+        remote('rm -rf /usr/local/x-ui /etc/x-ui /etc/systemd/system/x-ui.service /etc/systemd/system/tunhub-x-ui-bootstrap.service')
         remote('systemctl daemon-reload')
     def tick_source(req, extra=''):
         return f"""import sys,json,os
 sys.path.insert(0,{rpc.runner_dir!r})
 from runner import Store
 from panel import PanelInstaller
-s=Store('/var/lib/antirkn-runner')
+s=Store('/var/lib/tunhub-runner')
 req=json.loads({json.dumps(json.dumps(req))})
 {extra}
 s.tick()
 """
     # Keep a verified public archive to avoid repeat network traffic in fault injection.
-    remote('cp /var/lib/antirkn-runner/panel-10000000000000000000000000000001/release.tar.gz /var/cache/antirkn-fixture-release.tar.gz')
+    remote('cp /var/lib/tunhub-runner/panel-10000000000000000000000000000001/release.tar.gz /var/cache/tunhub-fixture-release.tar.gz')
     if remote('test -f /usr/local/x-ui/x-ui', check=False).returncode == 0:
         before = remote('sha256sum /usr/local/x-ui/x-ui /etc/systemd/system/x-ui.service').stdout
         existing = submit(plan(2054))
@@ -60,7 +60,7 @@ s.tick()
 
     listener = "import socket,time;s=socket.socket();s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);s.bind(('127.0.0.1',2053));s.listen();time.sleep(180)"
     import shlex
-    listener_unit = 'antirkn-fixture-listener-' + str(int(time.time()))
+    listener_unit = 'tunhub-fixture-listener-' + str(int(time.time()))
     remote('systemd-run --unit=' + listener_unit + ' /usr/bin/python3 -c ' + shlex.quote(listener))
     occupied = plan()
     for _ in range(30):
@@ -72,15 +72,15 @@ s.tick()
     check(wait(req)['events'][-1]['code'] == 'panel_port_busy', 'occupied_port_apply_refused')
     remote('systemctl stop ' + listener_unit)
 
-    remote('systemctl stop antirkn-runner')
+    remote('systemctl stop tunhub-runner')
     req = submit()
     rpc(dict(version=1, action='cancel', id=req['id']))
-    remote('systemctl start antirkn-runner')
+    remote('systemctl start tunhub-runner')
     check(wait(req)['status'] == 'cancelled', 'cancel_before_effect')
     check(remote('test ! -e /usr/local/x-ui && test ! -e /etc/x-ui').returncode == 0, 'cancel_no_files')
 
     # Real network failure (connection refused for GitHub), then same-ID resume.
-    remote('systemctl stop antirkn-runner')
+    remote('systemctl stop tunhub-runner')
     req = submit()
     python(tick_source(req))
     hosts = remote('cat /etc/hosts').stdout
@@ -91,8 +91,8 @@ s.tick()
     finally:
         remote('cat > /etc/hosts', hosts)
     check(rpc(dict(version=1, action='resume', id=req['id']))['code'] == 'ok', 'resume_same_failed_job')
-    path = '/var/lib/antirkn-runner/panel-' + req['id']
-    remote('cp /var/cache/antirkn-fixture-release.tar.gz ' + path + '/release.tar.gz')
+    path = '/var/lib/tunhub-runner/panel-' + req['id']
+    remote('cp /var/cache/tunhub-fixture-release.tar.gz ' + path + '/release.tar.gz')
     python(tick_source(req))  # verified cached download -> checkpoint 2
     check(job(req)['checkpoint'] == 2, 'verified_download_checkpoint')
     # Kill the process after real file effects but before their checkpoint commit.
@@ -103,7 +103,7 @@ s.tick()
     time.sleep(2)
     for _ in range(180):
         try:
-            if remote('systemctl is-active --quiet antirkn-runner', check=False, timeout=6).returncode == 0:
+            if remote('systemctl is-active --quiet tunhub-runner', check=False, timeout=6).returncode == 0:
                 break
         except Exception: pass
         time.sleep(1)
@@ -112,18 +112,18 @@ s.tick()
 
     # Cancellation after extraction retains effects; explicit resume finishes them.
     reset_panel()
-    remote('systemctl stop antirkn-runner')
+    remote('systemctl stop tunhub-runner')
     req = submit()
     python(tick_source(req))
-    path = '/var/lib/antirkn-runner/panel-' + req['id']
-    remote('cp /var/cache/antirkn-fixture-release.tar.gz ' + path + '/release.tar.gz')
+    path = '/var/lib/tunhub-runner/panel-' + req['id']
+    remote('cp /var/cache/tunhub-fixture-release.tar.gz ' + path + '/release.tar.gz')
     python(tick_source(req)); python(tick_source(req))
     rpc(dict(version=1, action='cancel', id=req['id']))
     python(tick_source(req))
     check(job(req)['status'] == 'partially_applied', 'cancel_after_files_reports_partial')
     check(plan()['state'] == 'existing', 'partial_files_not_reinstalled')
     check(rpc(dict(version=1, action='resume', id=req['id']))['code'] == 'ok', 'explicit_resume_partial')
-    remote('systemctl start antirkn-runner')
+    remote('systemctl start tunhub-runner')
     check(wait(req)['status'] == 'succeeded', 'partial_resume_completes')
     (ROOT / 'docs/evidence/panel-failures-ubuntu.json').write_text(json.dumps({'complete':True,'results': results}, indent=2) + '\n')
 

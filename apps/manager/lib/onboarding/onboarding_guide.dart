@@ -1,4 +1,4 @@
-import 'package:antirkn_design_system/antirkn_design_system.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
 import 'package:flutter/material.dart';
 
 import '../app_strings.dart';

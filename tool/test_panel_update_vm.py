@@ -27,29 +27,29 @@ def wait(req):
 
 
 def cache(req, update=False):
-    directory = '/var/lib/antirkn-runner/panel' + ('-update' if update else '') + '-' + req['id']
+    directory = '/var/lib/tunhub-runner/panel' + ('-update' if update else '') + '-' + req['id']
     remote('mkdir -p -m 700 ' + directory)
-    with open('/tmp/antirkn-panel-' + ('update' if update else 'release') + '.tar.gz', 'rb') as stream:
+    with open('/tmp/tunhub-panel-' + ('update' if update else 'release') + '.tar.gz', 'rb') as stream:
         subprocess.run(ssh_command()+['umask 077; cat > '+directory+'/release.tar.gz'],stdin=stream,check=True)
 
 
 def panel(code):
-    return python(f"import sys,json\nfrom pathlib import Path\nsys.path.insert(0,{rpc.runner_dir!r})\nfrom runner import Store\nfrom vless import panel_for\ns=Store(Path('/var/lib/antirkn-runner'))\na=panel_for(s,'"+PANEL_ID+"')\n"+code)
+    return python(f"import sys,json\nfrom pathlib import Path\nsys.path.insert(0,{rpc.runner_dir!r})\nfrom runner import Store\nfrom vless import panel_for\ns=Store(Path('/var/lib/tunhub-runner'))\na=panel_for(s,'"+PANEL_ID+"')\n"+code)
 
 
 def run():
     global PANEL_ID
-    if not os.environ.get('ANTIRKN_VM_DIRECTORY','').endswith('/panel-update-test'):
+    if not os.environ.get('TUNHUB_VM_DIRECTORY','').endswith('/panel-update-test'):
         raise SystemExit('Requires isolated panel-update-test VM')
     if '--reset' in sys.argv:
         # Explicit test reset: this entry point admits only the disposable fixture path.
-        remote('systemctl stop x-ui antirkn-runner', check=False)
+        remote('systemctl stop x-ui tunhub-runner', check=False)
         python('''from pathlib import Path
 import shutil
-for name in ['/usr/local/x-ui','/etc/x-ui','/etc/antirkn-runner','/usr/local/lib/antirkn-runner','/var/lib/antirkn-runner']:
+for name in ['/usr/local/x-ui','/etc/x-ui','/etc/tunhub-runner','/usr/local/lib/tunhub-runner','/var/lib/tunhub-runner']:
  p=Path(name)
  if p.exists(): shutil.rmtree(p)
-for name in ['/etc/systemd/system/x-ui.service','/etc/systemd/system/antirkn-x-ui-bootstrap.service','/etc/systemd/system/antirkn-runner.service','/usr/bin/x-ui']:
+for name in ['/etc/systemd/system/x-ui.service','/etc/systemd/system/tunhub-x-ui-bootstrap.service','/etc/systemd/system/tunhub-runner.service','/usr/bin/x-ui']:
  Path(name).unlink(missing_ok=True)
 ''')
         remote('systemctl daemon-reload')
@@ -72,12 +72,12 @@ for name in ['/etc/systemd/system/x-ui.service','/etc/systemd/system/antirkn-x-u
         check(wait(req)['status']=='succeeded','old_panel_installed')
     before=rpc(dict(version=1,action='panel_access',id=PANEL_ID))['panelAccess']
     if '--external' in sys.argv:
-        with tarfile.open('/tmp/antirkn-panel-release.tar.gz') as archive:
+        with tarfile.open('/tmp/tunhub-panel-release.tar.gz') as archive:
             unit = archive.extractfile('x-ui/x-ui.service.debian').read()
         remote('systemctl stop x-ui')
         python("from pathlib import Path; import sys; Path('/etc/systemd/system/x-ui.service').write_bytes(sys.stdin.buffer.read())", unit)
         # Convert only this fixture to an ordinary installation and an owner login.
-        python("from pathlib import Path; Path('/usr/local/x-ui/.antirkn-owner').unlink(); Path('/etc/x-ui/.antirkn-owner').unlink()")
+        python("from pathlib import Path; Path('/usr/local/x-ui/.tunhub-owner').unlink(); Path('/etc/x-ui/.tunhub-owner').unlink()")
         remote('systemctl daemon-reload && systemctl start x-ui')
         time.sleep(4)
         result=rpc(dict(version=1,action='panel_connect',payload=json.dumps({k:before[k] for k in ('port','username','password')})))
@@ -98,9 +98,9 @@ if not a.call('/panel/api/inbounds/list'): a.call('/panel/api/inbounds/add',w)
     check(panel("print(a.call('/panel/api/server/status')['panelVersion'])").stdout.strip()==b'3.7.0','preview_does_not_update')
     def request(p): return dict(version=1,action='submit',kind='panel_update',id=secrets.token_hex(16),panelId=PANEL_ID,count=6,interval=1,fingerprint=p['fingerprint'])
     cancelled=request(preview)
-    remote('systemctl stop antirkn-runner')
+    remote('systemctl stop tunhub-runner')
     rpc(cancelled);rpc(dict(version=1,action='cancel',id=cancelled['id']))
-    remote('systemctl start antirkn-runner')
+    remote('systemctl start tunhub-runner')
     check(wait(cancelled)['status']=='cancelled','cancel_before_update')
     stale=request(preview)
     panel("rows=a.call('/panel/api/inbounds/list'); r=rows[0];r['remark']='Changed after preview';a.call('/panel/api/inbounds/update/'+str(r['id']),r)")
@@ -108,7 +108,7 @@ if not a.call('/panel/api/inbounds/list'): a.call('/panel/api/inbounds/add',w)
     job=wait(stale)
     check(job['status']=='failed' and job['events'][-1]['code']=='panel_conflict','stale_plan_rejected')
     req=request(getplan());cache(req,True)
-    remote('systemctl stop antirkn-runner')
+    remote('systemctl stop tunhub-runner')
     check(rpc(req)['code']=='ok','update_accepted')
     # Worker checkpoint survives a process exit after replacing only the panel binary.
     result=python(f'''import sys,json
@@ -116,7 +116,7 @@ from pathlib import Path
 sys.path.insert(0,{rpc.runner_dir!r})
 from runner import Store
 import panel_update as u
-s=Store(Path('/var/lib/antirkn-runner'))
+s=Store(Path('/var/lib/tunhub-runner'))
 for _ in range(4):s.tick()
 real=u.atomic_file
 def interrupted(path,data,mode=0o600):
@@ -130,7 +130,7 @@ print(s.db.execute('SELECT status FROM jobs WHERE id=?',('''+repr(req['id'])+'''
     job = rpc.status(req['id'])['jobs'][0]
     check(job['checkpoint']==4,'switch_checkpoint_retained')
     check(rpc(dict(version=1,action='resume',id=req['id']))['code']=='ok','resume_same_job')
-    remote('systemctl start antirkn-runner')
+    remote('systemctl start tunhub-runner')
     job=wait(req)
     if job['status']!='succeeded': print('job',job['status'],[e['code'] for e in job['events']],flush=True)
     check(job['status']=='succeeded','upgrade_resumed_and_verified')
@@ -149,7 +149,7 @@ print(s.db.execute('SELECT status FROM jobs WHERE id=?',('''+repr(req['id'])+'''
     else: raise AssertionError('reboot_recovery')
     check(True,'access_after_reboot')
     check(getplan()['state']=='current','no_repeat_or_downgrade')
-    check(remote('test -s /var/lib/antirkn-runner/panel-update-'+req['id']+'/backup/x-ui.db').returncode==0,'database_backup_retained')
+    check(remote('test -s /var/lib/tunhub-runner/panel-update-'+req['id']+'/backup/x-ui.db').returncode==0,'database_backup_retained')
     check(before['password'] not in json.dumps(job),'no_password_in_events')
     (ROOT/'docs/evidence'/('panel-update-external-ubuntu.json' if '--external' in sys.argv else 'panel-update-ubuntu.json')).write_text(json.dumps(dict(results=RESULTS,panel='3.7.0 -> 3.8.0',xray='26.7.28 (compatible core retained)',runner=f'v7 -> {rpc.version}'),indent=2)+'\n')
 

@@ -5,11 +5,11 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 
 Future<bool> saveRunnerIncidentReport(String report) async {
-  const name = 'AntiRKN-runner-report.json';
+  const name = 'TunHub-runner-report.json';
   final bytes = Uint8List.fromList(utf8.encode(report));
   if (Platform.isAndroid) {
     return await const MethodChannel(
-          'org.antirkn/template_picker',
+          'org.tunhub/template_picker',
         ).invokeMethod<bool>('saveIncidentReport', {
           'name': name,
           'bytes': bytes,

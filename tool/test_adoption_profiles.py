@@ -40,7 +40,7 @@ def main():
              ('grpc-tls', 'vless', dict(network='grpc', security='tls', tlsSettings=dict(serverName='example.com'), grpcSettings=dict(serviceName='kept'))),
              ('awg1', 'awg', {}), ('awg2', 'awg', {}), ('awg3', 'awg', {}), ('trusttunnel', 'tt', {})]
     results = []
-    with tempfile.TemporaryDirectory(prefix='antirkn-adopt-profiles-') as directory:
+    with tempfile.TemporaryDirectory(prefix='tunhub-adopt-profiles-') as directory:
         for name, protocol, stream in cases:
             fixture = AdoptionTests()
             fixture.setUp()

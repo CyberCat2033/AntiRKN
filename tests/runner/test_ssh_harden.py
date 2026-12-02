@@ -28,7 +28,7 @@ class HardeningTests(unittest.TestCase):
         values = dict(RUNNER_DIR=self.root, BACKUP_DIR=self.root / 'backups',
                       SSH_DIRECTORY=self.root / 'ssh', SSH_CONFIG=self.root / 'ssh/sshd_config',
                       SUDO_DIRECTORY=self.root / 'sudoers', UNIT_DIRECTORY=self.root / 'systemd',
-                      SOCKET_CONFIG=self.root / 'systemd/ssh.socket.d/99-antirkn-harden.conf',
+                      SOCKET_CONFIG=self.root / 'systemd/ssh.socket.d/99-tunhub-harden.conf',
                       BOOT_ID=self.root / 'boot_id', HOME_DIRECTORY=self.root / 'home',
                       ROOT_AUTH=self.root / 'root_keys', UFW_FILES=(self.root / 'ufw4', self.root / 'ufw6'))
         for key, value in values.items():
@@ -46,7 +46,7 @@ class HardeningTests(unittest.TestCase):
         self.store.db.execute("UPDATE jobs SET status='running',checkpoint=6 WHERE id=?", (JOB,))
         self.store.db.commit()
         files = [h.snapshot(h.SSH_CONFIG), h.snapshot(h.SOCKET_CONFIG),
-                 h.snapshot(h.SUDO_DIRECTORY / '99-antirkn-fixture')]
+                 h.snapshot(h.SUDO_DIRECTORY / '99-tunhub-fixture')]
         for entry in files:
             entry['allowed'] = [h.digest(h.content(entry))]
         self.info = dict(version=2, job_id=JOB, username='fixture', port=2222,
@@ -54,7 +54,7 @@ class HardeningTests(unittest.TestCase):
                          disable_root=True, deadline_at=time.time()+300,
                          deadline_monotonic=time.monotonic()+300, boot_id='fixture-boot',
                          phase='testing', files=files, config_paths=[str(h.SSH_CONFIG)],
-                         user_marker='AntiRKN SSH ' + JOB)
+                         user_marker='TunHub SSH ' + JOB)
         h.save_info(JOB, self.info)
         self.run = self.stack.enter_context(patch.object(h, 'run', return_value=subprocess.CompletedProcess([], 0, '', '')))
         self.reload = self.stack.enter_context(patch.object(h, 'reload_ssh_service'))
@@ -230,7 +230,7 @@ class HardeningTests(unittest.TestCase):
 
     def test_sudoers_is_validated_with_full_configuration(self):
         h.SshHardenJob(self.store, self.req).sudoers(self.info)
-        text = (h.SUDO_DIRECTORY / '99-antirkn-fixture').read_text()
+        text = (h.SUDO_DIRECTORY / '99-tunhub-fixture').read_text()
         self.assertIn('PASSWD: ALL', text)
         self.run.assert_called_with(['/usr/sbin/visudo', '-c'])
 
@@ -249,7 +249,7 @@ class HardeningTests(unittest.TestCase):
         self.assertNotIn('Port=22', rendered)
         self.assertNotIn('Port 2200', rendered)
         self.assertNotIn('PermitRootLogin yes', rendered)
-        self.assertTrue(rendered.startswith('# AntiRKN SSH access policy\nPort 2222\nPermitRootLogin no'))
+        self.assertTrue(rendered.startswith('# TunHub SSH access policy\nPort 2222\nPermitRootLogin no'))
 
     def test_config_walk_follows_include_and_rejects_cycles_and_symlinks(self):
         child = h.SSH_DIRECTORY / 'child.conf'

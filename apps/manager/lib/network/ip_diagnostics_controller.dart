@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:flutter/foundation.dart';
 
 /// A diagnostic always uses the saved connection and the server's own IPv4s.

@@ -1,15 +1,15 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:antirkn_app_update/release_tool.dart';
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/language_controller.dart';
-import 'package:antirkn_manager/main.dart';
-import 'package:antirkn_manager/update/app_update_controller.dart';
-import 'package:antirkn_manager/update/app_update_settings_store.dart';
-import 'package:antirkn_manager/update/app_update_view.dart';
+import 'package:tunhub_app_update/release_tool.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/language_controller.dart';
+import 'package:tunhub/main.dart';
+import 'package:tunhub/update/app_update_controller.dart';
+import 'package:tunhub/update/app_update_settings_store.dart';
+import 'package:tunhub/update/app_update_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -27,8 +27,8 @@ AppUpdatePayload release() {
   AppUpdateArtifact apk(String arch, int id) => AppUpdateArtifact(
     kind: AppUpdateKind.androidApk,
     arch: arch,
-    fileName: 'AntiRKN-$tag-android-$arch.apk',
-    url: '${appUpdateArtifactUrlPrefix}v1.3.0/AntiRKN-$tag-android-$arch.apk',
+    fileName: 'TunHub-$tag-android-$arch.apk',
+    url: '${appUpdateArtifactUrlPrefix}v1.3.0/TunHub-$tag-android-$arch.apk',
     size: 48 * 1024 * 1024,
     sha256: 'a' * 64,
     versionCode: 10300 * 10 + id,
@@ -50,7 +50,7 @@ AppUpdatePayload release() {
     commit: 'c' * 40,
     releasedAt: '2026-11-27T10:00:00Z',
     minSupportedBuild: 0,
-    notesUrl: 'https://github.com/CyberCat2033/AntiRKN/releases/tag/$tag',
+    notesUrl: 'https://github.com/CyberCat2033/TunHub/releases/tag/$tag',
     changelog: {
       'en': [
         entry('1.3.0', '### Added\n- Client traffic'),
@@ -335,7 +335,7 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('app-update-release-page')));
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-      expect(h.opened.single.path, '/CyberCat2033/AntiRKN/releases/tag/v1.3.0');
+      expect(h.opened.single.path, '/CyberCat2033/TunHub/releases/tag/v1.3.0');
       h.controller.dispose();
 
       final android = Harness();
@@ -458,7 +458,7 @@ void main() {
     final languages = LanguageController(_English());
     await tester.runAsync(languages.load);
     await tester.pumpWidget(
-      AntiRknApp(
+      TunHubApp(
         source: 'proxies: []',
         languages: languages,
         settings: h.settings,

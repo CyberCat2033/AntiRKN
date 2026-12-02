@@ -1,5 +1,5 @@
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/update/app_update_settings_store.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/update/app_update_settings_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final class _MemorySettings implements SettingsStore {

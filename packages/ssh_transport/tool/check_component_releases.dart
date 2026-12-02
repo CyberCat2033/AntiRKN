@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:antirkn_ssh_transport/antirkn_ssh_transport.dart';
+import 'package:tunhub_ssh_transport/tunhub_ssh_transport.dart';
 
 Future<void> main() async {
   final latest = await const GithubComponentReleaseSource().check();

@@ -137,7 +137,7 @@ def _parse_toml_bindings(config_file):
 def discover_trusttunnel_targets() -> list[UnitHealthTarget]:
     """Discover active/activating/failed instances of trusttunnel services and parsed vpn.toml bindings."""
     targets = []
-    patterns = ['antirkn-tt@*.service', 'trusttunnel*.service', 'antirkn-trusttunnel.service']
+    patterns = ['tunhub-tt@*.service', 'trusttunnel*.service', 'tunhub-trusttunnel.service']
     try:
         out = sysutil_run(['/usr/bin/systemctl', 'list-units', '--all', '--plain', '--no-legend', *patterns], text=True, timeout=10)
         if out.returncode == 0:
@@ -168,9 +168,9 @@ def discover_trusttunnel_targets() -> list[UnitHealthTarget]:
                 work_dir = props.get('WorkingDirectory', '')
 
                 config_path = None
-                match_id = re.search(r'antirkn-tt@([a-f0-9]{32})\.service', unit)
+                match_id = re.search(r'tunhub-tt@([a-f0-9]{32})\.service', unit)
                 if match_id:
-                    p = Path(f'/etc/antirkn-components/trusttunnel/{match_id.group(1)}/vpn.toml')
+                    p = Path(f'/etc/tunhub-components/trusttunnel/{match_id.group(1)}/vpn.toml')
                     if p.exists():
                         config_path = str(p)
                 if not config_path and work_dir:
@@ -179,7 +179,7 @@ def discover_trusttunnel_targets() -> list[UnitHealthTarget]:
                         config_path = str(p)
                 if not config_path:
                     for candidate_cfg in (
-                        Path('/etc/antirkn-components/trusttunnel/vpn.toml'),
+                        Path('/etc/tunhub-components/trusttunnel/vpn.toml'),
                         Path('/etc/trusttunnel/vpn.toml'),
                     ):
                         if candidate_cfg.exists():
@@ -258,7 +258,7 @@ def real_target(path):
 def install_bytes(target, data, mode, uid=None, gid=None):
     """Write next to `target` with the given mode/owner, then rename over it."""
     target = Path(target)
-    temp = target.with_name('.' + target.name + '.' + secrets.token_hex(8) + '.antirkn-tmp')
+    temp = target.with_name('.' + target.name + '.' + secrets.token_hex(8) + '.tunhub-tmp')
     fd = os.open(str(temp), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     try:
         with os.fdopen(fd, 'wb') as stream:
@@ -543,7 +543,7 @@ def download_verified_artifact(
         try:
             req = urllib.request.Request(
                 url,
-                headers={"User-Agent": "AntiRKN-Runner/1.0"}
+                headers={"User-Agent": "TunHub-Runner/1.0"}
             )
             with urllib.request.urlopen(req, timeout=socket_timeout_sec) as resp, part_path.open("wb") as out:
                 if require_https and not str(resp.geturl()).startswith('https://'):
@@ -761,7 +761,7 @@ def detect_component(component):
         # Find active awg units
         try:
             out = sysutil_run(['/usr/bin/systemctl', 'list-units', '--state=active', '--type=service', '--no-legend',
-                                  'antirkn-awg@*.service', 'awg-quick@*.service'], text=True, timeout=10)
+                                  'tunhub-awg@*.service', 'awg-quick@*.service'], text=True, timeout=10)
             if out.returncode == 0:
                 result['units'] = [line.split()[0] for line in out.stdout.splitlines() if line.strip()]
         except Exception:
@@ -778,7 +778,7 @@ def detect_component(component):
                 result['installed'] = True
                 result['binaryPath'] = str(c)
                 result['source'] = src
-                cfg = Path('/etc/antirkn-components/trusttunnel/vpn.toml')
+                cfg = Path('/etc/tunhub-components/trusttunnel/vpn.toml')
                 if not cfg.exists():
                     cfg = Path('/etc/trusttunnel/vpn.toml')
                 if cfg.exists():
@@ -1012,11 +1012,11 @@ class ComponentUpgrader:
         self._ensure_detection_and_metadata()
         if not self.detection.get('installed') or not self.detection.get('binaryPath'):
             raise ComponentUpgradeError('upgrade_not_installed')
-        # TrustTunnel/AmneziaWG installed by AntiRKN live in immutable version
+        # TrustTunnel/AmneziaWG installed by TunHub live in immutable version
         # folders behind links; writing a file over the link would make them
         # look foreign. Their updates go through the component installer.
         binary = Path(self.detection['binaryPath'])
-        if binary.is_symlink() and str(binary.resolve()).startswith('/usr/local/lib/antirkn-components/'):
+        if binary.is_symlink() and str(binary.resolve()).startswith('/usr/local/lib/tunhub-components/'):
             raise ComponentUpgradeError('upgrade_conflict', detail='managed by the component installer')
 
         manifest_arch = normalize_arch(self.manifest.get('architecture'))
@@ -1271,7 +1271,7 @@ class ComponentUpgrader:
     def _select_staged(self, binary_name):
         def files(pattern='*'):
             return sorted(p for p in self.staging_dir.rglob(pattern)
-                          if p.is_file() and not p.is_symlink() and not p.name.endswith('.antirkn-tmp'))
+                          if p.is_file() and not p.is_symlink() and not p.name.endswith('.tunhub-tmp'))
 
         if self.component == 'panel':
             # Composite 3x-ui distributions: x-ui, x-ui.sh, bin/xray-linux-amd64.
@@ -1343,7 +1343,7 @@ class ComponentUpgrader:
 
             wizards = [
                 p for p in self.staging_dir.rglob('setup_wizard')
-                if p.is_file() and not p.is_symlink() and not p.name.endswith('.antirkn-tmp')
+                if p.is_file() and not p.is_symlink() and not p.name.endswith('.tunhub-tmp')
             ]
             # TrustTunnel 1.3+ ships no setup_wizard: the endpoint carries it
             # (`trusttunnel_endpoint --setup-wizard`). The old one, if any, stays.
@@ -1391,12 +1391,12 @@ class ComponentUpgrader:
         if self.component == 'panel':
             # Staged composite files in staging directory
             staged_sh = None
-            sh_candidates = [p for p in self.staging_dir.rglob('x-ui.sh') if p.is_file() and not p.name.endswith('.antirkn-tmp')]
+            sh_candidates = [p for p in self.staging_dir.rglob('x-ui.sh') if p.is_file() and not p.name.endswith('.tunhub-tmp')]
             if sh_candidates:
                 staged_sh = sh_candidates[0]
 
             staged_xray = None
-            xray_candidates = [p for p in self.staging_dir.rglob('*') if p.is_file() and ('xray-linux' in p.name or p.name == 'xray') and not p.name.endswith('.antirkn-tmp')]
+            xray_candidates = [p for p in self.staging_dir.rglob('*') if p.is_file() and ('xray-linux' in p.name or p.name == 'xray') and not p.name.endswith('.tunhub-tmp')]
             if xray_candidates:
                 staged_xray = xray_candidates[0]
 
@@ -1432,7 +1432,7 @@ class ComponentUpgrader:
             if self.component == 'xray':
                 for data_name in ('geoip.dat', 'geosite.dat'):
                     for data_file in self.staging_dir.rglob(data_name):
-                        if data_file.is_file() and not data_file.name.endswith('.antirkn-tmp'):
+                        if data_file.is_file() and not data_file.name.endswith('.tunhub-tmp'):
                             self._write_companion(data_file, binary_path.parent / data_name)
                             break
 
@@ -1704,7 +1704,7 @@ def installed_panel_versions():
 
 
 def sync_installed_versions():
-    """Make AntiRKN's version observations match the installed binaries.
+    """Make TunHub's version observations match the installed binaries.
 
     Only version fields change; credentials, ids and panel settings are kept.
     Returns the recorded versions, or {} when nothing could be detected.
@@ -1718,11 +1718,11 @@ def sync_installed_versions():
     if external:
         external.update(actual)
         atomic_file(EXTERNAL_ACCESS, json.dumps(external, sort_keys=True).encode())
-    marker = DATABASE / '.antirkn-owner'
+    marker = DATABASE / '.tunhub-owner'
     if marker.exists():
         safe_file(marker, 64)
         owner = marker.read_text().strip()
-        version_file = DATABASE / '.antirkn-versions'
+        version_file = DATABASE / '.tunhub-versions'
         recorded = {}
         if version_file.exists():
             safe_file(version_file, 1024)
@@ -1892,7 +1892,7 @@ DEADMAN_SECONDS = 300
 def _deadman_unit(job_id):
     if not re.fullmatch('[a-f0-9]{32}', job_id or ''):
         raise ComponentUpgradeError('upgrade_conflict')
-    return 'antirkn-upgrade-deadman-' + job_id
+    return 'tunhub-upgrade-deadman-' + job_id
 
 
 def _deadman_path(directory, job_id):
@@ -2011,7 +2011,7 @@ def _drop_inplace_backup(directory, job_id):
         binary = Path(meta['binaryPath'])
         paths += [binary, binary.parent / 'setup_wizard']
     for path in paths:
-        path.with_name(path.name + '.antirkn_backup').unlink(missing_ok=True)
+        path.with_name(path.name + '.tunhub_backup').unlink(missing_ok=True)
 
 
 def keep_snapshot(directory, job_id, component):

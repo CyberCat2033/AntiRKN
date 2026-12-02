@@ -8,8 +8,8 @@ previous - versionCodes and build must grow against the previous signed manifest
 codes    - write {arch: versionCode} and the certificate digest for the manifest CLI
 
 Secrets come only from the environment and never reach argv or output:
-ANTIRKN_ANDROID_KEYSTORE_BASE64, ANTIRKN_ANDROID_KEYSTORE_PASSWORD,
-ANTIRKN_ANDROID_KEY_ALIAS, ANTIRKN_ANDROID_KEY_PASSWORD.
+TUNHUB_ANDROID_KEYSTORE_BASE64, TUNHUB_ANDROID_KEYSTORE_PASSWORD,
+TUNHUB_ANDROID_KEY_ALIAS, TUNHUB_ANDROID_KEY_PASSWORD.
 """
 import argparse
 import base64
@@ -23,7 +23,7 @@ import subprocess
 import sys
 import tempfile
 
-PACKAGE = 'org.antirkn.antirkn_manager'
+PACKAGE = 'org.tunhub.manager'
 BUILD_TOOLS = '36.0.0'
 # Release versionCode = build * 10 + ABI id (set in android/app/build.gradle.kts,
 # replacing Flutter's ABI * 1000 + build): every APK of a newer build outranks
@@ -78,7 +78,7 @@ def expected_code(arch, build):
 
 
 def file_name(version, arch):
-    return 'AntiRKN-v%s-android-%s.apk' % (version, arch)
+    return 'TunHub-v%s-android-%s.apk' % (version, arch)
 
 
 def check_identity(tools, apk, arch, version, build):
@@ -141,20 +141,20 @@ def verify(directory, expected, tools):
 
 
 def sign(source, out, expected, tools, environ=os.environ):
-    names = ('ANTIRKN_ANDROID_KEYSTORE_BASE64', 'ANTIRKN_ANDROID_KEYSTORE_PASSWORD',
-             'ANTIRKN_ANDROID_KEY_ALIAS', 'ANTIRKN_ANDROID_KEY_PASSWORD')
+    names = ('TUNHUB_ANDROID_KEYSTORE_BASE64', 'TUNHUB_ANDROID_KEYSTORE_PASSWORD',
+             'TUNHUB_ANDROID_KEY_ALIAS', 'TUNHUB_ANDROID_KEY_PASSWORD')
     missing = [name for name in names if not environ.get(name)]
     if missing:
         raise ReleaseError('missing signing environment: %s' % ', '.join(missing))
     try:
-        keystore = base64.b64decode(environ['ANTIRKN_ANDROID_KEYSTORE_BASE64'], validate=False)
+        keystore = base64.b64decode(environ['TUNHUB_ANDROID_KEYSTORE_BASE64'], validate=False)
     except (binascii.Error, ValueError):
-        raise ReleaseError('ANTIRKN_ANDROID_KEYSTORE_BASE64 is not valid base64')
+        raise ReleaseError('TUNHUB_ANDROID_KEYSTORE_BASE64 is not valid base64')
     if len(keystore) < 256:
         raise ReleaseError('decoded keystore is too small')
     meta = json.loads((source / META).read_text(encoding='utf-8'))
     out.mkdir(parents=True, exist_ok=True)
-    work = Path(tempfile.mkdtemp(prefix='antirkn-sign-', dir=environ.get('RUNNER_TEMP') or None))
+    work = Path(tempfile.mkdtemp(prefix='tunhub-sign-', dir=environ.get('RUNNER_TEMP') or None))
     try:
         os.chmod(str(work), 0o700)
         store = work / 'release.keystore'
@@ -166,9 +166,9 @@ def sign(source, out, expected, tools, environ=os.environ):
             run([str(tools / 'zipalign'), '-f', '-P', '16', '4', str(source / name), str(aligned)])
             # apksigner replaces the throwaway CI debug signature of the build job.
             run([str(tools / 'apksigner'), 'sign', '--ks', str(store),
-                 '--ks-key-alias', environ['ANTIRKN_ANDROID_KEY_ALIAS'],
-                 '--ks-pass', 'env:ANTIRKN_ANDROID_KEYSTORE_PASSWORD',
-                 '--key-pass', 'env:ANTIRKN_ANDROID_KEY_PASSWORD',
+                 '--ks-key-alias', environ['TUNHUB_ANDROID_KEY_ALIAS'],
+                 '--ks-pass', 'env:TUNHUB_ANDROID_KEYSTORE_PASSWORD',
+                 '--key-pass', 'env:TUNHUB_ANDROID_KEY_PASSWORD',
                  '--v1-signing-enabled', 'true', '--v2-signing-enabled', 'true',
                  '--v3-signing-enabled', 'true', '--out', str(out / name), str(aligned)],
                 env=dict(environ))
@@ -183,7 +183,7 @@ def sign(source, out, expected, tools, environ=os.environ):
 
 def decode_payload(manifest):
     envelope = json.loads(manifest.read_text(encoding='utf-8'))
-    if envelope.get('format') != 'antirkn-app-update':
+    if envelope.get('format') != 'tunhub-app-update':
         raise ReleaseError('previous manifest has an unknown format')
     raw = envelope.get('payload', '')
     return json.loads(base64.urlsafe_b64decode(raw + '=' * (-len(raw) % 4)).decode('utf-8'))

@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:antirkn_app_update/antirkn_app_update.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_app_update/tunhub_app_update.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';
@@ -88,8 +88,7 @@ Future<AppUpdateArtifact> fileArtifact(AppUpdateKind kind, File file) async {
 void main() {
   late Directory root;
   setUp(
-    () async =>
-        root = await Directory.systemTemp.createTemp('antirkn-desktop-'),
+    () async => root = await Directory.systemTemp.createTemp('tunhub-desktop-'),
   );
   tearDown(() => root.delete(recursive: true));
 
@@ -127,7 +126,7 @@ void main() {
     );
 
     test('a real GNU tar archive extracts', () async {
-      final source = Directory('${root.path}/src/AntiRKN-v1.2.3-linux-x64/lib')
+      final source = Directory('${root.path}/src/TunHub-v1.2.3-linux-x64/lib')
         ..createSync(recursive: true);
       File('${source.path}/${'long' * 40}.so').writeAsStringSync('so');
       final result = await Process.run('tar', [
@@ -141,7 +140,7 @@ void main() {
       await extractTarGz('${root.path}/real.tar.gz', '${root.path}/out');
       expect(
         File(
-          '${root.path}/out/AntiRKN-v1.2.3-linux-x64/lib/${'long' * 40}.so',
+          '${root.path}/out/TunHub-v1.2.3-linux-x64/lib/${'long' * 40}.so',
         ).existsSync(),
         isTrue,
       );
@@ -207,14 +206,14 @@ void main() {
     late DesktopAppUpdateInstaller installer;
 
     setUp(() async {
-      install = Directory('${root.path}/apps/AntiRKN')
+      install = Directory('${root.path}/apps/TunHub')
         ..createSync(recursive: true);
-      File('${install.path}/antirkn_manager').writeAsStringSync('old');
+      File('${install.path}/tunhub').writeAsStringSync('old');
       File('${install.path}/install-kind').writeAsStringSync('linux-tarball\n');
       system = FakeSystem({});
       installer = DesktopAppUpdateInstaller(
-        installKind: await readInstallKind('${install.path}/antirkn_manager'),
-        executable: '${install.path}/antirkn_manager',
+        installKind: await readInstallKind('${install.path}/tunhub'),
+        executable: '${install.path}/tunhub',
         system: system,
         linux: true,
         windows: false,
@@ -222,11 +221,11 @@ void main() {
     });
 
     Future<File> release(String top) async {
-      final file = File('${root.path}/AntiRKN-v1.2.3-linux-x64.tar.gz')
+      final file = File('${root.path}/TunHub-v1.2.3-linux-x64.tar.gz')
         ..writeAsBytesSync(
           tarGz([
             entry('$top/', type: '5'),
-            entry('$top/antirkn_manager', data: utf8.encode('new'), mode: 493),
+            entry('$top/tunhub', data: utf8.encode('new'), mode: 493),
             entry('$top/install-kind', data: utf8.encode('linux-tarball\n')),
           ]),
         );
@@ -234,7 +233,7 @@ void main() {
     }
 
     test('swaps the install directory, keeps .old until confirmed', () async {
-      final file = await release('AntiRKN-v1.2.3-linux-x64');
+      final file = await release('TunHub-v1.2.3-linux-x64');
       final a = await fileArtifact(AppUpdateKind.linuxTarball, file);
       expect(await installer.mode(a), AppUpdateInstallMode.automatic);
       await installer.verify(file.path, a);
@@ -242,19 +241,16 @@ void main() {
         installer.install(file.path, a, payload()),
         throwsA(isA<Exited>()),
       );
-      expect(File('${install.path}/antirkn_manager').readAsStringSync(), 'new');
-      expect(
-        File('${install.path}.old/antirkn_manager').readAsStringSync(),
-        'old',
-      );
+      expect(File('${install.path}/tunhub').readAsStringSync(), 'new');
+      expect(File('${install.path}.old/tunhub').readAsStringSync(), 'old');
       expect(Directory('${install.path}.new').existsSync(), isFalse);
       // Started through the rollback watch, which waits for its start.
       final (shell, watch, _) = system.started.single;
       expect(shell, '/bin/sh');
       expect(watch.sublist(2), [
-        'antirkn-update',
+        'tunhub-update',
         'tarball',
-        '${install.path}/antirkn_manager',
+        '${install.path}/tunhub',
         '${install.path}.update-journal.json',
         install.path,
         '$linuxStartWindowSeconds',
@@ -283,20 +279,20 @@ void main() {
           ),
         ),
       );
-      expect(File('${install.path}/antirkn_manager').readAsStringSync(), 'old');
+      expect(File('${install.path}/tunhub').readAsStringSync(), 'old');
       expect(Directory('${install.path}.new').existsSync(), isFalse);
       expect(system.started, isEmpty);
     });
 
     test('a tampered download fails verification', () async {
-      final file = await release('AntiRKN-v1.2.3-linux-x64');
+      final file = await release('TunHub-v1.2.3-linux-x64');
       final a = await fileArtifact(AppUpdateKind.linuxTarball, file);
       file.writeAsBytesSync([...file.readAsBytesSync(), 0]);
       await expectLater(
         installer.install(file.path, a, payload()),
         throwsA(isA<AppUpdateFailure>()),
       );
-      expect(File('${install.path}/antirkn_manager').readAsStringSync(), 'old');
+      expect(File('${install.path}/tunhub').readAsStringSync(), 'old');
     });
 
     test(
@@ -306,10 +302,7 @@ void main() {
         system.owner = 0;
         expect(await installer.mode(a), AppUpdateInstallMode.notifyOnly);
         File('${install.path}/install-kind').deleteSync();
-        expect(
-          await readInstallKind('${install.path}/antirkn_manager'),
-          isNull,
-        );
+        expect(await readInstallKind('${install.path}/tunhub'), isNull);
         expect(
           await installer.mode(artifact(AppUpdateKind.linuxAppimage, 'x64')),
           AppUpdateInstallMode.notifyOnly,
@@ -339,7 +332,7 @@ void main() {
       final result = await Process.run('/bin/sh', [
         '-c',
         linuxRollbackWatch,
-        'antirkn-update',
+        'tunhub-update',
         kind,
         exe,
         journal,
@@ -350,25 +343,22 @@ void main() {
     }
 
     test('a tarball build that does not start is rolled back', () async {
-      final install = '${root.path}/My Apps/AntiRKN';
+      final install = '${root.path}/My Apps/TunHub';
       final log = '${root.path}/log';
-      program('$install/antirkn_manager', 'echo new >> "$log"; exit 127');
-      program('$install.old/antirkn_manager', 'echo old >> "$log"');
+      program('$install/tunhub', 'echo new >> "$log"; exit 127');
+      program('$install.old/tunhub', 'echo old >> "$log"');
       final journal = File('$install.update-journal.json')
         ..writeAsStringSync('{}');
-      await watch('tarball', '$install/antirkn_manager', journal.path, install);
+      await watch('tarball', '$install/tunhub', journal.path, install);
       expect(File(log).readAsLinesSync(), ['new', 'old']);
-      expect(
-        File('$install/antirkn_manager').readAsStringSync(),
-        contains('echo old'),
-      );
+      expect(File('$install/tunhub').readAsStringSync(), contains('echo old'));
       expect(Directory('$install.old').existsSync(), isFalse);
       expect(Directory('$install.failed').existsSync(), isFalse);
       expect(journal.existsSync(), isFalse);
     });
 
     test('an AppImage that does not start is rolled back', () async {
-      final image = '${root.path}/Apps/AntiRKN.AppImage';
+      final image = '${root.path}/Apps/TunHub.AppImage';
       final log = '${root.path}/log';
       program(image, 'echo new >> "$log"; exit 1');
       program('$image.old', 'echo old >> "$log"');
@@ -381,27 +371,18 @@ void main() {
     });
 
     test('a build that confirmed its start, or ran long, stays', () async {
-      final install = '${root.path}/AntiRKN';
+      final install = '${root.path}/TunHub';
       final journal = '$install.update-journal.json';
-      program('$install/antirkn_manager', 'rm -f "$journal"; exit 1');
-      program('$install.old/antirkn_manager', 'exit 0');
+      program('$install/tunhub', 'rm -f "$journal"; exit 1');
+      program('$install.old/tunhub', 'exit 0');
       File(journal).writeAsStringSync('{}');
-      await watch('tarball', '$install/antirkn_manager', journal, install);
-      expect(
-        File('$install/antirkn_manager').readAsStringSync(),
-        contains('rm -f'),
-      );
+      await watch('tarball', '$install/tunhub', journal, install);
+      expect(File('$install/tunhub').readAsStringSync(), contains('rm -f'));
       expect(Directory('$install.old').existsSync(), isTrue);
       // Not confirmed, but it ran past the start window (window 0 here).
       File(journal).writeAsStringSync('{}');
-      program('$install/antirkn_manager', 'exit 1');
-      await watch(
-        'tarball',
-        '$install/antirkn_manager',
-        journal,
-        install,
-        window: 0,
-      );
+      program('$install/tunhub', 'exit 1');
+      await watch('tarball', '$install/tunhub', journal, install, window: 0);
       expect(Directory('$install.old').existsSync(), isTrue);
       expect(File(journal).existsSync(), isTrue);
     });
@@ -413,7 +394,7 @@ void main() {
     late DesktopAppUpdateInstaller installer;
 
     setUp(() {
-      image = File('${root.path}/Apps/AntiRKN.AppImage')
+      image = File('${root.path}/Apps/TunHub.AppImage')
         ..createSync(recursive: true)
         ..writeAsStringSync('old-image');
       system = FakeSystem({
@@ -424,7 +405,7 @@ void main() {
       });
       installer = DesktopAppUpdateInstaller(
         installKind: AppUpdateKind.linuxAppimage,
-        executable: '/tmp/.mount_x/usr/bin/antirkn_manager',
+        executable: '/tmp/.mount_x/usr/bin/tunhub',
         system: system,
         linux: true,
         windows: false,
@@ -432,7 +413,7 @@ void main() {
     });
 
     test('replaces the file atomically, keeps .old, restarts clean', () async {
-      final download = File('${root.path}/AntiRKN-v1.2.3-linux-x64.AppImage')
+      final download = File('${root.path}/TunHub-v1.2.3-linux-x64.AppImage')
         ..writeAsStringSync('new-image');
       final a = await fileArtifact(AppUpdateKind.linuxAppimage, download);
       expect(await installer.mode(a), AppUpdateInstallMode.automatic);
@@ -484,13 +465,12 @@ void main() {
 
   group('Windows', () {
     test('installer runs silently detached, then the app exits', () async {
-      final setup = File('${root.path}/AntiRKN-v1.2.3-windows-x64-setup.exe')
+      final setup = File('${root.path}/TunHub-v1.2.3-windows-x64-setup.exe')
         ..writeAsStringSync('setup');
       final system = FakeSystem({});
       final installer = DesktopAppUpdateInstaller(
         installKind: AppUpdateKind.windowsInstaller,
-        executable:
-            r'C:\Users\u\AppData\Local\Programs\AntiRKN\antirkn_manager.exe',
+        executable: r'C:\Users\u\AppData\Local\Programs\TunHub\tunhub.exe',
         system: system,
         linux: false,
         windows: true,
@@ -512,12 +492,12 @@ void main() {
 
     Future<(FakeSystem, DesktopAppUpdateInstaller, File, AppUpdateArtifact)>
     windowsInstaller(Future<void> Function() hook) async {
-      final setup = File('${root.path}/AntiRKN-v1.2.3-windows-x64-setup.exe')
+      final setup = File('${root.path}/TunHub-v1.2.3-windows-x64-setup.exe')
         ..writeAsStringSync('setup');
       final system = FakeSystem({});
       final installer = DesktopAppUpdateInstaller(
         installKind: AppUpdateKind.windowsInstaller,
-        executable: r'C:\AntiRKN\antirkn_manager.exe',
+        executable: r'C:\TunHub\tunhub.exe',
         system: system,
         prepareExit: hook,
         prepareExitTimeout: const Duration(milliseconds: 50),
@@ -565,7 +545,7 @@ void main() {
     test('portable is download-only and never installs', () async {
       final installer = DesktopAppUpdateInstaller(
         installKind: AppUpdateKind.windowsPortable,
-        executable: r'C:\AntiRKN\antirkn_manager.exe',
+        executable: r'C:\TunHub\tunhub.exe',
         system: FakeSystem({}),
         linux: false,
         windows: true,

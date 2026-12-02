@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:test/test.dart';
 
 import '../../../tool/app_update_manifest.dart';
@@ -9,7 +9,7 @@ import '../../../tool/app_update_manifest.dart';
 void main() {
   late Directory root;
   setUp(
-    () async => root = await Directory.systemTemp.createTemp('antirkn-cli-'),
+    () async => root = await Directory.systemTemp.createTemp('tunhub-cli-'),
   );
   tearDown(() => root.delete(recursive: true));
 
@@ -48,11 +48,11 @@ void main() {
     '--commit',
     'a' * 40,
     '--notes-url',
-    'https://github.com/CyberCat2033/AntiRKN/releases/tag/v1.2.3',
+    'https://github.com/CyberCat2033/TunHub/releases/tag/v1.2.3',
     '--artifacts-dir',
     '${root.path}/dist',
     '--base-url',
-    'https://github.com/CyberCat2033/AntiRKN/releases/download/v1.2.3',
+    'https://github.com/CyberCat2033/TunHub/releases/download/v1.2.3',
     '--changelog-dir',
     root.path,
     '--android-cert-sha256',
@@ -68,12 +68,12 @@ void main() {
   void artifacts() {
     final dist = Directory('${root.path}/dist')..createSync();
     for (final name in [
-      'AntiRKN-v1.2.3-android-arm64-v8a.apk',
-      'AntiRKN-v1.2.3-android-universal.apk',
-      'AntiRKN-v1.2.3-linux-x64.tar.gz',
-      'AntiRKN-v1.2.3-linux-x64.AppImage',
-      'AntiRKN-v1.2.3-windows-x64-setup.exe',
-      'AntiRKN-v1.2.3-windows-x64-portable.zip',
+      'TunHub-v1.2.3-android-arm64-v8a.apk',
+      'TunHub-v1.2.3-android-universal.apk',
+      'TunHub-v1.2.3-linux-x64.tar.gz',
+      'TunHub-v1.2.3-linux-x64.AppImage',
+      'TunHub-v1.2.3-windows-x64-setup.exe',
+      'TunHub-v1.2.3-windows-x64-portable.zip',
       'SHA256SUMS',
     ]) {
       File('${dist.path}/$name').writeAsStringSync(name);
@@ -130,7 +130,7 @@ void main() {
       expect(missing, 1);
       expect(missingErr.trim(), 'app_update_manifest: signing_key_missing');
       final (sign, signOut, signErr) = await run(signArgs, {
-        'ANTIRKN_UPDATE_SIGNING_KEY': seed,
+        'TUNHUB_UPDATE_SIGNING_KEY': seed,
       });
       expect(sign, 0, reason: signErr);
       expect('$signOut$signErr', isNot(contains(seed)));

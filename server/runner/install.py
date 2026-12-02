@@ -61,7 +61,7 @@ def install_runner(request):
         if not before['supported'] or before['fingerprint'] != request['fingerprint'] or before['state'] == 'conflict':
             raise ValueError('precondition')
         bundle = request['bundle']
-        expected = set(PROGRAMS) | {'antirkn-runner.service'}
+        expected = set(PROGRAMS) | {'tunhub-runner.service'}
         if set(bundle['files']) != expected or set(bundle['hashes']) != expected:
             raise ValueError('bundle')
         files = {name: base64.b64decode(value, validate=True) for name, value in bundle['files'].items()}
@@ -73,8 +73,8 @@ def install_runner(request):
             raise ValueError('incompatible')
         changing = before['release'] != release or before['state'] == 'partial'
         alive = False
-        if changing and Path('/var/lib/antirkn-runner/jobs.sqlite').exists():
-            db = sqlite3.connect('file:/var/lib/antirkn-runner/jobs.sqlite?mode=ro', uri=True)
+        if changing and Path('/var/lib/tunhub-runner/jobs.sqlite').exists():
+            db = sqlite3.connect('file:/var/lib/tunhub-runner/jobs.sqlite?mode=ro', uri=True)
             try:
                 health_row = db.execute("SELECT heartbeat FROM health WHERE id=1").fetchone()
                 alive = health_row is not None and 0 <= (time.time() - health_row[0]) < 30
@@ -82,7 +82,7 @@ def install_runner(request):
                     raise ValueError('busy')
             finally:
                 db.close()
-            rw_db = sqlite3.connect('/var/lib/antirkn-runner/jobs.sqlite')
+            rw_db = sqlite3.connect('/var/lib/tunhub-runner/jobs.sqlite')
             rw_db.row_factory = sqlite3.Row  # Rows are read by column name below.
             try:
                 with rw_db:
@@ -95,10 +95,10 @@ def install_runner(request):
                             rw_db.execute("UPDATE jobs SET status='cancelled' WHERE id=?", (row['id'],))
             finally:
                 rw_db.close()
-        if changing and alive and transactions_busy(Path('/var/lib/antirkn-runner'), time.time()):
+        if changing and alive and transactions_busy(Path('/var/lib/tunhub-runner'), time.time()):
             raise ValueError('busy')
         if not (BASE / RUNNER_VERSION).exists():
-            temp = Path(tempfile.mkdtemp(prefix='.antirkn-', dir='/usr/local/lib'))
+            temp = Path(tempfile.mkdtemp(prefix='.tunhub-', dir='/usr/local/lib'))
             try:
                 temp.chmod(0o755)
                 version = temp / RUNNER_VERSION
@@ -134,21 +134,21 @@ def install_runner(request):
                 # A known predecessor can be replaced only through this explicit plan.
                 # Its source directory and job DB are retained. RPC registration takes
                 # the same directory lock, so no job can race the stop/update.
-                subprocess.run(['/usr/bin/systemctl', 'stop', 'antirkn-runner.service'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=180)
-                temp_unit = UNIT.with_name('.antirkn-runner.service.tmp')
+                subprocess.run(['/usr/bin/systemctl', 'stop', 'tunhub-runner.service'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=180)
+                temp_unit = UNIT.with_name('.tunhub-runner.service.tmp')
                 fd = os.open(str(temp_unit), os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644)
                 with os.fdopen(fd, 'wb') as stream:
-                    stream.write(files['antirkn-runner.service']); stream.flush(); os.fsync(stream.fileno())
+                    stream.write(files['tunhub-runner.service']); stream.flush(); os.fsync(stream.fileno())
                 temp_unit.chmod(0o644)
                 os.replace(str(temp_unit), str(UNIT))
             starting_at = time.time() if changing or not before['active'] else 0
-            for argv in (['/usr/bin/systemctl', 'daemon-reload'], ['/usr/bin/systemctl', 'enable', '--now', 'antirkn-runner.service']):
+            for argv in (['/usr/bin/systemctl', 'daemon-reload'], ['/usr/bin/systemctl', 'enable', '--now', 'tunhub-runner.service']):
                 subprocess.run(argv, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
             # Confirm an actual worker heartbeat, not just systemctl's active state.
             deadline = time.monotonic() + 10
             while time.monotonic() < deadline:
                 try:
-                    db = sqlite3.connect('file:/var/lib/antirkn-runner/jobs.sqlite?mode=ro', uri=True)
+                    db = sqlite3.connect('file:/var/lib/tunhub-runner/jobs.sqlite?mode=ro', uri=True)
                     try:
                         row = db.execute('SELECT heartbeat FROM health WHERE id=1').fetchone()
                     finally:
@@ -164,14 +164,14 @@ def install_runner(request):
         except Exception:
             if changing and previous_unit is not None:
                 try:
-                    temp_rb = UNIT.with_name('.antirkn-runner.service.rollback')
+                    temp_rb = UNIT.with_name('.tunhub-runner.service.rollback')
                     fd = os.open(str(temp_rb), os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644)
                     with os.fdopen(fd, 'wb') as stream:
                         stream.write(previous_unit); stream.flush(); os.fsync(stream.fileno())
                     temp_rb.chmod(0o644)
                     os.replace(str(temp_rb), str(UNIT))
                     subprocess.run(['/usr/bin/systemctl', 'daemon-reload'], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
-                    subprocess.run(['/usr/bin/systemctl', 'restart', 'antirkn-runner.service'], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+                    subprocess.run(['/usr/bin/systemctl', 'restart', 'tunhub-runner.service'], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
                 except Exception:
                     pass
             raise
@@ -184,7 +184,7 @@ MAX_INPUT = 4 * 1024 * 1024
 
 def installer_main():
     os.umask(0o077)
-    print('__ANTIRKN_RUNNER_INPUT__', file=sys.stderr, flush=True)
+    print('__TUNHUB_RUNNER_INPUT__', file=sys.stderr, flush=True)
     raw = sys.stdin.buffer.read(MAX_INPUT + 1)
     if len(raw) > MAX_INPUT:
         raise ValueError('bundle')

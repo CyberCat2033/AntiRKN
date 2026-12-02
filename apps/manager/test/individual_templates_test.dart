@@ -1,12 +1,12 @@
 import 'dart:convert';
 import 'dart:async';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/template_settings.dart';
-import 'package:antirkn_manager/vpn/users_page.dart';
-import 'package:antirkn_manager/vpn/vpn_controller.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/template_settings.dart';
+import 'package:tunhub/vpn/users_page.dart';
+import 'package:tunhub/vpn/vpn_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'awg_test.dart' as awg;

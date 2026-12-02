@@ -1,4 +1,4 @@
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 
 /// Public Ed25519 keys this build accepts for update manifests. Public, so
 /// committed: `k1` signs releases in CI, `k2` is the offline reserve for

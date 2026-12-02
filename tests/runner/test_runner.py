@@ -73,8 +73,8 @@ class RunnerTests(unittest.TestCase):
         inspector = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(inspector)
         predecessors = [
-            {'release': 'a' * 64, 'hashes': {'antirkn-runner.service': 'unit-a'}},
-            {'release': 'b' * 64, 'hashes': {'antirkn-runner.service': 'unit-b'}},
+            {'release': 'a' * 64, 'hashes': {'tunhub-runner.service': 'unit-a'}},
+            {'release': 'b' * 64, 'hashes': {'tunhub-runner.service': 'unit-b'}},
         ]
         self.assertEqual(inspector.predecessor_for_unit(predecessors, 'unit-a'), predecessors[0])
         self.assertIsNone(inspector.predecessor_for_unit(predecessors, 'unknown'))
@@ -90,7 +90,7 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(len(m['release']), 64)
             expected = hashlib.sha256(json.dumps(m['hashes'], sort_keys=True).encode()).hexdigest()
             self.assertEqual(m['release'], expected)
-            self.assertIn('antirkn-runner.service', m['hashes'])
+            self.assertIn('tunhub-runner.service', m['hashes'])
             self.assertIn('runner.py', m['hashes'])
 
     def test_v30_predecessor_manifests_valid(self):
@@ -104,7 +104,7 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(len(m['release']), 64)
             expected = hashlib.sha256(json.dumps(m['hashes'], sort_keys=True).encode()).hexdigest()
             self.assertEqual(m['release'], expected)
-            self.assertIn('antirkn-runner.service', m['hashes'])
+            self.assertIn('tunhub-runner.service', m['hashes'])
             self.assertIn('runner.py', m['hashes'])
 
     def test_v31_predecessor_manifests_valid(self):
@@ -118,7 +118,7 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(len(m['release']), 64)
             expected = hashlib.sha256(json.dumps(m['hashes'], sort_keys=True).encode()).hexdigest()
             self.assertEqual(m['release'], expected)
-            self.assertIn('antirkn-runner.service', m['hashes'])
+            self.assertIn('tunhub-runner.service', m['hashes'])
             self.assertIn('runner.py', m['hashes'])
 
     def test_v32_predecessor_manifests_valid(self):
@@ -132,7 +132,7 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(len(m['release']), 64)
             expected = hashlib.sha256(json.dumps(m['hashes'], sort_keys=True).encode()).hexdigest()
             self.assertEqual(m['release'], expected)
-            self.assertIn('antirkn-runner.service', m['hashes'])
+            self.assertIn('tunhub-runner.service', m['hashes'])
             self.assertIn('runner.py', m['hashes'])
 
     def test_v33_predecessor_manifests_valid(self):
@@ -146,7 +146,7 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(len(m['release']), 64)
             expected = hashlib.sha256(json.dumps(m['hashes'], sort_keys=True).encode()).hexdigest()
             self.assertEqual(m['release'], expected)
-            self.assertIn('antirkn-runner.service', m['hashes'])
+            self.assertIn('tunhub-runner.service', m['hashes'])
             self.assertIn('runner.py', m['hashes'])
 
     def test_v34_predecessor_manifests_valid(self):
@@ -160,7 +160,7 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(len(m['release']), 64)
             expected = hashlib.sha256(json.dumps(m['hashes'], sort_keys=True).encode()).hexdigest()
             self.assertEqual(m['release'], expected)
-            self.assertIn('antirkn-runner.service', m['hashes'])
+            self.assertIn('tunhub-runner.service', m['hashes'])
             self.assertIn('runner.py', m['hashes'])
 
     def test_v35_predecessor_manifests_valid(self):
@@ -174,7 +174,7 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(len(m['release']), 64)
             expected = hashlib.sha256(json.dumps(m['hashes'], sort_keys=True).encode()).hexdigest()
             self.assertEqual(m['release'], expected)
-            self.assertIn('antirkn-runner.service', m['hashes'])
+            self.assertIn('tunhub-runner.service', m['hashes'])
             self.assertIn('runner.py', m['hashes'])
 
     def test_v36_predecessor_manifests_valid(self):
@@ -188,7 +188,7 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(len(m['release']), 64)
             expected = hashlib.sha256(json.dumps(m['hashes'], sort_keys=True).encode()).hexdigest()
             self.assertEqual(m['release'], expected)
-            self.assertIn('antirkn-runner.service', m['hashes'])
+            self.assertIn('tunhub-runner.service', m['hashes'])
             self.assertIn('runner.py', m['hashes'])
 
     def test_v38_predecessor_manifests_valid(self):
@@ -202,7 +202,7 @@ class RunnerTests(unittest.TestCase):
                 manifest['release'],
                 hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest(),
             )
-            self.assertIn('antirkn-runner.service', hashes)
+            self.assertIn('tunhub-runner.service', hashes)
             self.assertIn('runner.py', hashes)
 
     def test_v39_predecessor_manifest_valid(self):
@@ -213,7 +213,7 @@ class RunnerTests(unittest.TestCase):
             manifest['release'],
             hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest(),
         )
-        self.assertIn('antirkn-runner.service', hashes)
+        self.assertIn('tunhub-runner.service', hashes)
         self.assertIn('runner.py', hashes)
 
     def test_v41_predecessor_manifest_valid(self):
@@ -225,7 +225,7 @@ class RunnerTests(unittest.TestCase):
             hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest(),
         )
         self.assertEqual(manifest['release'], 'e8001462579aeb8ee855095c967d950d2aab2a377d32bf1c6e232af294502dae')
-        self.assertIn('antirkn-runner.service', hashes)
+        self.assertIn('tunhub-runner.service', hashes)
         self.assertIn('vless.py', hashes)
 
     def test_v42_predecessor_manifest_matches_released_bundle(self):
@@ -237,7 +237,7 @@ class RunnerTests(unittest.TestCase):
             hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest(),
         )
         self.assertEqual(manifest['release'], 'dc994f02b954447ceda7c7f3952acae816fc0a7b6eeb36ca93a8310f282658e7')
-        self.assertIn('antirkn-runner.service', hashes)
+        self.assertIn('tunhub-runner.service', hashes)
         self.assertIn('vless.py', hashes)
 
     def test_protocol_remove_plan_action(self):
@@ -478,9 +478,9 @@ class RunnerTests(unittest.TestCase):
         res = self.store.request(dict(version=1, action='clear_managed_clients'))
         self.assertEqual(res['code'], 'ok')
         self.assertEqual(res['clearedClients'], {'cleared': 0})
-        # Verify AntiRKN revoked clients are NOT wiped
+        # Verify TunHub revoked clients are NOT wiped
         self.assertEqual(self.store.db.execute('SELECT COUNT(*) FROM revoked_clients').fetchone()[0], 1)
-        # Verify AntiRKN clients in resources are preserved
+        # Verify TunHub clients in resources are preserved
         row = self.store.db.execute('SELECT data FROM tt_resources WHERE id=?', ('res1',)).fetchone()[0]
         self.assertEqual(json.loads(row)['clients'], [{'id': 'u1', 'username': 'user1'}])
 
@@ -795,7 +795,7 @@ class RunnerCoreTests(unittest.TestCase):
         with concurrent.futures.ThreadPoolExecutor(8) as pool:
             list(pool.map(lambda n: atomic_file(target, json.dumps(dict(n=n)).encode()), range(64)))
         self.assertIn('n', json.loads(target.read_text()))
-        self.assertEqual([p.name for p in self.directory.iterdir() if p.name.endswith('.antirkn-tmp')], [])
+        self.assertEqual([p.name for p in self.directory.iterdir() if p.name.endswith('.tunhub-tmp')], [])
 
     def test_atomic_copy_replaces_with_mode_and_owner_and_failure_keeps_target(self):
         from panel import atomic_copy
@@ -809,7 +809,7 @@ class RunnerCoreTests(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             atomic_copy(self.directory / 'missing.bin', target)
         self.assertEqual(target.read_bytes(), source.read_bytes())
-        self.assertEqual([p.name for p in self.directory.iterdir() if p.name.endswith('.antirkn-tmp')], [])
+        self.assertEqual([p.name for p in self.directory.iterdir() if p.name.endswith('.tunhub-tmp')], [])
 
 
 if __name__ == '__main__':

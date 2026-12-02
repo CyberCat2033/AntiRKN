@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_ssh_transport/antirkn_ssh_transport.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_ssh_transport/tunhub_ssh_transport.dart';
 
 Future<void> main(List<String> args) async {
   final path = args.single;
@@ -52,7 +52,7 @@ Future<void> main(List<String> args) async {
   }
 
   final root = await connect('root');
-  final user = await connect('antirkn');
+  final user = await connect('tunhub');
   try {
     final before = await root.runner!.inspect(CancellationToken());
     check(
@@ -78,10 +78,10 @@ Future<void> main(List<String> args) async {
       );
     }
     final configBefore = await admin(
-      'sha256sum /etc/ssh/sshd_config /etc/sudoers /etc/systemd/system/antirkn-runner.service /usr/local/lib/antirkn-runner/v1/*.py /usr/local/lib/antirkn-runner/v1/manifest.json',
+      'sha256sum /etc/ssh/sshd_config /etc/sudoers /etc/systemd/system/tunhub-runner.service /usr/local/lib/tunhub-runner/v1/*.py /usr/local/lib/tunhub-runner/v1/manifest.json',
     );
     await admin(
-      "cp /etc/os-release /tmp/antirkn-original-os; printf 'ID=debian\\n' > /etc/os-release",
+      "cp /etc/os-release /tmp/tunhub-original-os; printf 'ID=debian\\n' > /etc/os-release",
     );
     try {
       final unsupported = await root.runner!.inspect(CancellationToken());
@@ -97,18 +97,18 @@ Future<void> main(List<String> args) async {
       }
     } finally {
       await admin(
-        'cat /tmp/antirkn-original-os > /etc/os-release; rm /tmp/antirkn-original-os',
+        'cat /tmp/tunhub-original-os > /etc/os-release; rm /tmp/tunhub-original-os',
       );
     }
     check(
       await admin(
-            'sha256sum /etc/ssh/sshd_config /etc/sudoers /etc/systemd/system/antirkn-runner.service /usr/local/lib/antirkn-runner/v1/*.py /usr/local/lib/antirkn-runner/v1/manifest.json',
+            'sha256sum /etc/ssh/sshd_config /etc/sudoers /etc/systemd/system/tunhub-runner.service /usr/local/lib/tunhub-runner/v1/*.py /usr/local/lib/tunhub-runner/v1/manifest.json',
           ) ==
           configBefore,
       'guard_rejection_preserves_configs',
     );
     await admin(
-      "cp /etc/systemd/system/antirkn-runner.service /tmp/antirkn-original-unit; printf '\\n# externally changed fixture\\n' >> /etc/systemd/system/antirkn-runner.service",
+      "cp /etc/systemd/system/tunhub-runner.service /tmp/tunhub-original-unit; printf '\\n# externally changed fixture\\n' >> /etc/systemd/system/tunhub-runner.service",
     );
     try {
       check(
@@ -126,7 +126,7 @@ Future<void> main(List<String> args) async {
       }
     } finally {
       await admin(
-        'cat /tmp/antirkn-original-unit > /etc/systemd/system/antirkn-runner.service; rm /tmp/antirkn-original-unit',
+        'cat /tmp/tunhub-original-unit > /etc/systemd/system/tunhub-runner.service; rm /tmp/tunhub-original-unit',
       );
     }
     check(

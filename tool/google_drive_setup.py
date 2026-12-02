@@ -61,18 +61,18 @@ def configure(source, android_client_id=None):
         if (not re.fullmatch(r'[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com', android_client_id) or
             android_client_id.split('-')[0] != client['client_id'].split('-')[0]):
             raise SetupFailure('Android client must belong to the same Google project')
-    directory = Path.home()/'.config/antirkn/google'
+    directory = Path.home()/'.config/tunhub/google'
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     directory.chmod(0o700)
     destination = directory/'desktop-client.json'
-    extra = document.get('antirkn', {})
+    extra = document.get('tunhub', {})
     if destination.exists() and android_client_id is None:
         previous = json.loads(destination.read_bytes())
         if previous.get('installed', {}).get('client_id') == client['client_id']:
-            extra = previous.get('antirkn', extra)
+            extra = previous.get('tunhub', extra)
     if android_client_id is not None:
-        extra = {'androidClientId': android_client_id, 'androidPackage': 'org.antirkn.antirkn_manager'}
-    content = json.dumps({'installed': client, 'antirkn': extra}, indent=2).encode()
+        extra = {'androidClientId': android_client_id, 'androidPackage': 'org.tunhub.manager'}
+    content = json.dumps({'installed': client, 'tunhub': extra}, indent=2).encode()
     fd, temp = tempfile.mkstemp(prefix='.client-', dir=directory)
     try:
         with os.fdopen(fd, 'wb') as handle:
@@ -109,8 +109,8 @@ def authorize(client, scope=SCOPE):
             self.send_header('Cache-Control', 'no-store')
             self.send_header('Referrer-Policy', 'no-referrer')
             self.end_headers()
-            self.wfile.write(('Вход получен. Можно закрыть вкладку и вернуться к AntiRKN.' if valid else
-                              'Вход не завершён. Вернитесь к окну настройки AntiRKN.').encode())
+            self.wfile.write(('Вход получен. Можно закрыть вкладку и вернуться к TunHub.' if valid else
+                              'Вход не завершён. Вернитесь к окну настройки TunHub.').encode())
     server = http.server.HTTPServer(('127.0.0.1', 0), Handler)
     server.timeout = 1
     redirect = f'http://127.0.0.1:{server.server_port}/oauth2/callback'
@@ -159,7 +159,7 @@ def main():
     print(f'Desktop client configured outside Git: {path}', flush=True)
     if args.build_android:
         result = subprocess.run(['flutter', 'build', 'apk', '--debug', '--target-platform', 'android-arm64', '--no-pub',
-            '--dart-define=ANTIRKN_GOOGLE_PROJECT_ID=' + client['project_id']], cwd=ROOT/'apps/manager')
+            '--dart-define=TUNHUB_GOOGLE_PROJECT_ID=' + client['project_id']], cwd=ROOT/'apps/manager')
         if result.returncode:
             raise SetupFailure('Android build failed')
     if not args.login:

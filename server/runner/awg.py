@@ -97,7 +97,7 @@ def prerequisites():
         record = installed('amneziawg')
         if not usable('amneziawg', record):
             raise AwgError('awg_prerequisites')
-        unit = UNITS / 'antirkn-awg@.service'
+        unit = UNITS / 'tunhub-awg@.service'
         safe_file(unit)
         if unit.read_bytes() != unit_source('amneziawg'):
             raise AwgError('awg_conflict')
@@ -349,7 +349,7 @@ def runtime_config(raw):
 
 
 def active(rid):
-    return sysutil_run(['/usr/bin/systemctl', 'is-active', '--quiet', 'antirkn-awg@' + name_for(rid)], capture=False, stderr=False, timeout=15).returncode == 0
+    return sysutil_run(['/usr/bin/systemctl', 'is-active', '--quiet', 'tunhub-awg@' + name_for(rid)], capture=False, stderr=False, timeout=15).returncode == 0
 
 
 def rule_groups(rule):
@@ -560,7 +560,7 @@ class AwgApply:
             # A saved intent identifies every allowed partial write. Never
             # overwrite an unrelated edit merely because a job is resumed.
             if not (before == after and confirmed(wanted)):
-                unit = 'antirkn-awg@' + name_for(r['id']) + '.service'
+                unit = 'tunhub-awg@' + name_for(r['id']) + '.service'
                 running = active(r['id'])
                 enabled = r['enabled'] and not r['deleted']
                 # Preconditions first: a busy port must not take the working
@@ -638,7 +638,7 @@ class AwgApply:
             import managed_existing
             return status if managed_existing.restore(self.store, self.req, p, r, previous, 'awg') else None
         rid, name = r['id'], name_for(r['id'])
-        unit = 'antirkn-awg@' + name + '.service'
+        unit = 'tunhub-awg@' + name + '.service'
         conf_path, net_path = paths(rid)
         intent_path = self.store.directory / ('awg-intent-' + self.req['id'] + '-' + rid + '.json')
         if not intent_path.exists():
@@ -689,7 +689,7 @@ class AwgApply:
             for r in native:
                 res_id = r['id']
                 name = name_for(res_id)
-                unit = 'antirkn-awg@' + name + '.service'
+                unit = 'tunhub-awg@' + name + '.service'
                 conf_path, net_path = paths(res_id)
                 if res_id not in files_backup or files_backup[res_id] == [None, None]:
                     try: command(['/usr/bin/systemctl', 'stop', unit])
@@ -722,7 +722,7 @@ class AwgApply:
 
 
 def drop_foreign(store, rid, record, save):
-    """Remove peers AntiRKN did not issue from one managed interface.
+    """Remove peers TunHub did not issue from one managed interface.
 
     The record's hash follows the file right after the write, then the live
     interface is updated in place. Returns the number of removed peers."""

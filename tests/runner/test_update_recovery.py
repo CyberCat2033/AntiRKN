@@ -272,7 +272,7 @@ class ComponentSwitchBackTests(Base):
         self.addCleanup(patcher.stop)
         installer = ComponentInstaller(self.store, request)
         installer.directory.mkdir(parents=True)
-        plan = dict(previous={'release': self.PREVIOUS} if previous else None, activeUnits=['antirkn-awg@awg0.service'])
+        plan = dict(previous={'release': self.PREVIOUS} if previous else None, activeUnits=['tunhub-awg@awg0.service'])
         (installer.directory / 'plan.json').write_text(json.dumps(plan))
         (installer.directory / 'target.json').write_text(json.dumps({'release': self.TARGET}))
         return installer, root

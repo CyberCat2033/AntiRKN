@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
-import 'package:antirkn_app_update/release_tool.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_app_update/release_tool.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 
 /// A throwaway test seed: never a release key.
 final testSeed = Uint8List.fromList(List.generate(32, (i) => i + 1));
@@ -23,7 +23,7 @@ AppUpdateArtifact artifact(
     AppUpdateKind.linuxAppimage => 'linux-x64.AppImage',
     AppUpdateKind.linuxTarball => 'linux-x64.tar.gz',
   };
-  final name = 'AntiRKN-$tag-$suffix';
+  final name = 'TunHub-$tag-$suffix';
   return AppUpdateArtifact(
     kind: kind,
     arch: arch,
@@ -61,7 +61,7 @@ AppUpdatePayload payload({
     commit: 'a' * 40,
     releasedAt: '2026-11-27T10:00:00Z',
     minSupportedBuild: minSupportedBuild,
-    notesUrl: 'https://github.com/CyberCat2033/AntiRKN/releases/tag/$tag',
+    notesUrl: 'https://github.com/CyberCat2033/TunHub/releases/tag/$tag',
     changelog: {
       'en': [entry('### Fixed\n\n- English')],
       'ru': [entry('### Исправлено\n\n- Русский')],

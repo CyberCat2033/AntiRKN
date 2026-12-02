@@ -1,4 +1,4 @@
-package org.antirkn.antirkn_manager
+package org.tunhub.manager
 
 import android.app.Activity
 import android.content.Intent
@@ -36,7 +36,7 @@ class MainActivity : FlutterActivity() {
         ipDiagnostics = IpDiagnosticsBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         mihomoValidation = MihomoValidationBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         AppUpdateBridge(this, flutterEngine.dartExecutor.binaryMessenger)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "org.antirkn/template_picker")
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "org.tunhub/template_picker")
             .setMethodCallHandler { call, result ->
                 if (call.method == "cancelKey") {
                     if (pickingKey) finishPick(requestId)

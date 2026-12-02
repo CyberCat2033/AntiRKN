@@ -1,7 +1,7 @@
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_manager/catalog_selection.dart';
-import 'package:antirkn_manager/drag_select_list.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub/catalog_selection.dart';
+import 'package:tunhub/drag_select_list.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,7 +19,7 @@ void main() {
         addTearDown(selection.dispose);
         final feedback = <String>[];
         tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          const MethodChannel('org.antirkn/haptics'),
+          const MethodChannel('org.tunhub/haptics'),
           (call) async {
             feedback.add(call.method);
             return null;
@@ -27,7 +27,7 @@ void main() {
         );
         addTearDown(
           () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-            const MethodChannel('org.antirkn/haptics'),
+            const MethodChannel('org.tunhub/haptics'),
             null,
           ),
         );

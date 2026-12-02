@@ -1,9 +1,9 @@
 {
   "$comment": "Signed application update manifest. Single source for tool/generate_app_update.py; the envelope carries base64url payload bytes signed as signaturePrefix + 0x00 + payload.",
   "version": 1,
-  "format": "antirkn-app-update",
-  "signaturePrefix": "antirkn-app-update-v1",
-  "appId": "org.antirkn.manager",
+  "format": "tunhub-app-update",
+  "signaturePrefix": "tunhub-app-update-v1",
+  "appId": "org.tunhub.manager",
   "channels": [
     "stable",
     "beta"
@@ -11,9 +11,9 @@
   "manifestMaxBytes": 262144,
   "maxSignatures": 4,
   "keyIdPattern": "^[a-z0-9]{1,16}$",
-  "manifestUrl": "https://github.com/CyberCat2033/AntiRKN/releases/latest/download/app-update-{channel}.json",
-  "artifactUrlPrefix": "https://github.com/CyberCat2033/AntiRKN/releases/download/",
-  "repositoryPath": "/CyberCat2033/AntiRKN/releases/",
+  "manifestUrl": "https://github.com/CyberCat2033/TunHub/releases/latest/download/app-update-{channel}.json",
+  "artifactUrlPrefix": "https://github.com/CyberCat2033/TunHub/releases/download/",
+  "repositoryPath": "/CyberCat2033/TunHub/releases/",
   "redirectHosts": [
     "objects.githubusercontent.com",
     "release-assets.githubusercontent.com"
@@ -61,7 +61,7 @@
     "appId": {
       "type": "string",
       "enum": [
-        "org.antirkn.manager"
+        "org.tunhub.manager"
       ]
     },
     "channel": {
@@ -104,7 +104,7 @@
     "notesUrl": {
       "type": "string",
       "maxLength": 300,
-      "pattern": "^https://github\\.com/CyberCat2033/AntiRKN/[A-Za-z0-9._~/%-]{1,240}$"
+      "pattern": "^https://github\\.com/CyberCat2033/TunHub/[A-Za-z0-9._~/%-]{1,240}$"
     },
     "changelog": {
       "type": "changelog"
@@ -132,12 +132,12 @@
     "fileName": {
       "type": "string",
       "maxLength": 128,
-      "pattern": "^AntiRKN-v[0-9.]{5,14}-[A-Za-z0-9_-]+(\\.[A-Za-z0-9]+){1,2}$"
+      "pattern": "^TunHub-v[0-9.]{5,14}-[A-Za-z0-9_-]+(\\.[A-Za-z0-9]+){1,2}$"
     },
     "url": {
       "type": "string",
       "maxLength": 300,
-      "pattern": "^https://github\\.com/CyberCat2033/AntiRKN/releases/download/v[0-9.]{5,14}/AntiRKN-v[0-9.]{5,14}-[A-Za-z0-9_-]+(\\.[A-Za-z0-9]+){1,2}$"
+      "pattern": "^https://github\\.com/CyberCat2033/TunHub/releases/download/v[0-9.]{5,14}/TunHub-v[0-9.]{5,14}-[A-Za-z0-9_-]+(\\.[A-Za-z0-9]+){1,2}$"
     },
     "size": {
       "type": "integer",

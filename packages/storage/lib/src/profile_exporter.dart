@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 
@@ -14,7 +14,7 @@ final class SystemProfileExporter implements ProfileExporter {
     try {
       if (Platform.isAndroid) {
         return await const MethodChannel(
-              'org.antirkn/template_picker',
+              'org.tunhub/template_picker',
             ).invokeMethod<bool>('saveProfile', {
               'name': name,
               'bytes': bytes,

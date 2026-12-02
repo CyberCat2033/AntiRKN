@@ -9,13 +9,13 @@ import stat
 import subprocess
 import sys
 
-BASE = Path('/usr/local/lib/antirkn-runner')
-UNIT = Path('/etc/systemd/system/antirkn-runner.service')
+BASE = Path('/usr/local/lib/tunhub-runner')
+UNIT = Path('/etc/systemd/system/tunhub-runner.service')
 # Files of this release; RUNNER_VERSION and the verified predecessor
 # manifests (_ALL_PREDECESSORS) are prepended by tool/generate_runner.py from
 # the service unit and schemas/runner-predecessor*.json.
 PROGRAMS = ('runner.py', 'contract.py', 'panel.py', 'panel_api.py', 'panel_release.py', 'vless.py', 'vless_contract.py', 'components.py', 'component_releases.py', 'panel_discovery.py', 'apt.py', 'observed_inbounds.py', 'panel_update.py', 'panel_update_release.py', 'awg.py', 'awg_contract.py', 'awg_network.py', 'awg_external.py', 'tt.py', 'tt_common.py', 'tt_external.py', 'tt_certificates.py', 'tt_contract.py', 'tt_tomli_parser.py', 'tt_tomli_re.py', 'tt_tomli_types.py', 'tt_tomli_LICENSE', 'client_revocations.py', 'protocol_remove.py', 'ssh_harden.py', 'inbound_remove.py', 'managed_existing.py', 'managed_vless.py', 'managed_awg.py', 'managed_tt.py', 'connectivity_probe.py', 'xray_transaction.py', 'xray_upgrade_release.py', 'server_reboot.py', 'panel_clients.py', 'client_egress.py', 'egress_config.py', 'egress_network.py', 'egress_probe.py', 'egress_access.py', 'component_upgrade.py', 'upgrade_probe.py', 'sysutil.py', 'relay_inbound.py', 'upgrade_checks.py', 'traffic.py', 'runner_incidents.py', 'ssh_guard.py', 'tls_search.py')
-SERVICE = 'antirkn-runner.service'
+SERVICE = 'tunhub-runner.service'
 
 
 def verified_predecessors():
@@ -104,10 +104,10 @@ def inspect_runner():
         version_text = subprocess.check_output(['/usr/bin/systemctl','--version'],timeout=10,text=True)
         systemd = int(version_text.splitlines()[0].split()[1]) >= 235
     supported = distro.get('ID','').strip('"') == 'ubuntu' and platform.machine() == 'x86_64' and sys.version_info >= (3,8) and systemd
-    active = subprocess.run(['/usr/bin/systemctl','is-active','--quiet','antirkn-runner.service'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=10).returncode == 0 if systemd else False
+    active = subprocess.run(['/usr/bin/systemctl','is-active','--quiet','tunhub-runner.service'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=10).returncode == 0 if systemd else False
     return dict(supported=supported,state=state,release=release,fingerprint=hashlib.sha256(json.dumps(hashes,sort_keys=True).encode()).hexdigest(),active=active,upgradable=upgradable)
 
 
 def predecessor_for_unit(predecessors, unit_hash):
     return next((old for old in predecessors
-                 if unit_hash == old['hashes']['antirkn-runner.service']), None)
+                 if unit_hash == old['hashes']['tunhub-runner.service']), None)

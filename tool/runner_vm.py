@@ -13,8 +13,8 @@ import threading
 import time
 import urllib.request
 
-DIRECTORY = Path(os.environ.get('ANTIRKN_VM_DIRECTORY', '/tmp/antirkn-runner-vm'))
-# Pinned Ubuntu cloud images. ANTIRKN_VM_UBUNTU picks one for a manual fixture;
+DIRECTORY = Path(os.environ.get('TUNHUB_VM_DIRECTORY', '/tmp/tunhub-runner-vm'))
+# Pinned Ubuntu cloud images. TUNHUB_VM_UBUNTU picks one for a manual fixture;
 # the default (and the regression suite) stays on noble.
 IMAGES = {
     'noble': ('https://cloud-images.ubuntu.com/noble/20260911/noble-server-cloudimg-amd64.img',
@@ -30,14 +30,14 @@ IMAGE_URL, IMAGE_SHA256 = IMAGES['noble']
 def prepare():
     DIRECTORY.mkdir(mode=0o700, exist_ok=True)
     DIRECTORY.chmod(0o700)
-    reuse = os.environ.get('ANTIRKN_VM_REUSE') == '1'
+    reuse = os.environ.get('TUNHUB_VM_REUSE') == '1'
     # Optional explicit disk (regression suite overlays); default behaviour is unchanged.
-    disk = Path(os.environ['ANTIRKN_VM_DISK']) if os.environ.get('ANTIRKN_VM_DISK') else DIRECTORY / 'disk.qcow2'
-    if 'ANTIRKN_VM_DISK' not in os.environ and disk.exists() and not reuse:
+    disk = Path(os.environ['TUNHUB_VM_DISK']) if os.environ.get('TUNHUB_VM_DISK') else DIRECTORY / 'disk.qcow2'
+    if 'TUNHUB_VM_DISK' not in os.environ and disk.exists() and not reuse:
         raise RuntimeError('Stop the old fixture and remove its disposable overlay before preparing a new VM')
-    release = os.environ.get('ANTIRKN_VM_UBUNTU', 'noble')
+    release = os.environ.get('TUNHUB_VM_UBUNTU', 'noble')
     if release not in IMAGES:
-        raise ValueError('Unknown ANTIRKN_VM_UBUNTU release')
+        raise ValueError('Unknown TUNHUB_VM_UBUNTU release')
     image_url, image_sha256 = IMAGES[release]
     image = DIRECTORY / ('ubuntu.img' if release == 'noble' else 'ubuntu-%s.img' % release)
     if not image.exists():
@@ -63,17 +63,17 @@ def prepare():
     credentials.chmod(0o600)
     public = (DIRECTORY / 'client.pub').read_text().strip()
     config = {
-        'users': [{'name': 'antirkn', 'shell': '/bin/bash', 'lock_passwd': False,
+        'users': [{'name': 'tunhub', 'shell': '/bin/bash', 'lock_passwd': False,
                    'sudo': 'ALL=(ALL) ALL', 'ssh_authorized_keys': [public]}],
         'ssh_pwauth': True,
-        'chpasswd': {'expire': False, 'users': [{'name': 'antirkn', 'password': password, 'type': 'text'}]},
+        'chpasswd': {'expire': False, 'users': [{'name': 'tunhub', 'password': password, 'type': 'text'}]},
         'ssh_keys': {'ed25519_private': (DIRECTORY / 'host').read_text(),
                      'ed25519_public': (DIRECTORY / 'host.pub').read_text().strip()},
         'disable_root': False,
         'write_files': [{'path': '/root/.ssh/authorized_keys', 'permissions': '0600', 'content': public + '\n'}],
     }
     (seed / 'user-data').write_text('#cloud-config\n' + json.dumps(config))
-    (seed / 'meta-data').write_text(json.dumps({'instance-id': 'antirkn-runner-v1', 'local-hostname': 'antirkn-runner-fixture'}))
+    (seed / 'meta-data').write_text(json.dumps({'instance-id': 'tunhub-runner-v1', 'local-hostname': 'tunhub-runner-fixture'}))
     (seed / 'user-data').chmod(0o600)
     if not disk.exists():
         subprocess.run(['qemu-img', 'create', '-f', 'qcow2', '-F', 'qcow2', '-b', str(image), str(disk), '8G'], check=True, stdout=subprocess.DEVNULL)
@@ -88,18 +88,18 @@ def prepare():
         # After an in-guest reboot the previous VM's SSH connections may stay
         # in TIME_WAIT on this port; QEMU's own listener reuses it as well.
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        sock.bind(('127.0.0.1', int(os.environ.get('ANTIRKN_VM_SSH_PORT', '0'))))
+        sock.bind(('127.0.0.1', int(os.environ.get('TUNHUB_VM_SSH_PORT', '0'))))
         port = sock.getsockname()[1]
     (DIRECTORY / 'port').write_text(str(port))
     host_public = (DIRECTORY / 'host.pub').read_text().split()
     (DIRECTORY / 'known_hosts').write_text(f'[127.0.0.1]:{port} {host_public[0]} {host_public[1]}\n')
     forwards = ''
-    for local, guest in json.loads(os.environ.get('ANTIRKN_VM_FORWARDS', '{}')).items():
+    for local, guest in json.loads(os.environ.get('TUNHUB_VM_FORWARDS', '{}')).items():
         local, guest = int(local), int(guest)
         if not 1024 <= local <= 65535 or not 1024 <= guest <= 65535:
             raise ValueError('Invalid fixture forward')
         forwards += f',hostfwd=tcp:127.0.0.1:{local}-:{guest}'
-    for local, guest in json.loads(os.environ.get('ANTIRKN_VM_UDP_FORWARDS', '{}')).items():
+    for local, guest in json.loads(os.environ.get('TUNHUB_VM_UDP_FORWARDS', '{}')).items():
         local, guest = int(local), int(guest)
         if not 1024 <= local <= 65535 or not 1024 <= guest <= 65535:
             raise ValueError('Invalid fixture UDP forward')

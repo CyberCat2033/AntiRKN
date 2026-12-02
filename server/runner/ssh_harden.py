@@ -27,13 +27,13 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sysutil import open_lock, run as sysutil_run  # noqa: E402 -- stdlib only, no other runner import
 
-RUNNER_DIR = Path('/var/lib/antirkn-runner')
+RUNNER_DIR = Path('/var/lib/tunhub-runner')
 BACKUP_DIR = RUNNER_DIR / 'ssh_backups'
 SSH_CONFIG = Path('/etc/ssh/sshd_config')
 SSH_DIRECTORY = Path('/etc/ssh')
 SUDO_DIRECTORY = Path('/etc/sudoers.d')
 UNIT_DIRECTORY = Path('/etc/systemd/system')
-SOCKET_CONFIG = UNIT_DIRECTORY / 'ssh.socket.d/99-antirkn-harden.conf'
+SOCKET_CONFIG = UNIT_DIRECTORY / 'ssh.socket.d/99-tunhub-harden.conf'
 UFW_FILES = (Path('/etc/ufw/user.rules'), Path('/etc/ufw/user6.rules'))
 BOOT_ID = Path('/proc/sys/kernel/random/boot_id')
 HOME_DIRECTORY = Path('/home')
@@ -62,7 +62,7 @@ def run(command, check=True, input=None, timeout=20):
 def atomic_file(path, data, mode=0o600, uid=None, gid=None):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, name = tempfile.mkstemp(prefix='.antirkn-ssh-', dir=str(path.parent))
+    fd, name = tempfile.mkstemp(prefix='.tunhub-ssh-', dir=str(path.parent))
     try:
         with os.fdopen(fd, 'wb') as stream:
             stream.write(data if isinstance(data, bytes) else data.encode())
@@ -354,14 +354,14 @@ def render_config(entry, ports, disable_root):
         else:
             lines.append(line)
     if entry['path'] == str(SSH_CONFIG):
-        lines = ['# AntiRKN SSH access policy', *[f'Port {p}' for p in ports],
+        lines = ['# TunHub SSH access policy', *[f'Port {p}' for p in ports],
                  *(['PermitRootLogin no'] if disable_root else []), *lines]
     return ('\n'.join(lines) + '\n').encode()
 
 
 def unit_name(job_id):
     backup_path(job_id)
-    return 'antirkn-ssh-watchdog-' + job_id + '.service'
+    return 'tunhub-ssh-watchdog-' + job_id + '.service'
 
 
 def arm_watchdog(job_id):
@@ -371,7 +371,7 @@ def arm_watchdog(job_id):
         raise SshHardenError()
     # The loop itself survives errors; restarts after a crash stay bounded.
     atomic_file(UNIT_DIRECTORY / name,
-        '[Unit]\nDescription=AntiRKN SSH access recovery\nAfter=local-fs.target\n'
+        '[Unit]\nDescription=TunHub SSH access recovery\nAfter=local-fs.target\n'
         'StartLimitIntervalSec=600\nStartLimitBurst=10\n'
         '[Service]\nType=simple\nUMask=0077\nRestart=on-failure\nRestartSec=5\n'
         f'ExecStart=/usr/bin/python3 -I {source} watchdog {job_id}\n'
@@ -650,7 +650,7 @@ class SshHardenJob:
             raise SshHardenError('ssh_harden_conflict')
         if data['port'] not in state['ports'] and not free_port(data['port']):
             raise SshHardenError('ssh_harden_port_busy')
-        sudo = snapshot(SUDO_DIRECTORY / ('99-antirkn-' + username))
+        sudo = snapshot(SUDO_DIRECTORY / ('99-tunhub-' + username))
         if sudo['data'] is not None:
             raise SshHardenError('ssh_harden_conflict')
         files = state['files'] + [snapshot(SOCKET_CONFIG), sudo] + [snapshot(p) for p in UFW_FILES]
@@ -663,7 +663,7 @@ class SshHardenJob:
                     listeners=state['listeners'], disable_root=data.get('disableRootLogin', True),
                     deadline_at=time.time() + deadline, deadline_monotonic=time.monotonic() + deadline,
                     boot_id=BOOT_ID.read_text().strip(), phase='staging', files=files,
-                    config_paths=[e['path'] for e in state['files']], user_marker='AntiRKN SSH ' + self.job_id)
+                    config_paths=[e['path'] for e in state['files']], user_marker='TunHub SSH ' + self.job_id)
         save_info(self.job_id, info)
         return info
 
@@ -692,7 +692,7 @@ class SshHardenJob:
         run(['/usr/sbin/chpasswd'], input=info['username'] + ':' + data['sudoPassword'] + '\n')
 
     def sudoers(self, info):
-        entry = next(e for e in info['files'] if e['path'] == str(SUDO_DIRECTORY / ('99-antirkn-' + info['username'])))
+        entry = next(e for e in info['files'] if e['path'] == str(SUDO_DIRECTORY / ('99-tunhub-' + info['username'])))
         data = f"{info['username']} ALL=(ALL:ALL) PASSWD: ALL\n".encode()
         entry['allowed'] = list(set(entry['allowed'] + [digest(data)]))
         save_info(self.job_id, info)
@@ -706,7 +706,7 @@ class SshHardenJob:
             return
         # Whole-file snapshots preserve pre-existing rules. Only exact owned
         # post-images may be restored; concurrent firewall edits are a conflict.
-        run(['/usr/sbin/ufw', 'allow', f"{info['port']}/tcp", 'comment', 'antirkn-ssh-' + self.job_id])
+        run(['/usr/sbin/ufw', 'allow', f"{info['port']}/tcp", 'comment', 'tunhub-ssh-' + self.job_id])
         for entry in info['files']:
             if entry['path'] in map(str, UFW_FILES):
                 current = digest(content(snapshot(entry['path'])))

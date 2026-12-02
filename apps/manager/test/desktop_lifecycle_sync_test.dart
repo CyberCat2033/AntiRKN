@@ -1,8 +1,8 @@
 import 'dart:async';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/language_controller.dart';
-import 'package:antirkn_manager/main.dart';
-import 'package:antirkn_manager/sync/auto_sync_controller.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/language_controller.dart';
+import 'package:tunhub/main.dart';
+import 'package:tunhub/sync/auto_sync_controller.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -86,7 +86,7 @@ void main() {
       final google = DesktopAccountService();
 
       await tester.pumpWidget(
-        AntiRknApp(
+        TunHubApp(
           source: '',
           languages: languages,
           googleAccount: google,
@@ -129,7 +129,7 @@ void main() {
       final autoSync = MockAutoSyncController(account: google);
       addTearDown(autoSync.dispose);
       await tester.pumpWidget(
-        AntiRknApp(
+        TunHubApp(
           source: '',
           languages: languages,
           googleAccount: google,

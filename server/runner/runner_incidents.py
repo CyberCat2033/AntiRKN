@@ -14,7 +14,7 @@ if __name__ == '__main__':
 
 from contract import SCHEMA
 
-STATE = Path('/var/lib/antirkn-runner')
+STATE = Path('/var/lib/tunhub-runner')
 FILE = 'incidents.json'
 MAX_BYTES = 8192
 SPEC = SCHEMA['incidents']
@@ -77,7 +77,7 @@ def record(directory, version, env):
 def unit_properties():
     names = ('LoadState', 'ActiveState', 'Result', 'ExecStart', 'ExecStopPost')
     result = subprocess.run(
-        ['/usr/bin/systemctl', 'show', 'antirkn-runner.service', '--no-pager']
+        ['/usr/bin/systemctl', 'show', 'tunhub-runner.service', '--no-pager']
         + ['--property=' + name for name in names],
         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
         errors='replace', timeout=5, check=False,
@@ -95,7 +95,7 @@ def report_response(directory=STATE):
         state = 'missing'
     if state not in SPEC['states']:
         state = 'unknown'
-    version = re.search(r'/usr/local/lib/antirkn-runner/(v[1-9][0-9]{0,4})/runner\.py\b',
+    version = re.search(r'/usr/local/lib/tunhub-runner/(v[1-9][0-9]{0,4})/runner\.py\b',
                         properties.get('ExecStart', ''))
     result = properties.get('Result')
     try:

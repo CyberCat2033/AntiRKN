@@ -29,8 +29,8 @@ import runner_vm
 from runner_vm import IMAGE_URL, IMAGE_SHA256, ssh_command
 
 ROOT = Path(__file__).resolve().parent.parent
-BASE = Path(os.environ.get('ANTIRKN_REGRESSION_DIRECTORY', str(ROOT / 'artifacts/regression-vm')))
-SSH_PORT = int(os.environ.get('ANTIRKN_REGRESSION_SSH_PORT', '2232'))
+BASE = Path(os.environ.get('TUNHUB_REGRESSION_DIRECTORY', str(ROOT / 'artifacts/regression-vm')))
+SSH_PORT = int(os.environ.get('TUNHUB_REGRESSION_SSH_PORT', '2232'))
 
 BUNDLE_FILE = 'packages/ssh_transport/lib/src/runner_bundle.g.dart'
 # Host ports of the loopback forwards used by the client-side traffic checks.
@@ -61,8 +61,8 @@ def bundle_from_source(source):
     parts['bundle'] = json.loads(parts['runnerBundle'])
     parts['release'] = parts['bundle']['release']
     # The version directory comes from the service unit shipped in the bundle.
-    unit = base64.b64decode(parts['bundle']['files']['antirkn-runner.service']).decode()
-    parts['version'] = re.search(r'/usr/local/lib/antirkn-runner/(v\d+)/runner\.py', unit).group(1)
+    unit = base64.b64decode(parts['bundle']['files']['tunhub-runner.service']).decode()
+    parts['version'] = re.search(r'/usr/local/lib/tunhub-runner/(v\d+)/runner\.py', unit).group(1)
     try:
         parts['component_inspector'] = _extract(source, 'runnerComponentInspector')
         parts['panel_inspector'] = _extract(source, 'runnerPanelInspector')
@@ -136,7 +136,7 @@ class Rpc:
 
     def __init__(self, version):
         self.version = version
-        self.runner_dir = '/usr/local/lib/antirkn-runner/' + version
+        self.runner_dir = '/usr/local/lib/tunhub-runner/' + version
         self.command = '/usr/bin/python3 -I ' + self.runner_dir + '/runner.py rpc'
 
     def __call__(self, request, timeout=120):
@@ -224,7 +224,7 @@ def install_runner(bundle, installer=None, check=True):
 
 
 def main_pid():
-    return remote('systemctl show antirkn-runner -p MainPID --value').stdout.decode().strip()
+    return remote('systemctl show tunhub-runner -p MainPID --value').stdout.decode().strip()
 
 
 def boot_id():
@@ -279,10 +279,10 @@ class Vm:
     def start(self, disk, timeout=600):
         for name in ('ready', 'console.sock'):
             (BASE / name).unlink(missing_ok=True)
-        env = dict(os.environ, ANTIRKN_VM_DIRECTORY=str(BASE), ANTIRKN_VM_REUSE='1',
-                   ANTIRKN_VM_SSH_PORT=str(SSH_PORT), ANTIRKN_VM_DISK=str(disk),
-                   ANTIRKN_VM_FORWARDS=json.dumps({str(k): v for k, v in TCP_FORWARDS.items()}),
-                   ANTIRKN_VM_UDP_FORWARDS=json.dumps({str(k): v for k, v in UDP_FORWARDS.items()}))
+        env = dict(os.environ, TUNHUB_VM_DIRECTORY=str(BASE), TUNHUB_VM_REUSE='1',
+                   TUNHUB_VM_SSH_PORT=str(SSH_PORT), TUNHUB_VM_DISK=str(disk),
+                   TUNHUB_VM_FORWARDS=json.dumps({str(k): v for k, v in TCP_FORWARDS.items()}),
+                   TUNHUB_VM_UDP_FORWARDS=json.dumps({str(k): v for k, v in UDP_FORWARDS.items()}))
         log = open(BASE / 'vm.log', 'wb')
         self.process = subprocess.Popen([sys.executable, str(ROOT / 'tool/runner_vm.py')], env=env,
                                         stdout=log, stderr=log, cwd=str(ROOT))
@@ -586,13 +586,13 @@ def collect_diagnostics(ctx, error):
         lines.append('--- systemctl --failed')
         lines.append(remote('systemctl --failed --no-legend --plain | cut -c1-160', timeout=20, check=False).stdout.decode())
         lines.append('--- protocol units (state/restarts/exit status)')
-        lines.append(remote("for u in $(systemctl list-units --all --plain --no-legend 'antirkn-*' 'x-ui*' 'awg-quick@*' | awk '{print $1}'); "
+        lines.append(remote("for u in $(systemctl list-units --all --plain --no-legend 'tunhub-*' 'x-ui*' 'awg-quick@*' | awk '{print $1}'); "
                             "do echo \"$u $(systemctl show -p ActiveState,SubState,NRestarts,ExecMainStatus --value $u | tr '\\n' ' ')\"; done",
                             timeout=20, check=False).stdout.decode())
         lines.append('--- listening sockets (ports only)')
         lines.append(remote("ss -Hltnu | awk '{print $1, $5}' | sort -u", timeout=20, check=False).stdout.decode())
         lines.append('--- runner journal tail (stderr carries only codes)')
-        lines.append(remote('journalctl -u antirkn-runner -n 30 --no-pager -o cat | cut -c1-200', timeout=20, check=False).stdout.decode())
+        lines.append(remote('journalctl -u tunhub-runner -n 30 --no-pager -o cat | cut -c1-200', timeout=20, check=False).stdout.decode())
         lines.append('--- jobs (kind/status/checkpoint/event codes)')
         response = ctx.rpc(dict(version=1, action='list'))
         for job in (response.get('jobs') or [])[-12:]:
@@ -656,7 +656,7 @@ def ensure_tls_material(tls_dir):
 
     if not (tls_dir / 'ca.crt').exists() or not (tls_dir / 'server.crt').exists():
         openssl(['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', str(tls_dir / 'ca.key'),
-                 '-out', str(tls_dir / 'ca.crt'), '-days', '10', '-subj', '/CN=AntiRKN regression test CA'])
+                 '-out', str(tls_dir / 'ca.crt'), '-days', '10', '-subj', '/CN=TunHub regression test CA'])
         openssl(['req', '-new', '-newkey', 'rsa:2048', '-nodes', '-keyout', str(tls_dir / 'server.key'),
                  '-out', str(tls_dir / 'server.csr'), '-subj', '/CN=vless.test'])
         (tls_dir / 'extensions').write_text(
@@ -673,7 +673,7 @@ def ensure_tls_material(tls_dir):
 
 class _QuietHttp(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        body = b'antirkn-vless-tcp-fixture'
+        body = b'tunhub-vless-tcp-fixture'
         # /bytes/N: N bytes (up to 1 MiB) for transfer checks (FR-SNI 100 KB).
         match = re.fullmatch(r'/bytes/([0-9]{1,7})', self.path)
         if match and int(match.group(1)) <= 1 << 20:
@@ -875,9 +875,9 @@ def test_mihomo_traffic(mihomo_bin, ca_crt, config_path, mixed_port, work_dir, t
                                 if not chunk:
                                     break
                                 data += chunk
-                                if b'antirkn-vless-tcp-fixture' in data:
+                                if b'tunhub-vless-tcp-fixture' in data:
                                     break
-                            tcp_ok = b'antirkn-vless-tcp-fixture' in data
+                            tcp_ok = b'tunhub-vless-tcp-fixture' in data
                         if tcp_ok and download:
                             tcp_ok = _proxy_download(mixed_port, download, timeout)
                     except (OSError, RuntimeError):

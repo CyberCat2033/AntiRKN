@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 
 Map<String, Object?> adoptionSpec(String protocol, Map snapshot, String host) {
   final row = protocol == 'vless' ? snapshot['row'] as Map : snapshot;

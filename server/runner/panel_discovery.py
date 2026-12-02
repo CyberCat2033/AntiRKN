@@ -64,7 +64,7 @@ def read_database(path, source):
         for row in rows:
             # A temporary target probe inbound (connectivity_probe) is not a
             # resource the app shows, adopts or edits.
-            if str(row['remark']).startswith('AntiRKN:probe:'):
+            if str(row['remark']).startswith('TunHub:probe:'):
                 continue
             stream = json.loads(row['stream_settings'] or '{}')
             inbounds.append(dict(id=row['id'], name=str(row['remark'])[:256],
@@ -106,7 +106,7 @@ def discover(store):
         if candidate and any(p['port'] == candidate['port'] and p['basePath'] == candidate.get('basePath', '/') and p['tls'] == candidate.get('tls', False) for p in panels): access = candidate
     return dict(panels=panels, failed=failed, cliAvailable=CLI.is_file() and bool(CLI.stat().st_mode & 0o111)), access
 
-EXTERNAL_ACCESS = Path('/etc/antirkn-runner/external-panel.json')
+EXTERNAL_ACCESS = Path('/etc/tunhub-runner/external-panel.json')
 
 
 def external_access():

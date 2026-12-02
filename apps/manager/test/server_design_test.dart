@@ -1,10 +1,10 @@
 import 'dart:io';
 import 'dart:ui' as ui;
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/ssh/server_detail_view.dart';
-import 'package:antirkn_manager/vpn/inbounds_panel.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/ssh/server_detail_view.dart';
+import 'package:tunhub/vpn/inbounds_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -57,7 +57,7 @@ void main() {
           },
         );
       });
-      final screenshot = Platform.environment['ANTIRKN_UI_EVIDENCE'];
+      final screenshot = Platform.environment['TUNHUB_UI_EVIDENCE'];
       if (screenshot != null) {
         await tester.runAsync(() async {
           final loader = FontLoader('Roboto')
@@ -92,7 +92,7 @@ void main() {
         home: RepaintBoundary(
           key: boundary,
           child: Scaffold(
-            appBar: AppBar(title: const Text('AntiRKN')),
+            appBar: AppBar(title: const Text('TunHub')),
             body: ServerDetailView(
               session: c,
               motion: MotionPreference.off,

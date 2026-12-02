@@ -20,8 +20,8 @@ def content_digest(path):
 
 class RemovalTests(unittest.TestCase):
     def test_template_fragment_does_not_call_systemctl_show(self):
-        with patch.object(removal, 'exists', side_effect=lambda p: str(p) == '/etc/systemd/system/antirkn-awg@.service'), patch.object(removal, 'run') as run:
-            self.assertEqual(removal.unit_fragment('antirkn-awg@.service'), Path('/etc/systemd/system/antirkn-awg@.service'))
+        with patch.object(removal, 'exists', side_effect=lambda p: str(p) == '/etc/systemd/system/tunhub-awg@.service'), patch.object(removal, 'run') as run:
+            self.assertEqual(removal.unit_fragment('tunhub-awg@.service'), Path('/etc/systemd/system/tunhub-awg@.service'))
             run.assert_not_called()
 
     def test_cross_mount_copy_preserves_bytes_and_links_and_can_resume(self):

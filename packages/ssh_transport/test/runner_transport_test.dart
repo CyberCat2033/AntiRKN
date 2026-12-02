@@ -1,9 +1,9 @@
 import 'dart:convert';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_ssh_transport/src/panel_api.dart';
-import 'package:antirkn_ssh_transport/src/runner_bundle.g.dart';
-import 'package:antirkn_ssh_transport/src/runner_transport.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_ssh_transport/src/panel_api.dart';
+import 'package:tunhub_ssh_transport/src/runner_bundle.g.dart';
+import 'package:tunhub_ssh_transport/src/runner_transport.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -36,7 +36,7 @@ void main() {
       expect(bundle['release'], equals(runnerRelease));
       expect(bundle['files'], isA<Map<String, dynamic>>());
       expect(bundle['hashes'], isA<Map<String, dynamic>>());
-      expect((bundle['files'] as Map).keys, contains('antirkn-runner.service'));
+      expect((bundle['files'] as Map).keys, contains('tunhub-runner.service'));
     },
   );
 
@@ -114,7 +114,7 @@ void main() {
         'id': accessId ?? id,
         'port': 2053,
         'managed': managed,
-        'username': managed ? 'antirkn' : 'admin',
+        'username': managed ? 'tunhub' : 'admin',
         'password': 'A' * 43,
         'panelVersion': '3.7.0',
         'xrayVersion': '26.7.28',

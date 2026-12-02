@@ -9,11 +9,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from egress_config import EgressError
 from sysutil import run as sysutil_run
 
-CHAIN = 'ANTIRKN_EGRESS'
+CHAIN = 'TUNHUB_EGRESS'
 MARK = '0x4152'
 TABLE = '16722'
 PRIORITY = '16722'
-STATE = Path('/var/lib/antirkn-runner/client-egress.json')
+STATE = Path('/var/lib/tunhub-runner/client-egress.json')
 # Destinations that never go to the exit: this server's own addresses (tunnel
 # DNS, SSH over the VPN) and non-Internet ranges. They keep normal routing.
 BYPASS = {

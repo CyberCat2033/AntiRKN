@@ -23,7 +23,7 @@ from pathlib import Path
 sys.path.insert(0,{rpc.runner_dir!r})
 from runner import Store
 from vless import panel_for
-store=Store(Path('/var/lib/antirkn-runner'))
+store=Store(Path('/var/lib/tunhub-runner'))
 api=panel_for(store,'10000000000000000000000000000001')
 '''
 def main():
@@ -34,7 +34,7 @@ def main():
     python(API_PREFIX+'''import os
 os.umask(0o077)
 row=next(r for r in api.call('/panel/api/inbounds/list') if r['port']==2443)
-Path('/var/lib/antirkn-runner/fixture-drift-row.json').write_text(json.dumps(row))
+Path('/var/lib/tunhub-runner/fixture-drift-row.json').write_text(json.dumps(row))
 row['enable']=False
 api.call('/panel/api/inbounds/update/'+str(row['id']),row)
 ''')
@@ -46,14 +46,14 @@ api.call('/panel/api/inbounds/update/'+str(row['id']),row)
         observed=rpc(dict(version=1,action='vless_state',id=PANEL_ID))['vlessState']
         check(any(not r['confirmed'] for r in observed),'drift_never_reported_confirmed')
     finally:
-        python(API_PREFIX+'''row=json.loads(Path('/var/lib/antirkn-runner/fixture-drift-row.json').read_text())
+        python(API_PREFIX+'''row=json.loads(Path('/var/lib/tunhub-runner/fixture-drift-row.json').read_text())
 api.call('/panel/api/inbounds/update/'+str(row['id']),row)
 ''')
     # The real API update succeeds, then an injected runner SQLite failure
     # prevents recording it. Restart must reconcile the exact same operation.
     p=copy.deepcopy(p);p['users'][0]['enabled']=False
     req=request(p)
-    remote('systemctl stop antirkn-runner')
+    remote('systemctl stop tunhub-runner')
     rpc(req)
     try:
         output=python(API_PREFIX+'''import sqlite3
@@ -70,7 +70,7 @@ finally:store.db.execute('DROP TRIGGER fixture_fail')
         check(job(req)['status']=='partially_applied','cancel_preserves_uncertain_effect_without_rollback')
         check(rpc(dict(version=1,action='resume',id=req['id']))['code']=='ok','explicit_resume_same_operation')
     finally:
-        remote('systemctl start antirkn-runner')
+        remote('systemctl start tunhub-runner')
     check(wait(req)['status']=='succeeded','restart_reconciles_uncertain_effect')
     observed=rpc(dict(version=1,action='vless_state',id=PANEL_ID))['vlessState']
     check(len(observed)==len(resources) and all(r['confirmed'] for r in observed),'no_duplicate_inbounds_after_recovery')
@@ -80,7 +80,7 @@ finally:store.db.execute('DROP TRIGGER fixture_fail')
     remote('systemctl reboot',check=False)
     time.sleep(2)
     for _ in range(90):
-        result=remote('systemctl is-active --quiet antirkn-runner x-ui',check=False,timeout=5)
+        result=remote('systemctl is-active --quiet tunhub-runner x-ui',check=False,timeout=5)
         if result.returncode==0:break
         time.sleep(1)
     else:raise AssertionError('reboot_timeout')

@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the latest release from [Releases](https://github.com/CyberCat2033/AntiRKN/releases/latest) and the matching `antirkn-runner` receive security fixes. Update before reporting.
+Only the latest release from [Releases](https://github.com/CyberCat2033/TunHub/releases/latest) and the matching `tunhub-runner` receive security fixes. Update before reporting.
 
 ## Reporting a vulnerability
 
@@ -20,13 +20,13 @@ You will get a reply when the report has been reviewed. Once a fix is released, 
 
 ## Scope
 
-In scope: the app, `antirkn-runner`, the update and release chain, profile compilation and synchronization. Out of scope: vulnerabilities in third-party software the app installs (Xray, 3x-ui, AmneziaWG, TrustTunnel, Mihomo); report those to their authors.
+In scope: the app, `tunhub-runner`, the update and release chain, profile compilation and synchronization. Out of scope: vulnerabilities in third-party software the app installs (Xray, 3x-ui, AmneziaWG, TrustTunnel, Mihomo); report those to their authors.
 
 ---
 
 ## Поддерживаемые версии
 
-Исправления безопасности выходят только для последнего релиза из [Releases](https://github.com/CyberCat2033/AntiRKN/releases/latest) и соответствующей версии `antirkn-runner`. Перед сообщением обновитесь.
+Исправления безопасности выходят только для последнего релиза из [Releases](https://github.com/CyberCat2033/TunHub/releases/latest) и соответствующей версии `tunhub-runner`. Перед сообщением обновитесь.
 
 ## Как сообщить об уязвимости
 

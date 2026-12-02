@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:antirkn_design_system/antirkn_design_system.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
 import 'catalog_selection.dart';
 
 typedef SelectableItem = Widget Function(String id, Widget child);

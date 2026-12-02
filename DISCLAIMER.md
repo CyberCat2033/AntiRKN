@@ -6,20 +6,20 @@
 
 ### 1. Назначение
 
-AntiRKN — программное обеспечение с открытым исходным кодом для администрирования серверов, которыми владеет или законно распоряжается сам пользователь, и для изучения сетевых протоколов, шифрования и автоматизации. Проект создан в образовательных и исследовательских целях: показать, как устроены развёртывание сетевых служб, защищённые каналы связи и управление конфигурациями.
+TunHub — программное обеспечение с открытым исходным кодом для администрирования серверов, которыми владеет или законно распоряжается сам пользователь, и для изучения сетевых протоколов, шифрования и автоматизации. Проект создан в образовательных и исследовательских целях: показать, как устроены развёртывание сетевых служб, защищённые каналы связи и управление конфигурациями.
 
 Типичные законные сценарии: защита трафика в общественных сетях, удалённый доступ к своей инфраструктуре, объединение своих устройств в частную сеть, тестирование и учебные стенды.
 
 ### 2. Чем проект не является
 
-- AntiRKN **не является VPN-сервисом** и не оказывает услуг связи. Автор не предоставляет серверы, учётные записи, ключи, подписки или доступ к каким-либо сетям и ресурсам.
+- TunHub **не является VPN-сервисом** и не оказывает услуг связи. Автор не предоставляет серверы, учётные записи, ключи, подписки или доступ к каким-либо сетям и ресурсам.
 - Проект **не предназначен** для получения доступа к информационным ресурсам, доступ к которым ограничен в соответствии с применимым законодательством, и не призывает к этому.
 - Проект не рекламирует и не распространяет средства доступа к таким ресурсам. Описание протоколов в документации носит технический характер.
 - Название проекта условное и сложилось исторически. Оно не является призывом к каким-либо действиям и не выражает позиции в отношении каких-либо органов власти.
 
 ### 3. Ответственность пользователя
 
-Используя AntiRKN, вы подтверждаете, что:
+Используя TunHub, вы подтверждаете, что:
 
 - самостоятельно оцениваете законность использования программы и настраиваемых ею протоколов в своей стране, в стране размещения сервера и в странах, через которые проходит трафик;
 - соблюдаете условия своего хостинг-провайдера и правила сервисов, к которым подключаетесь;
@@ -40,7 +40,7 @@ AntiRKN — программное обеспечение с открытым и
 
 ### 6. Согласие
 
-Устанавливая, собирая или запуская AntiRKN, вы подтверждаете, что прочитали этот документ и согласны с ним. Если вы не согласны — не используйте программу.
+Устанавливая, собирая или запуская TunHub, вы подтверждаете, что прочитали этот документ и согласны с ним. Если вы не согласны — не используйте программу.
 
 ---
 
@@ -48,20 +48,20 @@ AntiRKN — программное обеспечение с открытым и
 
 ### 1. Intended use
 
-AntiRKN is open-source software for administering servers that the user owns or is lawfully entitled to manage, and for learning about network protocols, encryption and automation. It is an educational and research project that shows how network services are deployed, how secure channels work and how configurations are managed.
+TunHub is open-source software for administering servers that the user owns or is lawfully entitled to manage, and for learning about network protocols, encryption and automation. It is an educational and research project that shows how network services are deployed, how secure channels work and how configurations are managed.
 
 Typical lawful uses: protecting traffic on public networks, remote access to your own infrastructure, joining your own devices into a private network, test and lab environments.
 
 ### 2. What the project is not
 
-- AntiRKN **is not a VPN service** and provides no communication services. The author provides no servers, accounts, keys, subscriptions or access to any network or resource.
+- TunHub **is not a VPN service** and provides no communication services. The author provides no servers, accounts, keys, subscriptions or access to any network or resource.
 - The project **is not intended** for accessing information resources that are restricted under applicable law and does not encourage doing so.
 - The project does not advertise or distribute means of accessing such resources. Protocol descriptions in the documentation are technical.
 - The project name is a historical label. It is not a call to any action and expresses no position on any authority.
 
 ### 3. Your responsibility
 
-By using AntiRKN you confirm that you:
+By using TunHub you confirm that you:
 
 - assess on your own whether using the software and the protocols it configures is lawful in your country, in the country where your server is located and in the countries your traffic passes through;
 - comply with your hosting provider's terms and the rules of the services you connect to;
@@ -82,4 +82,4 @@ The software installs and uses third-party software (Mihomo, Xray, 3x-ui, Amnezi
 
 ### 6. Acceptance
 
-By installing, building or running AntiRKN you confirm that you have read and accept this document. If you do not accept it, do not use the software.
+By installing, building or running TunHub you confirm that you have read and accept this document. If you do not accept it, do not use the software.

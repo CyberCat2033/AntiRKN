@@ -9,12 +9,12 @@ from runner_vm import ssh_command
 import test_vless_vm as v
 from test_panel_update_vm import rpc, python, ROOT
 
-if not os.environ.get('ANTIRKN_VM_DIRECTORY','').endswith('/panel-update-test'):
+if not os.environ.get('TUNHUB_VM_DIRECTORY','').endswith('/panel-update-test'):
     raise SystemExit('Requires isolated panel-update-test VM')
 v.rpc = rpc
 v.python = lambda source, *args, **kwargs: python(source.replace('/v5','/v9').replace("'Origin':api.base", "'Origin':api.origin"), *args, **kwargs)
-v.MIHOMO = Path('/tmp/antirkn-mihomo')
-v.FIXTURE = Path('/tmp/antirkn-panel-update-network')
+v.MIHOMO = Path('/tmp/tunhub-mihomo')
+v.FIXTURE = Path('/tmp/tunhub-panel-update-network')
 v.HOST_BASE = 37443
 options = json.loads(subprocess.check_output(['dart','run','tool/compile_vless_fixture.dart','--xhttp-defaults'],cwd=ROOT))
 resources = [v.public_spec(1), v.public_spec(2,'xhttp'), v.public_spec(3,'xhttp','tls','packet-up'), v.public_spec(4,'xhttp','tls','stream-up'), v.public_spec(5,'xhttp','tls','stream-one')]

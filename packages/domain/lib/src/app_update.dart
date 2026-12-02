@@ -227,7 +227,7 @@ void validateAppUpdatePayload(AppUpdatePayload payload) {
     if (!appUpdateKindArches[artifact.kind]!.contains(artifact.arch) ||
         !pairs.add('${artifact.kind.wire}/${artifact.arch}') ||
         !names.add(artifact.fileName) ||
-        !artifact.fileName.startsWith('AntiRKN-${payload.tag}-') ||
+        !artifact.fileName.startsWith('TunHub-${payload.tag}-') ||
         artifact.url !=
             '$appUpdateArtifactUrlPrefix${payload.tag}/${artifact.fileName}' ||
         android != (artifact.versionCode != null) ||

@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:crypto/crypto.dart';
 import 'package:yaml/yaml.dart';
 import 'src/native_worker.dart';
@@ -172,7 +172,7 @@ final class MihomoConfigValidator implements CoreConfigValidator {
             request.followRedirects = false;
             request.headers.set(
               HttpHeaders.userAgentHeader,
-              'AntiRKN config-check',
+              'TunHub config-check',
             );
             response = await token.bind(
               request.close().timeout(const Duration(seconds: 8)),

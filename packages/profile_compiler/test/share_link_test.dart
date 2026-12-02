@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:antirkn_profile_compiler/antirkn_profile_compiler.dart';
+import 'package:tunhub_profile_compiler/tunhub_profile_compiler.dart';
 import 'package:test/test.dart';
 
 /// Reads a `tt://?` link back into its TLV entries (DEEP_LINK.md).
@@ -166,7 +166,7 @@ void main() {
       'type': 'trusttunnel',
       'server': '198.51.100.7',
       'port': 443,
-      'username': 'antirkn-test',
+      'username': 'tunhub-test',
       'password': 'secret',
       'sni': 'tt.example.com',
       'quic': true,
@@ -178,7 +178,7 @@ void main() {
     expect(tlv[0x00]!.single, [2]);
     expect(text(0x01), 'tt.example.com');
     expect(text(0x02), '198.51.100.7:443');
-    expect(text(0x05), 'antirkn-test');
+    expect(text(0x05), 'tunhub-test');
     expect(text(0x06), 'secret');
     expect(tlv[0x09]!.single, [0x02]);
     expect(text(0x0C), 'Server · TT · test');

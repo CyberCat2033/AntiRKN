@@ -303,15 +303,15 @@ class VlessTests(VlessCase):
                  patch('panel.DATABASE', database):
                 # The owner marker names another installation: the job id alone
                 # (always equal to panel_id) no longer authorizes the change.
-                (database / '.antirkn-owner').write_text('d' * 32)
+                (database / '.tunhub-owner').write_text('d' * 32)
                 with self.assertRaises(VlessError):
                     panel_for(self.store, panel_id)
-                (database / '.antirkn-owner').write_text(panel_id)
+                (database / '.tunhub-owner').write_text(panel_id)
                 panel_for(self.store, panel_id)
-                self.assertFalse((database / '.antirkn-versions').exists())
+                self.assertFalse((database / '.tunhub-versions').exists())
                 self.store.current = ('f' * 32, 1)
                 panel_for(self.store, panel_id)
-                recorded = json.loads((database / '.antirkn-versions').read_text())
+                recorded = json.loads((database / '.tunhub-versions').read_text())
                 self.assertEqual((recorded['id'], recorded['panelVersion']), (panel_id, '3.9.0'))
         finally:
             self.store.current = None
@@ -689,7 +689,7 @@ class VlessTests(VlessCase):
             'up': 123456,
             'down': 654321,
             'total': 777777,
-            'remark': 'AntiRKN:workspace1:inbound1',
+            'remark': 'TunHub:workspace1:inbound1',
             'enable': True,
             'port': 443,
             'protocol': 'vless',
@@ -828,7 +828,7 @@ class VlessTests(VlessCase):
             added['streamSettings'].setdefault('tlsSettings' if resource is tls else 'realitySettings', {})['maxTimediff'] = 0
             added['sniffing']['ipsExcluded'] = []
             self.assertTrue(verify_inbound_spec(base, added)[0])
-            # ...and fields of its own outside the sections AntiRKN owns.
+            # ...and fields of its own outside the sections TunHub owns.
             panel = copy.deepcopy(base)
             panel['settings']['encryption'] = 'none'
             panel['sniffing']['domainsExcluded'] = ['courier.push.apple.com']
@@ -1037,7 +1037,7 @@ class PanelUpgradeObservationTests(unittest.TestCase):
     def setUp(self):
         from vless import observed_fingerprint
         self.fp = observed_fingerprint
-        self.before = {'id': 1, 'remark': 'AntiRKN:a:b', 'enable': True, 'port': 443, 'protocol': 'vless',
+        self.before = {'id': 1, 'remark': 'TunHub:a:b', 'enable': True, 'port': 443, 'protocol': 'vless',
                        'settings': {'clients': [{'id': 'u', 'email': 'e', 'enable': True}]},
                        'streamSettings': {'network': 'tcp'}, 'disableFlow': False, 'shareAddr': ''}
         self.observed = digest(self.before)

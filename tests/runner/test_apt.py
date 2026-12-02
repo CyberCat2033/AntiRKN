@@ -90,7 +90,7 @@ class AptTests(unittest.TestCase):
             self.store.tick()
         self.assertEqual(self.result(r)['status'], 'succeeded')
         # Only the read-only check ran; the apply was never repeated.
-        self.assertEqual([c.kwargs.get('unit') for c in run.call_args_list], ['antirkn-apt-' + r['id'] + '-check'])
+        self.assertEqual([c.kwargs.get('unit') for c in run.call_args_list], ['tunhub-apt-' + r['id'] + '-check'])
 
     def test_unit_result_is_read_when_the_marker_has_none(self):
         r = self.request(); self.store.request(r)
@@ -401,7 +401,7 @@ class ServiceSandboxTest(unittest.TestCase):
         # ProtectSystem=strict a path missing here is read-only, the open
         # fails with EROFS and every apt job ends as apt_failed (2026-11-26).
         import apt
-        unit = (Path(__file__).resolve().parents[2] / 'server/runner/antirkn-runner.service').read_text()
+        unit = (Path(__file__).resolve().parents[2] / 'server/runner/tunhub-runner.service').read_text()
         line = next(l for l in unit.splitlines() if l.startswith('ReadWritePaths='))
         writable = [p.lstrip('-') for p in line.split('=', 1)[1].split()]
         for lock in apt.LOCKS:

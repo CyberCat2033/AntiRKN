@@ -1,8 +1,8 @@
 package main
 
 import (
-	"antirkn.local/mihomo/runtime"
-	"antirkn.local/mihomo/validator"
+	"tunhub.local/mihomo/runtime"
+	"tunhub.local/mihomo/validator"
 	"encoding/json"
 	"io"
 	"os"

@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/publication/publication_controller.dart';
-import 'package:antirkn_manager/publication/publication_panel.dart';
-import 'package:antirkn_manager/sync/auto_sync_controller.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/publication/publication_controller.dart';
+import 'package:tunhub/publication/publication_panel.dart';
+import 'package:tunhub/sync/auto_sync_controller.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -194,11 +194,11 @@ class Remote implements PublicationRemoteStore {
       etag: 'etag-1',
       editable: true,
       properties: {
-        'antirknWorkspace': workspaceId,
-        'antirknUser': userId,
-        'antirknHead': headId,
-        'antirknExecutor': executorId,
-        'antirknHash': digest,
+        'tunhubWorkspace': workspaceId,
+        'tunhubUser': userId,
+        'tunhubHead': headId,
+        'tunhubExecutor': executorId,
+        'tunhubHash': digest,
       },
       downloadUrl: 'https://drive.google.com/uc?id=$fileId',
     );
@@ -227,7 +227,7 @@ class Remote implements PublicationRemoteStore {
       version: '${v + 1}',
       etag: 'etag-${v + 1}',
       editable: true,
-      properties: {...f.properties, ...properties, 'antirknHash': digest},
+      properties: {...f.properties, ...properties, 'tunhubHash': digest},
       downloadUrl: f.downloadUrl,
     );
     folders[expected.id] = updated;
@@ -589,7 +589,7 @@ void main() {
       version: '1',
       etag: 'folder-etag',
       editable: true,
-      properties: {'antirknRegistry.${vpn.workspace.id}': 'ready:registry-1'},
+      properties: {'tunhubRegistry.${vpn.workspace.id}': 'ready:registry-1'},
     );
     remote.folders['registry-1'] = PublicationFile(
       id: 'registry-1',
@@ -599,9 +599,9 @@ void main() {
       etag: 'registry-etag',
       editable: true,
       properties: {
-        'antirknWorkspace': vpn.workspace.id,
-        'antirknUser': 'registry',
-        'antirknHash': sha256.convert(registryBytes).toString(),
+        'tunhubWorkspace': vpn.workspace.id,
+        'tunhubUser': 'registry',
+        'tunhubHash': sha256.convert(registryBytes).toString(),
       },
     );
     remote.contents['registry-1'] = registryBytes;
@@ -682,7 +682,7 @@ void main() {
         version: '1',
         etag: 'folder-etag',
         editable: true,
-        properties: {'antirknRegistry.${vpn.workspace.id}': 'ready:registry-1'},
+        properties: {'tunhubRegistry.${vpn.workspace.id}': 'ready:registry-1'},
       );
       final registryBytes = Uint8List.fromList(
         utf8.encode(
@@ -701,9 +701,9 @@ void main() {
         etag: 'registry-etag',
         editable: true,
         properties: {
-          'antirknWorkspace': vpn.workspace.id,
-          'antirknUser': 'registry',
-          'antirknHash': sha256.convert(registryBytes).toString(),
+          'tunhubWorkspace': vpn.workspace.id,
+          'tunhubUser': 'registry',
+          'tunhubHash': sha256.convert(registryBytes).toString(),
         },
       );
       remote.contents['registry-1'] = registryBytes;
@@ -1115,7 +1115,7 @@ void main() {
         version: '1',
         etag: 'etag-f',
         editable: true,
-        properties: {'antirknRegistry.${vpn.workspace.id}': 'ready:registry-1'},
+        properties: {'tunhubRegistry.${vpn.workspace.id}': 'ready:registry-1'},
       );
       final regBytes = Uint8List.fromList(
         utf8.encode(
@@ -1135,9 +1135,9 @@ void main() {
         etag: 'etag-r',
         editable: true,
         properties: {
-          'antirknWorkspace': vpn.workspace.id,
-          'antirknUser': 'registry',
-          'antirknHash': regHash,
+          'tunhubWorkspace': vpn.workspace.id,
+          'tunhubUser': 'registry',
+          'tunhubHash': regHash,
         },
         downloadUrl: 'https://drive.google.com/uc?id=registry-1',
       );
@@ -1232,7 +1232,7 @@ void main() {
         version: '1',
         etag: 'etag-f',
         editable: true,
-        properties: {'antirknRegistry.${vpn.workspace.id}': 'ready:registry-1'},
+        properties: {'tunhubRegistry.${vpn.workspace.id}': 'ready:registry-1'},
       );
       final regBytes = Uint8List.fromList(
         utf8.encode(
@@ -1252,9 +1252,9 @@ void main() {
         etag: 'etag-r',
         editable: true,
         properties: {
-          'antirknWorkspace': vpn.workspace.id,
-          'antirknUser': 'registry',
-          'antirknHash': regHash,
+          'tunhubWorkspace': vpn.workspace.id,
+          'tunhubUser': 'registry',
+          'tunhubHash': regHash,
         },
         downloadUrl: 'https://drive.google.com/uc?id=registry-1',
       );
@@ -1322,7 +1322,7 @@ void main() {
         version: '1',
         etag: 'etag-f',
         editable: true,
-        properties: {'antirknRegistry.${vpn.workspace.id}': 'ready:registry-1'},
+        properties: {'tunhubRegistry.${vpn.workspace.id}': 'ready:registry-1'},
       );
       final regBytes = Uint8List.fromList(
         utf8.encode(
@@ -1342,9 +1342,9 @@ void main() {
         etag: 'etag-r',
         editable: true,
         properties: {
-          'antirknWorkspace': vpn.workspace.id,
-          'antirknUser': 'registry',
-          'antirknHash': regHash,
+          'tunhubWorkspace': vpn.workspace.id,
+          'tunhubUser': 'registry',
+          'tunhubHash': regHash,
         },
         downloadUrl: 'https://drive.google.com/uc?id=registry-1',
       );
@@ -1504,7 +1504,7 @@ void main() {
         version: '1',
         etag: 'etag-f',
         editable: true,
-        properties: {'antirknRegistry.${vpn.workspace.id}': 'ready:registry-1'},
+        properties: {'tunhubRegistry.${vpn.workspace.id}': 'ready:registry-1'},
       );
       final regBytes = Uint8List.fromList(
         utf8.encode(
@@ -1524,9 +1524,9 @@ void main() {
         etag: 'etag-r',
         editable: true,
         properties: {
-          'antirknWorkspace': vpn.workspace.id,
-          'antirknUser': 'registry',
-          'antirknHash': regHash,
+          'tunhubWorkspace': vpn.workspace.id,
+          'tunhubUser': 'registry',
+          'tunhubHash': regHash,
         },
         downloadUrl: 'https://drive.google.com/uc?id=registry-1',
       );
@@ -1613,7 +1613,7 @@ void main() {
         version: '1',
         etag: 'etag-f',
         editable: true,
-        properties: {'antirknRegistry.${vpn.workspace.id}': 'ready:registry-1'},
+        properties: {'tunhubRegistry.${vpn.workspace.id}': 'ready:registry-1'},
       );
       final regBytes = Uint8List.fromList(
         utf8.encode(
@@ -1633,9 +1633,9 @@ void main() {
         etag: 'etag-r',
         editable: true,
         properties: {
-          'antirknWorkspace': vpn.workspace.id,
-          'antirknUser': 'registry',
-          'antirknHash': regHash,
+          'tunhubWorkspace': vpn.workspace.id,
+          'tunhubUser': 'registry',
+          'tunhubHash': regHash,
         },
         downloadUrl: 'https://drive.google.com/uc?id=registry-1',
       );
@@ -1724,7 +1724,7 @@ void main() {
         version: '1',
         etag: 'etag-f',
         editable: true,
-        properties: {'antirknRegistry.${vpn.workspace.id}': 'ready:registry-1'},
+        properties: {'tunhubRegistry.${vpn.workspace.id}': 'ready:registry-1'},
       );
       final regBytes = Uint8List.fromList(
         utf8.encode(
@@ -1744,9 +1744,9 @@ void main() {
         etag: 'etag-r',
         editable: true,
         properties: {
-          'antirknWorkspace': vpn.workspace.id,
-          'antirknUser': 'registry',
-          'antirknHash': regHash,
+          'tunhubWorkspace': vpn.workspace.id,
+          'tunhubUser': 'registry',
+          'tunhubHash': regHash,
         },
         downloadUrl: 'https://drive.google.com/uc?id=registry-1',
       );
@@ -1907,7 +1907,7 @@ void main() {
         version: '1',
         etag: 'etag-f',
         editable: true,
-        properties: {'antirknRegistry.${vpn.workspace.id}': 'ready:registry-1'},
+        properties: {'tunhubRegistry.${vpn.workspace.id}': 'ready:registry-1'},
       );
       final regBytes = Uint8List.fromList(
         utf8.encode(
@@ -1927,9 +1927,9 @@ void main() {
         etag: 'etag-r',
         editable: true,
         properties: {
-          'antirknWorkspace': vpn.workspace.id,
-          'antirknUser': 'registry',
-          'antirknHash': regHash,
+          'tunhubWorkspace': vpn.workspace.id,
+          'tunhubUser': 'registry',
+          'tunhubHash': regHash,
         },
         downloadUrl: 'https://drive.google.com/uc?id=registry-1',
       );
@@ -2078,7 +2078,7 @@ void main() {
         version: '1',
         etag: 'etag-f',
         editable: true,
-        properties: {'antirknRegistry.${vpn.workspace.id}': 'ready:registry-1'},
+        properties: {'tunhubRegistry.${vpn.workspace.id}': 'ready:registry-1'},
       );
       final regBytes = Uint8List.fromList(
         utf8.encode(
@@ -2098,9 +2098,9 @@ void main() {
         etag: 'etag-r',
         editable: true,
         properties: {
-          'antirknWorkspace': vpn.workspace.id,
-          'antirknUser': 'registry',
-          'antirknHash': regHash,
+          'tunhubWorkspace': vpn.workspace.id,
+          'tunhubUser': 'registry',
+          'tunhubHash': regHash,
         },
         downloadUrl: 'https://drive.google.com/uc?id=registry-1',
       );
@@ -2348,7 +2348,7 @@ void main() {
           etag: 'folder-etag',
           editable: true,
           properties: {
-            'antirknRegistry.${vpn.workspace.id}': 'ready:registry-1',
+            'tunhubRegistry.${vpn.workspace.id}': 'ready:registry-1',
           },
         );
         final regBytes = Uint8List.fromList(
@@ -2369,9 +2369,9 @@ void main() {
           etag: 'etag-r',
           editable: true,
           properties: {
-            'antirknWorkspace': vpn.workspace.id,
-            'antirknUser': 'registry',
-            'antirknHash': regHash,
+            'tunhubWorkspace': vpn.workspace.id,
+            'tunhubUser': 'registry',
+            'tunhubHash': regHash,
           },
           downloadUrl: 'https://drive.google.com/uc?id=registry-1',
         );
@@ -2442,7 +2442,7 @@ void main() {
     await c.ready;
     await c.configure(PublicationAccess.link);
     final id = c.settings!.folderId;
-    expect(c.settings!.folderName, 'AntiRKN profiles');
+    expect(c.settings!.folderName, 'TunHub profiles');
 
     await c.renameFolder('  My VPN profiles ');
     expect(c.error, isNull);
@@ -2519,7 +2519,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('AntiRKN profiles'), findsOneWidget);
+    expect(find.text('TunHub profiles'), findsOneWidget);
     expect(
       find.text(
         'Anyone with the link can download the profile and its client credentials.',

@@ -63,7 +63,7 @@ def metrics_address(rid, endpoint_port=None):
     """A loopback address of its own for each managed TrustTunnel endpoint:
     deterministic, so no state, and distinct, so several endpoints coexist.
     The port differs from the endpoint's own, which may listen on 0.0.0.0."""
-    h = hashlib.sha256(('antirkn-tt-metrics/' + rid).encode()).digest()
+    h = hashlib.sha256(('tunhub-tt-metrics/' + rid).encode()).digest()
     port = METRICS_PORT if endpoint_port != METRICS_PORT else METRICS_PORT + 1
     return '127.%d.%d.%d' % (h[0], h[1], 1 + h[2] % 254), port
 

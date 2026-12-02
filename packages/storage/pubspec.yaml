@@ -1,15 +1,15 @@
-name: antirkn_storage
+name: tunhub_storage
 publish_to: none
 resolution: workspace
 environment:
   sdk: '>=3.11.0 <4.0.0'
 dependencies:
   url_launcher: 6.3.2
-  antirkn_integrations:
+  tunhub_integrations:
     path: ../integrations
   flutter:
     sdk: flutter
-  antirkn_domain:
+  tunhub_domain:
     path: ../domain
   shared_preferences: ^2.5.5
   file_selector: 1.1.0

@@ -1,10 +1,10 @@
 import 'dart:convert';
 
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/ssh/runner_incidents_view.dart';
-import 'package:antirkn_manager/ssh/ssh_controller.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/ssh/runner_incidents_view.dart';
+import 'package:tunhub/ssh/ssh_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -259,7 +259,7 @@ void main() {
             expect(summary, isNot(contains('2023-11-14')));
             expect(opened?.scheme, 'https');
             expect(opened?.host, 'github.com');
-            expect(opened?.path, '/CyberCat2033/AntiRKN/issues/new');
+            expect(opened?.path, '/CyberCat2033/TunHub/issues/new');
             expect(
               opened?.queryParameters.keys,
               unorderedEquals(['title', 'body']),

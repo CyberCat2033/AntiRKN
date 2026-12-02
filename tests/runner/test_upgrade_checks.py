@@ -363,7 +363,7 @@ class StartingPanel:
 
 class PanelApiTests(Base):
     """The API check of a 3x-ui upgrade (upgrade_checks.panel_api)."""
-    ROWS = [dict(id=1, enable=True, protocol='vless', port=443, remark='AntiRKN:a:b'),
+    ROWS = [dict(id=1, enable=True, protocol='vless', port=443, remark='TunHub:a:b'),
             dict(id=2, enable=False, protocol='trojan', port=8443, remark='foreign')]
 
     def setUp(self):
@@ -481,7 +481,7 @@ class AfterRollbackTests(Base):
         self.api = Panel311()
         probe = lambda key: dict(id=str(uuid.uuid4()), email=vless.PROBE_EMAIL + key, enable=True)
         self.ended, self.live = '1' * 32, '2' * 32
-        self.api.rows = [dict(id=7, protocol='vless', remark='AntiRKN:a:b', enable=True, port=443,
+        self.api.rows = [dict(id=7, protocol='vless', remark='TunHub:a:b', enable=True, port=443,
                               settings=dict(clients=[dict(id='u', email='ar_a_b', enable=True),
                                                      probe(self.ended), probe(self.live)]))]
         self.lease(self.live, protocol='vless', row=7)

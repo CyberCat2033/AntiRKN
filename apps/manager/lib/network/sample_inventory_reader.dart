@@ -1,7 +1,7 @@
 import 'dart:convert';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_network_inventory/antirkn_network_inventory.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_network_inventory/tunhub_network_inventory.dart';
 import 'package:flutter/services.dart';
 
 /// Packaged sample only. No processes, sockets, VPS or credentials.
@@ -10,7 +10,7 @@ final class SampleInventoryReader implements NetworkInventoryReader {
   @override
   Future<ServerNetworkInventory> read() async {
     final source = await rootBundle.loadString(
-      'packages/antirkn_network_inventory/fixtures/one_vps.json',
+      'packages/tunhub_network_inventory/fixtures/one_vps.json',
     );
     final data = jsonDecode(source) as Map<String, Object?>;
     return const IpInventoryParser().parse(

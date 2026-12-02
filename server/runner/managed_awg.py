@@ -202,7 +202,7 @@ def absent(source):
 
 
 def drop_foreign(store, record, save):
-    """Remove the peers AntiRKN did not issue from an adopted interface."""
+    """Remove the peers TunHub did not issue from an adopted interface."""
     spec = record['spec']
     current = snapshot(store, {}, spec)
     ours = {c['publicKey'] for c in record.get('clients', []) if c.get('publicKey')}

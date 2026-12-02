@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:cryptography/cryptography.dart';
 
 final class FakeSnapshotTokens implements SyncAccessTokenProvider {
@@ -109,7 +109,7 @@ final class FakeSnapshotRemote implements SyncSnapshotStore {
 
 const _magic = [65, 110, 116, 105, 82, 75, 78, 83, 1];
 List<int> _aad(String accountKey) =>
-    utf8.encode('antirkn:single-snapshot:1:cloud:$accountKey');
+    utf8.encode('tunhub:single-snapshot:1:cloud:$accountKey');
 
 /// Reads the plain JSON of the cloud snapshot, as another device would.
 Future<Map<String, dynamic>> openFakeSnapshot(FakeSnapshotRemote remote) async {

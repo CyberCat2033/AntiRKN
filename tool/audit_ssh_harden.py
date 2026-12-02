@@ -20,7 +20,7 @@ import ssh_harden as harden
 def main():
     subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests/runner',
                     '-p', 'test_ssh_harden.py'], cwd=ROOT, check=True)
-    with tempfile.TemporaryDirectory(prefix='antirkn-ssh-policy-') as temp:
+    with tempfile.TemporaryDirectory(prefix='tunhub-ssh-policy-') as temp:
         root = Path(temp)
         key = root / 'host_key'
         subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', str(key)], check=True)

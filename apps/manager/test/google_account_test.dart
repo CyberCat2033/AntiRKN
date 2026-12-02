@@ -1,9 +1,9 @@
 import 'dart:async';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/language_controller.dart';
-import 'package:antirkn_manager/main.dart';
-import 'package:antirkn_manager/sync/google_account_panel.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/language_controller.dart';
+import 'package:tunhub/main.dart';
+import 'package:tunhub/sync/google_account_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -187,7 +187,7 @@ void main() {
     await languages.load();
     addTearDown(languages.dispose);
     await tester.pumpWidget(
-      AntiRknApp(
+      TunHubApp(
         source: '',
         languages: languages,
         googleAccount: AccountService(),
@@ -221,7 +221,7 @@ void main() {
       await languages.load();
       addTearDown(languages.dispose);
       await tester.pumpWidget(
-        AntiRknApp(
+        TunHubApp(
           source: '',
           languages: languages,
           googleAccount: AccountService(),

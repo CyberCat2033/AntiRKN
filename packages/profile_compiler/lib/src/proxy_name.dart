@@ -1,4 +1,4 @@
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'access_diagnostic.dart';
 
 /// Human-readable Protocol-ClientName_ServerName names.

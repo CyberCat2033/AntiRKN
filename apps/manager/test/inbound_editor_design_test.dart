@@ -1,11 +1,11 @@
 import 'dart:io';
 import 'dart:ui' as ui;
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/network/network_controller.dart';
-import 'package:antirkn_manager/network/sample_inventory_reader.dart';
-import 'package:antirkn_manager/vpn/inbounds_panel.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/network/network_controller.dart';
+import 'package:tunhub/network/sample_inventory_reader.dart';
+import 'package:tunhub/vpn/inbounds_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -22,7 +22,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       final network = NetworkController(reader: const SampleInventoryReader());
       addTearDown(network.dispose);
-      final evidence = Platform.environment['ANTIRKN_UI_EVIDENCE'];
+      final evidence = Platform.environment['TUNHUB_UI_EVIDENCE'];
       if (evidence != null) {
         await tester.runAsync(() async {
           for (final font in [

@@ -12,7 +12,7 @@ from egress_config import EgressError, parse_link
 from panel import atomic_file, safe_file
 from panel_clients import converge, differs, in_transition
 
-ROOT = Path('/var/lib/antirkn-runner/egress-access')
+ROOT = Path('/var/lib/tunhub-runner/egress-access')
 
 
 def records():

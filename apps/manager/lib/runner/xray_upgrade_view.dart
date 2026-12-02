@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:flutter/scheduler.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../vpn/vpn_controller.dart';

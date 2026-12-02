@@ -9,13 +9,13 @@ from runner_vm import ssh_command
 import test_vless_vm as v
 from test_server_ui_vm import rpc, python, ROOT
 
-if not os.environ.get('ANTIRKN_VM_DIRECTORY','').endswith('/server-ui-test'):
+if not os.environ.get('TUNHUB_VM_DIRECTORY','').endswith('/server-ui-test'):
     raise SystemExit('Requires isolated server-ui-test VM')
 v.rpc = rpc
 # Reuse the existing controlled echo/TLS fixture with the current runner and URL origin.
 v.python = lambda source, *args, **kwargs: python(source.replace('/v5','/v7').replace("'Origin':api.base", "'Origin':api.origin"), *args, **kwargs)
-v.MIHOMO = Path('/tmp/antirkn-mihomo')
-v.FIXTURE = Path('/tmp/antirkn-server-ui-network')
+v.MIHOMO = Path('/tmp/tunhub-mihomo')
+v.FIXTURE = Path('/tmp/tunhub-server-ui-network')
 v.HOST_BASE = 36443
 options = json.loads(subprocess.check_output(['dart','run','tool/compile_vless_fixture.dart','--xhttp-defaults'],cwd=ROOT))
 resources = [v.public_spec(1,'xhttp'), v.public_spec(2,'xhttp','tls','packet-up'), v.public_spec(3,'xhttp','tls','stream-up'), v.public_spec(4,'xhttp','tls','stream-one')]

@@ -22,18 +22,18 @@ DESKTOP_CLIENT_ID = re.compile(r'^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com
 DESKTOP_CLIENT_SECRET = re.compile(r'^[\x21-\x7e]{1,512}$')
 # Fork pull requests do not receive repository variables; check builds then
 # use this syntactically valid placeholder. Release builds never do.
-PLACEHOLDER = 'antirkn-ci-placeholder'
-OPTIONAL = ('ANTIRKN_GOOGLE_PICKER_API_KEY', 'ANTIRKN_GOOGLE_PICKER_APP_ID')
-DESKTOP = ('ANTIRKN_GOOGLE_DESKTOP_CLIENT_ID', 'ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET')
+PLACEHOLDER = 'tunhub-ci-placeholder'
+OPTIONAL = ('TUNHUB_GOOGLE_PICKER_API_KEY', 'TUNHUB_GOOGLE_PICKER_APP_ID')
+DESKTOP = ('TUNHUB_GOOGLE_DESKTOP_CLIENT_ID', 'TUNHUB_GOOGLE_DESKTOP_CLIENT_SECRET')
 
 
 def defines(environ, allow_placeholder, desktop=False):
-    project = environ.get('ANTIRKN_GOOGLE_PROJECT_ID', '').strip()
+    project = environ.get('TUNHUB_GOOGLE_PROJECT_ID', '').strip()
     if not project and allow_placeholder:
         project = PLACEHOLDER
     if not PROJECT_ID.match(project):
-        raise ValueError('ANTIRKN_GOOGLE_PROJECT_ID is missing or invalid')
-    result = {'ANTIRKN_GOOGLE_PROJECT_ID': project}
+        raise ValueError('TUNHUB_GOOGLE_PROJECT_ID is missing or invalid')
+    result = {'TUNHUB_GOOGLE_PROJECT_ID': project}
     for name in OPTIONAL:
         value = environ.get(name, '').strip()
         if value:
@@ -45,11 +45,11 @@ def defines(environ, allow_placeholder, desktop=False):
         if client_id or secret or not allow_placeholder:
             # The values are never echoed: only which one is wrong.
             if not DESKTOP_CLIENT_ID.match(client_id):
-                raise ValueError('ANTIRKN_GOOGLE_DESKTOP_CLIENT_ID is missing or invalid')
+                raise ValueError('TUNHUB_GOOGLE_DESKTOP_CLIENT_ID is missing or invalid')
             if not DESKTOP_CLIENT_SECRET.match(secret):
-                raise ValueError('ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET is missing or invalid')
+                raise ValueError('TUNHUB_GOOGLE_DESKTOP_CLIENT_SECRET is missing or invalid')
             if project == PLACEHOLDER:
-                raise ValueError('the desktop client needs the real ANTIRKN_GOOGLE_PROJECT_ID')
+                raise ValueError('the desktop client needs the real TUNHUB_GOOGLE_PROJECT_ID')
             result.update(zip(DESKTOP, (client_id, secret)))
     return result
 
@@ -60,15 +60,15 @@ def desktop_client_environ(path, environ):
         if path.stat().st_size > 65536:
             raise ValueError()
         client = json.loads(path.read_text(encoding='utf-8'))['installed']
-        values = {'ANTIRKN_GOOGLE_PROJECT_ID': client['project_id'],
-                  'ANTIRKN_GOOGLE_DESKTOP_CLIENT_ID': client['client_id'],
-                  'ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET': client['client_secret']}
+        values = {'TUNHUB_GOOGLE_PROJECT_ID': client['project_id'],
+                  'TUNHUB_GOOGLE_DESKTOP_CLIENT_ID': client['client_id'],
+                  'TUNHUB_GOOGLE_DESKTOP_CLIENT_SECRET': client['client_secret']}
     except (OSError, ValueError, KeyError, TypeError):
         raise ValueError('--desktop-client is not a Google Desktop OAuth JSON') from None
     if not all(isinstance(value, str) for value in values.values()):
         raise ValueError('--desktop-client is not a Google Desktop OAuth JSON')
-    project = environ.get('ANTIRKN_GOOGLE_PROJECT_ID', '').strip()
-    if project and project != values['ANTIRKN_GOOGLE_PROJECT_ID']:
+    project = environ.get('TUNHUB_GOOGLE_PROJECT_ID', '').strip()
+    if project and project != values['TUNHUB_GOOGLE_PROJECT_ID']:
         raise ValueError('--desktop-client belongs to another Google project')
     return dict(environ, **values)
 

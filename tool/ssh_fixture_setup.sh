@@ -36,16 +36,16 @@ PY
 chmod 700 /root/.ssh /home/testuser/.ssh
 chmod 600 /root/.ssh/authorized_keys /home/testuser/.ssh/authorized_keys
 chown -R testuser:testuser /home/testuser/.ssh
-cat > /etc/ssh/sshd_config.d/00-antirkn-fixture.conf <<'CONF'
+cat > /etc/ssh/sshd_config.d/00-tunhub-fixture.conf <<'CONF'
 PasswordAuthentication yes
 PermitRootLogin yes
 KbdInteractiveAuthentication no
 UsePAM no
 AllowUsers testuser root
 LogLevel VERBOSE
-ForceCommand /usr/local/bin/antirkn-fixture-audit
+ForceCommand /usr/local/bin/tunhub-fixture-audit
 CONF
-cat > /usr/local/bin/antirkn-fixture-audit <<'AUDIT'
+cat > /usr/local/bin/tunhub-fixture-audit <<'AUDIT'
 #!/usr/bin/env bash
 set -euo pipefail
 case "$SSH_ORIGINAL_COMMAND" in
@@ -73,7 +73,7 @@ if [ "$SSH_ORIGINAL_COMMAND" = 'ip -j -details address show' ]; then
 fi
 exec /bin/sh -c "$SSH_ORIGINAL_COMMAND"
 AUDIT
-chmod 755 /usr/local/bin/antirkn-fixture-audit
+chmod 755 /usr/local/bin/tunhub-fixture-audit
 touch /fixture-data/commands
 chmod 711 /fixture-data
 chmod 666 /fixture-data/commands
@@ -92,7 +92,7 @@ PermitRootLogin yes
 KbdInteractiveAuthentication no
 UsePAM no
 AllowUsers testuser root
-ForceCommand /usr/local/bin/antirkn-fixture-audit
+ForceCommand /usr/local/bin/tunhub-fixture-audit
 CONF
 /usr/sbin/sshd -f /etc/ssh/sshd_target.conf
 ip address add 192.0.2.41/32 dev lo

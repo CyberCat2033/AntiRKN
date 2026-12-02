@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_sync/antirkn_sync.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_sync/tunhub_sync.dart';
 import 'package:flutter/foundation.dart';
 
 import '../sync/auto_sync_controller.dart';
@@ -269,9 +269,9 @@ class PublicationController extends ChangeNotifier {
     }
     final file = await store.getFile(target['fileId'] as String);
     if (!file.binary ||
-        file.properties['antirknWorkspace'] != vpn.workspace.id ||
-        (file.properties['antirknUser'] != (target['owner'] ?? user.id) &&
-            file.properties['antirknUser'] != 'retired:${user.id}')) {
+        file.properties['tunhubWorkspace'] != vpn.workspace.id ||
+        (file.properties['tunhubUser'] != (target['owner'] ?? user.id) &&
+            file.properties['tunhubUser'] != 'retired:${user.id}')) {
       throw const PublicationFailure(PublicationIssue.conflict);
     }
     if (file.trashed) return;
@@ -279,7 +279,7 @@ class PublicationController extends ChangeNotifier {
     await store.trashFile(file, user.deletion!['id'] as String);
     final verified = await store.getFile(file.id);
     if (!verified.trashed ||
-        verified.properties['antirknDeleted'] != user.deletion!['id']) {
+        verified.properties['tunhubDeleted'] != user.deletion!['id']) {
       throw const PublicationFailure(PublicationIssue.readback);
     }
   }
@@ -1035,10 +1035,10 @@ class PublicationController extends ChangeNotifier {
 
   String get pickerApiKey =>
       settings?.pickerApiKey ??
-      const String.fromEnvironment('ANTIRKN_GOOGLE_PICKER_API_KEY');
+      const String.fromEnvironment('TUNHUB_GOOGLE_PICKER_API_KEY');
   String get pickerAppId =>
       settings?.pickerAppId ??
-      const String.fromEnvironment('ANTIRKN_GOOGLE_PICKER_APP_ID');
+      const String.fromEnvironment('TUNHUB_GOOGLE_PICKER_APP_ID');
   bool get pickerReady =>
       picker != null && pickerApiKey.isNotEmpty && pickerAppId.isNotEmpty;
   bool bindingPending(String userId) =>
@@ -1227,7 +1227,7 @@ class PublicationController extends ChangeNotifier {
   Future<List<PublicationFile>> folders() => remote().listFolders();
 
   /// Sets publication up as the settings page would by default: a new
-  /// "AntiRKN profiles" folder shared by link, or the folder of a setup
+  /// "TunHub profiles" folder shared by link, or the folder of a setup
   /// that was interrupted. Publication switched off on purpose stays off.
   /// True once publication is enabled; otherwise [error] says why.
   Future<bool> setUpDefault() async {
@@ -1243,7 +1243,7 @@ class PublicationController extends ChangeNotifier {
   Future<void> configure(
     PublicationAccess access, {
     PublicationFile? folder,
-    String name = 'AntiRKN profiles',
+    String name = 'TunHub profiles',
   }) async {
     if (settings != null || editing) return;
     await suspend();

@@ -217,7 +217,7 @@ class SshGuardTests(unittest.TestCase):
         self.assertEqual(oct((self.config / 'jail.d' / g.JAIL_NAME).stat().st_mode & 0o777), '0o644')
         self.assertTrue(self.host.enabled)
         self.assertEqual(self.host.restarts, 1)
-        self.assertEqual(g.JAIL_NAME, '99-antirkn-sshd.local')
+        self.assertEqual(g.JAIL_NAME, '99-tunhub-sshd.local')
         reply = self.rpc('ssh_guard_state')
         self.assertEqual(reply['code'], 'ok')
         self.assertEqual(reply['sshGuard'], dict(state='active', code=None, ports=[22], maxRetry=5, findTime=600,

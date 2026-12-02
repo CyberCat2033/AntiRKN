@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:flutter/foundation.dart';
 
 /// The server's guard against SSH password guessing, kept by the runner's

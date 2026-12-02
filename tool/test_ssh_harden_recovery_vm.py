@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Destructive acceptance tests restricted to our newly-created disposable VM.
 
-Set ANTIRKN_VM_DIRECTORY to a /tmp/antirkn-ssh-fix-vm-* fixture from runner_vm.py
+Set TUNHUB_VM_DIRECTORY to a /tmp/tunhub-ssh-fix-vm-* fixture from runner_vm.py
 with a host forward to guest port 2222 and the host port in new_port.
 Credentials are read/generated privately and passed through stdin/askpass.
 """
@@ -18,8 +18,8 @@ import uuid
 
 from vm_regression_lib import ROOT, Rpc, current_bundle, fail2ban_repo
 
-VM = Path(os.environ['ANTIRKN_VM_DIRECTORY']).resolve()
-if VM.parent != Path('/tmp') or not VM.name.startswith('antirkn-ssh-fix-vm-') or not (VM / 'ready').exists():
+VM = Path(os.environ['TUNHUB_VM_DIRECTORY']).resolve()
+if VM.parent != Path('/tmp') or not VM.name.startswith('tunhub-ssh-fix-vm-') or not (VM / 'ready').exists():
     raise SystemExit('This suite requires its own disposable SSH-fix VM')
 OLD_PORT = int((VM / 'port').read_text())
 NEW_PORT = int((VM / 'new_port').read_text())
@@ -51,10 +51,10 @@ def remote(command, data=b'', user='root', port=OLD_PORT, password_auth=False, c
         secret.write_text(PASSWORD + '\n')
         secret.chmod(0o600)
         askpass = VM / 'hardening_askpass'
-        askpass.write_text('#!/usr/bin/python3\nimport os\nfrom pathlib import Path\nprint(Path(os.environ["ANTIRKN_FIXTURE_PASSWORD_FILE"]).read_text(),end="")\n')
+        askpass.write_text('#!/usr/bin/python3\nimport os\nfrom pathlib import Path\nprint(Path(os.environ["TUNHUB_FIXTURE_PASSWORD_FILE"]).read_text(),end="")\n')
         askpass.chmod(0o700)
         env.update(SSH_ASKPASS=str(askpass), SSH_ASKPASS_REQUIRE='force', DISPLAY=':fixture',
-                   ANTIRKN_FIXTURE_PASSWORD_FILE=str(secret))
+                   TUNHUB_FIXTURE_PASSWORD_FILE=str(secret))
         argv += ['-o', 'PubkeyAuthentication=no', '-o', 'PreferredAuthentications=password']
     else:
         argv += ['-o', 'BatchMode=yes']
@@ -130,7 +130,7 @@ def check_rollback(job, user):
 
 
 def main():
-    check(remote('hostname').stdout.strip() == b'antirkn-runner-fixture', 'disposable_vm_identity')
+    check(remote('hostname').stdout.strip() == b'tunhub-runner-fixture', 'disposable_vm_identity')
     inspector = BUNDLE['runnerInspector'] + '\nprint(json.dumps(inspect_runner()))'
     before = json.loads(python_remote(inspector).stdout)
     expected = json.loads(BUNDLE['runnerBundle'])
@@ -162,14 +162,14 @@ def main():
     check(wait_for(lambda: jail_port() == '22', seconds=30), 'jail_back_on_old_port_after_abort')
 
     job = start_job('audittimeout', deadline=30)
-    remote('systemctl stop antirkn-runner.service')
+    remote('systemctl stop tunhub-runner.service')
     # No status RPC triggers rollback here: the independent watchdog must do it.
     check(wait_for(lambda: remote('id audittimeout', check=False).returncode != 0, seconds=45), 'watchdog_without_runner')
-    remote('systemctl start antirkn-runner.service')
+    remote('systemctl start tunhub-runner.service')
     check_rollback(job, 'audittimeout')
 
     job = start_job('auditreload')
-    inject = f"import sys,json\nsys.path.insert(0,{RUNNER.runner_dir!r})\nimport ssh_harden as h\nfrom runner import Store\nreal=h.reload_ssh_service\nstate=[True]\ndef fail_once(active=False):\n if state.pop() if state else False: raise OSError('fixture')\n return real(active)\nh.reload_ssh_service=fail_once\ns=Store('/var/lib/antirkn-runner')\nprint(json.dumps(s.request(json.loads(sys.stdin.read()))))\ns.close()"
+    inject = f"import sys,json\nsys.path.insert(0,{RUNNER.runner_dir!r})\nimport ssh_harden as h\nfrom runner import Store\nreal=h.reload_ssh_service\nstate=[True]\ndef fail_once(active=False):\n if state.pop() if state else False: raise OSError('fixture')\n return real(active)\nh.reload_ssh_service=fail_once\ns=Store('/var/lib/tunhub-runner')\nprint(json.dumps(s.request(json.loads(sys.stdin.read()))))\ns.close()"
     reply = json.loads(python_remote(inject, json.dumps(dict(version=1, action='ssh_harden_confirm', id=job)).encode()).stdout)
     check(reply['code'] == 'ssh_harden_failed', 'final_reload_failure_reported')
     check_rollback(job, 'auditreload')

@@ -4,10 +4,10 @@ project(runner LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
-set(BINARY_NAME "antirkn_manager")
+set(BINARY_NAME "tunhub")
 # The unique GTK application identifier for this application. See:
 # https://wiki.gnome.org/HowDoI/ChooseApplicationID
-set(APPLICATION_ID "org.antirkn.antirkn_manager")
+set(APPLICATION_ID "org.tunhub.manager")
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.
@@ -131,5 +131,5 @@ if(NOT CMAKE_BUILD_TYPE MATCHES "Debug")
 endif()
 
 # Pinned native validator is built with the application, never downloaded at runtime.
-set(ANTIRKN_MIHOMO_TARGET linux)
+set(TUNHUB_MIHOMO_TARGET linux)
 include("${CMAKE_CURRENT_SOURCE_DIR}/../native_mihomo.cmake")

@@ -175,7 +175,7 @@ def absent(source):
 
 
 def drop_foreign(store, record, save):
-    """Remove the credentials AntiRKN did not issue from an adopted service."""
+    """Remove the credentials TunHub did not issue from an adopted service."""
     spec = record['spec']
     names = own_names(record.get('clients', []))
     with lock():

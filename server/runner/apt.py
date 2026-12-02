@@ -269,7 +269,7 @@ class AptJob:
     def __init__(self, store, request):
         self.store, self.request = store, request
         self.marker = store.directory / ('apt-' + request['id'] + '.started')
-        self.unit = 'antirkn-apt-' + request['id'] + '-apply'
+        self.unit = 'tunhub-apt-' + request['id'] + '-apply'
 
     def outcome(self):
         """Exit status of this job's apply run: recorded by the run itself,
@@ -333,7 +333,7 @@ class AptJob:
             atomic_file(self.marker, b'started')
             run(args, unit=self.unit, record=self.marker)
         else:
-            run(['check'], unit='antirkn-apt-' + req['id'] + '-check', runtime=600)
+            run(['check'], unit='tunhub-apt-' + req['id'] + '-check', runtime=600)
             self.marker.unlink(missing_ok=True)
         self.advance(checkpoint)
         return True

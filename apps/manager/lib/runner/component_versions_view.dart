@@ -1,5 +1,5 @@
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import 'component_installation_view.dart';
@@ -10,7 +10,7 @@ import 'xray_upgrade_controller.dart';
 /// Components whose version can be chosen.
 const choosableComponents = {'panel', 'xray', 'trusttunnel', 'amneziawg'};
 
-/// Installed by AntiRKN's own installer: a new version goes into its own
+/// Installed by TunHub's own installer: a new version goes into its own
 /// directory and the previous one stays; a failed start switches back.
 /// AmneziaWG is built from source on the server. Stable releases only.
 const installerComponents = {'trusttunnel', 'amneziawg'};

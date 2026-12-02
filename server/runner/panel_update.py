@@ -314,7 +314,7 @@ class PanelUpdate(PanelInstaller):
                 atomic_file(backup / 'meta.json', canonical({str(path): ownership(path) for path in
                     [Path(n) for n in destinations] + [database, config]}).encode())
                 atomic_copy(config, backup / 'config.json')
-                temp = backup / 'x-ui.db.antirkn-tmp'
+                temp = backup / 'x-ui.db.tunhub-tmp'
                 temp.unlink(missing_ok=True)
                 source = sqlite3.connect(database.as_uri() + '?mode=ro', uri=True, timeout=10)
                 target = sqlite3.connect(str(temp))
@@ -360,10 +360,10 @@ class PanelUpdate(PanelInstaller):
             external.update(target)
             atomic_file(EXTERNAL_ACCESS, canonical(external).encode())
         # Original install identity/credentials remain stable after the upgrade.
-        marker = DATABASE / '.antirkn-owner'
+        marker = DATABASE / '.tunhub-owner'
         if marker.exists():
             safe_file(marker, 32)
-            atomic_file(DATABASE / '.antirkn-versions', canonical(dict(id=marker.read_text(), **target)).encode())
+            atomic_file(DATABASE / '.tunhub-versions', canonical(dict(id=marker.read_text(), **target)).encode())
 
     def restore(self):
         """Put the recorded panel back. Idempotent: a crash midway resumes it."""

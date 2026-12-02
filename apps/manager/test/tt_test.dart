@@ -1,15 +1,15 @@
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/network/network_controller.dart';
-import 'package:antirkn_manager/network/sample_inventory_reader.dart';
-import 'package:antirkn_manager/network/server_address_field.dart';
-import 'package:antirkn_manager/vpn/tt_panel.dart';
-import 'package:antirkn_manager/vpn/vpn_strings.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/network/network_controller.dart';
+import 'package:tunhub/network/sample_inventory_reader.dart';
+import 'package:tunhub/network/server_address_field.dart';
+import 'package:tunhub/vpn/tt_panel.dart';
+import 'package:tunhub/vpn/vpn_strings.dart';
 import 'package:flutter/material.dart';
 import 'dart:convert';
 import 'dart:io';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_profile_compiler/antirkn_profile_compiler.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_profile_compiler/tunhub_profile_compiler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'vpn_controller_test.dart' as fixtures;
 

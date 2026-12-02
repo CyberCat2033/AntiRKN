@@ -1,7 +1,7 @@
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/runner/runner_controller.dart';
-import 'package:antirkn_manager/runner/runner_panel.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/runner/runner_controller.dart';
+import 'package:tunhub/runner/runner_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'runner_support.dart';

@@ -1,18 +1,18 @@
 import 'dart:io';
 import 'dart:ui' show PlatformDispatcher;
 
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/app_failure_journal.dart';
-import 'package:antirkn_manager/app_failure_report.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/main.dart';
-import 'package:antirkn_storage/antirkn_storage.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/app_failure_journal.dart';
+import 'package:tunhub/app_failure_report.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/main.dart';
+import 'package:tunhub_storage/tunhub_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final _fixtureTrace = StackTrace.fromString(
   '#0 secret (file:///home/person/credential.dart:17:2)\n'
-  '#1 execute (package:antirkn_manager/ssh/controller.dart:214:3)',
+  '#1 execute (package:tunhub/ssh/controller.dart:214:3)',
 );
 
 void main() {
@@ -20,7 +20,7 @@ void main() {
   late LocalAppFailureStore store;
 
   setUp(() {
-    directory = Directory.systemTemp.createTempSync('antirkn-app-failure-');
+    directory = Directory.systemTemp.createTempSync('tunhub-app-failure-');
     store = LocalAppFailureStore(directory);
   });
 

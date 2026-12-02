@@ -1,4 +1,4 @@
-import 'package:antirkn_mihomo_runtime/antirkn_mihomo_runtime.dart';
+import 'package:tunhub_mihomo_runtime/tunhub_mihomo_runtime.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_integrations/antirkn_integrations.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_integrations/tunhub_integrations.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -10,12 +10,12 @@ import 'google_account_operation_queue.dart';
 import 'google_session_store.dart';
 import 'shared_access_token.dart';
 
-const _embeddedProjectId = String.fromEnvironment('ANTIRKN_GOOGLE_PROJECT_ID');
+const _embeddedProjectId = String.fromEnvironment('TUNHUB_GOOGLE_PROJECT_ID');
 const _embeddedClientId = String.fromEnvironment(
-  'ANTIRKN_GOOGLE_DESKTOP_CLIENT_ID',
+  'TUNHUB_GOOGLE_DESKTOP_CLIENT_ID',
 );
 const _embeddedClientSecret = String.fromEnvironment(
-  'ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET',
+  'TUNHUB_GOOGLE_DESKTOP_CLIENT_SECRET',
 );
 
 /// Desktop OAuth client compiled into release builds, as the Android client
@@ -47,7 +47,7 @@ Future<GoogleDesktopClient?> loadDesktopGoogleClient() async {
                   ? null
                   : '${environment['HOME']}/.config');
     if (root != null) {
-      final file = File('$root/antirkn/google/desktop-client.json');
+      final file = File('$root/tunhub/google/desktop-client.json');
       if (await file.exists()) {
         if (await file.length() > 65536) throw const FormatException();
         return GoogleDesktopClient.parse(await file.readAsString());

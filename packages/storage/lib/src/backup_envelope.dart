@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:cryptography/cryptography.dart';
 import 'password_key.dart';
 
@@ -10,7 +10,9 @@ import 'password_key.dart';
 /// nonce (12), ciphertext and GCM tag (16). The entire header is AAD.
 /// Parameters cannot be selected by an unauthenticated file.
 abstract final class BackupEnvelope {
-  static const _magic = [65, 110, 116, 105, 82, 75, 78, 66]; // AntiRKNB
+  static const _magic = [84, 117, 110, 72, 117, 98, 66, 75]; // TunHubBK
+  // AntiRKNB: backups written before the product rename. rebrand-legacy
+  static const _legacyMagic = [65, 110, 116, 105, 82, 75, 78, 66];
   static const _headerSize = 25;
   static const _overhead = _headerSize + 12 + 16;
 
@@ -45,13 +47,16 @@ abstract final class BackupEnvelope {
     });
   }
 
+  static bool _hasMagic(Uint8List bytes, List<int> magic) =>
+      List.generate(8, (i) => bytes[i] == magic[i]).every((v) => v);
+
   static Future<String> open(Uint8List bytes, String password) {
     _password(password);
     if (bytes.length > maxWorkspaceBackupBytes) {
       throw const BackupFailure(BackupIssue.tooLarge);
     }
     if (bytes.length < _overhead ||
-        !List.generate(8, (i) => bytes[i] == _magic[i]).every((v) => v)) {
+        !(_hasMagic(bytes, _magic) || _hasMagic(bytes, _legacyMagic))) {
       throw const BackupFailure(BackupIssue.invalid);
     }
     if (bytes[8] != 1) throw const BackupFailure(BackupIssue.version);

@@ -1,4 +1,4 @@
-package org.antirkn.antirkn_manager
+package org.tunhub.manager
 
 import android.app.Service
 import android.content.Intent
@@ -26,13 +26,13 @@ class MihomoValidationService : Service() {
                     require(directory.parentFile == cacheDir.canonicalFile)
                     require(directory.name.startsWith("mihomo-") && file.name == "request.json")
                     require(file.length() <= 16 * 1024 * 1024)
-                    System.loadLibrary("antirkn_mihomo")
+                    System.loadLibrary("tunhub_mihomo")
                     val bytes = file.readBytes()
                     try { validateNative(bytes, File(directory, "core").path) }
                     finally { bytes.fill(0) }
                 } catch (failure: Throwable) {
                     // No paths, requests, credentials or raw upstream errors.
-                    Log.w("AntiRKN-Mihomo", "worker failure: ${failure.javaClass.simpleName}")
+                    Log.w("TunHub-Mihomo", "worker failure: ${failure.javaClass.simpleName}")
                     null
                 }
                 try {
@@ -45,7 +45,7 @@ class MihomoValidationService : Service() {
                         val endpoint = value.optString("endpoint").takeIf {
                             Regex("^[a-z_]{1,40}$").matches(it)
                         } ?: "none"
-                        Log.i("AntiRKN-Mihomo", "worker result: $code tcp=${value.optBoolean("tcp")} udp=${value.optBoolean("udp")} failure=$failure endpoint=$endpoint")
+                        Log.i("TunHub-Mihomo", "worker result: $code tcp=${value.optBoolean("tcp")} udp=${value.optBoolean("udp")} failure=$failure endpoint=$endpoint")
                     }
                 } catch (_: Exception) { }
                 try {

@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_storage/antirkn_storage.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_storage/tunhub_storage.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -59,7 +59,7 @@ void main() {
   );
 
   setUp(() async {
-    directory = await Directory.systemTemp.createTemp('antirkn-journal-test-');
+    directory = await Directory.systemTemp.createTemp('tunhub-journal-test-');
     path = '${directory.path}/workspace.sqlite';
   });
   tearDown(() async {
@@ -496,7 +496,7 @@ void main() {
       final worker = await Process.run(
         'flutter',
         ['test', '--no-pub', 'test/fixtures/journal_crash_worker.dart'],
-        environment: {'ANTIRKN_JOURNAL_CRASH_DB': path},
+        environment: {'TUNHUB_JOURNAL_CRASH_DB': path},
       );
       expect(worker.exitCode, isNot(0));
       expect(

@@ -31,7 +31,7 @@ from pathlib import Path
 
 from panel import atomic_file, safe_file
 
-ROOT = Path('/var/lib/antirkn-runner/tls-search')
+ROOT = Path('/var/lib/tunhub-runner/tls-search')
 KEEP = 8
 MAX_ADDRESSES = 1024
 MAX_NAMES = 8

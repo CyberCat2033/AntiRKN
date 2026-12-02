@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:antirkn_app_update/antirkn_app_update.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_app_update/tunhub_app_update.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';
@@ -63,7 +63,7 @@ void main() {
   setUp(() async {
     server = Server();
     await server.start();
-    cache = await Directory.systemTemp.createTemp('antirkn-update-test-');
+    cache = await Directory.systemTemp.createTemp('tunhub-update-test-');
     downloader = GithubArtifactDownloader(
       cacheDirectory: '${cache.path}/updates',
       http: ReleaseHttp(policy: loopback),
@@ -102,21 +102,21 @@ void main() {
         appUpdateUriAllowed(Uri.parse(url), redirected: redirected);
     expect(
       allowed(
-        'https://github.com/CyberCat2033/AntiRKN/releases/download/v1.2.3/a',
+        'https://github.com/CyberCat2033/TunHub/releases/download/v1.2.3/a',
       ),
       isTrue,
     );
     expect(
-      allowed('http://github.com/CyberCat2033/AntiRKN/releases/x'),
+      allowed('http://github.com/CyberCat2033/TunHub/releases/x'),
       isFalse,
     );
-    expect(allowed('https://github.com/Other/AntiRKN/releases/x'), isFalse);
+    expect(allowed('https://github.com/Other/TunHub/releases/x'), isFalse);
     expect(
-      allowed('https://u:p@github.com/CyberCat2033/AntiRKN/releases/x'),
+      allowed('https://u:p@github.com/CyberCat2033/TunHub/releases/x'),
       isFalse,
     );
     expect(
-      allowed('https://github.com:8443/CyberCat2033/AntiRKN/releases/x'),
+      allowed('https://github.com:8443/CyberCat2033/TunHub/releases/x'),
       isFalse,
     );
     expect(allowed('https://release-assets.githubusercontent.com/x'), isFalse);
@@ -239,7 +239,7 @@ void main() {
 
   test('old release files are removed from the cache', () async {
     await Directory('${cache.path}/updates').create();
-    final stale = File('${cache.path}/updates/AntiRKN-v1.0.0-linux-x64.tar.gz');
+    final stale = File('${cache.path}/updates/TunHub-v1.0.0-linux-x64.tar.gz');
     await stale.writeAsString('old');
     final unrelated = File('${cache.path}/updates/keep.txt');
     await unrelated.writeAsString('keep');
@@ -259,7 +259,7 @@ void main() {
       token: CancellationToken(),
     );
     final updates = Directory('${cache.path}/updates');
-    final part = File('${updates.path}/AntiRKN-v1.0.1-linux-x64.tar.gz.part');
+    final part = File('${updates.path}/TunHub-v1.0.1-linux-x64.tar.gz.part');
     await part.writeAsString('partial');
     final unrelated = File('${updates.path}/keep.txt');
     await unrelated.writeAsString('keep');

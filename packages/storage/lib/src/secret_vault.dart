@@ -7,7 +7,7 @@ import 'dart:typed_data';
 import 'profile_codec.dart';
 import 'password_key.dart';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path_provider/path_provider.dart';
@@ -23,10 +23,10 @@ final class PlatformVaultKeyStore implements VaultKeyStore {
   static const _store = FlutterSecureStorage(
     aOptions: AndroidOptions(
       resetOnError: false,
-      storageNamespace: 'antirkn.vault.v1',
+      storageNamespace: 'tunhub.vault.v1',
     ),
   );
-  String _key(String id) => 'antirkn.vault.v1.$id';
+  String _key(String id) => 'tunhub.vault.v1.$id';
   @override
   Future<String?> read(String id) => _store.read(key: _key(id));
   @override

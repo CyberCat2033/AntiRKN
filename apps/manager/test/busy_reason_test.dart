@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:ui';
-import 'package:antirkn_manager/busy_reason.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/vpn/vpn_controller.dart';
+import 'package:tunhub/busy_reason.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/vpn/vpn_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'runner_support.dart';
 import 'vpn_controller_test.dart' as f;

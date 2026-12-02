@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:antirkn_app_update/antirkn_app_update.dart';
-import 'package:antirkn_app_update/release_tool.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_app_update/tunhub_app_update.dart';
+import 'package:tunhub_app_update/release_tool.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:cryptography/dart.dart';
 import 'package:test/test.dart';
 
@@ -193,7 +193,7 @@ void main() {
       expect(parse(json()..['build'] = 10204), AppUpdateCode.manifestInvalid);
       final foreign = json();
       ((foreign['artifacts'] as List).first as Map)['url'] =
-          'https://example.com/AntiRKN-v1.2.3-android-arm64-v8a.apk';
+          'https://example.com/TunHub-v1.2.3-android-arm64-v8a.apk';
       expect(parse(foreign), AppUpdateCode.manifestInvalid);
       final desktopCode = json();
       ((desktopCode['artifacts'] as List).last as Map)['versionCode'] = 1;
@@ -221,18 +221,18 @@ void main() {
     });
   });
   test('release files map to artifact kinds; the .deb stays out', () {
-    expect(appUpdateArtifactOf('AntiRKN-v1.2.3-linux-x64.tar.gz', 'v1.2.3'), (
+    expect(appUpdateArtifactOf('TunHub-v1.2.3-linux-x64.tar.gz', 'v1.2.3'), (
       AppUpdateKind.linuxTarball,
       'x64',
     ));
     // Release-only: installed clients reject unknown kinds in the manifest.
     expect(
-      appUpdateArtifactOf('AntiRKN-v1.2.3-linux-x64.deb', 'v1.2.3'),
+      appUpdateArtifactOf('TunHub-v1.2.3-linux-x64.deb', 'v1.2.3'),
       isNull,
     );
     expect(appUpdateArtifactOf('SHA256SUMS', 'v1.2.3'), isNull);
     expect(
-      () => appUpdateArtifactOf('AntiRKN-v1.2.3-linux-x64.rpm', 'v1.2.3'),
+      () => appUpdateArtifactOf('TunHub-v1.2.3-linux-x64.rpm', 'v1.2.3'),
       throwsA(isA<ReleaseToolFailure>()),
     );
   });

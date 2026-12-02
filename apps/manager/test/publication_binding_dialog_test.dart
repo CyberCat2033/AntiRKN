@@ -1,10 +1,10 @@
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/publication/publication_binding_dialog.dart';
-import 'package:antirkn_manager/publication/publication_controller.dart';
-import 'package:antirkn_manager/publication/publication_panel.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/publication/publication_binding_dialog.dart';
+import 'package:tunhub/publication/publication_controller.dart';
+import 'package:tunhub/publication/publication_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'publication_test.dart' as f;

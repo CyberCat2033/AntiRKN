@@ -14,14 +14,14 @@ def main():
     if '--stop-test-renewal' in sys.argv:
         print(python("""from pathlib import Path
 import os,signal
-assert Path('/etc/hostname').read_text().strip()=='antirkn-runner-fixture'
+assert Path('/etc/hostname').read_text().strip()=='tunhub-runner-fixture'
 count=0
 for p in Path('/proc').glob('[0-9]*'):
  try:
   a=p.joinpath('cmdline').read_bytes().decode().split('\\x00')
   if '/usr/bin/certbot' not in a or '--force-renewal' not in a or '--config-dir' not in a:continue
   config=Path(a[a.index('--config-dir')+1])
-  if Path('/etc/antirkn-certificates') not in config.parents:continue
+  if Path('/etc/tunhub-certificates') not in config.parents:continue
   if 'https://tt.fixture.test:14000/dir' not in (config/'renewal/endpoint.conf').read_text():continue
   os.kill(int(p.name),signal.SIGTERM);count+=1
  except (OSError,ValueError):pass
@@ -31,13 +31,13 @@ print('Stopped local test renewals:',count)
         print(python("""from pathlib import Path
 import re,subprocess
 values=[]
-for p in Path('/etc/antirkn-certificates').glob('*/logs/letsencrypt.log'):
+for p in Path('/etc/tunhub-certificates').glob('*/logs/letsencrypt.log'):
  matches=re.findall(r'Non-interactive renewal: random delay of ([0-9.]+) seconds',p.read_text())
  if matches:values.append((p.stat().st_mtime,matches[-1]))
 print('Latest Certbot random delay:',max(values)[1] if values else 'none')
 print('\\n'.join(line for line in subprocess.check_output(['ps','-eo','comm,etime'],text=True).splitlines() if 'certbot' in line))
 """).stdout.decode());return
-    check(python("from pathlib import Path;assert Path('/etc/hostname').read_text().strip()=='antirkn-runner-fixture'").returncode==0,'isolated_ubuntu')
+    check(python("from pathlib import Path;assert Path('/etc/hostname').read_text().strip()=='tunhub-runner-fixture'").returncode==0,'isolated_ubuntu')
     files=certificate_fixture()
     check(any(c['certificate']==files['certificate'] for c in rpc(dict(version=1,action='tt_certificates'))['tt']['candidates']),'root_certificate_discovery_and_job')
     imported={**files,'id':secrets.token_hex(16),'mode':'import','certificate':'','privateKey':'',
@@ -68,7 +68,7 @@ subprocess.run(['update-ca-certificates'],check=True,stdout=subprocess.DEVNULL,s
     check(rpc(dict(version=1,action='tt_certificate_plan',payload=json.dumps(rejected)))['code']=='tt_dns_mismatch','wrong_domain_address_blocks_issuance')
     preview=rpc(dict(version=1,action='tt_certificate_plan',payload=json.dumps(p)))
     check(preview['code']=='ok','acme_dns_and_package_plan')
-    remote('systemctl stop antirkn-runner antirkn-tt-certificates.timer')
+    remote('systemctl stop tunhub-runner tunhub-tt-certificates.timer')
     req=dict(version=1,action='submit',kind='tt_certificate',id=secrets.token_hex(16),count=4,interval=1,payload=json.dumps(p),fingerprint=preview['tt']['fingerprint'])
     try:
         # Only the test invocation substitutes the ACME authority. Production
@@ -83,7 +83,7 @@ original=cert.run
 def local_ca(argv,*args,**kwargs):
  if argv[0]=='/usr/bin/certbot' and 'certonly' in argv:argv=argv+['--server','https://tt.fixture.test:14000/dir']
  return original(argv,*args,**kwargs)
-s=Store('/var/lib/antirkn-runner');assert s.request(req)['code']=='ok'
+s=Store('/var/lib/tunhub-runner');assert s.request(req)['code']=='ok'
 with patch.object(cert,'run',local_ca):
  for _ in range(12):
   s.tick();row=s.db.execute('SELECT * FROM jobs WHERE id=?',(req['id'],)).fetchone()
@@ -93,11 +93,11 @@ print(json.dumps(dict(status=job['status'],event=job['events'][-1]['code'])))
 """
         result=json.loads(python(code,json.dumps(req).encode(),timeout=800).stdout)
         check(result['status']=='succeeded','real_http01_issue_'+result['event'])
-    finally:remote('systemctl start antirkn-runner')
+    finally:remote('systemctl start tunhub-runner')
     payload=json.loads((DIRECTORY/'payload.json').read_text());payload['resources'][0]['certificateId']=cid
     apply('tt_plan','tt_apply',payload,3)
-    remote('systemctl stop antirkn-tt-certificates.timer antirkn-tt-certificates.service')
-    old=observed()[0]['certificate']['fingerprint'];unit='antirkn-tt@'+'b'*32+'.service'
+    remote('systemctl stop tunhub-tt-certificates.timer tunhub-tt-certificates.service')
+    old=observed()[0]['certificate']['fingerprint'];unit='tunhub-tt@'+'b'*32+'.service'
     before=remote('systemctl show '+unit+' --property=MainPID --value').stdout
     renew=f"""import sys,json
 sys.path.insert(0,{rpc.runner_dir!r})
@@ -115,7 +115,7 @@ print(json.dumps(dict(changed=r['fingerprint']!=new['fingerprint'],error=new['er
     current=observed()[0]
     check(result['changed'] and current['confirmed'] and current['certificate']['fingerprint']!=old,'real_acme_renewal_and_tls_readback')
     check(remote('systemctl show '+unit+' --property=MainPID --value').stdout!=before,'acme_renewal_restarts_tt')
-    remote('systemctl start antirkn-tt-certificates.timer')
+    remote('systemctl start tunhub-tt-certificates.timer')
     (ROOT/'docs/evidence/tt-acme.json').write_text(json.dumps(dict(authority='Local Pebble 2.10.1',archiveSha256=asset['digest'],challenge='real HTTP-01 on port 80',publicLetsEncrypt=False,certbot=remote('certbot --version').stdout.decode().strip(),results=results),indent=2)+'\n')
 
 

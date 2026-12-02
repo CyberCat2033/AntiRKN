@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 
 import 'ed25519.dart';
 import 'github_http.dart';
@@ -281,7 +281,7 @@ final class DesktopAppUpdateInstaller implements AppUpdateInstaller {
           [
             '-c',
             linuxRollbackWatch,
-            'antirkn-update',
+            'tunhub-update',
             kind,
             executable,
             journal,
@@ -371,7 +371,7 @@ final class DesktopAppUpdateInstaller implements AppUpdateInstaller {
   }
 
   static Future<bool> _writable(String directory) async {
-    final probe = File('$directory/.antirkn-update-probe-$pid');
+    final probe = File('$directory/.tunhub-update-probe-$pid');
     try {
       await probe.create(exclusive: true);
       await probe.delete();
@@ -405,7 +405,7 @@ final class DesktopAppUpdateInstaller implements AppUpdateInstaller {
     }
   }
 
-  /// The tarball holds one top-level `AntiRKN-vX.Y.Z-linux-x64/` directory
+  /// The tarball holds one top-level `TunHub-vX.Y.Z-linux-x64/` directory
   /// with the bundle and its `install-kind` marker. It is extracted into the
   /// sibling `<install>.new`, the install directory is renamed to `.old`
   /// (kept until the new build confirms a start) and the new tree takes its
@@ -417,7 +417,7 @@ final class DesktopAppUpdateInstaller implements AppUpdateInstaller {
   ) async {
     final current = _installDirectory;
     final container = '$current.new';
-    final top = 'AntiRKN-${payload.tag}-linux-x64';
+    final top = 'TunHub-${payload.tag}-linux-x64';
     final fresh = '$container/$top';
     final previous = '$current.old';
     final name = File(executable).uri.pathSegments.last;

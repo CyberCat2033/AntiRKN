@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_storage/src/profile_codec.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_storage/src/profile_codec.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -156,7 +156,7 @@ Future<void> createV1(String path, {int vpnVersion = 3}) async {
     ) async => (await AesGcm.with256bits().encrypt(
       utf8.encode(source),
       secretKey: key,
-      aad: utf8.encode('antirkn:1:$scope:$revision'),
+      aad: utf8.encode('tunhub:1:$scope:$revision'),
     )).concatenation();
     final server = await encrypt(
       'server:$fixtureServerId',

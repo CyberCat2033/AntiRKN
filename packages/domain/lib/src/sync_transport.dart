@@ -97,5 +97,5 @@ abstract interface class SyncSnapshotStore {
   Future<Uint8List> createSnapshotKey(Uint8List bytes);
 }
 
-const syncSnapshotName = 'antirkn-current-snapshot-v1';
-const syncSnapshotKeyName = 'antirkn-current-snapshot-key-v1';
+const syncSnapshotName = 'tunhub-current-snapshot-v1';
+const syncSnapshotKeyName = 'tunhub-current-snapshot-key-v1';

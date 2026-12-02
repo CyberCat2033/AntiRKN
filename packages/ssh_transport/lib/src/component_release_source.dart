@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 
 class ReleaseAssetSelector {
   /// Strict asset selection matching target OS and target architecture.
@@ -109,7 +109,7 @@ final class GithubComponentReleaseSource implements ComponentReleaseSource {
     );
     request.followRedirects = false;
     request.headers.set('Accept', 'application/vnd.github+json');
-    request.headers.set('User-Agent', 'AntiRKN');
+    request.headers.set('User-Agent', 'TunHub');
     if (_cache.containsKey(path) && _cache[path]!.etag != null) {
       request.headers.set('If-None-Match', _cache[path]!.etag!);
     }
@@ -377,7 +377,7 @@ final class GithubComponentReleaseSource implements ComponentReleaseSource {
     try {
       final request = await client.getUrl(Uri.parse(url));
       request.followRedirects = true;
-      request.headers.set('User-Agent', 'AntiRKN');
+      request.headers.set('User-Agent', 'TunHub');
       final response = await request.close().timeout(
         const Duration(seconds: 60),
       );
@@ -536,7 +536,7 @@ final class GithubComponentReleaseSource implements ComponentReleaseSource {
               final req = await client.getUrl(Uri.parse(downloadUrl));
               req.followRedirects = true;
               req.maxRedirects = 5;
-              req.headers.set('User-Agent', 'AntiRKN');
+              req.headers.set('User-Agent', 'TunHub');
               final resp = await req.close();
               if (resp.statusCode == 200) {
                 final bytes = <int>[];

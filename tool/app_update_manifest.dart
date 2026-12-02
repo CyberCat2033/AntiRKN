@@ -5,7 +5,7 @@
 //                 [--android-cert-sha256 HEX] [--android-version-codes FILE]
 //                 [--min-supported-build N] [--released-at ISO] --out FILE
 //   sign          --payload FILE --key-id k1 --out FILE [--append]
-//                 (seed only from env ANTIRKN_UPDATE_SIGNING_KEY)
+//                 (seed only from env TUNHUB_UPDATE_SIGNING_KEY)
 //   verify        --manifest FILE [--channel stable] [--trusted-key ID:PUB]
 //   keygen        --private-out FILE [--key-id k1]
 //   release-notes --tag vX.Y.Z --changelog-dir DIR --out FILE
@@ -14,9 +14,9 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:antirkn_app_update/antirkn_app_update.dart';
-import 'package:antirkn_app_update/release_tool.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_app_update/tunhub_app_update.dart';
+import 'package:tunhub_app_update/release_tool.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 
 Future<void> main(List<String> arguments) async {
   exitCode = await runAppUpdateManifest(arguments);

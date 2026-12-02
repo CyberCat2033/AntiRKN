@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "org.antirkn" "\0"
-            VALUE "FileDescription", "antirkn_manager" "\0"
+            VALUE "CompanyName", "org.tunhub" "\0"
+            VALUE "FileDescription", "TunHub" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "antirkn_manager" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 org.antirkn. All rights reserved." "\0"
-            VALUE "OriginalFilename", "antirkn_manager.exe" "\0"
-            VALUE "ProductName", "antirkn_manager" "\0"
+            VALUE "InternalName", "tunhub" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 org.tunhub. All rights reserved." "\0"
+            VALUE "OriginalFilename", "tunhub.exe" "\0"
+            VALUE "ProductName", "TunHub" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

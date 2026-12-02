@@ -17,8 +17,8 @@ from egress_config import EgressError, parse_link, configure, TAG
 import egress_network as network
 import egress_probe as probe
 
-STATE = Path('/var/lib/antirkn-runner/client-egress.json')
-UNIT = Path('/etc/systemd/system/antirkn-client-egress.service')
+STATE = Path('/var/lib/tunhub-runner/client-egress.json')
+UNIT = Path('/etc/systemd/system/tunhub-client-egress.service')
 
 
 def load():
@@ -287,26 +287,26 @@ def configure_network(info, previous=None):
     from tt_common import run
     if info.get('enabled'):
         script = Path(__file__).with_name('egress_network.py')
-        service = ('[Unit]\nDescription=AntiRKN client egress routes\nAfter=network-pre.target\n'
+        service = ('[Unit]\nDescription=TunHub client egress routes\nAfter=network-pre.target\n'
             'Before=network.target x-ui.service awg-quick.target\nWants=network-pre.target\n'
             '[Service]\nType=oneshot\nRemainAfterExit=yes\n'
             'ExecStart=/usr/bin/python3 -I ' + str(script) + '\n'
             '[Install]\nWantedBy=multi-user.target\n')
         if UNIT.exists():
             safe_file(UNIT)
-            if 'Description=AntiRKN client egress routes\n' not in UNIT.read_text():
+            if 'Description=TunHub client egress routes\n' not in UNIT.read_text():
                 raise EgressError('egress_conflict')
         atomic_file(UNIT, service.encode(), 0o644)
         run(['/usr/bin/systemctl', 'daemon-reload'])
         # The worker's systemd sandbox cannot write kernel settings; the fixed
         # root-owned oneshot applies the dedicated routes in the host namespace.
-        run(['/usr/bin/systemctl', 'enable', 'antirkn-client-egress.service'])
-        run(['/usr/bin/systemctl', 'restart', 'antirkn-client-egress.service'])
+        run(['/usr/bin/systemctl', 'enable', 'tunhub-client-egress.service'])
+        run(['/usr/bin/systemctl', 'restart', 'tunhub-client-egress.service'])
     else:
         network.configure(info.get('interfaces', []), info.get('transparentPort', 1081), False,
                           (previous or {}).get('interfaces', []))
         if UNIT.exists():
-            run(['/usr/bin/systemctl', 'disable', '--now', 'antirkn-client-egress.service'])
+            run(['/usr/bin/systemctl', 'disable', '--now', 'tunhub-client-egress.service'])
             UNIT.unlink()
             run(['/usr/bin/systemctl', 'daemon-reload'])
 

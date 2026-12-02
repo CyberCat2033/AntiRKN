@@ -6,7 +6,7 @@ import re
 import uuid
 from urllib.parse import parse_qsl, unquote, urlsplit
 
-TAG = 'antirkn-client-egress'
+TAG = 'tunhub-client-egress'
 SOCKS = TAG + '-socks'
 TUN4 = TAG + '-awg4'
 TUN6 = TAG + '-awg6'
@@ -15,7 +15,7 @@ TAGS = {TAG, SOCKS, TUN4, TUN6}
 # numbered: Xray refuses a repeated ruleTag.
 COPY = TAG + '-copy-'
 # The direct exit of relay inbounds (relay_inbound) and its service clients.
-RELAY = 'antirkn-relay-direct'
+RELAY = 'tunhub-relay-direct'
 RELAY_PREFIX = 'ar_relay_'
 # Outbounds whose traffic leaves from this server itself.
 DIRECT = frozenset({'freedom', 'dns', 'loopback'})

@@ -1,8 +1,8 @@
 import 'package:crypto/crypto.dart';
-import 'package:antirkn_mihomo_runtime/antirkn_mihomo_runtime.dart';
+import 'package:tunhub_mihomo_runtime/tunhub_mihomo_runtime.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:antirkn_network_inventory/antirkn_network_inventory.dart';
+import 'package:tunhub_network_inventory/tunhub_network_inventory.dart';
 import 'network/android_ip_probe_transport.dart';
 import 'network/socket_ip_probe_transport.dart';
 import 'network/ip_diagnostics_controller.dart';
@@ -12,16 +12,16 @@ import 'catalog_selection.dart';
 import 'dart:async';
 import 'dart:ui' as ui show Image;
 import 'dart:ui' show AppExitResponse;
-import 'package:antirkn_integrations/antirkn_integrations.dart';
+import 'package:tunhub_integrations/tunhub_integrations.dart';
 import 'publication/publication_controller.dart';
 import 'publication/publication_panel.dart';
 import 'sync/auto_sync_controller.dart';
 import 'sync/google_account_panel.dart';
 import 'sync/restored_cache_refresh.dart';
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_storage/antirkn_storage.dart';
-import 'package:antirkn_ssh_transport/antirkn_ssh_transport.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_storage/tunhub_storage.dart';
+import 'package:tunhub_ssh_transport/tunhub_ssh_transport.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
@@ -395,7 +395,7 @@ class _WorkspaceLauncherState extends State<WorkspaceLauncher>
               apply: (_) async => false,
             )
           : null;
-      return AntiRknApp(
+      return TunHubApp(
         key: ValueKey(_generation),
         source: source,
         defaultTemplate: defaultTemplate,
@@ -554,8 +554,8 @@ class _WorkspaceLauncherState extends State<WorkspaceLauncher>
   );
 }
 
-class AntiRknApp extends StatefulWidget {
-  const AntiRknApp({
+class TunHubApp extends StatefulWidget {
+  const TunHubApp({
     required this.source,
     this.defaultTemplate = '',
     required this.languages,
@@ -619,10 +619,10 @@ class AntiRknApp extends StatefulWidget {
   final MotionPreference initialMotion;
   final SshDependencies? ssh;
   @override
-  State<AntiRknApp> createState() => _AntiRknAppState();
+  State<TunHubApp> createState() => _TunHubAppState();
 }
 
-class _AntiRknAppState extends State<AntiRknApp> {
+class _TunHubAppState extends State<TunHubApp> {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   late ThemeMode _theme = widget.initialTheme;
   final MotionPreference _motion = MotionPreference.system;
@@ -705,7 +705,7 @@ class _AntiRknAppState extends State<AntiRknApp> {
             child: child ?? const SizedBox.shrink(),
           ),
         ),
-        title: 'AntiRKN',
+        title: 'TunHub',
         debugShowCheckedModeBanner: false,
         locale: widget.languages.language == AppLanguage.system
             ? null
@@ -814,7 +814,7 @@ class ManagerShell extends StatefulWidget {
   });
   final LanguageController languages;
 
-  /// See [AntiRknApp.firstRunGuide].
+  /// See [TunHubApp.firstRunGuide].
   final bool firstRunGuide;
 
   /// Shows the guide above every route; null turns the guide off.

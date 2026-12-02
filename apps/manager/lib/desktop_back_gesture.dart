@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:antirkn_design_system/antirkn_design_system.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
 
 /// Fingers move right-to-left: pan is negative; natural scroll offset positive.
 class DesktopBackGesture extends StatefulWidget {

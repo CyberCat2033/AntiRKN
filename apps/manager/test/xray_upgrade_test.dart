@@ -1,15 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/runner/device_upgrade_checks.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/runner/component_updates_controller.dart';
-import 'package:antirkn_manager/runner/component_versions_view.dart';
-import 'package:antirkn_manager/runner/runner_controller.dart';
-import 'package:antirkn_manager/runner/xray_upgrade_controller.dart';
-import 'package:antirkn_manager/runner/xray_upgrade_view.dart';
-import 'package:antirkn_manager/vpn/vpn_controller.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/runner/device_upgrade_checks.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/runner/component_updates_controller.dart';
+import 'package:tunhub/runner/component_versions_view.dart';
+import 'package:tunhub/runner/runner_controller.dart';
+import 'package:tunhub/runner/xray_upgrade_controller.dart';
+import 'package:tunhub/runner/xray_upgrade_view.dart';
+import 'package:tunhub/vpn/vpn_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'connection_checks_test.dart' as n;
@@ -72,7 +72,7 @@ class UpgradeRemote extends f.Remote {
               'id': i + 1,
               'enabled': true,
               'protocol': 'vless',
-              'name': 'AntiRKN:${state[i]['workspaceId']}:${state[i]['id']}',
+              'name': 'TunHub:${state[i]['workspaceId']}:${state[i]['id']}',
             },
         ],
       };

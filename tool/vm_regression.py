@@ -52,10 +52,10 @@ def enter_private_network():
     an isolated 127.0.0.1 that host loopback policies do not affect; the VM has no
     outside network, so components must come from the pinned local cache.
     """
-    if os.environ.get('ANTIRKN_VM_NETNS') == '1' or '--host-network' in sys.argv or '--fetch' in sys.argv:
+    if os.environ.get('TUNHUB_VM_NETNS') == '1' or '--host-network' in sys.argv or '--fetch' in sys.argv:
         return
     env = {k: v for k, v in os.environ.items() if k not in PROXY_VARIABLES}
-    env['ANTIRKN_VM_NETNS'] = '1'
+    env['TUNHUB_VM_NETNS'] = '1'
     script = 'ip link set lo up && exec "$@"'
     os.execvpe('unshare', ['unshare', '-rn', 'sh', '-c', script, 'sh',
                            sys.executable] + sys.argv, env)

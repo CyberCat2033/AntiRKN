@@ -1,12 +1,12 @@
-name: antirkn_ssh_transport
+name: tunhub_ssh_transport
 publish_to: none
 resolution: workspace
 environment:
   sdk: '>=3.11.0 <4.0.0'
 dependencies:
-  antirkn_domain:
+  tunhub_domain:
     path: ../domain
-  antirkn_network_inventory:
+  tunhub_network_inventory:
     path: ../network_inventory
   dartssh2: 4.1.0
 dev_dependencies:

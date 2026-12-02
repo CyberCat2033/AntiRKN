@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
@@ -2785,7 +2785,7 @@ class RunnerController extends ChangeNotifier {
   /// keeps the new version; anything else rolls it back on the server.
   /// [submit] sends the job of its kind with the device's checks
   /// (`component_upgrade_apply`, or `component_install` for the versions
-  /// AntiRKN installs itself); everything around it is the same.
+  /// TunHub installs itself); everything around it is the same.
   Future<void> _checkedUpgrade(
     String component,
     Map targets,

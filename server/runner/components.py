@@ -23,9 +23,9 @@ from panel import (DownloadError, PanelError, atomic_copy, atomic_file, digest, 
                    safe_file, sync_directory)
 from sysutil import run as sysutil_run
 
-BASE = Path('/usr/local/lib/antirkn-components')
+BASE = Path('/usr/local/lib/tunhub-components')
 BIN = Path('/usr/local/bin')
-CONFIG = Path('/etc/antirkn-components')
+CONFIG = Path('/etc/tunhub-components')
 UNITS = Path('/etc/systemd/system')
 STEPS = 6
 PREPARE_STEPS = 3
@@ -92,7 +92,7 @@ def version_key(text):
 
 
 def usable(component, record):
-    """Configuration code may use this AntiRKN install: the supported minimum
+    """Configuration code may use this TunHub install: the supported minimum
     or a newer release of the same generation (the pin, a checked update).
     Requiring exactly the pinned version made every update break AWG/TT edits.
     """
@@ -157,7 +157,7 @@ def release_for(component, payload=None):
         if archive['url'] != ('https://github.com/TrustTunnel/TrustTunnel/releases/download/v%s/'
                               'trusttunnel-v%s-linux-x86_64.tar.gz' % (version, version)):
             raise ComponentError('component_incompatible')
-        # Per-file hashes are unknown for a release AntiRKN did not pin; the
+        # Per-file hashes are unknown for a release TunHub did not pin; the
         # archive hash covers them and the programs are taken by name.
         release['archives']['endpoint'] = dict(archive)
     else:
@@ -182,33 +182,33 @@ def programs(component):
 
 
 def unit_name(component):
-    return 'antirkn-trusttunnel.service' if component == 'trusttunnel' else 'antirkn-awg@.service'
+    return 'tunhub-trusttunnel.service' if component == 'trusttunnel' else 'tunhub-awg@.service'
 
 
 def unit_source(component):
     if component == 'trusttunnel':
-        body = ('Type=simple\nWorkingDirectory=/etc/antirkn-components/trusttunnel\n'
+        body = ('Type=simple\nWorkingDirectory=/etc/tunhub-components/trusttunnel\n'
             'ExecStart=/usr/local/bin/trusttunnel_endpoint vpn.toml hosts.toml\n'
             'Restart=on-failure\nRestartSec=3\n')
     else:
         body = ('Type=oneshot\nRemainAfterExit=yes\n'
             'Environment=PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n'
             'Environment=WG_QUICK_USERSPACE_IMPLEMENTATION=/usr/local/bin/amneziawg-go\n'
-            'ExecStart=/usr/local/bin/awg-quick up /etc/antirkn-components/amneziawg/%i.conf\n'
-            'ExecStop=/usr/local/bin/awg-quick down /etc/antirkn-components/amneziawg/%i.conf\n')
-    return ('[Unit]\nDescription=AntiRKN ' + component + '\nAfter=network-online.target\n'
+            'ExecStart=/usr/local/bin/awg-quick up /etc/tunhub-components/amneziawg/%i.conf\n'
+            'ExecStop=/usr/local/bin/awg-quick down /etc/tunhub-components/amneziawg/%i.conf\n')
+    return ('[Unit]\nDescription=TunHub ' + component + '\nAfter=network-online.target\n'
         'Wants=network-online.target\n[Service]\nUMask=0077\n' + body +
         '[Install]\nWantedBy=multi-user.target\n').encode()
 
 
 def active_units(component):
-    patterns = ['antirkn-trusttunnel.service', 'antirkn-tt@*.service'] if component == 'trusttunnel' else ['antirkn-awg@*.service']
+    patterns = ['tunhub-trusttunnel.service', 'tunhub-tt@*.service'] if component == 'trusttunnel' else ['tunhub-awg@*.service']
     result = run(['/usr/bin/systemctl', 'list-units', '--state=active,activating',
         '--type=service', '--no-legend', '--plain', *patterns], timeout=20)
     if result.returncode:
         raise ComponentError('component_prerequisites')
     units = [line.split()[0] for line in result.stdout.decode().splitlines() if line.strip()]
-    if any(not re.fullmatch(r'antirkn-trusttunnel\.service|antirkn-tt@[a-f0-9]{32}\.service|antirkn-awg@[A-Za-z0-9_=+.-]{1,15}\.service', u) for u in units):
+    if any(not re.fullmatch(r'tunhub-trusttunnel\.service|tunhub-tt@[a-f0-9]{32}\.service|tunhub-awg@[A-Za-z0-9_=+.-]{1,15}\.service', u) for u in units):
         raise ComponentError()
     return sorted(units)
 

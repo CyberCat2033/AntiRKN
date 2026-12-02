@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_integrations/antirkn_integrations.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_integrations/tunhub_integrations.dart';
 import 'package:test/test.dart';
 
 class Tokens
@@ -80,7 +80,7 @@ void main() {
       await drive.updateFile(
         file,
         Uint8List.fromList(utf8.encode('mode: rule\n')),
-        properties: {'antirknHead': 'new-head'},
+        properties: {'tunhubHead': 'new-head'},
       );
       final request = http.requests.single;
       expect(request.method, 'PUT');
@@ -89,7 +89,7 @@ void main() {
       expect(request.headers['If-Match'], '"actual-etag"');
       expect(request.body, contains('new-head'));
       expect(request.body, contains('retained'));
-      expect(request.body, contains('antirknHash'));
+      expect(request.body, contains('tunhubHash'));
       http.reply = (_) async =>
           response(412, {'error': 'private-provider-text'});
       await expectLater(
@@ -122,11 +122,11 @@ void main() {
               'capabilities': {'canEdit': true},
               'properties': [
                 for (final p in {
-                  'antirknWorkspace': 'w',
-                  'antirknUser': 'u',
-                  'antirknHead': 'h',
-                  'antirknExecutor': 'e',
-                  'antirknHash': 'x',
+                  'tunhubWorkspace': 'w',
+                  'tunhubUser': 'u',
+                  'tunhubHead': 'h',
+                  'tunhubExecutor': 'e',
+                  'tunhubHash': 'x',
                 }.entries)
                   {'key': p.key, 'value': p.value, 'visibility': 'PRIVATE'},
                 {'key': 'foreign', 'value': 'v', 'visibility': 'PUBLIC'},
@@ -152,8 +152,8 @@ void main() {
       );
       expect(created.editable, isTrue);
       expect(created.etag, '"created-etag"');
-      expect(created.properties['antirknUser'], 'u');
-      expect(created.properties['antirknHash'], 'x');
+      expect(created.properties['tunhubUser'], 'u');
+      expect(created.properties['tunhubHash'], 'x');
       expect(created.properties.containsKey('foreign'), isFalse);
 
       http.requests.clear();
@@ -189,7 +189,7 @@ void main() {
       'etag': '"next-etag"',
       'capabilities': {'canEdit': true},
       'properties': [
-        {'key': 'antirknHash', 'value': 'stored', 'visibility': 'PRIVATE'},
+        {'key': 'tunhubHash', 'value': 'stored', 'visibility': 'PRIVATE'},
       ],
     });
     final written = await drive.updateFile(
@@ -198,7 +198,7 @@ void main() {
       properties: const {},
     );
     expect(written.etag, '"next-etag"');
-    expect(written.properties['antirknHash'], 'stored');
+    expect(written.properties['tunhubHash'], 'stored');
     expect(written.checksum, isNull);
     expect(
       http.requests.single.uri.queryParameters['fields'],
@@ -281,7 +281,7 @@ void main() {
         body['properties'],
         contains(
           equals({
-            'key': 'antirknDeleted',
+            'key': 'tunhubDeleted',
             'value': 'd' * 32,
             'visibility': 'PRIVATE',
           }),

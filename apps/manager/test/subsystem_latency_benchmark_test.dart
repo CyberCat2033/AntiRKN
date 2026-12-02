@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/publication/publication_controller.dart';
-import 'package:antirkn_manager/ssh/server_catalog_controller.dart';
-import 'package:antirkn_manager/vpn/vpn_controller.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/publication/publication_controller.dart';
+import 'package:tunhub/ssh/server_catalog_controller.dart';
+import 'package:tunhub/vpn/vpn_controller.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -465,7 +465,7 @@ void main() {
             'version': 1,
             'accountKey': 'account',
             'folderId': 'folder-1',
-            'folderName': 'AntiRKN',
+            'folderName': 'TunHub',
             'access': 'link',
             'enabled': true,
             'folderReady': true,
@@ -555,7 +555,7 @@ void main() {
             'version': 1,
             'accountKey': 'account',
             'folderId': 'folder-1',
-            'folderName': 'AntiRKN',
+            'folderName': 'TunHub',
             'access': 'link',
             'enabled': true,
             'folderReady': true,

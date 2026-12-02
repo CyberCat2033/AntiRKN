@@ -1,4 +1,4 @@
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 
 import '../ssh/server_catalog_controller.dart';
 import '../ssh/ssh_controller.dart';

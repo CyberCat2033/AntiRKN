@@ -165,7 +165,7 @@ class RemoveTests(unittest.TestCase):
         self.assertEqual(self.api.effects, [])
 
     def test_managed_inbound_requires_managed_deletion_path(self):
-        self.api.rows[0]['remark'] = 'AntiRKN:owner:resource'
+        self.api.rows[0]['remark'] = 'TunHub:owner:resource'
         with self.assertRaises(VlessError): self.submit()
 
     def test_payload_validation_and_duplicate_ids(self):

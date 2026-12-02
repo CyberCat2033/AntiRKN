@@ -1,5 +1,5 @@
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_ssh_transport/src/ubuntu_release.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_ssh_transport/src/ubuntu_release.dart';
 import 'package:test/test.dart';
 
 void main() {

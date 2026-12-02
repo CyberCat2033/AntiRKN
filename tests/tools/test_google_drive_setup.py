@@ -47,7 +47,7 @@ class SetupTests(unittest.TestCase):
             client = {**CLIENT, 'client_id': '123-desktop.apps.googleusercontent.com'}
             source.write_text(json.dumps({'installed': client}))
             _, target = setup.configure(source, '123-android.apps.googleusercontent.com')
-            self.assertEqual(json.loads(target.read_bytes())['antirkn']['androidClientId'],
+            self.assertEqual(json.loads(target.read_bytes())['tunhub']['androidClientId'],
                              '123-android.apps.googleusercontent.com')
             setup.configure(source)
             previous = target.read_bytes()

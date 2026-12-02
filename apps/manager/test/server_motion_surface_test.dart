@@ -1,8 +1,8 @@
 import 'dart:io';
 import 'dart:ui' as ui;
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/ssh/server_detail_view.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/ssh/server_detail_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -24,7 +24,7 @@ void main() {
         c.serverName.text = 'Нидерланды';
         await c.save();
       });
-      final screenshots = Platform.environment['ANTIRKN_UI_EVIDENCE'];
+      final screenshots = Platform.environment['TUNHUB_UI_EVIDENCE'];
       if (screenshots != null) {
         await tester.runAsync(() async {
           for (final font in [

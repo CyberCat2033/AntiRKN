@@ -1,4 +1,4 @@
-package org.antirkn.antirkn_manager
+package org.tunhub.manager
 
 import android.content.*
 import android.os.*
@@ -7,7 +7,7 @@ import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
 
 class MihomoValidationBridge(private val context: Context, messenger: BinaryMessenger) {
-    private val channel = MethodChannel(messenger, "org.antirkn/mihomo")
+    private val channel = MethodChannel(messenger, "org.tunhub/mihomo")
     private val handler = Handler(Looper.getMainLooper())
     private var active: Run? = null
     init {

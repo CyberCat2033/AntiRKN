@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:antirkn_ssh_transport/src/inventory_probes.dart';
-import 'package:antirkn_ssh_transport/src/server_inventory_reader.dart';
+import 'package:tunhub_ssh_transport/src/inventory_probes.dart';
+import 'package:tunhub_ssh_transport/src/server_inventory_reader.dart';
 
 Future<void> main(List<String> args) async {
   final versions = <String, String>{};

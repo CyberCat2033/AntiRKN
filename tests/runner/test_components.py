@@ -390,7 +390,7 @@ class CheckedInstallTests(unittest.TestCase):
         insert_job_row(self.store, self.request, status='running', checkpoint=5)
         work = self.store.directory / ('component-' + self.request['id'])
         work.mkdir()
-        (work / 'plan.json').write_text(json.dumps(dict(previous=self.previous, activeUnits=['antirkn-tt@x.service'],
+        (work / 'plan.json').write_text(json.dumps(dict(previous=self.previous, activeUnits=['tunhub-tt@x.service'],
                                                          fingerprint=self.request['fingerprint'])))
         (work / 'target.json').write_text(json.dumps(self.target))
         self.work = work

@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:antirkn_profile_compiler/antirkn_profile_compiler.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_profile_compiler/tunhub_profile_compiler.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:flutter/foundation.dart';
 
 /// The base config shipped with the app. The README links the same file.

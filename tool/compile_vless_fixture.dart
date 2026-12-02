@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_profile_compiler/antirkn_profile_compiler.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_profile_compiler/tunhub_profile_compiler.dart';
 
 // Private fixture input/output paths; never prints profiles or credentials.
 Future<void> main(List<String> args) async {

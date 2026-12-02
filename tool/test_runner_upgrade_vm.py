@@ -13,15 +13,15 @@ def main():
         if not value: raise AssertionError(name)
         results[name] = True
         print('PASS', name, flush=True)
-    version = os.environ.get('ANTIRKN_PREDECESSOR', 'v2')
+    version = os.environ.get('TUNHUB_PREDECESSOR', 'v2')
     commit = {'v1': '622eb55', 'v2': '87cd9d7', 'v3': 'd75ca5f'}[version]
     old = bundle_from_git(commit)
     old_rpc = Rpc(old['version'])
     new = bundle_strings()
-    material_before = remote('sha256sum /etc/antirkn-runner/panel.key', check=False).stdout
-    remote('systemctl stop antirkn-runner', check=False)
-    remote('systemctl disable antirkn-runner', check=False)
-    remote('rm -rf /usr/local/lib/antirkn-runner /var/lib/antirkn-runner /etc/systemd/system/antirkn-runner.service')
+    material_before = remote('sha256sum /etc/tunhub-runner/panel.key', check=False).stdout
+    remote('systemctl stop tunhub-runner', check=False)
+    remote('systemctl disable tunhub-runner', check=False)
+    remote('rm -rf /usr/local/lib/tunhub-runner /var/lib/tunhub-runner /etc/systemd/system/tunhub-runner.service')
     remote('systemctl daemon-reload')
     def inspect(sources):
         return json.loads(python(sources['runnerInspector'] + '\nprint(json.dumps(inspect_runner()))').stdout)
@@ -35,11 +35,11 @@ def main():
     time.sleep(2)
     preview = inspect(new)
     check(preview['upgradable'], 'known_predecessor_recognized')
-    original = remote('cat /etc/systemd/system/antirkn-runner.service').stdout
-    remote('cat > /etc/systemd/system/antirkn-runner.service', original + b'\n# fixture administrator edit\n')
+    original = remote('cat /etc/systemd/system/tunhub-runner.service').stdout
+    remote('cat > /etc/systemd/system/tunhub-runner.service', original + b'\n# fixture administrator edit\n')
     check(inspect(new)['state'] == 'conflict', 'unknown_unit_not_adopted')
     check(install(new, preview, check=False).returncode != 0, 'changed_unit_refuses_old_plan')
-    remote('cat > /etc/systemd/system/antirkn-runner.service', original)
+    remote('cat > /etc/systemd/system/tunhub-runner.service', original)
     preview = inspect(new)
     broken = new['runnerInstaller'].replace('os.replace(str(temp_unit), str(UNIT))', "raise OSError('fixture crash before unit commit')")
     check(install(new, preview, override=broken, check=False).returncode != 0, 'injected_bootstrap_interruption')
@@ -48,11 +48,11 @@ def main():
     check(json.loads(install(new, partial).stdout)['active'], 'partial_bootstrap_repaired_by_plan')
     job = rpc.status(req['id'])['jobs'][0]
     check(job['status'] == 'succeeded' and job['checkpoint'] == 1, 'previous_job_and_events_preserved')
-    pid = remote('systemctl show antirkn-runner -p MainPID --value').stdout
+    pid = remote('systemctl show tunhub-runner -p MainPID --value').stdout
     check(json.loads(install(new, inspect(new)).stdout)['active'], 'repeat_install_confirmed')
-    check(pid == remote('systemctl show antirkn-runner -p MainPID --value').stdout, 'repeat_does_not_restart_worker')
+    check(pid == remote('systemctl show tunhub-runner -p MainPID --value').stdout, 'repeat_does_not_restart_worker')
     if material_before:
-        check(material_before == remote('sha256sum /etc/antirkn-runner/panel.key').stdout, 'panel_root_material_preserved')
+        check(material_before == remote('sha256sum /etc/tunhub-runner/panel.key').stdout, 'panel_root_material_preserved')
     (ROOT / ('docs/evidence/components-runner-upgrade-' + version + '.json')).write_text(json.dumps({'from':version,'to':rpc.version,'release':json.loads(new['runnerBundle'])['release'],'results':results},indent=2)+'\n')
 
 

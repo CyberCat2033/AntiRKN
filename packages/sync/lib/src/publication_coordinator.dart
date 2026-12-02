@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:cryptography/cryptography.dart';
 
 part 'publication_binding.dart';
@@ -133,7 +133,7 @@ final class PublicationCoordinator {
         written.etag != expected.etag &&
         written.binary &&
         !written.trashed &&
-        written.properties['antirknHash'] == await _hash(data)) {
+        written.properties['tunhubHash'] == await _hash(data)) {
       _cachedRegistry = (written, next);
       return;
     }
@@ -146,7 +146,7 @@ final class PublicationCoordinator {
   /// place that decides when a failed publication is due again: an explicit
   /// retry passes [retryNow], the background queue does not.
   ///
-  /// A newer remote profile is told by its sync version (`antirknBase`), not
+  /// A newer remote profile is told by its sync version (`tunhubBase`), not
   /// by its journal head: heads are per device and start anew after a pull
   /// or restore, so they say nothing across devices.
   Future<Map<String, dynamic>?> publish(
@@ -330,10 +330,10 @@ final class PublicationCoordinator {
           }
           file ??= await remote.getFile(fileId);
           final f = file;
-          if (f.properties['antirknWorkspace'] != draft.workspaceId ||
-              f.properties['antirknUser'] != (entry['owner'] ?? draft.userId) ||
+          if (f.properties['tunhubWorkspace'] != draft.workspaceId ||
+              f.properties['tunhubUser'] != (entry['owner'] ?? draft.userId) ||
               !f.editable ||
-              f.properties['antirknDeleted'] != null ||
+              f.properties['tunhubDeleted'] != null ||
               !f.binary ||
               f.trashed) {
             throw const PublicationFailure(PublicationIssue.invalid);
@@ -342,10 +342,10 @@ final class PublicationCoordinator {
               ? remote.checkPrivate(fileId)
               : null;
           privacy?.then<void>((_) {}, onError: (Object _) {});
-          final remoteHash = f.properties['antirknHash'];
+          final remoteHash = f.properties['tunhubHash'];
           final String hash;
           try {
-            final head = f.properties['antirknHead'];
+            final head = f.properties['tunhubHead'];
             final checksum = f.checksum;
             final skipCreatedLink =
                 createdNow &&
@@ -393,9 +393,9 @@ final class PublicationCoordinator {
             if (!forceUpload &&
                 baseline != null &&
                 baseline.behind(
-                  current.properties['antirknBase'],
+                  current.properties['tunhubBase'],
                   ownWrite:
-                      current.properties['antirknExecutor'] == draft.deviceId,
+                      current.properties['tunhubExecutor'] == draft.deviceId,
                 )) {
               superseded = true;
               throw const PublicationFailure(PublicationIssue.conflict);
@@ -405,10 +405,10 @@ final class PublicationCoordinator {
               current,
               draft.bytes,
               properties: {
-                'antirknHead': draft.headId,
-                'antirknExecutor': draft.deviceId,
-                'antirknHash': draft.hash,
-                'antirknBase': baseline?.tag ?? 'none',
+                'tunhubHead': draft.headId,
+                'tunhubExecutor': draft.deviceId,
+                'tunhubHash': draft.hash,
+                'tunhubBase': baseline?.tag ?? 'none',
               },
             );
             written = true;
@@ -456,7 +456,7 @@ final class PublicationCoordinator {
         permissionId = null;
       }
       await guard();
-      final executor = file!.properties['antirknExecutor'] ?? draft.deviceId;
+      final executor = file!.properties['tunhubExecutor'] ?? draft.deviceId;
       final result = <String, dynamic>{
         'version': entry['binding'] == null ? 1 : 2,
         'binding': ?entry['binding'],
@@ -561,7 +561,7 @@ final class PublicationCoordinator {
       }
     } else {
       final folder = await remote.getFile(settings.folderId);
-      final pointer = folder.properties['antirknRegistry.$workspaceId'];
+      final pointer = folder.properties['tunhubRegistry.$workspaceId'];
       if (pointer == null || !pointer.startsWith('ready:')) return null;
       final (_, registry) = await _fetchRegistry(
         pointer.substring('ready:'.length),
@@ -575,10 +575,10 @@ final class PublicationCoordinator {
     final file = await remote.getFile(fileId);
     if (file.trashed ||
         !file.binary ||
-        file.properties['antirknDeleted'] != null ||
+        file.properties['tunhubDeleted'] != null ||
         binding == null &&
-            (file.properties['antirknWorkspace'] != workspaceId ||
-                file.properties['antirknUser'] != (owner ?? userId))) {
+            (file.properties['tunhubWorkspace'] != workspaceId ||
+                file.properties['tunhubUser'] != (owner ?? userId))) {
       return null;
     }
     return file;
@@ -602,7 +602,7 @@ final class PublicationCoordinator {
     Future<void> Function() guard,
   ) async {
     if (_cachedRegistryId != null) return _cachedRegistryId!;
-    final key = 'antirknRegistry.${draft.workspaceId}';
+    final key = 'tunhubRegistry.${draft.workspaceId}';
     for (var attempt = 0; attempt < 6; attempt++) {
       final folder = await remote.getFile(settings.folderId);
       if (!folder.folder ||
@@ -859,7 +859,7 @@ final class PublicationCoordinator {
     if (before.etag != after.etag) {
       throw const PublicationFailure(PublicationIssue.conflict);
     }
-    if (await _hash(bytes) != after.properties['antirknHash']) {
+    if (await _hash(bytes) != after.properties['tunhubHash']) {
       throw const PublicationFailure(PublicationIssue.readback);
     }
     return (after, bytes);

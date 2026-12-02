@@ -1,10 +1,10 @@
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/language_controller.dart';
-import 'package:antirkn_manager/main.dart';
-import 'package:antirkn_manager/ssh/ssh_controller.dart';
-import 'package:antirkn_manager/ssh/ssh_panel.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/language_controller.dart';
+import 'package:tunhub/main.dart';
+import 'package:tunhub/ssh/ssh_controller.dart';
+import 'package:tunhub/ssh/ssh_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -212,7 +212,7 @@ void main() {
       await languages.load();
       Future<void> launch() async {
         await tester.pumpWidget(
-          AntiRknApp(
+          TunHubApp(
             source: '',
             languages: languages,
             ssh: SshDependencies(

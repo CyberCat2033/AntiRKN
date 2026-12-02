@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_integrations/antirkn_integrations.dart';
-import 'package:antirkn_storage/antirkn_storage.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_integrations/tunhub_integrations.dart';
+import 'package:tunhub_storage/tunhub_storage.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -232,7 +232,7 @@ void main() {
     },
   );
   test('publication method channel explicitly requests extra scope', () async {
-    const channel = MethodChannel('org.antirkn/google_authorization');
+    const channel = MethodChannel('org.tunhub/google_authorization');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
@@ -282,7 +282,7 @@ void main() {
   test(
     'method channel requests authorization and maps errors without exposing provider text',
     () async {
-      const channel = MethodChannel('org.antirkn/google_authorization');
+      const channel = MethodChannel('org.tunhub/google_authorization');
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));

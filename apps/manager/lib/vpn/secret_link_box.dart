@@ -1,6 +1,6 @@
 import 'dart:ui' as ui;
 
-import 'package:antirkn_design_system/antirkn_design_system.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';

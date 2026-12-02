@@ -2,16 +2,16 @@ import 'dart:convert';
 import 'dart:ffi' show Abi;
 import 'dart:io' show Platform;
 
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_domain/antirkn_domain.dart'
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub_domain/tunhub_domain.dart'
     show AppUpdateKind, InstalledApp;
-import 'package:antirkn_mihomo_runtime/antirkn_mihomo_runtime.dart'
+import 'package:tunhub_mihomo_runtime/tunhub_mihomo_runtime.dart'
     as mihomo
     show mihomoVersion;
-import 'package:antirkn_ssh_transport/antirkn_ssh_transport.dart'
+import 'package:tunhub_ssh_transport/tunhub_ssh_transport.dart'
     as runner
     show runnerRelease, runnerVersion;
-import 'package:antirkn_storage/antirkn_storage.dart' show openExternalUrl;
+import 'package:tunhub_storage/tunhub_storage.dart' show openExternalUrl;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -24,7 +24,7 @@ import 'update/app_update_platform.dart' show readInstalledApp;
 
 const appLicenseAsset = 'assets/legal/LICENSE';
 final appDisclaimer = Uri.parse(
-  'https://github.com/CyberCat2033/AntiRKN/blob/master/DISCLAIMER.md',
+  'https://github.com/CyberCat2033/TunHub/blob/master/DISCLAIMER.md',
 );
 
 const goLicensesAsset = 'assets/legal/go_licenses.json';
@@ -35,7 +35,7 @@ const goLicensesAsset = 'assets/legal/go_licenses.json';
 void registerAppLicenses() {
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(const [
-      'AntiRKN',
+      'TunHub',
     ], await rootBundle.loadString(appLicenseAsset));
     final go =
         jsonDecode(await rootBundle.loadString(goLicensesAsset))
@@ -82,13 +82,13 @@ class AppBuildInfo {
     operatingSystemVersion: Platform.operatingSystemVersion,
     // `linux_x64`, `android_arm64`, `windows_arm64`…
     architecture: Abi.current().toString().split('_').skip(1).join('_'),
-    commit: buildCommit(const String.fromEnvironment('ANTIRKN_COMMIT')),
+    commit: buildCommit(const String.fromEnvironment('TUNHUB_COMMIT')),
     // The flutter tool defines these in every build.
     flutterVersion: FlutterVersion.version,
     dartVersion: FlutterVersion.dartVersion,
   );
 
-  /// The Git commit CI passes as `--dart-define=ANTIRKN_COMMIT=…`, shortened;
+  /// The Git commit CI passes as `--dart-define=TUNHUB_COMMIT=…`, shortened;
   /// null for a local build without it or a value that is not a hash.
   @visibleForTesting
   static String? buildCommit(String value) =>
@@ -130,7 +130,7 @@ class AppBuildInfo {
   /// leaves out: commit, channel, OS version, runner release hash and the
   /// Flutter and Dart the app was built with.
   String report(AppLocalizations l) => [
-    'AntiRKN ${appVersion(l)}',
+    'TunHub ${appVersion(l)}',
     if (commit case final commit?) '${l.aboutCommit}: $commit',
     if (installed?.channel case final channel?) '${l.aboutChannel}: $channel',
     '${l.aboutPlatform}: ${platform(l)}',
@@ -184,7 +184,7 @@ class AboutSettings extends StatelessWidget {
                   context,
                   motion: motion,
                   builder: (_) => LicensesPage(
-                    applicationName: 'AntiRKN',
+                    applicationName: 'TunHub',
                     applicationVersion: version,
                     applicationLegalese: l.aboutLegalese,
                     motion: motion,

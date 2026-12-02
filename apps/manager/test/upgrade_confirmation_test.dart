@@ -1,4 +1,4 @@
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'runner_support.dart';
 
@@ -24,7 +24,7 @@ RunnerJob _upgrade(String id, String status, List<String> codes) => runnerJob(
 PanelAccess _access() => PanelAccess.fromJson({
   'id': 'a' * 32,
   'port': 2053,
-  'username': 'antirkn',
+  'username': 'tunhub',
   'password': 'A' * 43,
   'panelVersion': '3.7.0',
   'xrayVersion': '26.7.28',

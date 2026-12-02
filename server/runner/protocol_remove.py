@@ -149,20 +149,20 @@ def quarantine(path, backup):
     quarantine(path, backup)
 
 
-CERTIFICATE_UNITS = ('antirkn-tt-certificates.timer', 'antirkn-tt-certificates.service')
+CERTIFICATE_UNITS = ('tunhub-tt-certificates.timer', 'tunhub-tt-certificates.service')
 
 
 def unit_matches(protocol, name):
     patterns = {
-        'vless': r'(?:x-ui|3x-ui|xray|antirkn-x-ui-bootstrap)\.service',
-        'amneziawg': r'(?:antirkn-awg|awg-quick)@[^/]*\.service',
-        'trusttunnel': r'(?:antirkn-trusttunnel|antirkn-tt@[^/]*|trusttunnel[^/]*)\.service',
+        'vless': r'(?:x-ui|3x-ui|xray|tunhub-x-ui-bootstrap)\.service',
+        'amneziawg': r'(?:tunhub-awg|awg-quick)@[^/]*\.service',
+        'trusttunnel': r'(?:tunhub-trusttunnel|tunhub-tt@[^/]*|trusttunnel[^/]*)\.service',
     }
     return re.fullmatch(patterns[protocol], name) is not None
 
 
 def unit_fragment(unit):
-    # systemctl show rejects uninstantiated templates (e.g. antirkn-awg@).
+    # systemctl show rejects uninstantiated templates (e.g. tunhub-awg@).
     # Read their fixed unit-file locations in systemd's precedence order.
     if '@.service' in unit:
         for base in ('/etc/systemd/system', '/run/systemd/system', '/usr/local/lib/systemd/system', '/usr/lib/systemd/system'):
@@ -180,13 +180,13 @@ def discover(protocol):
     fixed = {
         'vless': ['/usr/local/x-ui', '/etc/x-ui', '/usr/bin/x-ui',
                   '/usr/local/bin/x-ui', '/usr/local/bin/xray', '/usr/local/etc/xray',
-                  '/etc/xray', '/etc/antirkn-runner/panel.key'],
-        'amneziawg': ['/usr/local/lib/antirkn-components/amneziawg',
-                     '/etc/antirkn-components/amneziawg', '/etc/amneziawg',
+                  '/etc/xray', '/etc/tunhub-runner/panel.key'],
+        'amneziawg': ['/usr/local/lib/tunhub-components/amneziawg',
+                     '/etc/tunhub-components/amneziawg', '/etc/amneziawg',
                      '/etc/amnezia/amneziawg', '/opt/amnezia/awg',
                      '/usr/local/bin/amneziawg-go', '/usr/local/bin/awg', '/usr/local/bin/awg-quick'],
-        'trusttunnel': ['/usr/local/lib/antirkn-components/trusttunnel',
-                       '/etc/antirkn-components/trusttunnel', '/opt/trusttunnel', '/etc/trusttunnel',
+        'trusttunnel': ['/usr/local/lib/tunhub-components/trusttunnel',
+                       '/etc/tunhub-components/trusttunnel', '/opt/trusttunnel', '/etc/trusttunnel',
                        '/usr/local/bin/trusttunnel_endpoint', '/usr/local/bin/setup_wizard'],
     }[protocol]
     paths = {Path(p) for p in fixed if exists(Path(p))}

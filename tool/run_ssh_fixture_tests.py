@@ -10,7 +10,7 @@ import time
 
 root = Path(__file__).resolve().parent.parent
 fixture = Path(sys.argv[1]).resolve()
-with tempfile.TemporaryDirectory(prefix='antirkn-agent-test-') as directory:
+with tempfile.TemporaryDirectory(prefix='tunhub-agent-test-') as directory:
     socket = Path(directory) / 'agent.sock'
     environment = dict(os.environ, SSH_AUTH_SOCK=str(socket))
     agent = subprocess.Popen(['ssh-agent', '-D', '-a', str(socket)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

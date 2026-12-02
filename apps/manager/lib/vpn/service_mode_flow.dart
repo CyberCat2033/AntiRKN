@@ -233,7 +233,7 @@ extension ServiceModeFlow on VpnController {
     }).substring(0, 32);
     return VpnUser(
       id: id,
-      login: 'antirkn-test-${id.substring(0, 8)}',
+      login: 'tunhub-test-${id.substring(0, 8)}',
       name: 'Test',
     );
   }

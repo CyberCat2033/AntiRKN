@@ -3,18 +3,18 @@
 import 'dart:convert';
 
 const appUpdateSchemaVersion = 1;
-const appUpdateFormat = 'antirkn-app-update';
-const appUpdateSignaturePrefix = 'antirkn-app-update-v1';
-const appUpdateAppId = 'org.antirkn.manager';
+const appUpdateFormat = 'tunhub-app-update';
+const appUpdateSignaturePrefix = 'tunhub-app-update-v1';
+const appUpdateAppId = 'org.tunhub.manager';
 const appUpdateChannels = {'stable', 'beta'};
 const appUpdateManifestMaxBytes = 262144;
 const appUpdateMaxSignatures = 4;
 final appUpdateKeyId = RegExp(r'^[a-z0-9]{1,16}$');
 const appUpdateManifestUrl =
-    r'https://github.com/CyberCat2033/AntiRKN/releases/latest/download/app-update-{channel}.json';
+    r'https://github.com/CyberCat2033/TunHub/releases/latest/download/app-update-{channel}.json';
 const appUpdateArtifactUrlPrefix =
-    'https://github.com/CyberCat2033/AntiRKN/releases/download/';
-const appUpdateRepositoryPath = '/CyberCat2033/AntiRKN/releases/';
+    'https://github.com/CyberCat2033/TunHub/releases/download/';
+const appUpdateRepositoryPath = '/CyberCat2033/TunHub/releases/';
 const appUpdateRedirectHosts = {
   'objects.githubusercontent.com',
   'release-assets.githubusercontent.com',
@@ -262,7 +262,7 @@ final class AppUpdatePayload {
       schemaVersion: _appUpdateInt(map['schemaVersion'], 1, 1),
       appId: _appUpdateString(
         map['appId'],
-        values: const {'org.antirkn.manager'},
+        values: const {'org.tunhub.manager'},
         maxLength: 256,
       ),
       channel: _appUpdateString(
@@ -333,10 +333,10 @@ final _appUpdateChangelogEntryMarkdown = RegExp(
   r'^[^\u0000-\u0008\u000b-\u001f\u007f]+$',
 );
 final _appUpdateArtifactFileName = RegExp(
-  r'^AntiRKN-v[0-9.]{5,14}-[A-Za-z0-9_-]+(\.[A-Za-z0-9]+){1,2}$',
+  r'^TunHub-v[0-9.]{5,14}-[A-Za-z0-9_-]+(\.[A-Za-z0-9]+){1,2}$',
 );
 final _appUpdateArtifactUrl = RegExp(
-  r'^https://github\.com/CyberCat2033/AntiRKN/releases/download/v[0-9.]{5,14}/AntiRKN-v[0-9.]{5,14}-[A-Za-z0-9_-]+(\.[A-Za-z0-9]+){1,2}$',
+  r'^https://github\.com/CyberCat2033/TunHub/releases/download/v[0-9.]{5,14}/TunHub-v[0-9.]{5,14}-[A-Za-z0-9_-]+(\.[A-Za-z0-9]+){1,2}$',
 );
 final _appUpdateArtifactSha256 = RegExp(r'^[0-9a-f]{64}$');
 final _appUpdateArtifactCertSha256 = RegExp(r'^[0-9a-f]{64}$');
@@ -349,7 +349,7 @@ final _appUpdatePayloadReleasedAt = RegExp(
   r'^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?Z$',
 );
 final _appUpdatePayloadNotesUrl = RegExp(
-  r'^https://github\.com/CyberCat2033/AntiRKN/[A-Za-z0-9._~/%-]{1,240}$',
+  r'^https://github\.com/CyberCat2033/TunHub/[A-Za-z0-9._~/%-]{1,240}$',
 );
 
 const _invalid = 'update_manifest_invalid';

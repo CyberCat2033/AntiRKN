@@ -2,21 +2,21 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_storage/antirkn_storage.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_storage/tunhub_storage.dart';
 import 'package:flutter/material.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(
     const MaterialApp(
-      home: Scaffold(body: Center(child: Text('AntiRKN · Storage check'))),
+      home: Scaffold(body: Center(child: Text('TunHub · Storage check'))),
     ),
   );
   final results = <String, String>{};
   for (final mode in VaultMode.values) {
     final directory = await Directory.systemTemp.createTemp(
-      'antirkn-platform-vault-',
+      'tunhub-platform-vault-',
     );
     final file = File('${directory.path}/vault.json');
     const keys = PlatformVaultKeyStore();

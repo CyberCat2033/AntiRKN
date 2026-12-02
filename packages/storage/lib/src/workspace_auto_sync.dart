@@ -418,7 +418,7 @@ final class _SnapshotAutoSync implements AutoSyncSession {
       final box = await AesGcm.with256bits().encrypt(
         plain,
         secretKey: key,
-        aad: utf8.encode('antirkn:single-snapshot:1:$scope'),
+        aad: utf8.encode('tunhub:single-snapshot:1:$scope'),
       );
       final parts = [_magic, box.nonce, box.cipherText, box.mac.bytes];
       final sealed = Uint8List(
@@ -456,7 +456,7 @@ final class _SnapshotAutoSync implements AutoSyncSession {
           copy: false,
         ),
         secretKey: key,
-        aad: utf8.encode('antirkn:single-snapshot:1:$scope'),
+        aad: utf8.encode('tunhub:single-snapshot:1:$scope'),
       );
       try {
         return utf8.decode(plain);

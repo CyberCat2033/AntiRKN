@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_integrations/antirkn_integrations.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_integrations/tunhub_integrations.dart';
 
 final class _Tokens implements SyncAccessTokenProvider {
   _Tokens(this.accountKey, this.token);
@@ -43,8 +43,8 @@ Future<void> main() async {
     final store = GoogleDriveSyncStore(
       tokens: tokens,
       http: http,
-      snapshotName: 'antirkn-probe-snapshot-$tag',
-      keyName: 'antirkn-probe-key-$tag',
+      snapshotName: 'tunhub-probe-snapshot-$tag',
+      keyName: 'tunhub-probe-key-$tag',
     );
     Uint8List bytes(int length) =>
         Uint8List.fromList(List.generate(length, (_) => random.nextInt(256)));

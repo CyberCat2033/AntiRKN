@@ -1,6 +1,6 @@
-# Руководство по сборке и настройке AntiRKN для Linux
+# Руководство по сборке и настройке TunHub для Linux
 
-Данная инструкция содержит исчерпывающее руководство по сборке приложения **AntiRKN** из исходного кода под Linux, установке всех необходимых зависимостей, а также по созданию и настройке ключей Google Cloud для облачной синхронизации.
+Данная инструкция содержит исчерпывающее руководство по сборке приложения **TunHub** из исходного кода под Linux, установке всех необходимых зависимостей, а также по созданию и настройке ключей Google Cloud для облачной синхронизации.
 
 ---
 
@@ -18,7 +18,7 @@
    - [Запуск приложения](#33-запуск-приложения)
 4. [Работа без ключей Google (Автономный режим)](#4-работа-без-ключей-google-автономный-режим)
 5. [Настройка интеграции с Google Cloud](#5-настройка-интеграции-с-google-cloud)
-   - [Зачем нужен Google Drive в AntiRKN?](#51-зачем-нужен-google-drive-в-antirkn)
+   - [Зачем нужен Google Drive в TunHub?](#51-зачем-нужен-google-drive-в-tunhub)
    - [Шаг 1: Создание проекта в Google Cloud Console](#шаг-1-создание-проекта-в-google-cloud-console)
    - [Шаг 2: Включение Google Drive API и Google Picker API](#шаг-2-включение-google-drive-api-и-google-picker-api)
    - [Шаг 3: Настройка экрана согласия (OAuth Consent Screen)](#шаг-3-настройка-экрана-согласия-oauth-consent-screen)
@@ -31,15 +31,15 @@
 
 ## 1. Введение и архитектурные особенности
 
-**AntiRKN** — это графическое приложение (Material Design 3) для полного управления собственной VPN-инфраструктурой. Приложение построено на базе:
+**TunHub** — это графическое приложение (Material Design 3) для полного управления собственной VPN-инфраструктурой. Приложение построено на базе:
 - **Flutter / Dart** (клиентский интерфейс и бизнес-логика);
 - **Go** (встроенное ядро [Mihomo / Clash.Meta](native/mihomo) для валидации и проб сетевых соединений);
 - **C++ / GTK 3** (нативный Linux Runner);
-- **Python 3** (серверный агент `antirkn-runner` и сборочные утилиты);
+- **Python 3** (серверный агент `tunhub-runner` и сборочные утилиты);
 - **SQLite + AES-GCM** (локальное зашифрованное хранилище конфигураций и серверов).
 
 > [!IMPORTANT]
-> **AntiRKN компилирует нативное ядро Mihomo на Go прямо в процессе сборки Linux-клиента через CMake.**
+> **TunHub компилирует нативное ядро Mihomo на Go прямо в процессе сборки Linux-клиента через CMake.**
 > Поэтому для успешной сборки на компьютере обязательно должны быть установлены не только Flutter и C++ компилятор, но также **Go (Golang >= 1.22)** и **Python 3**.
 
 ---
@@ -143,7 +143,7 @@ sudo pacman -S --needed \
 
 ### 2.3. Установка Go (Golang)
 
-Для сборки компонента `antirkn-mihomo` требуется **Go версии 1.22 или выше** (проект проверен на версиях 1.22 – 1.27).
+Для сборки компонента `tunhub-mihomo` требуется **Go версии 1.22 или выше** (проект проверен на версиях 1.22 – 1.27).
 
 Проверьте установленную версию:
 ```bash
@@ -171,13 +171,13 @@ python3 --version
 
 Склонируйте репозиторий проекта (если еще не склонирован):
 ```bash
-git clone https://github.com/CyberCat2033/AntiRKN.git
-cd AntiRKN
+git clone https://github.com/CyberCat2033/TunHub.git
+cd TunHub
 ```
 
 ### 3.1. Способ 1: Автоматизированный скрипт (рекомендуется)
 
-В репозитории подготовлен специальный скрипт [tool/build_linux.sh](file:///home/cybercat/AntiRKN/tool/build_linux.sh), который:
+В репозитории подготовлен специальный скрипт [tool/build_linux.sh](tool/build_linux.sh), который:
 1. Проверяет наличие всех системных зависимостей (`clang`, `cmake`, `gtk+-3.0`, `libsecret`, `go`, `flutter`, `python3`).
 2. Запускает проверку архитектурных слоев и целостности кода (`check_workspace.py`).
 3. Генерирует файлы локализации ARB (RU / EN).
@@ -200,9 +200,9 @@ bash tool/build_linux.sh
 
 **Результат работы скрипта:**
 - Исполняемый бандл: `apps/manager/build/linux/x64/release/bundle/`
-- Исполняемый файл: `apps/manager/build/linux/x64/release/bundle/antirkn_manager`
-- Готовый архив: `apps/manager/build/releases/antirkn-linux-x64-v<версия runner>-release.tar.gz` (копия последней сборки: `antirkn-linux-x64-latest.tar.gz`)
-- Чексумма: `apps/manager/build/releases/antirkn-linux-x64-v<версия runner>-release.tar.gz.sha256`
+- Исполняемый файл: `apps/manager/build/linux/x64/release/bundle/tunhub`
+- Готовый архив: `apps/manager/build/releases/tunhub-linux-x64-v<версия runner>-release.tar.gz` (копия последней сборки: `tunhub-linux-x64-latest.tar.gz`)
+- Чексумма: `apps/manager/build/releases/tunhub-linux-x64-v<версия runner>-release.tar.gz.sha256`
 
 ---
 
@@ -225,8 +225,8 @@ bash tool/build_linux.sh
    ```
 4. Убедитесь, что скомпилированное Go-ядро имеет права на запуск:
    ```bash
-   chmod +x build/linux/x64/release/bundle/lib/antirkn-mihomo
-   chmod +x build/linux/x64/release/bundle/antirkn_manager
+   chmod +x build/linux/x64/release/bundle/lib/tunhub-mihomo
+   chmod +x build/linux/x64/release/bundle/tunhub
    ```
 
 ---
@@ -236,7 +236,7 @@ bash tool/build_linux.sh
 Для запуска собранного приложения выполните:
 ```bash
 cd apps/manager/build/linux/x64/release/bundle
-./antirkn_manager
+./tunhub
 ```
 
 Также для запуска из исходного кода в режиме разработки можно использовать:
@@ -250,7 +250,7 @@ flutter run -d linux
 ## 4. Работа без ключей Google (Автономный режим)
 
 > [!NOTE]
-> **Приложение AntiRKN полностью работоспособно БЕЗ каких-либо учетных записей или ключей Google!**
+> **Приложение TunHub полностью работоспособно БЕЗ каких-либо учетных записей или ключей Google!**
 
 В автономном режиме вам доступны абсолютно все основные функции:
 - Подключение неограниченного числа Ubuntu VPS по SSH (по паролю, SSH-ключам Ed25519/RSA или через системный `ssh-agent`).
@@ -262,7 +262,7 @@ flutter run -d linux
 - Управление базой клиентов, генерация персональных профилей и ключей.
 - Экспорт готовых конфигураций для **Mihomo (Clash.Meta)** в один клик.
 - Генерация **QR-кодов** для быстрого добавления в мобильные клиенты.
-- Локальное шифрование базы SQLite и создание зашифрованных резервных копий (`.antirkn`).
+- Локальное шифрование базы SQLite и создание зашифрованных резервных копий (`.tunhub`).
 
 Настройка Google Cloud требуется **только в том случае**, если вы хотите использовать:
 1. Автоматическую E2EE синхронизацию базы данных между устройствами через Google Drive.
@@ -272,9 +272,9 @@ flutter run -d linux
 
 ## 5. Настройка интеграции с Google Cloud
 
-### 5.1. Зачем нужен Google Drive в AntiRKN?
+### 5.1. Зачем нужен Google Drive в TunHub?
 
-AntiRKN не использует сторонние бэкенды или чужие серверы синхронизации. Ваши данные принадлежат только вам:
+TunHub не использует сторонние бэкенды или чужие серверы синхронизации. Ваши данные принадлежат только вам:
 - `drive.appdata` — скрытая защищенная папка приложения на вашем личном Google Диске. Используется для хранения сквозного зашифрованного (E2EE) снимка вашей базы серверов и клиентов.
 - `drive.file` — используется для выгрузки текстовых конфигураций клиентов (`.yaml`), если вы хотите делиться ими через Google Drive с автоматическим обновлением.
 
@@ -285,17 +285,17 @@ AntiRKN не использует сторонние бэкенды или чу�
 1. Перейдите на страницу [Google Cloud Console: Создание проекта](https://console.cloud.google.com/projectcreate).
 2. Авторизуйтесь под своим личным Google-аккаунтом.
 3. Укажите параметры:
-   - **Project name (Название проекта):** `AntiRKN`
+   - **Project name (Название проекта):** `TunHub`
    - **Organization (Организация):** оставьте `No organization` (Без организации).
 4. Нажмите **Create (Создать)** и дождитесь завершения (несколько секунд).
-5. В верхнем селекторе проектов убедитесь, что выбран созданный проект **AntiRKN**. Запишите **Project ID** (например, `antirkn-412300`).
+5. В верхнем селекторе проектов убедитесь, что выбран созданный проект **TunHub**. Запишите **Project ID** (например, `tunhub-412300`).
 
 ---
 
 ### Шаг 2: Включение Google Drive API и Google Picker API
 
 1. Откройте [страницу Google Drive API в библиотеке API](https://console.cloud.google.com/apis/library/drive.googleapis.com).
-2. Убедитесь, что вверху выбран ваш проект `AntiRKN`, и нажмите **Enable (Включить)**.
+2. Убедитесь, что вверху выбран ваш проект `TunHub`, и нажмите **Enable (Включить)**.
 3. Откройте [страницу Google Picker API](https://console.cloud.google.com/apis/library/picker.googleapis.com).
 4. Нажмите **Enable (Включить)**.
 
@@ -306,7 +306,7 @@ AntiRKN не использует сторонние бэкенды или чу�
 1. В левом меню откройте **Google Auth Platform** (или **APIs & Services**) → **Branding** (или **OAuth consent screen**). Ссылка: [console.cloud.google.com/auth/branding](https://console.cloud.google.com/auth/branding).
 2. В поле **User Type (Тип пользователей)** выберите **External (Внешний)** и нажмите **Create (Создать)**.
 3. Заполните обязательные поля:
-   - **App name (Имя приложения):** `AntiRKN`
+   - **App name (Имя приложения):** `TunHub`
    - **User support email (Email поддержки):** выберите ваш Google email.
    - **Developer contact information:** введите ваш email.
 4. Нажмите **Save and Continue (Сохранить и продолжить)**.
@@ -317,7 +317,7 @@ AntiRKN не использует сторонние бэкенды или чу�
 6. На шаге **Test users (Тестовые пользователи)** нажмите **+ Add users** и введите ваш личный Google email (тот же, под которым вы будете входить в приложении). Нажмите **Save and Continue**.
 7. *Рекомендация по статусу публикации:*
    - В режиме **Testing** выданные OAuth refresh токены действуют **7 дней**, после чего потребуется повторный вход в приложении.
-   - Чтобы токены были бессрочными, на вкладке **Audience / OAuth consent screen** нажмите **Publish App (Опубликовать)** и переведите проект в статус **In Production**. Проходить верификацию Google не требуется: при входе в браузере появится предупреждение *"Google hasn't verified this app"*, достаточно нажать *"Advanced" (Дополнительно)* → *"Go to AntiRKN (unsafe)"*.
+   - Чтобы токены были бессрочными, на вкладке **Audience / OAuth consent screen** нажмите **Publish App (Опубликовать)** и переведите проект в статус **In Production**. Проходить верификацию Google не требуется: при входе в браузере появится предупреждение *"Google hasn't verified this app"*, достаточно нажать *"Advanced" (Дополнительно)* → *"Go to TunHub (unsafe)"*.
 
 ---
 
@@ -326,7 +326,7 @@ AntiRKN не использует сторонние бэкенды или чу�
 1. Перейдите в раздел **Clients** (или **Credentials → Create Credentials → OAuth client ID**). Ссылка: [console.cloud.google.com/auth/clients](https://console.cloud.google.com/auth/clients).
 2. Нажмите **+ Create Client**.
 3. В выпадающем списке **Application type (Тип приложения)** выберите **Desktop app (Классическое приложение)**.
-4. В поле **Name (Имя)** укажите: `AntiRKN Desktop`.
+4. В поле **Name (Имя)** укажите: `TunHub Desktop`.
 5. Нажмите **Create (Создать)**.
 6. В появившемся окне нажмите **Download JSON (Скачать JSON)**. На ваш компьютер сохранится файл с именем вида `client_secret_xxxxxxxxxxxx.json`.
 
@@ -337,36 +337,36 @@ AntiRKN не использует сторонние бэкенды или чу�
 Вам не нужно вшивать ключи в исходный код! Доступно два удобных способа:
 
 #### Вариант А: Выбор через графический интерфейс (Самый простой)
-1. Запустите приложение AntiRKN.
+1. Запустите приложение TunHub.
 2. Перейдите в **Настройки → Синхронизация → Google Drive**.
 3. Нажмите кнопку **«Войти в Google»**.
 4. Приложение обнаружит отсутствие файла конфигурации на диске и **автоматически откроет системный диалог выбора файла**.
 5. Выберите скачанный файл `client_secret_xxxxxxxx.json`.
-6. Откроется системный браузер. Выберите ваш Google аккаунт, разрешите доступ к Google Drive и вернитесь в AntiRKN.
-7. AntiRKN зашифрует конфигурацию и сохранит сессию в защищенном хранилище. Повторно выбирать файл при следующих запусках не потребуется!
+6. Откроется системный браузер. Выберите ваш Google аккаунт, разрешите доступ к Google Drive и вернитесь в TunHub.
+7. TunHub зашифрует конфигурацию и сохранит сессию в защищенном хранилище. Повторно выбирать файл при следующих запусках не потребуется!
 
 #### Вариант Б: Сохранение по стандартному системному пути
 Вы можете заранее положить скачанный файл в стандартный каталог конфигурации Linux:
 ```bash
-mkdir -p ~/.config/antirkn/google
-cp ~/Downloads/client_secret_*.json ~/.config/antirkn/google/desktop-client.json
-chmod 600 ~/.config/antirkn/google/desktop-client.json
+mkdir -p ~/.config/tunhub/google
+cp ~/Downloads/client_secret_*.json ~/.config/tunhub/google/desktop-client.json
+chmod 600 ~/.config/tunhub/google/desktop-client.json
 ```
-При запуске AntiRKN автоматически подхватит файл `~/.config/antirkn/google/desktop-client.json`.
+При запуске TunHub автоматически подхватит файл `~/.config/tunhub/google/desktop-client.json`.
 
 ---
 
 ### Шаг 6: Настройка Google Picker API (API Key)
 
 > [!NOTE]
-> Google Picker нужен **только в одном сценарии**: если вы хотите привязать уже существующий файл на Google Диске к клиенту в AntiRKN, не создавая новый URL. Если вам достаточно автоматического создания файлов приложением, этот шаг можно пропустить!
+> Google Picker нужен **только в одном сценарии**: если вы хотите привязать уже существующий файл на Google Диске к клиенту в TunHub, не создавая новый URL. Если вам достаточно автоматического создания файлов приложением, этот шаг можно пропустить!
 
 Если вам нужен Google Picker:
 1. В Google Cloud Console откройте **APIs & Services → Credentials → Create Credentials → API key**.
 2. Скопируйте созданный ключ (например, `AIzaSy...`).
 3. В настройках ключа выберите **API restrictions → Restrict key** и отметьте **Google Drive API** и **Google Picker API**.
 4. Перейдите в **IAM & Admin → Settings** и скопируйте числовой **Project number** (например, `172329282966`).
-5. В приложении AntiRKN откройте: **Настройки → Drive → Настройка Google Picker** и введите API Key и Project Number.
+5. В приложении TunHub откройте: **Настройки → Drive → Настройка Google Picker** и введите API Key и Project Number.
 
 ---
 

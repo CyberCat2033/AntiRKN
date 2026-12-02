@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 
 /// The distribution determines support; VERSION_ID is display metadata only.
 String ubuntuNameFromOsRelease(String source) {

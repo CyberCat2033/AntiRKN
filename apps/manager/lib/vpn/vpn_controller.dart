@@ -2,8 +2,8 @@ import 'connection_checks.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_profile_compiler/antirkn_profile_compiler.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_profile_compiler/tunhub_profile_compiler.dart';
 import 'package:flutter/foundation.dart';
 import '../sync/sync_diag.dart';
 

@@ -1,4 +1,4 @@
-package org.antirkn.antirkn_manager
+package org.tunhub.manager
 
 import android.app.Activity
 import android.app.NotificationManager
@@ -11,7 +11,7 @@ import io.flutter.plugin.common.MethodChannel
 /** Uses the same semantic feedback as the eBookSender catalogue. */
 class SelectionHaptics(activity: Activity, messenger: BinaryMessenger) {
     init {
-        MethodChannel(messenger, "org.antirkn/haptics").setMethodCallHandler { call, result ->
+        MethodChannel(messenger, "org.tunhub/haptics").setMethodCallHandler { call, result ->
             val kind = when (call.method) {
                 "press" -> HapticFeedbackConstants.VIRTUAL_KEY
                 "dragStart" -> HapticFeedbackConstants.LONG_PRESS

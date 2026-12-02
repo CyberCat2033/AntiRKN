@@ -20,7 +20,7 @@ from panel import safe_file
 from sysutil import (  # noqa: F401 -- re-exported for older importers
     create_key, fsync_directory, key_valid, open_lock, port_available, replace_preserving, run as sysutil_run)
 
-ROOT = Path('/etc/antirkn-components/amneziawg')
+ROOT = Path('/etc/tunhub-components/amneziawg')
 
 
 def run(args, check=True):
@@ -35,14 +35,14 @@ def rules(data, name):
         if network.version != family:
             raise ValueError('awg_invalid')
         binary = '/usr/sbin/iptables' if family == 4 else '/usr/sbin/ip6tables'
-        comment = ['-m', 'comment', '--comment', 'antirkn-' + name]
+        comment = ['-m', 'comment', '--comment', 'tunhub-' + name]
         yield binary, 'filter', 'FORWARD', ['-i', name, '-s', pool, *comment, '-j', 'ACCEPT']
         yield binary, 'filter', 'FORWARD', ['-o', name, '-d', pool, '-m', 'conntrack', '--ctstate', 'RELATED,ESTABLISHED', *comment, '-j', 'ACCEPT']
         yield binary, 'nat', 'POSTROUTING', ['-s', pool, '!', '-o', name, *comment, '-j', 'MASQUERADE']
     # AWG has a wildcard UDP socket; endpoint selection does not imply bind-IP.
     for binary in ('/usr/sbin/iptables', '/usr/sbin/ip6tables'):
         if Path(binary).exists():
-            yield binary, 'filter', 'INPUT', ['-p', 'udp', '--dport', str(data['port']), '-m', 'comment', '--comment', 'antirkn-' + name, '-j', 'ACCEPT']
+            yield binary, 'filter', 'INPUT', ['-p', 'udp', '--dport', str(data['port']), '-m', 'comment', '--comment', 'tunhub-' + name, '-j', 'ACCEPT']
 
 
 def configure(action, name):

@@ -34,11 +34,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 
 def enter_private_network():
-    if os.environ.get('ANTIRKN_VM_NETNS') == '1':
+    if os.environ.get('TUNHUB_VM_NETNS') == '1':
         return
     proxies = ('HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy')
     env = {k: v for k, v in os.environ.items() if k not in proxies}
-    env['ANTIRKN_VM_NETNS'] = '1'
+    env['TUNHUB_VM_NETNS'] = '1'
     os.execvpe('unshare', ['unshare', '-rn', 'sh', '-c', 'ip link set lo up && exec "$@"', 'sh',
                            sys.executable] + sys.argv, env)
 
@@ -211,7 +211,7 @@ class ExitNode:
 class Fixture:
     def __init__(self, bundle):
         self.version = bundle['version']
-        self.prefix = "import sys,json;sys.path.insert(0,'/usr/local/lib/antirkn-runner/%s');" % self.version
+        self.prefix = "import sys,json;sys.path.insert(0,'/usr/local/lib/tunhub-runner/%s');" % self.version
         self.rpc = lib.Rpc(self.version)
 
     def vm(self, source, data=None):
@@ -322,7 +322,7 @@ with socket.socket() as sock:
 config=dict(log=dict(loglevel='none'),inbounds=[dict(listen='127.0.0.1',port=port,protocol='socks',
  settings=dict(auth='noauth',udp=True,ip='127.0.0.1'))],outbounds=[out])
 result=dict(tcp=None,udp=None)
-with tempfile.TemporaryDirectory(prefix='relay-probe-',dir='/var/lib/antirkn-runner') as temp:
+with tempfile.TemporaryDirectory(prefix='relay-probe-',dir='/var/lib/tunhub-runner') as temp:
  path=Path(temp)/'c.json';path.write_text(json.dumps(config));path.chmod(0o600)
  process=subprocess.Popen([str(BINARY),'run','-config',str(path)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
  try:
@@ -367,9 +367,9 @@ def relay_objects(template, pairs):
     inbound's service client."""
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'server/runner'))
     import relay_inbound
-    outbounds = [x for x in template['outbounds'] if x.get('tag') == 'antirkn-relay-direct']
+    outbounds = [x for x in template['outbounds'] if x.get('tag') == 'tunhub-relay-direct']
     rules = template['routing']['rules']
-    ours = [x for x in rules if x.get('outboundTag') == 'antirkn-relay-direct']
+    ours = [x for x in rules if x.get('outboundTag') == 'tunhub-relay-direct']
     return outbounds, ours, [relay_inbound.rule(t, relay_inbound.key_for(PANEL_ID, i)) for t, i in pairs]
 
 
@@ -380,12 +380,12 @@ def same_rules(ours, wanted):
 
 def egress_index(template):
     rules = template['routing']['rules']
-    return next((i for i, x in enumerate(rules) if x.get('outboundTag') == 'antirkn-client-egress'), None)
+    return next((i for i, x in enumerate(rules) if x.get('outboundTag') == 'tunhub-client-egress'), None)
 
 
 def specs(relay_port=2443):
     common = dict(enabled=True, deleted=False, listen='0.0.0.0', endpoint='127.0.0.1', transport='raw',
-                  security='reality', sni='vless.test', target='10.0.2.2:29443', path='/antirkn/', host='',
+                  security='reality', sni='vless.test', target='10.0.2.2:29443', path='/tunhub/', host='',
                   mode='auto', certificate='', certificateKey='', region='')
     return [dict(common, id=RELAY_ID, name='Relay internal', port=relay_port, externalPort=relay_port, internal=True),
             dict(common, id=CLIENT_ID, name='Catalogue', port=2444, externalPort=2444)]
@@ -412,7 +412,7 @@ def vless_plan_code(fx, resources):
 def setup(fx, bundle):
     check(lib.install_runner(bundle)['active'], 'runner_installed')
     plan = json.loads(python(bundle['panel_inspector'], json.dumps(dict(port=2053)).encode()).stdout)['panelPlan']
-    panel_dir = '/var/lib/antirkn-runner/panel-' + PANEL_ID
+    panel_dir = '/var/lib/tunhub-runner/panel-' + PANEL_ID
     remote('mkdir -m 700 -p ' + panel_dir)
     upload(lib.fixture('panel'), panel_dir + '/release.tar.gz', mode='600')
     upload(lib.fixture('panel-core'), panel_dir + '/core.zip', mode='600')
@@ -439,7 +439,7 @@ def setup(fx, bundle):
 
 def scenario(fx, exit_node):
     T0 = fx.template()
-    marker = lambda rid: 'AntiRKN:%s:%s' % (WORKSPACE, rid)
+    marker = lambda rid: 'TunHub:%s:%s' % (WORKSPACE, rid)
     R, C, O = fx.row(marker(RELAY_ID)), fx.row(marker(CLIENT_ID)), fx.row(OBSERVED_REMARK)
     user_uuid = fx.vm("from vless import client_id;print(json.dumps(client_id(%r,%r,%r)))" % (WORKSPACE, CLIENT_ID, USER['id']))
     client_uri = fx.user_link(C['remark'], user_uuid, 2444)
@@ -463,11 +463,11 @@ def scenario(fx, exit_node):
     T2 = fx.template()
     check(T2 == fx.configure(T1, R['id'], add=R['tag']), 'template_readback_equals_expected')
     outbounds, ours, wanted = relay_objects(T2, [(R['tag'], R['id'])])
-    check(outbounds == [dict(tag='antirkn-relay-direct', protocol='freedom', settings={})], 'relay_outbound_exact_once')
+    check(outbounds == [dict(tag='tunhub-relay-direct', protocol='freedom', settings={})], 'relay_outbound_exact_once')
     check(ours == wanted, 'relay_rule_exact')
     check(T2['routing']['rules'].index(wanted[0]) + 1 == egress_index(T2), 'relay_rule_right_before_egress_rule')
     running = fx.running_config()
-    check(any(x.get('tag') == 'antirkn-relay-direct' and x.get('protocol') == 'freedom' for x in running['outbounds'])
+    check(any(x.get('tag') == 'tunhub-relay-direct' and x.get('protocol') == 'freedom' for x in running['outbounds'])
           and wanted[0] in running['routing']['rules'], 'running_xray_config_has_relay')
     pid, tested, state = fx.xray()
     check(tested, 'xray_test_passes')
@@ -515,7 +515,7 @@ def scenario(fx, exit_node):
     status, _ = fx.egress(None)
     check(status == 'succeeded', 'egress_disabled_with_relay')
     T4 = fx.template()
-    check(not any(x.get('tag', '').startswith('antirkn-client-egress') for x in T4['outbounds'] + T4.get('inbounds', [])),
+    check(not any(x.get('tag', '').startswith('tunhub-client-egress') for x in T4['outbounds'] + T4.get('inbounds', [])),
           'egress_objects_removed')
     check(relay_objects(T4, [])[1] == relay_objects(T3, [(R['tag'], R['id']), (O['tag'], O['id'])])[2], 'relay_rules_survive_egress_disable')
     check(fx.rpc(dict(version=1, action='protocol_remove_plan', protocol='vless')).get('code') == 'relay_disable_first',
@@ -556,7 +556,7 @@ def scenario(fx, exit_node):
     fx.api("from client_egress import read_template,write_template\nfrom panel_api import restart_xray\n"
            "p=json.load(sys.stdin);t,u=read_template(api)\n"
            "for x in t['routing']['rules']:\n"
-           " if x.get('outboundTag')=='antirkn-relay-direct' and x.get('inboundTag')==[p['new']]:x['inboundTag']=[p['old']]\n"
+           " if x.get('outboundTag')=='tunhub-relay-direct' and x.get('inboundTag')==[p['new']]:x['inboundTag']=[p['old']]\n"
            "write_template(api,t,u);restart_xray(api);print('null')", dict(new=R3['tag'], old=R2['tag']))
     stale = {e['inboundId']: e['stale'] for e in fx.relay_state()['relay']['inbounds']}
     check(stale == {R['id']: True, O['id']: False}, 'relay_state_reports_stale')
@@ -592,7 +592,7 @@ def scenario(fx, exit_node):
     check(fx.relay_state()['relay']['inbounds'] == [], 'relay_state_empty')
     check(fx.link(R['id'], 2448)[0] == 'relay_missing', 'relay_link_refused_after_disable')
     check(not [e for e in fx.row(R['remark'])['emails'] if e.startswith('ar_relay_')], 'internal_service_client_revoked')
-    check(remote('ls /var/lib/antirkn-runner/egress-access/ 2>/dev/null | wc -l').stdout.strip() == b'0', 'service_records_removed')
+    check(remote('ls /var/lib/tunhub-runner/egress-access/ 2>/dev/null | wc -l').stdout.strip() == b'0', 'service_records_removed')
     exit_is(fx, uri_r2, None, 'revoked_relay_link_fails')
     exit_is(fx, client_uri, VIA_EXIT, 'egress_still_works_after_relay_disable')
     check(fx.rpc(dict(version=1, action='egress_check', id=PANEL_ID)).get('code') == 'ok', 'egress_check_ok')

@@ -1,11 +1,11 @@
 import 'dart:io';
 import 'dart:ui' as ui;
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/language_controller.dart';
-import 'package:antirkn_manager/main.dart';
-import 'package:antirkn_profile_compiler/antirkn_profile_compiler.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/language_controller.dart';
+import 'package:tunhub/main.dart';
+import 'package:tunhub_profile_compiler/tunhub_profile_compiler.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -40,7 +40,7 @@ void main() {
           addTearDown(languages.dispose);
           final account = google.AccountService();
           await account.signIn();
-          final screenshots = Platform.environment['ANTIRKN_UI_EVIDENCE'];
+          final screenshots = Platform.environment['TUNHUB_UI_EVIDENCE'];
           if (screenshots != null) {
             await tester.runAsync(() async {
               for (final font in [
@@ -64,7 +64,7 @@ void main() {
           await tester.pumpWidget(
             RepaintBoundary(
               key: boundary,
-              child: AntiRknApp(
+              child: TunHubApp(
                 source: 'proxies: []',
                 previewTemplate: (source, nodes) async =>
                     const ProfileCompiler().preview(

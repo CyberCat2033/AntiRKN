@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/l10n/app_localizations_en.dart';
-import 'package:antirkn_manager/runner/runner_controller.dart';
-import 'package:antirkn_manager/runner/runner_panel.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/l10n/app_localizations_en.dart';
+import 'package:tunhub/runner/runner_controller.dart';
+import 'package:tunhub/runner/runner_panel.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'runner_support.dart';
 
@@ -233,7 +233,7 @@ void main() {
       remote.recoveredAccess = {
         'id': 'e' * 32,
         'port': 2053,
-        'username': 'antirkn',
+        'username': 'tunhub',
         'password': 'A' * 43,
         'panelVersion': '3.7.0',
         'xrayVersion': '26.7.28',
@@ -276,7 +276,7 @@ void main() {
       remote.recoveredAccess = {
         'id': 'e' * 32,
         'port': 2053,
-        'username': 'antirkn',
+        'username': 'tunhub',
         'password': 'A' * 43,
         'panelVersion': '3.7.0',
         'xrayVersion': '26.7.28',
@@ -324,7 +324,7 @@ void main() {
       remote.recoveredAccess = {
         'id': 'e' * 32,
         'port': 2053,
-        'username': 'antirkn',
+        'username': 'tunhub',
         'password': 'A' * 43,
         'panelVersion': '3.7.0',
         'xrayVersion': '26.7.28',
@@ -433,7 +433,7 @@ void main() {
       remote.recoveredAccess = {
         'id': 'e' * 32,
         'port': 2053,
-        'username': 'antirkn',
+        'username': 'tunhub',
         'password': 'A' * 43,
         'panelVersion': '3.7.0',
         'xrayVersion': '26.7.28',

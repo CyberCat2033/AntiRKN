@@ -1,4 +1,4 @@
-# AntiRKN app icon
+# TunHub app icon
 
 Vector based on the SVG supplied by the owner on 2026-12-02: server stack, globe, open orbit ring and shield with a lock. Rectangles and circles are converted to paths (the generator reads only `<path>`), and the artwork is scaled by 0.75 around the canvas centre so it fits the adaptive-icon safe zone, then moved 1 unit left (`translate(12.5 13.5)`): the dark server plates barely show, so the bright parts would otherwise look shifted right. `AppBrandLoader` uses the same offset. `app_icon.svg` is the color master; `app_icon_monochrome.svg` has real transparent cutouts (server dots and bars, lock) for Android theme tinting. Neither contains embedded bitmaps or external links.
 

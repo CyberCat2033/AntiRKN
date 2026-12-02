@@ -7,7 +7,7 @@ from test_mihomo_vm import remote, rpc, ROOT
 
 
 def main():
-    assert remote('cat /etc/hostname').stdout.decode().strip() == 'antirkn-runner-fixture'
+    assert remote('cat /etc/hostname').stdout.decode().strip() == 'tunhub-runner-fixture'
     boot = remote('cat /proc/sys/kernel/random/boot_id').stdout
     req = dict(version=1, action='submit', kind='server_reboot',
                id=secrets.token_hex(16), count=2, interval=1)
@@ -21,7 +21,7 @@ def main():
     assert rpc(req)['jobs'][0]['status'] == 'succeeded'
     time.sleep(8)
     assert remote('cat /proc/sys/kernel/random/boot_id').stdout == new_boot
-    assert remote('systemctl is-active antirkn-runner x-ui').stdout.decode().split() == ['active', 'active']
+    assert remote('systemctl is-active tunhub-runner x-ui').stdout.decode().split() == ['active', 'active']
     evidence = dict(fixture='isolated Ubuntu VM', runner=rpc.version,
                     rebootConfirmed=True, replayBeforeAndAfterBoot=True,
                     noSecondReboot=True, runnerAndPanelActiveAfterBoot=True)

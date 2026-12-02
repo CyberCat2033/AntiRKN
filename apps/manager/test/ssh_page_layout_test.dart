@@ -1,11 +1,11 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/ssh/server_detail_view.dart';
-import 'package:antirkn_manager/ssh/ssh_controller.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/ssh/server_detail_view.dart';
+import 'package:tunhub/ssh/ssh_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -15,9 +15,9 @@ import 'ssh_support.dart' as ssh;
 
 /// The SSH access page of a new and of a connected server: compact state,
 /// technical values on demand, the reconnect warning only when it applies.
-/// With ANTIRKN_UI_EVIDENCE set to a folder, the pages are also saved as PNG.
+/// With TUNHUB_UI_EVIDENCE set to a folder, the pages are also saved as PNG.
 void main() {
-  final evidence = Platform.environment['ANTIRKN_UI_EVIDENCE'];
+  final evidence = Platform.environment['TUNHUB_UI_EVIDENCE'];
 
   Future<void> loadFonts(WidgetTester tester) async {
     if (evidence == null) return;

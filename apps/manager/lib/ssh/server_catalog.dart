@@ -3,7 +3,7 @@ import '../drag_select_list.dart';
 import '../busy_reason.dart';
 import '../catalog_selection.dart';
 import '../onboarding/onboarding_route.dart';
-import 'package:antirkn_design_system/antirkn_design_system.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
@@ -23,7 +23,7 @@ import '../vpn/adopt_resource.dart';
 import '../vpn/vpn_plan_view.dart';
 import 'server_service_mode_view.dart';
 import '../sync/restored_cache_refresh.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 
 class ServerCatalog extends StatefulWidget {
   const ServerCatalog({
@@ -193,7 +193,7 @@ class _ServerCatalogState extends State<ServerCatalog> {
                       (r.spec['adoption'] as Map?)?['panelPort'] ==
                           panel['port'] ||
                   value['name'] ==
-                      'AntiRKN:${vpn?.workspace.resourceWorkspaceId(r.serverId)}:${r.id}',
+                      'TunHub:${vpn?.workspace.resourceWorkspaceId(r.serverId)}:${r.id}',
             ))
               value,
       ];

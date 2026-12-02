@@ -97,7 +97,7 @@ class TrustTunnelTests(unittest.TestCase):
                 empty,data=tt.desired(p,p['resources'][0],after)
                 sentinel=common.toml_loads(data[2].decode())['client']
                 self.assertEqual(len(sentinel),1)
-                self.assertEqual(sentinel[0]['username'],'_antirkn_no_clients')
+                self.assertEqual(sentinel[0]['username'],'_tunhub_no_clients')
                 self.assertTrue(all(c['password']!=sentinel[0]['password'] for c in empty['clients']))
                 self.assertTrue(data[2].startswith(b'[["client"]]'))
                 p['resources'][0]['rotation']=1
@@ -243,12 +243,12 @@ class TrustTunnelTests(unittest.TestCase):
         self.assertEqual(apt_run.call_args_list, [
             call(
                 ['-o', 'APT::Update::Error-Mode=any', 'update'],
-                unit='antirkn-tt-certbot-' + 'a' * 32 + '-update',
+                unit='tunhub-tt-certbot-' + 'a' * 32 + '-update',
             ),
             call(
                 ['--assume-yes', '--no-install-recommends', 'install',
                  'certbot=2.9.0-1'],
-                unit='antirkn-tt-certbot-' + 'a' * 32,
+                unit='tunhub-tt-certbot-' + 'a' * 32,
             ),
         ])
 
@@ -286,12 +286,12 @@ class TrustTunnelTests(unittest.TestCase):
         self.assertEqual(apt_run.call_args_list, [
             call(
                 ['-o', 'APT::Update::Error-Mode=any', 'update'],
-                unit='antirkn-tt-certbot-' + 'a' * 32 + '-update',
+                unit='tunhub-tt-certbot-' + 'a' * 32 + '-update',
             ),
             call(
                 ['--assume-yes', '--no-install-recommends', 'install',
                  'certbot=2.9.0-1'],
-                unit='antirkn-tt-certbot-' + 'a' * 32,
+                unit='tunhub-tt-certbot-' + 'a' * 32,
             ),
         ])
 
@@ -326,28 +326,28 @@ class CertificateTimerTests(unittest.TestCase):
         for item in (patch.object(cert, 'UNITS', self.units), patch.object(cert, 'read', lambda p: Path(p).read_bytes()),
                      patch.object(cert, 'run')):
             item.start(); self.addCleanup(item.stop)
-        self.service = cert.timer_sources()['antirkn-tt-certificates.service']
+        self.service = cert.timer_sources()['tunhub-tt-certificates.service']
 
     def by(self, version):
         here = str(Path(cert.SCRIPT).parent).encode()
-        return self.service.replace(here, ('/usr/local/lib/antirkn-runner/v%d' % version).encode())
+        return self.service.replace(here, ('/usr/local/lib/tunhub-runner/v%d' % version).encode())
 
     def test_unit_written_by_any_earlier_runner_is_taken_over(self):
         for version in (11, 23, 24, 82, 83):
-            (self.units / 'antirkn-tt-certificates.service').write_bytes(self.by(version))
+            (self.units / 'tunhub-tt-certificates.service').write_bytes(self.by(version))
             cert.install_timer()
-            self.assertEqual((self.units / 'antirkn-tt-certificates.service').read_bytes(), self.service)
+            self.assertEqual((self.units / 'tunhub-tt-certificates.service').read_bytes(), self.service)
 
     def test_foreign_or_edited_unit_is_a_conflict(self):
         for data in (self.by(82).replace(b'TimeoutStartSec=900', b'TimeoutStartSec=0'),
                      self.by(82).replace(b'/tt_certificates.py watch', b'/evil.py watch'),
-                     self.by(82).replace(b'/usr/local/lib/antirkn-runner/v82', b'/tmp/antirkn-runner/v82'),
+                     self.by(82).replace(b'/usr/local/lib/tunhub-runner/v82', b'/tmp/tunhub-runner/v82'),
                      b'[Service]\nExecStart=/bin/true\n'):
-            (self.units / 'antirkn-tt-certificates.service').write_bytes(data)
+            (self.units / 'tunhub-tt-certificates.service').write_bytes(data)
             with self.assertRaises(cert.TtError) as error:
                 cert.install_timer()
             self.assertEqual(error.exception.code, 'tt_conflict')
-            self.assertEqual((self.units / 'antirkn-tt-certificates.service').read_bytes(), data)
+            self.assertEqual((self.units / 'tunhub-tt-certificates.service').read_bytes(), data)
 
 
 class CertificateGenerationTests(unittest.TestCase):
@@ -724,7 +724,7 @@ class CertificateRemovalTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         base = Path(self.temp.name)
         self.etc = base / 'etc'
-        self.root = self.etc / 'antirkn-certificates'
+        self.root = self.etc / 'tunhub-certificates'
         self.cid = 'c' * 32
         (self.root / self.cid / ('pair-' + 'a' * 64)).mkdir(parents=True)
         (self.root / self.cid / 'record.json').write_text(json.dumps(dict(id=self.cid, mode='acme', pairHash='a' * 64)))
@@ -757,16 +757,16 @@ class CertificateRemovalTests(unittest.TestCase):
             job.step(checkpoint)
 
     def test_unused_certificate_goes_with_its_renewal(self):
-        (self.units / 'antirkn-tt-certificates.timer').write_text('')
+        (self.units / 'tunhub-tt-certificates.timer').write_text('')
         with patch.object(cert, 'run') as run:
             self.run_job(self.plan()['fingerprint'])
         self.assertFalse((self.root / self.cid).exists())
-        self.assertEqual([p.name for p in self.etc.iterdir()], ['antirkn-certificates'])
-        run.assert_called_once_with(['/usr/bin/systemctl', 'disable', '--now', 'antirkn-tt-certificates.timer'], check=False)
+        self.assertEqual([p.name for p in self.etc.iterdir()], ['tunhub-certificates'])
+        run.assert_called_once_with(['/usr/bin/systemctl', 'disable', '--now', 'tunhub-tt-certificates.timer'], check=False)
 
     def test_bound_or_named_certificate_is_refused(self):
         (self.root / self.cid / 'links').mkdir()
-        (self.root / self.cid / 'links' / 'e.json').write_text(json.dumps(dict(unit='antirkn-tt@e.service', host='0.0.0.0', port=443)))
+        (self.root / self.cid / 'links' / 'e.json').write_text(json.dumps(dict(unit='tunhub-tt@e.service', host='0.0.0.0', port=443)))
         with self.assertRaises(cert.TtError) as raised:
             self.plan()
         self.assertEqual(raised.exception.code, 'tt_certificate_in_use')

@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 /// Field diagnostics: `adb logcat -s flutter` on Android, the terminal that
-/// started the app with `ANTIRKN_DIAG=1` on Linux and Windows. Codes, flags
+/// started the app with `TUNHUB_DIAG=1` on Linux and Windows. Codes, flags
 /// and internal ids only: never hosts, credentials, secrets or upstream text.
 /// The same line in a row (each idle autosync exchange) is written once.
 final class DiagnosticSink {
@@ -11,7 +11,7 @@ final class DiagnosticSink {
     : _output = output ?? ((line) => debugPrint(line));
 
   /// Android: always, to logcat, which only adb reads. Linux and Windows:
-  /// only with `ANTIRKN_DIAG=1`, so a terminal that merely launched the app
+  /// only with `TUNHUB_DIAG=1`, so a terminal that merely launched the app
   /// stays clean.
   DiagnosticSink.platform()
     : this(
@@ -24,7 +24,7 @@ final class DiagnosticSink {
   static bool enabledFor({
     required bool android,
     required Map<String, String> environment,
-  }) => android || environment['ANTIRKN_DIAG'] == '1';
+  }) => android || environment['TUNHUB_DIAG'] == '1';
 
   final bool enabled;
   final void Function(String line) _output;

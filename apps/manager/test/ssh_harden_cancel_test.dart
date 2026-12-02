@@ -1,5 +1,5 @@
 // UI-14: the preparing stage of SSH hardening can be cancelled.
-import 'package:antirkn_manager/ssh/ssh_harden_controller.dart';
+import 'package:tunhub/ssh/ssh_harden_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'ssh_harden_controller_test.dart' as harden;

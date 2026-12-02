@@ -1,4 +1,4 @@
-package org.antirkn.antirkn_manager
+package org.tunhub.manager
 
 import android.app.Activity
 import android.app.PendingIntent
@@ -28,7 +28,7 @@ import java.util.concurrent.Executors
  * manifest. Only error codes cross the channel.
  */
 class AppUpdateBridge(private val activity: Activity, messenger: BinaryMessenger) {
-    private val channel = MethodChannel(messenger, "org.antirkn/app_update")
+    private val channel = MethodChannel(messenger, "org.tunhub/app_update")
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private var pending: MethodChannel.Result? = null

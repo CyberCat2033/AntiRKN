@@ -15,8 +15,8 @@ import time
 from test_awg_vm import rpc, wait, ROOT
 from test_vless_vm import socks, free_port
 
-MIHOMO=Path('/tmp/antirkn-mihomo')
-DIRECTORY=Path(os.environ['ANTIRKN_VM_DIRECTORY'])
+MIHOMO=Path('/tmp/tunhub-mihomo')
+DIRECTORY=Path(os.environ['TUNHUB_VM_DIRECTORY'])
 WORKSPACE='a'*32
 results={}
 

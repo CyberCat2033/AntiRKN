@@ -829,7 +829,7 @@ final class PanelAccess {
         password.isEmpty ||
         password.length > 4096 ||
         (managed &&
-            (username != 'antirkn' ||
+            (username != 'tunhub' ||
                 !RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(password)))) {
       throw const FormatException('panel_access');
     }

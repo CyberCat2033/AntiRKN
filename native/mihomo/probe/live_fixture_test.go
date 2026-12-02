@@ -15,7 +15,7 @@ import (
 
 // Optional disposable-VM fixture. Input remains outside the repository.
 func TestLiveFixture(t *testing.T) {
-	path := os.Getenv("ANTIRKN_PROBE_FIXTURE")
+	path := os.Getenv("TUNHUB_PROBE_FIXTURE")
 	if path == "" {
 		t.Skip("isolated VM fixture not requested")
 	}

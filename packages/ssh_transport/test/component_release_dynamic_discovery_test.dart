@@ -1,4 +1,4 @@
-import 'package:antirkn_ssh_transport/antirkn_ssh_transport.dart';
+import 'package:tunhub_ssh_transport/tunhub_ssh_transport.dart';
 import 'package:test/test.dart';
 
 void main() {

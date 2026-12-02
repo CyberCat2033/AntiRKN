@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:cryptography/cryptography.dart';
 import 'drive_http.dart';
 
@@ -194,9 +194,9 @@ final class LoopbackGoogleOAuth
               ..set('X-Content-Type-Options', 'nosniff');
             request.response.write(
               valid
-                  ? '<!doctype html><meta charset="utf-8"><title>AntiRKN</title>'
-                        '<p>Вернитесь в AntiRKN. Return to AntiRKN.</p>'
-                  : '<!doctype html><meta charset="utf-8"><title>AntiRKN</title>'
+                  ? '<!doctype html><meta charset="utf-8"><title>TunHub</title>'
+                        '<p>Вернитесь в TunHub. Return to TunHub.</p>'
+                  : '<!doctype html><meta charset="utf-8"><title>TunHub</title>'
                         '<p>Запрос отклонён. Request rejected.</p>',
             );
             if (valid) {

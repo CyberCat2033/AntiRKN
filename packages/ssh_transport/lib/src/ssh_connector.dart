@@ -4,8 +4,8 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_network_inventory/antirkn_network_inventory.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_network_inventory/tunhub_network_inventory.dart';
 import 'package:dartssh2/dartssh2.dart';
 import 'connect_budget.dart';
 import 'linux_agent.dart';

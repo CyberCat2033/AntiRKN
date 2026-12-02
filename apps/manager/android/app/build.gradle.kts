@@ -22,7 +22,7 @@ val verifyGoogleConfiguration by tasks.registering {
         } catch (_: IllegalArgumentException) {
             throw GradleException("Invalid encoded Dart build configuration.")
         }
-        val projectId = values["ANTIRKN_GOOGLE_PROJECT_ID"].orEmpty()
+        val projectId = values["TUNHUB_GOOGLE_PROJECT_ID"].orEmpty()
         if (!Regex("^[a-z][a-z0-9-]{4,61}[a-z0-9]$").matches(projectId)) {
             throw GradleException(
                 "Google Project ID is missing or invalid. Build with " +
@@ -34,7 +34,7 @@ val verifyGoogleConfiguration by tasks.registering {
 }
 
 // Release signing for local builds: android/key.properties (storeFile,
-// storePassword, keyAlias, keyPassword) or the ANTIRKN_ANDROID_* variables
+// storePassword, keyAlias, keyPassword) or the TUNHUB_ANDROID_* variables
 // below. Without either, release builds fall back to the debug key so local
 // `flutter build apk` keeps working. CI never signs here: the release workflow
 // re-signs APKs with apksigner in its protected `release` environment.
@@ -47,10 +47,10 @@ val releaseSigning: Map<String, String>? = run {
             .associateWith { properties.getProperty(it).orEmpty() }
     } else {
         mapOf(
-            "storeFile" to "ANTIRKN_ANDROID_KEYSTORE",
-            "storePassword" to "ANTIRKN_ANDROID_KEYSTORE_PASSWORD",
-            "keyAlias" to "ANTIRKN_ANDROID_KEY_ALIAS",
-            "keyPassword" to "ANTIRKN_ANDROID_KEY_PASSWORD",
+            "storeFile" to "TUNHUB_ANDROID_KEYSTORE",
+            "storePassword" to "TUNHUB_ANDROID_KEYSTORE_PASSWORD",
+            "keyAlias" to "TUNHUB_ANDROID_KEY_ALIAS",
+            "keyPassword" to "TUNHUB_ANDROID_KEY_PASSWORD",
         ).mapValues { System.getenv(it.value).orEmpty() }
     }
     when {
@@ -68,7 +68,7 @@ tasks.matching { it.name.startsWith("compileFlutterBuild") }.configureEach {
 }
 
 android {
-    namespace = "org.antirkn.antirkn_manager"
+    namespace = "org.tunhub.manager"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -83,14 +83,14 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "org.antirkn.antirkn_manager"
+        applicationId = "org.tunhub.manager"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        testInstrumentationRunner = "org.antirkn.antirkn_manager.MihomoRuntimeTest"
+        testInstrumentationRunner = "org.tunhub.manager.MihomoRuntimeTest"
     }
 
     testBuildType = "release"
@@ -160,7 +160,7 @@ val buildMihomo by tasks.registering {
         val abis = mapOf("android-arm" to "armeabi-v7a", "android-arm64" to "arm64-v8a", "android-x64" to "x86_64")
         for (platform in selected) {
             val abi = abis[platform] ?: throw GradleException("Unsupported Mihomo ABI: $platform")
-            val output = mihomoGenerated.get().file("jniLibs/$abi/libantirkn_mihomo.so").asFile
+            val output = mihomoGenerated.get().file("jniLibs/$abi/libtunhub_mihomo.so").asFile
             val process = ProcessBuilder("python3", root.resolve("tool/build_mihomo.py").path,
                 "--target", "android", "--abi", abi,
                 "--ndk", android.sdkDirectory.resolve("ndk/${android.ndkVersion}").path,

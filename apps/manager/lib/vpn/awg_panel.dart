@@ -1,6 +1,6 @@
 import 'connection_check_view.dart';
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:flutter/material.dart';
 import '../busy_reason.dart';
 import '../l10n/app_localizations.dart';
@@ -29,7 +29,7 @@ class AwgPanel extends StatelessWidget {
   final NetworkController network;
   final MotionPreference motion;
 
-  /// Reads the interfaces AntiRKN does not manage, for the one "check all"
+  /// Reads the interfaces TunHub does not manage, for the one "check all"
   /// and refresh of the section (UI-49).
   final RunnerController? runner;
   final String serverHost;

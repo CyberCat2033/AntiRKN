@@ -1,12 +1,12 @@
 import 'dart:async';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/language_controller.dart';
-import 'package:antirkn_manager/main.dart';
-import 'package:antirkn_manager/network/android_ip_probe_transport.dart';
-import 'package:antirkn_manager/ssh/server_about_view.dart';
-import 'package:antirkn_manager/ssh/ssh_controller.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/language_controller.dart';
+import 'package:tunhub/main.dart';
+import 'package:tunhub/network/android_ip_probe_transport.dart';
+import 'package:tunhub/ssh/server_about_view.dart';
+import 'package:tunhub/ssh/ssh_controller.dart';
 import 'ssh_support.dart';
-import 'package:antirkn_manager/settings_hub.dart';
+import 'package:tunhub/settings_hub.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -95,7 +95,7 @@ void main() {
         );
         final servers = DiagnosticServers();
         await tester.pumpWidget(
-          AntiRknApp(
+          TunHubApp(
             source: '',
             languages: languages,
             servers: servers,

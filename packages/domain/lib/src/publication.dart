@@ -76,7 +76,7 @@ abstract interface class PublicationRemoteStore {
     required String executorId,
     required Uint8List bytes,
 
-    /// [PublicationBaseline.tag] of the content, stored as `antirknBase`.
+    /// [PublicationBaseline.tag] of the content, stored as `tunhubBase`.
     String? base,
   });
   Future<PublicationFile> updateFile(

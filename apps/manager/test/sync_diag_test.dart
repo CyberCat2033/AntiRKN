@@ -1,13 +1,13 @@
-import 'package:antirkn_manager/sync/sync_diag.dart';
+import 'package:tunhub/sync/sync_diag.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('desktop writes sync_diag only with ANTIRKN_DIAG=1, Android always', () {
+  test('desktop writes sync_diag only with TUNHUB_DIAG=1, Android always', () {
     bool enabled({bool android = false, Map<String, String> env = const {}}) =>
         DiagnosticSink.enabledFor(android: android, environment: env);
     expect(enabled(), isFalse);
-    expect(enabled(env: {'ANTIRKN_DIAG': '0'}), isFalse);
-    expect(enabled(env: {'ANTIRKN_DIAG': '1'}), isTrue);
+    expect(enabled(env: {'TUNHUB_DIAG': '0'}), isFalse);
+    expect(enabled(env: {'TUNHUB_DIAG': '1'}), isTrue);
     expect(enabled(android: true), isTrue);
   });
 

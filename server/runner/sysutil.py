@@ -113,7 +113,7 @@ def create_key(path, in_use, size=32):
         path.unlink()
     elif in_use:
         raise ValueError('key')
-    temp = path.with_name('.' + path.name + '.' + secrets.token_hex(8) + '.antirkn-tmp')
+    temp = path.with_name('.' + path.name + '.' + secrets.token_hex(8) + '.tunhub-tmp')
     fd = os.open(str(temp), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
     try:
         with os.fdopen(fd, 'wb') as stream:
@@ -155,7 +155,7 @@ def replace_preserving(path, data):
     if not stat.S_ISREG(before.st_mode):
         raise OSError('replace')
     directory = os.open(str(path.parent), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
-    temporary = '.antirkn-' + secrets.token_hex(16)
+    temporary = '.tunhub-' + secrets.token_hex(16)
     try:
         fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=directory)
         with os.fdopen(fd, 'wb') as stream:

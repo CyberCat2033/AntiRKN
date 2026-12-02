@@ -1,11 +1,11 @@
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/catalog_selection.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/publication/publication_controller.dart';
-import 'package:antirkn_manager/vpn/users_page.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/catalog_selection.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/publication/publication_controller.dart';
+import 'package:tunhub/vpn/users_page.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -319,7 +319,7 @@ void main() {
         version: '1',
         etag: 'etag-f',
         editable: true,
-        properties: {'antirknRegistry.${vpn.workspace.id}': 'ready:registry-1'},
+        properties: {'tunhubRegistry.${vpn.workspace.id}': 'ready:registry-1'},
       );
       final regBytes = Uint8List.fromList(
         utf8.encode(
@@ -339,9 +339,9 @@ void main() {
         etag: 'etag-r',
         editable: true,
         properties: {
-          'antirknWorkspace': vpn.workspace.id,
-          'antirknUser': 'registry',
-          'antirknHash': regHash,
+          'tunhubWorkspace': vpn.workspace.id,
+          'tunhubUser': 'registry',
+          'tunhubHash': regHash,
         },
         downloadUrl: 'https://drive.google.com/uc?id=registry-1',
       );
@@ -423,7 +423,7 @@ void main() {
         version: '1',
         etag: 'etag-f',
         editable: true,
-        properties: {'antirknRegistry.${vpn.workspace.id}': 'ready:registry-1'},
+        properties: {'tunhubRegistry.${vpn.workspace.id}': 'ready:registry-1'},
       );
       final regBytes = Uint8List.fromList(
         utf8.encode(
@@ -443,9 +443,9 @@ void main() {
         etag: 'etag-r',
         editable: true,
         properties: {
-          'antirknWorkspace': vpn.workspace.id,
-          'antirknUser': 'registry',
-          'antirknHash': regHash,
+          'tunhubWorkspace': vpn.workspace.id,
+          'tunhubUser': 'registry',
+          'tunhubHash': regHash,
         },
         downloadUrl: 'https://drive.google.com/uc?id=registry-1',
       );
@@ -506,7 +506,7 @@ void main() {
       version: '1',
       etag: 'etag-f',
       editable: true,
-      properties: {'antirknRegistry.${vpn.workspace.id}': 'ready:registry-1'},
+      properties: {'tunhubRegistry.${vpn.workspace.id}': 'ready:registry-1'},
     );
     final regBytes = Uint8List.fromList(
       utf8.encode(
@@ -526,9 +526,9 @@ void main() {
       etag: 'etag-r',
       editable: true,
       properties: {
-        'antirknWorkspace': vpn.workspace.id,
-        'antirknUser': 'registry',
-        'antirknHash': regHash,
+        'tunhubWorkspace': vpn.workspace.id,
+        'tunhubUser': 'registry',
+        'tunhubHash': regHash,
       },
       downloadUrl: 'https://drive.google.com/uc?id=registry-1',
     );

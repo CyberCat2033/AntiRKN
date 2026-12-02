@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 
 import 'command_executor.dart';
 import 'inventory_probes.dart';

@@ -89,7 +89,7 @@ class ObservedTests(unittest.TestCase):
         self.assertEqual(self.job()['status'], 'succeeded'); self.assertEqual(self.api.effects, 1)
     def test_managed_rows_and_client_replacement_are_not_silently_accepted(self):
         with self.assertRaises(VlessError): wanted(self.api.row, dict(settings='{}'))
-        self.api.row['remark'] = 'AntiRKN:some-resource'
+        self.api.row['remark'] = 'TunHub:some-resource'
         with self.assertRaises(VlessError): wanted(self.api.row, dict(remark='new'))
     def test_preflight_and_step_batch_inbounds_list_calls(self):
         from observed_inbounds import read

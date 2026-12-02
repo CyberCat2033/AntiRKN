@@ -53,7 +53,7 @@ class GenerateRunnerVersionTests(unittest.TestCase):
         self.assertIn('runner_inspect.py names a runner directory', result.stderr)
 
     def test_a_unit_naming_two_directories_is_refused(self):
-        path = self.root / 'server/runner/antirkn-runner.service'
+        path = self.root / 'server/runner/tunhub-runner.service'
         unit = path.read_text()
         current = re.search(r'/v([0-9]+)/runner\.py', unit).group(1)
         path.write_text(unit.replace(f'/v{current}/runner_incidents.py', f'/v{int(current) - 1}/runner_incidents.py'))
@@ -62,7 +62,7 @@ class GenerateRunnerVersionTests(unittest.TestCase):
         self.assertIn('names more than one runner directory', result.stderr)
 
     def test_an_unregistered_predecessor_is_refused(self):
-        unit = (self.root / 'server/runner/antirkn-runner.service').read_text()
+        unit = (self.root / 'server/runner/tunhub-runner.service').read_text()
         current = int(re.search(r'/v([0-9]+)/runner\.py', unit).group(1))
         (self.root / f'schemas/runner-predecessor-v{current - 1}.json').unlink()
         result = self.check()
@@ -70,7 +70,7 @@ class GenerateRunnerVersionTests(unittest.TestCase):
         self.assertIn('runner predecessors must be exactly', result.stderr)
 
     def test_a_predecessor_of_the_current_version_is_refused(self):
-        unit = (self.root / 'server/runner/antirkn-runner.service').read_text()
+        unit = (self.root / 'server/runner/tunhub-runner.service').read_text()
         current = int(re.search(r'/v([0-9]+)/runner\.py', unit).group(1))
         shutil.copy(self.root / f'schemas/runner-predecessor-v{current - 1}.json',
                     self.root / f'schemas/runner-predecessor-v{current}.json')

@@ -54,13 +54,13 @@ def merge_patch(original, patch):
 def wanted(row, patch):
     if type(patch) is not dict or not set(patch) <= {'remark', 'enable', 'listen', 'port', 'streamSettings'}:
         raise VlessError()
-    if row.get('remark', '').startswith('AntiRKN:'):
+    if row.get('remark', '').startswith('TunHub:'):
         raise VlessError('vless_conflict')
     result = copy.deepcopy(row)
     for key in ('remark', 'enable', 'listen', 'port'):
         if key in patch: result[key] = patch[key]
     if (type(result.get('remark')) is not str or len(result['remark']) > 256
-            or result['remark'].startswith('AntiRKN:') or type(result.get('enable')) is not bool
+            or result['remark'].startswith('TunHub:') or type(result.get('enable')) is not bool
             or type(result.get('port')) is not int or not 1 <= result['port'] <= 65535
             or type(result.get('listen')) is not str):
         raise VlessError()

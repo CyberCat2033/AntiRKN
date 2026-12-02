@@ -1,11 +1,11 @@
-name: antirkn_mihomo_runtime
+name: tunhub_mihomo_runtime
 description: Isolated packaged Mihomo config validation and bounded resource cache.
 publish_to: none
 resolution: workspace
 environment:
   sdk: '>=3.11.0 <4.0.0'
 dependencies:
-  antirkn_domain:
+  tunhub_domain:
     path: ../domain
   flutter:
     sdk: flutter

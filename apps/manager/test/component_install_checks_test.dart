@@ -1,8 +1,8 @@
 import 'dart:convert';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/runner/device_upgrade_checks.dart';
-import 'package:antirkn_manager/runner/runner_controller.dart';
-import 'package:antirkn_manager/vpn/connection_checks.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/runner/device_upgrade_checks.dart';
+import 'package:tunhub/runner/runner_controller.dart';
+import 'package:tunhub/vpn/connection_checks.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'runner_support.dart';

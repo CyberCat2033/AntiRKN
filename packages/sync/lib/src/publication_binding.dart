@@ -39,7 +39,7 @@ extension PublicationBinding on PublicationCoordinator {
     final effectiveWorkspaceId = draft?.workspaceId ?? workspaceId ?? '';
     final folder = await remote.getFile(settings.folderId);
     final pointer = effectiveWorkspaceId.isNotEmpty
-        ? folder.properties['antirknRegistry.$effectiveWorkspaceId']
+        ? folder.properties['tunhubRegistry.$effectiveWorkspaceId']
         : null;
     String? registryId;
     Map<String, dynamic>? entry;
@@ -64,7 +64,7 @@ extension PublicationBinding on PublicationCoordinator {
     }
     _resourceKey({'fileId': target.fileId, 'resourceKey': target.resourceKey});
     final before = await remote.getFile(target.fileId);
-    final owner = before.properties['antirknUser'];
+    final owner = before.properties['tunhubUser'];
     if (!before.binary || before.trashed) {
       throw const PublicationFailure(PublicationIssue.invalid);
     }
@@ -79,11 +79,11 @@ extension PublicationBinding on PublicationCoordinator {
             (owner == entry?['owner'] ||
                 target.fileId == entry?['previous']?['fileId'] &&
                     owner == 'retired:$userId'));
-    if (before.properties['antirknDeleted'] != null ||
+    if (before.properties['tunhubDeleted'] != null ||
         (owner != null && !isOwnFile) ||
         effectiveWorkspaceId.isNotEmpty &&
-            before.properties['antirknWorkspace'] != null &&
-            before.properties['antirknWorkspace'] != effectiveWorkspaceId) {
+            before.properties['tunhubWorkspace'] != null &&
+            before.properties['tunhubWorkspace'] != effectiveWorkspaceId) {
       throw const PublicationFailure(PublicationIssue.invalid);
     }
     final bytes = await remote.download(target.fileId);
@@ -175,7 +175,7 @@ extension PublicationBinding on PublicationCoordinator {
       'etag': preview.file.etag,
       'hash': preview.hash,
       'resourceKey': ?preview.file.resourceKey,
-      'priorOwner': ?preview.file.properties['antirknUser'],
+      'priorOwner': ?preview.file.properties['tunhubUser'],
       'expectedEntry': preview.entry,
       'previous': (preview.entry?['pending'] == true)
           ? (preview.entry?['previous'])
@@ -244,12 +244,12 @@ extension PublicationBinding on PublicationCoordinator {
         }
         if (abandoned != null && !abandoned.trashed) {
           final oldConsent = entry['consent'] as Map;
-          final owned = abandoned.properties['antirknUser'] == entry['owner'];
+          final owned = abandoned.properties['tunhubUser'] == entry['owner'];
           if (owned || abandoned.etag == oldConsent['etag']) {
             await guard();
             await remote.updateProperties(abandoned, {
-              if (owned) 'antirknUser': 'retired:${draft.userId}',
-              'antirknStoppedBinding': entry['binding'] as String,
+              if (owned) 'tunhubUser': 'retired:${draft.userId}',
+              'tunhubStoppedBinding': entry['binding'] as String,
             });
           }
         }
@@ -354,15 +354,15 @@ extension PublicationBinding on PublicationCoordinator {
       }
       if (old != null &&
           !old.trashed &&
-          old.properties['antirknUser'] != 'retired:${draft.userId}') {
-        if (old.properties['antirknWorkspace'] != draft.workspaceId ||
-            old.properties['antirknUser'] !=
+          old.properties['tunhubUser'] != 'retired:${draft.userId}') {
+        if (old.properties['tunhubWorkspace'] != draft.workspaceId ||
+            old.properties['tunhubUser'] !=
                 (previous['owner'] ?? draft.userId)) {
           throw const PublicationFailure(PublicationIssue.conflict);
         }
         await check();
         await remote.updateProperties(old, {
-          'antirknUser': 'retired:${draft.userId}',
+          'tunhubUser': 'retired:${draft.userId}',
         });
       }
     }
@@ -372,13 +372,13 @@ extension PublicationBinding on PublicationCoordinator {
     if (!file.binary ||
         !file.editable ||
         file.trashed ||
-        file.properties['antirknDeleted'] != null) {
+        file.properties['tunhubDeleted'] != null) {
       throw const PublicationFailure(PublicationIssue.invalid);
     }
     if (intent['access'] == 'private') await remote.checkPrivate(fileId);
-    if (file.properties['antirknUser'] != entry['owner']) {
+    if (file.properties['tunhubUser'] != entry['owner']) {
       if (file.etag != intent['etag'] ||
-          file.properties['antirknUser'] != intent['priorOwner']) {
+          file.properties['tunhubUser'] != intent['priorOwner']) {
         throw const PublicationFailure(PublicationIssue.conflict);
       }
       final baseline = await _baselineFor(draft);
@@ -387,19 +387,19 @@ extension PublicationBinding on PublicationCoordinator {
         file,
         draft.bytes,
         properties: {
-          'antirknWorkspace': draft.workspaceId,
-          'antirknUser': entry['owner'] as String,
-          'antirknHead': draft.headId,
-          'antirknExecutor': draft.deviceId,
-          'antirknHash': draft.hash,
-          'antirknBase': baseline?.tag ?? 'none',
+          'tunhubWorkspace': draft.workspaceId,
+          'tunhubUser': entry['owner'] as String,
+          'tunhubHead': draft.headId,
+          'tunhubExecutor': draft.deviceId,
+          'tunhubHash': draft.hash,
+          'tunhubBase': baseline?.tag ?? 'none',
         },
       );
     }
     final snapshot = await _snapshot(fileId);
     file = snapshot.$1;
-    if (file.properties['antirknUser'] != entry['owner'] ||
-        file.properties['antirknWorkspace'] != draft.workspaceId) {
+    if (file.properties['tunhubUser'] != entry['owner'] ||
+        file.properties['tunhubWorkspace'] != draft.workspaceId) {
       throw const PublicationFailure(PublicationIssue.conflict);
     }
     if (intent['access'] == 'link') {

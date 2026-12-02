@@ -1,26 +1,26 @@
 // Drives the real VpnController against a disposable QEMU VM: real SSH
 // transport, real runner, real 3x-ui and an on-disk WorkspaceDatabase.
 //
-// Skipped unless ANTIRKN_VM_DIRECTORY names a VM booted by tool/runner_vm.py
+// Skipped unless TUNHUB_VM_DIRECTORY names a VM booted by tool/runner_vm.py
 // (client key, fingerprint and port files). Never point it at the manual
 // artifacts/local-server VM or at a real server: it upgrades the runner and
 // creates inbounds and clients.
 //
-//   ANTIRKN_VM_DIRECTORY=$PWD/artifacts/<vm> flutter test --no-pub \
+//   TUNHUB_VM_DIRECTORY=$PWD/artifacts/<vm> flutter test --no-pub \
 //     test_vm/server_sync_vm_test.dart
 //
-// Optional: ANTIRKN_SYNC_REPORT=<file> writes the measurements as JSON;
-// ANTIRKN_SYNC_SCRATCH=<dir> holds the temporary workspace database.
+// Optional: TUNHUB_SYNC_REPORT=<file> writes the measurements as JSON;
+// TUNHUB_SYNC_SCRATCH=<dir> holds the temporary workspace database.
 //
 // Only API present before and after the "check reads state first" change is
 // used, so the same file measures both versions.
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/vpn/vpn_controller.dart';
-import 'package:antirkn_ssh_transport/antirkn_ssh_transport.dart';
-import 'package:antirkn_storage/antirkn_storage.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/vpn/vpn_controller.dart';
+import 'package:tunhub_ssh_transport/tunhub_ssh_transport.dart';
+import 'package:tunhub_storage/tunhub_storage.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -60,7 +60,7 @@ final class _LoggingTransport implements RunnerTransport {
 }
 
 void main() {
-  final vmDirectory = Platform.environment['ANTIRKN_VM_DIRECTORY'];
+  final vmDirectory = Platform.environment['TUNHUB_VM_DIRECTORY'];
   test(
     'server check on a real VM: settled, one change, second press',
     () async {
@@ -92,7 +92,7 @@ void main() {
       Future<List<Map<String, Object?>>> jobs() async {
         final out = await shell(
           "python3 -I -c \"import sqlite3,json\n"
-          "db=sqlite3.connect('file:/var/lib/antirkn-runner/jobs.sqlite?mode=ro',uri=True)\n"
+          "db=sqlite3.connect('file:/var/lib/tunhub-runner/jobs.sqlite?mode=ro',uri=True)\n"
           "print(json.dumps([dict(id=i,status=s,kind=json.loads(r).get('kind'),created=c) "
           "for i,r,s,c in db.execute('select id,request,status,created from jobs order by created')]))\"",
         );
@@ -100,7 +100,7 @@ void main() {
       }
 
       final scratch = await Directory(
-        Platform.environment['ANTIRKN_SYNC_SCRATCH'] ??
+        Platform.environment['TUNHUB_SYNC_SCRATCH'] ??
             Directory.systemTemp.path,
       ).createTemp('sync-vm-');
       final db = WorkspaceDatabase.open(
@@ -280,7 +280,7 @@ void main() {
           () => c.syncAllServersAndProfiles(),
         );
       } finally {
-        final file = Platform.environment['ANTIRKN_SYNC_REPORT'];
+        final file = Platform.environment['TUNHUB_SYNC_REPORT'];
         if (file != null) {
           File(file).writeAsStringSync(jsonEncode(report));
         }
@@ -290,7 +290,7 @@ void main() {
         await scratch.delete(recursive: true);
       }
     },
-    skip: vmDirectory == null ? 'Set ANTIRKN_VM_DIRECTORY to a test VM' : false,
+    skip: vmDirectory == null ? 'Set TUNHUB_VM_DIRECTORY to a test VM' : false,
     timeout: const Timeout(Duration(minutes: 20)),
   );
 }

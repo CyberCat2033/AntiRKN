@@ -1,4 +1,4 @@
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 
 /// Fixed read-only commands; no hostname, unit name or remote output is shell code.
 /// Markers separate unavailable tools / denied access from successful empty data.
@@ -31,7 +31,7 @@ tx=$(cat "/sys/class/net/$iface/statistics/tx_bytes") || exit 1
 printf '%s %s %s\n' "$iface" "$rx" "$tx"
 done''';
   static const patterns =
-      "'x-ui*.service' 'xray*.service' 'trusttunnel*.service' 'awg-quick@*.service' 'amneziawg*.service' 'antirkn-trusttunnel.service' 'antirkn-awg@*.service'";
+      "'x-ui*.service' 'xray*.service' 'trusttunnel*.service' 'awg-quick@*.service' 'amneziawg*.service' 'tunhub-trusttunnel.service' 'tunhub-awg@*.service'";
   static const services =
       'if ! command -v systemctl >/dev/null 2>&1 || [ ! -d /run/systemd/system ]; then printf "@unavailable\\n"; else systemctl list-units --all --type=service --no-legend --plain --no-pager --full $patterns; fi';
   static const serviceFiles =

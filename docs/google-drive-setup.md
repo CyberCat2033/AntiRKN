@@ -1,4 +1,4 @@
-# Google Drive: настройка проекта AntiRKN
+# Google Drive: настройка проекта TunHub
 
 С 2026-09-24 обычный вход в обновлённое приложение запрашивает оба разрешения:
 `drive.appdata` для зашифрованного снимка и `drive.file` для публикации YAML
@@ -14,17 +14,17 @@
 
 1. Откройте [создание проекта Google Cloud](https://console.cloud.google.com/projectcreate).
 2. Войдите в Google-аккаунт, который будете использовать для синхронизации на компьютере и телефоне.
-3. **Project name / Название проекта:** `AntiRKN`.
+3. **Project name / Название проекта:** `TunHub`.
 4. **Project ID:** оставьте предложенный уникальный ID. Запишите его: это идентификатор проекта, не пароль.
 5. **Organization / Организация:** для личного аккаунта оставьте `No organization`, если такой выбор доступен. Рабочая организация может ограничивать создание проектов.
-6. Нажмите **Create / Создать**, дождитесь завершения. В переключателе проекта сверху выберите именно `AntiRKN`.
+6. Нажмите **Create / Создать**, дождитесь завершения. В переключателе проекта сверху выберите именно `TunHub`.
 
 Основание: [создание проекта](https://developers.google.com/workspace/guides/create-project).
 
 ## 2. Включить Drive API
 
 1. Откройте [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com).
-2. Проверьте выбранный проект `AntiRKN` вверху.
+2. Проверьте выбранный проект `TunHub` вверху.
 3. Нажмите **Enable / Включить**. Если видите **Manage / Управление**, API уже включён.
 
 Основание: [включение API](https://developers.google.com/identity/protocols/oauth2/native-app#enable-apis).
@@ -33,7 +33,7 @@
 
 1. Откройте [Google Auth Platform → Branding](https://console.cloud.google.com/auth/branding).
 2. Если предложено, нажмите **Get started / Начать**.
-3. **App name:** `AntiRKN`. **User support email:** ваш адрес.
+3. **App name:** `TunHub`. **User support email:** ваш адрес.
 4. **Audience:** `External` для личного Google-аккаунта.
 5. **Contact information:** ваш адрес. Прочитайте предложенные условия и подтвердите их, если согласны; завершите мастер.
 6. Откройте **Audience / Аудитория**. Для начальной проверки используйте **Testing / Тестирование** и добавьте свой адрес в **Test users**. Для длительного использования переведите приложение в **In Production**: в Testing refresh token для Drive истекает через 7 дней.
@@ -46,9 +46,9 @@
 1. Откройте [Google Auth Platform → Clients](https://console.cloud.google.com/auth/clients).
 2. Нажмите **Create client**.
 3. **Application type:** `Desktop app`.
-4. **Name:** `AntiRKN Desktop`.
+4. **Name:** `TunHub Desktop`.
 5. Нажмите **Create**. Скачайте JSON через **Download JSON**; если окно закрыто, откройте созданный клиент в списке.
-6. Сохраните файл в обычную папку загрузок вне репозитория, например `~/Downloads/antirkn-desktop-oauth.json`.
+6. Сохраните файл в обычную папку загрузок вне репозитория, например `~/Downloads/tunhub-desktop-oauth.json`.
 7. Сообщите агенту **только полный путь к этому файлу** и Project ID. Содержимое JSON, токены, пароль и коды входа в чат вставлять не нужно.
 
 Для Desktop app не нужно заводить сайт или заполнять redirect URI веб-клиента. Системный браузер вернёт результат в локальный loopback listener при проверке входа. Основание: [Desktop credentials](https://developers.google.com/workspace/guides/create-credentials#desktop-app), [native OAuth](https://developers.google.com/identity/protocols/oauth2/native-app).
@@ -56,8 +56,8 @@
 ## 5. Создать Android-клиент в том же проекте
 
 1. В **Clients → Create client** выберите **Android**.
-2. **Name:** `AntiRKN Android Debug`.
-3. **Package name:** `org.antirkn.antirkn_manager`.
+2. **Name:** `TunHub Android Debug`.
+3. **Package name:** `org.tunhub.manager`.
 4. **SHA-1 certificate fingerprint** текущей debug-сборки на этом компьютере:
 
    ```text
@@ -74,7 +74,7 @@ Package name прочитан из `apps/manager/android/app/build.gradle.kts`; 
 
 ```bash
 python3 tool/google_drive_setup.py \
-  --client ~/.config/antirkn/google/desktop-client.json \
+  --client ~/.config/tunhub/google/desktop-client.json \
   --login \
   --evidence docs/evidence/drive-live.json
 ```
@@ -87,13 +87,13 @@ python3 tool/google_drive_setup.py \
 
 ## Собрать Android с кнопкой входа
 
-С 2026-09-16 Android-сборка любого режима останавливается перед компиляцией Flutter, если отсутствует или некорректен `ANTIRKN_GOOGLE_PROJECT_ID`. Без него сохранённый аккаунт не восстанавливается, а вход заканчивается ошибкой конфигурации. Возврат правильного ID восстанавливает прежнюю локальную привязку; очистка данных приложения не требуется.
+С 2026-09-16 Android-сборка любого режима останавливается перед компиляцией Flutter, если отсутствует или некорректен `TUNHUB_GOOGLE_PROJECT_ID`. Без него сохранённый аккаунт не восстанавливается, а вход заканчивается ошибкой конфигурации. Возврат правильного ID восстанавливает прежнюю локальную привязку; очистка данных приложения не требуется.
 
 Для текущей конфигурации владельца, включая Picker, из `apps/manager`:
 
 ```bash
 flutter build apk --release --target-platform android-arm64 --no-pub \
-  --dart-define-from-file="$HOME/.config/antirkn/google/binding-build-defines.json"
+  --dart-define-from-file="$HOME/.config/tunhub/google/binding-build-defines.json"
 ```
 
 Для debug используйте `--debug` с тем же внешним файлом. JSON содержит только публичные параметры сборки; Desktop client secret и OAuth-токены туда не добавлять. Проверка формата ID не заменяет проверку Android package/SHA-1 в Google Cloud.
@@ -102,7 +102,7 @@ flutter build apk --release --target-platform android-arm64 --no-pub \
 
 ```bash
 python3 tool/google_drive_setup.py \
-  --client ~/.config/antirkn/google/desktop-client.json \
+  --client ~/.config/tunhub/google/desktop-client.json \
   --build-android
 ```
 
@@ -128,10 +128,10 @@ python3 tool/google_drive_setup.py \
 ## Войти на Linux / Windows
 
 1. Откройте **Настройки → Синхронизация → Google Drive → Войти в Google**.
-2. Релизная сборка из CI уже содержит Desktop OAuth-клиент (`ANTIRKN_GOOGLE_DESKTOP_CLIENT_ID` и `ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET` вместе с `ANTIRKN_GOOGLE_PROJECT_ID`), выбирать JSON не нужно. Только в сборке без этих defines используется `~/.config/antirkn/google/desktop-client.json` (или каталог из `XDG_CONFIG_HOME`) на Linux и `%APPDATA%/antirkn/google/desktop-client.json` на Windows, а при отсутствии файла — выбор скачанного **Desktop app JSON** через системный диалог. Android и Desktop OAuth-клиенты должны принадлежать одному Google-проекту.
-3. Завершите вход в системном браузере и вернитесь в AntiRKN. Ожидание можно отменить; прежний аккаунт сохранится.
+2. Релизная сборка из CI уже содержит Desktop OAuth-клиент (`TUNHUB_GOOGLE_DESKTOP_CLIENT_ID` и `TUNHUB_GOOGLE_DESKTOP_CLIENT_SECRET` вместе с `TUNHUB_GOOGLE_PROJECT_ID`), выбирать JSON не нужно. Только в сборке без этих defines используется `~/.config/tunhub/google/desktop-client.json` (или каталог из `XDG_CONFIG_HOME`) на Linux и `%APPDATA%/tunhub/google/desktop-client.json` на Windows, а при отсутствии файла — выбор скачанного **Desktop app JSON** через системный диалог. Android и Desktop OAuth-клиенты должны принадлежать одному Google-проекту.
+3. Завершите вход в системном браузере и вернитесь в TunHub. Ожидание можно отменить; прежний аккаунт сохранится.
 4. Аккаунт и refresh token сохраняются зашифрованно только на этом устройстве; после перезапуска повторный вход обычно не нужен. При отзыве доступа интерфейс попросит войти снова. **Выйти** отключает только локальную сессию.
-5. На всех устройствах используйте обновлённый AntiRKN и один Google-аккаунт. Не редактируйте базу на двух устройствах одновременно: один снимок не объединяет изменения.
+5. На всех устройствах используйте обновлённый TunHub и один Google-аккаунт. Не редактируйте базу на двух устройствах одновременно: один снимок не объединяет изменения.
 
 В предыдущей версии Linux-вход и обмен после ручного переноса копии подтверждены владельцем; новый автоматический обмен проверен на изолированных базах и HTTP-стенде, реальная пара устройств пока не принята. Windows-адаптер включён, но Windows build/runtime пока не проверен. [Решения и границы P1-06b](adr/0019-desktop-google-account.md).
 
@@ -139,12 +139,12 @@ python3 tool/google_drive_setup.py \
 
 В том же Cloud-проекте включите **Google Picker API** и **Google Drive API**. В **APIs & Services → Credentials → Create credentials → API key** создайте публичный ключ и ограничьте его этими двумя API. Скопируйте числовой **Project number** из **IAM & Admin → Settings**. Для текущего loopback Picker OAuth-клиенты пересоздавать не требуется: используется существующий access token.
 
-В AntiRKN: **Настройки → Drive → Настройка Google Picker** — API key и Project number. Настройки сохраняются в зашифрованном workspace. Сборка может задавать начальные значения через `ANTIRKN_GOOGLE_PICKER_API_KEY` и `ANTIRKN_GOOGLE_PICKER_APP_ID`; конфигурацию владельца хранить вне Git. Ключ публичный, OAuth Desktop secret в эти поля и сборки не передавать. В сборках стадии от 2026-09-15 начальные значения владельца уже заданы.
+В TunHub: **Настройки → Drive → Настройка Google Picker** — API key и Project number. Настройки сохраняются в зашифрованном workspace. Сборка может задавать начальные значения через `TUNHUB_GOOGLE_PICKER_API_KEY` и `TUNHUB_GOOGLE_PICKER_APP_ID`; конфигурацию владельца хранить вне Git. Ключ публичный, OAuth Desktop secret в эти поля и сборки не передавать. В сборках стадии от 2026-09-15 начальные значения владельца уже заданы.
 
 1. Настройте и включите публикацию в Drive; для подписок выберите доступ по ссылке.
 2. **Клиенты → открыть клиента → Изменить файл / ссылку**. Несохранённые изменения клиента сначала сохраните.
-3. Вставьте старую ссылку и нажмите **Проверить файл**. Если AntiRKN ещё не имеет доступа, нажмите **Выбрать в Google Drive**, выберите этот файл в браузере и вернитесь в приложение.
-4. Проверьте название/ID, старый текст и профиль для замены. **Заменить и привязать** сохраняет согласие и запускает публикацию. На телефоне браузер может оставаться открыт после выбора — вернитесь в AntiRKN.
+3. Вставьте старую ссылку и нажмите **Проверить файл**. Если TunHub ещё не имеет доступа, нажмите **Выбрать в Google Drive**, выберите этот файл в браузере и вернитесь в приложение.
+4. Проверьте название/ID, старый текст и профиль для замены. **Заменить и привязать** сохраняет согласие и запускает публикацию. На телефоне браузер может оставаться открыт после выбора — вернитесь в TunHub.
 5. После проверки загрузки/скачивания QR использует новый файл. Его прежний ID и ссылки сохраняются; старый автоматически созданный файл не удаляется и больше не обновляется.
 
 Утерянный ответ/сеть восстанавливаются очередью. Если файл изменён после предпросмотра — повторно проверьте и подтвердите; можно выбрать другой файл. Приложение не пишет в файлы другого клиента. Папки и Google Docs не подходят; нужен редактируемый текстовый файл UTF-8. Все устройства workspace должны быть обновлены до версии с поддержкой реестра v2.

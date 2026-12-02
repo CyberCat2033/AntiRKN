@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 
 /// A short-lived loopback page uses the existing file-scoped OAuth token.
 /// Tokens are never placed in browser URLs, persisted or returned to the app UI.
@@ -172,18 +172,18 @@ final class GoogleDrivePicker implements PublicationFilePicker {
     required String callback,
   }) {
     String js(String value) => jsonEncode(value).replaceAll('<', r'\u003c');
-    return '''<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AntiRKN · Google Drive</title></head>
+    return '''<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TunHub · Google Drive</title></head>
 <body><p id="status">Google Drive</p><button id="cancel">Cancel / Отмена</button>
 <script>
 let completed=false;
 async function finish(data){if(completed)return;completed=true;
  try{await fetch(${js(callback)},{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
- document.getElementById('status').textContent='Return to AntiRKN / Вернитесь в AntiRKN';}catch(e){document.getElementById('status').textContent='Session ended / Сеанс завершён';}}
+ document.getElementById('status').textContent='Return to TunHub / Вернитесь в TunHub';}catch(e){document.getElementById('status').textContent='Session ended / Сеанс завершён';}}
 document.getElementById('cancel').onclick=()=>finish({action:'cancel'});
 function ready(){gapi.load('picker',{callback:()=>{try{
 const view=new google.picker.DocsView().setIncludeFolders(false).setSelectFolderEnabled(false);
 const picker=new google.picker.PickerBuilder().setDeveloperKey(${js(apiKey)}).setAppId(${js(appId)}).setOAuthToken(${js(token)})
-.setOrigin(location.origin).setTitle('AntiRKN · Google Drive').addView(view).setCallback(data=>{
+.setOrigin(location.origin).setTitle('TunHub · Google Drive').addView(view).setCallback(data=>{
  if(data.action===google.picker.Action.CANCEL)finish({action:'cancel'});
  if(data.action===google.picker.Action.PICKED){const doc=data[google.picker.Response.DOCUMENTS][0];finish({action:'picked',id:doc[google.picker.Document.ID],resourceKey:doc.resourceKey||null});}
 }).build();picker.setVisible(true);

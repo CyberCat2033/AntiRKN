@@ -101,7 +101,7 @@ abstract class AppLocalizations {
   /// No description provided for @appName.
   ///
   /// In en, this message translates to:
-  /// **'AntiRKN'**
+  /// **'TunHub'**
   String get appName;
 
   /// No description provided for @overview.
@@ -2417,7 +2417,7 @@ abstract class AppLocalizations {
   /// No description provided for @componentsArchiveInvalid.
   ///
   /// In en, this message translates to:
-  /// **'This release\'s archive does not contain the programs AntiRKN installs. Nothing was changed; choose another version.'**
+  /// **'This release\'s archive does not contain the programs TunHub installs. Nothing was changed; choose another version.'**
   String get componentsArchiveInvalid;
 
   /// No description provided for @componentsApiFailed.
@@ -2513,7 +2513,7 @@ abstract class AppLocalizations {
   /// No description provided for @vpnUsersHelp.
   ///
   /// In en, this message translates to:
-  /// **'Create each client once. AntiRKN prepares personal access to every configured managed inbound on every server.'**
+  /// **'Create each client once. TunHub prepares personal access to every configured managed inbound on every server.'**
   String get vpnUsersHelp;
 
   /// No description provided for @vpnAddUser.
@@ -3437,7 +3437,7 @@ abstract class AppLocalizations {
   /// No description provided for @vpnObservedHelp.
   ///
   /// In en, this message translates to:
-  /// **'Existing settings and clients are preserved. This inbound is not assigned to AntiRKN clients.'**
+  /// **'Existing settings and clients are preserved. This inbound is not assigned to TunHub clients.'**
   String get vpnObservedHelp;
 
   /// No description provided for @panelCliHelp.
@@ -3455,7 +3455,7 @@ abstract class AppLocalizations {
   /// No description provided for @panelInstallMethod.
   ///
   /// In en, this message translates to:
-  /// **'Official GitHub release archive and x-ui.sh menu. AntiRKN installs and configures them in recoverable steps; upstream install.sh is not run.'**
+  /// **'Official GitHub release archive and x-ui.sh menu. TunHub installs and configures them in recoverable steps; upstream install.sh is not run.'**
   String get panelInstallMethod;
 
   /// No description provided for @vpnConnectionAddress.
@@ -4883,7 +4883,7 @@ abstract class AppLocalizations {
   /// No description provided for @autoSyncUpdateRequired.
   ///
   /// In en, this message translates to:
-  /// **'The data in Google Drive was saved by a newer version of AntiRKN. Update the app on this device. Until then nothing is downloaded from or sent to Google Drive; the data on this device is unchanged.'**
+  /// **'The data in Google Drive was saved by a newer version of TunHub. Update the app on this device. Until then nothing is downloaded from or sent to Google Drive; the data on this device is unchanged.'**
   String get autoSyncUpdateRequired;
 
   /// No description provided for @restoredCacheRunning.
@@ -4991,7 +4991,7 @@ abstract class AppLocalizations {
   /// No description provided for @publicationAuthorizeHelp.
   ///
   /// In en, this message translates to:
-  /// **'Grant AntiRKN access to its sync data and published client files in Google.'**
+  /// **'Grant TunHub access to its sync data and published client files in Google.'**
   String get publicationAuthorizeHelp;
 
   /// No description provided for @publicationAccess.
@@ -5033,7 +5033,7 @@ abstract class AppLocalizations {
   /// No description provided for @publicationNewFolder.
   ///
   /// In en, this message translates to:
-  /// **'Create AntiRKN profiles folder'**
+  /// **'Create TunHub profiles folder'**
   String get publicationNewFolder;
 
   /// No description provided for @publicationChooseFolder.
@@ -5393,13 +5393,13 @@ abstract class AppLocalizations {
   /// No description provided for @publicationPickerWaiting.
   ///
   /// In en, this message translates to:
-  /// **'Choose a file in your browser, then return to AntiRKN. Cancel ends the session.'**
+  /// **'Choose a file in your browser, then return to TunHub. Cancel ends the session.'**
   String get publicationPickerWaiting;
 
   /// No description provided for @publicationFileAccessHelp.
   ///
   /// In en, this message translates to:
-  /// **'File not found or not yet accessible to AntiRKN. Use the \'Choose in Google Drive\' button above to grant access. Pasting a file ID works only for files this app already has access to.'**
+  /// **'File not found or not yet accessible to TunHub. Use the \'Choose in Google Drive\' button above to grant access. Pasting a file ID works only for files this app already has access to.'**
   String get publicationFileAccessHelp;
 
   /// No description provided for @publicationBindReplace.
@@ -5813,7 +5813,7 @@ abstract class AppLocalizations {
   /// No description provided for @uiUpdatesAutomaticHelp.
   ///
   /// In en, this message translates to:
-  /// **'Look for new AntiRKN releases on GitHub at start and from time to time'**
+  /// **'Look for new TunHub releases on GitHub at start and from time to time'**
   String get uiUpdatesAutomaticHelp;
 
   /// No description provided for @uiUpdatesSuggestionsHelp.
@@ -5915,7 +5915,7 @@ abstract class AppLocalizations {
   /// No description provided for @uiRemoveProtocolHelp.
   ///
   /// In en, this message translates to:
-  /// **'The services and all connections for this protocol will be removed from the server, including connections created outside AntiRKN. Clients will lose access through this protocol.'**
+  /// **'The services and all connections for this protocol will be removed from the server, including connections created outside TunHub. Clients will lose access through this protocol.'**
   String get uiRemoveProtocolHelp;
 
   /// No description provided for @uiRemoveVlessHelp.
@@ -6605,7 +6605,7 @@ abstract class AppLocalizations {
   /// No description provided for @vpnAdoptWarning.
   ///
   /// In en, this message translates to:
-  /// **'AntiRKN will manage access for its clients. Existing settings and users will be preserved.'**
+  /// **'TunHub will manage access for its clients. Existing settings and users will be preserved.'**
   String get vpnAdoptWarning;
 
   /// No description provided for @vpnAdopting.
@@ -7883,7 +7883,7 @@ abstract class AppLocalizations {
   /// No description provided for @relayMakeInternalHelp.
   ///
   /// In en, this message translates to:
-  /// **'Clients of this inbound lose access: it leaves their profiles and their AntiRKN access is revoked. Then the direct exit for servers is turned on.'**
+  /// **'Clients of this inbound lose access: it leaves their profiles and their TunHub access is revoked. Then the direct exit for servers is turned on.'**
   String get relayMakeInternalHelp;
 
   /// No description provided for @relayMakeInternalConfirm.
@@ -8573,7 +8573,7 @@ abstract class AppLocalizations {
   /// No description provided for @templateDefaultTitle.
   ///
   /// In en, this message translates to:
-  /// **'AntiRKN default config'**
+  /// **'TunHub default config'**
   String get templateDefaultTitle;
 
   /// No description provided for @templateReset.
@@ -8585,7 +8585,7 @@ abstract class AppLocalizations {
   /// No description provided for @templateResetHelp.
   ///
   /// In en, this message translates to:
-  /// **'Replace your file with the config built into AntiRKN'**
+  /// **'Replace your file with the config built into TunHub'**
   String get templateResetHelp;
 
   /// No description provided for @templateResetTitle.
@@ -8597,7 +8597,7 @@ abstract class AppLocalizations {
   /// No description provided for @templateResetMessage.
   ///
   /// In en, this message translates to:
-  /// **'Your file will be replaced with the AntiRKN default config, and client profiles will be built from it. Keep a copy of your file if you still need it.'**
+  /// **'Your file will be replaced with the TunHub default config, and client profiles will be built from it. Keep a copy of your file if you still need it.'**
   String get templateResetMessage;
 
   /// No description provided for @templateResetConfirm.
@@ -8729,25 +8729,25 @@ abstract class AppLocalizations {
   /// No description provided for @appUpdateHowAndroid.
   ///
   /// In en, this message translates to:
-  /// **'The Android installer opens. AntiRKN starts again after the install.'**
+  /// **'The Android installer opens. TunHub starts again after the install.'**
   String get appUpdateHowAndroid;
 
   /// No description provided for @appUpdateHowWindows.
   ///
   /// In en, this message translates to:
-  /// **'The Windows installer runs. AntiRKN closes and opens again after the install.'**
+  /// **'The Windows installer runs. TunHub closes and opens again after the install.'**
   String get appUpdateHowWindows;
 
   /// No description provided for @appUpdateHowAppImage.
   ///
   /// In en, this message translates to:
-  /// **'The AppImage file is replaced, then AntiRKN restarts.'**
+  /// **'The AppImage file is replaced, then TunHub restarts.'**
   String get appUpdateHowAppImage;
 
   /// No description provided for @appUpdateHowTarball.
   ///
   /// In en, this message translates to:
-  /// **'The files in the app folder are replaced, then AntiRKN restarts.'**
+  /// **'The files in the app folder are replaced, then TunHub restarts.'**
   String get appUpdateHowTarball;
 
   /// No description provided for @appUpdateHowPortable.
@@ -8759,7 +8759,7 @@ abstract class AppLocalizations {
   /// No description provided for @appUpdateRestartWarning.
   ///
   /// In en, this message translates to:
-  /// **'AntiRKN closes for the restart: running Mihomo checks stop and can be repeated afterwards.'**
+  /// **'TunHub closes for the restart: running Mihomo checks stop and can be repeated afterwards.'**
   String get appUpdateRestartWarning;
 
   /// No description provided for @appUpdateLater.
@@ -8819,7 +8819,7 @@ abstract class AppLocalizations {
   /// No description provided for @appUpdatePermission.
   ///
   /// In en, this message translates to:
-  /// **'Android asks once to allow AntiRKN to install apps.'**
+  /// **'Android asks once to allow TunHub to install apps.'**
   String get appUpdatePermission;
 
   /// No description provided for @appUpdatePermissionStep1.
@@ -8837,7 +8837,7 @@ abstract class AppLocalizations {
   /// No description provided for @appUpdatePermissionStep3.
   ///
   /// In en, this message translates to:
-  /// **'Return to AntiRKN and tap “Install” again.'**
+  /// **'Return to TunHub and tap “Install” again.'**
   String get appUpdatePermissionStep3;
 
   /// No description provided for @appUpdatePermissionWaiting.
@@ -9011,7 +9011,7 @@ abstract class AppLocalizations {
   /// No description provided for @appUpdateErrorPermission.
   ///
   /// In en, this message translates to:
-  /// **'Installing apps is not allowed for AntiRKN.'**
+  /// **'Installing apps is not allowed for TunHub.'**
   String get appUpdateErrorPermission;
 
   /// No description provided for @uiAbout.
@@ -9035,7 +9035,7 @@ abstract class AppLocalizations {
   /// No description provided for @aboutPurpose.
   ///
   /// In en, this message translates to:
-  /// **'AntiRKN is an educational tool for administering your own servers and learning about network protocols. It is not a VPN service: the app provides no servers and no access to any network or resource. You are responsible for complying with the laws of your country and of the country where your server is located. The software is provided as is, without warranty.'**
+  /// **'TunHub is an educational tool for administering your own servers and learning about network protocols. It is not a VPN service: the app provides no servers and no access to any network or resource. You are responsible for complying with the laws of your country and of the country where your server is located. The software is provided as is, without warranty.'**
   String get aboutPurpose;
 
   /// No description provided for @aboutLicenses.
@@ -10301,13 +10301,13 @@ abstract class AppLocalizations {
   /// No description provided for @githubIssueBrowserFailed.
   ///
   /// In en, this message translates to:
-  /// **'Summary copied. Open AntiRKN Issues in your browser to paste it.'**
+  /// **'Summary copied. Open TunHub Issues in your browser to paste it.'**
   String get githubIssueBrowserFailed;
 
   /// No description provided for @githubIssueAppTitle.
   ///
   /// In en, this message translates to:
-  /// **'[Bug] AntiRKN app'**
+  /// **'[Bug] TunHub app'**
   String get githubIssueAppTitle;
 
   /// No description provided for @githubIssueRunnerTitle.
@@ -10319,13 +10319,13 @@ abstract class AppLocalizations {
   /// No description provided for @githubIssueTemplate.
   ///
   /// In en, this message translates to:
-  /// **'## What happened?\n\n## What were you doing before the failure?\n\n## AntiRKN summary\n\nPaste the copied summary.'**
+  /// **'## What happened?\n\n## What were you doing before the failure?\n\n## TunHub summary\n\nPaste the copied summary.'**
   String get githubIssueTemplate;
 
   /// No description provided for @appFailureStartupNotice.
   ///
   /// In en, this message translates to:
-  /// **'AntiRKN recorded an error during a previous run. You can review the local report.'**
+  /// **'TunHub recorded an error during a previous run. You can review the local report.'**
   String get appFailureStartupNotice;
 
   /// No description provided for @appFailureViewReport.
@@ -10589,7 +10589,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingAccountBody.
   ///
   /// In en, this message translates to:
-  /// **'If you used AntiRKN before, your data comes from the account by itself. Without an account, tap “Without an account”.'**
+  /// **'If you used TunHub before, your data comes from the account by itself. Without an account, tap “Without an account”.'**
   String get onboardingAccountBody;
 
   /// No description provided for @onboardingAccountSyncBody.
@@ -10619,7 +10619,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingAccountCloseBody.
   ///
   /// In en, this message translates to:
-  /// **'Close the window. If the account holds AntiRKN data, it loads by itself.'**
+  /// **'Close the window. If the account holds TunHub data, it loads by itself.'**
   String get onboardingAccountCloseBody;
 
   /// No description provided for @onboardingAccountWaitTitle.

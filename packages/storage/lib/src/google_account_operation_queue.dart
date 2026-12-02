@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 
 /// Serializes account operations and rejects interactive calls while busy.
 final class GoogleAccountOperationQueue {

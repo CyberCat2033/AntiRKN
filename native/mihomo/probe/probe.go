@@ -95,7 +95,7 @@ type Targets struct {
 var PublicTargets = Targets{HTTPS: []string{"https://1.1.1.1/cdn-cgi/trace", "https://www.gstatic.com/generate_204"}, DNS: []netip.AddrPort{netip.MustParseAddrPort("1.1.1.1:53"), netip.MustParseAddrPort("8.8.8.8:53")},
 	Download: "https://speed.cloudflare.com/__down?bytes=102400"}
 
-// Execute permits only adapters used by AntiRKN, never groups or DIRECT fallback.
+// Execute permits only adapters used by TunHub, never groups or DIRECT fallback.
 func Execute(ctx context.Context, request Request, targets Targets) (result Result) {
 	hash := sha256.Sum256([]byte(request.YAML))
 	result = Result{Status: "not_tested", Code: "unsupported", Hash: hex.EncodeToString(hash[:])}
@@ -363,7 +363,7 @@ func fetch(parent context.Context, proxy C.Proxy, target string, roots *x509.Cer
 	if err != nil {
 		return 0, err
 	}
-	req.Header.Set("User-Agent", "AntiRKN connectivity check")
+	req.Header.Set("User-Agent", "TunHub connectivity check")
 	response, err := client.Do(req)
 	if err != nil {
 		return 0, err

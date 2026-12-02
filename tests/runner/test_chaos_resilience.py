@@ -1,4 +1,4 @@
-"""Chaos and resilience tests for AntiRKN runner daemon, locks, rollback, and upgrade."""
+"""Chaos and resilience tests for TunHub runner daemon, locks, rollback, and upgrade."""
 import base64
 import copy
 import hashlib
@@ -102,7 +102,7 @@ class ChaosResilienceTests(unittest.TestCase):
         backup_file = self.root / f'vless-backup-{job_id}.json'
         old_data = {'workspaceId': ws_id, 'panelId': p_id, 'spec': {'id': 'res1'}}
         backup_content = {
-            'rows': [{'id': 10, 'remark': f'_antirkn_vless_{ws_id}_res1'}],
+            'rows': [{'id': 10, 'remark': f'_tunhub_vless_{ws_id}_res1'}],
             'resources': {'res1': old_data},
             'clientRefs': {}
         }
@@ -114,7 +114,7 @@ class ChaosResilienceTests(unittest.TestCase):
 
         # Build mock VlessApply and call rollback
         mock_api = MagicMock()
-        mock_api.call.return_value = [{'id': 10, 'remark': f'_antirkn_vless_{ws_id}_res1'}]
+        mock_api.call.return_value = [{'id': 10, 'remark': f'_tunhub_vless_{ws_id}_res1'}]
         with patch.object(vless, 'panel_for', return_value=mock_api):
             task = vless.VlessApply.__new__(vless.VlessApply)
             task.store = self.store
@@ -214,7 +214,7 @@ class ChaosResilienceTests(unittest.TestCase):
                 'files': [],
                 'config_paths': [],
                 'username': 'testuser',
-                'user_marker': 'AntiRKN SSH ' + ('h' * 32),
+                'user_marker': 'TunHub SSH ' + ('h' * 32),
             }
             with patch.object(h, 'BOOT_ID', root / 'boot_id'):
                 (root / 'boot_id').write_text('boot-123')

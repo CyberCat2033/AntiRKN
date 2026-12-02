@@ -1,26 +1,26 @@
-// Stage 2 of UI_AUDIT_REPORT.md (UI-25…UI-38): main-isolate blocking and
+// Stage 2 of the UI audit (UI-25…UI-38): main-isolate blocking and
 // rebuild storms. Every test records a counter or a timing and asserts a
 // threshold; the printed METRIC lines are the "after" values in the report.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/language_controller.dart';
-import 'package:antirkn_manager/main.dart';
-import 'package:antirkn_manager/network/network_controller.dart';
-import 'package:antirkn_manager/network/sample_inventory_reader.dart';
-import 'package:antirkn_manager/network/socket_ip_probe_transport.dart';
-import 'package:antirkn_manager/publication/publication_controller.dart';
-import 'package:antirkn_manager/sync/auto_sync_controller.dart';
-import 'package:antirkn_manager/settings_hub.dart';
-import 'package:antirkn_manager/ssh/server_detail_view.dart';
-import 'package:antirkn_manager/ssh/ssh_controller.dart';
-import 'package:antirkn_manager/drag_select_list.dart';
-import 'package:antirkn_manager/vpn/users_page.dart';
-import 'package:antirkn_manager/vpn/vpn_controller.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/language_controller.dart';
+import 'package:tunhub/main.dart';
+import 'package:tunhub/network/network_controller.dart';
+import 'package:tunhub/network/sample_inventory_reader.dart';
+import 'package:tunhub/network/socket_ip_probe_transport.dart';
+import 'package:tunhub/publication/publication_controller.dart';
+import 'package:tunhub/sync/auto_sync_controller.dart';
+import 'package:tunhub/settings_hub.dart';
+import 'package:tunhub/ssh/server_detail_view.dart';
+import 'package:tunhub/ssh/ssh_controller.dart';
+import 'package:tunhub/drag_select_list.dart';
+import 'package:tunhub/vpn/users_page.dart';
+import 'package:tunhub/vpn/vpn_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/widgets.dart' as widgets;
 import 'package:flutter_test/flutter_test.dart';
@@ -846,7 +846,7 @@ void main() {
           await languages.load();
           addTearDown(languages.dispose);
           await tester.pumpWidget(
-            AntiRknApp(
+            TunHubApp(
               source: '',
               languages: languages,
               servers: repository,

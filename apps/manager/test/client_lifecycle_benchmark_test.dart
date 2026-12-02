@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/vpn/vpn_controller.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/vpn/vpn_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -11,7 +11,7 @@ import 'tt_test.dart' as tt;
 
 // ============================================================================
 // ISOLATED IN-MEMORY TEST DOUBLES & BENCHMARK HARNESS
-// NO live ~/.config/antirkn user databases or live VPS servers are accessed.
+// NO live ~/.config/tunhub user databases or live VPS servers are accessed.
 // ============================================================================
 
 class BenchmarkStore extends f.MemoryVpn {

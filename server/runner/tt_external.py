@@ -27,7 +27,7 @@ def candidates():
         result = run(['/usr/bin/systemctl', cmd, '--type=service', '--no-legend', '--plain'], check=False)
         for line in result.stdout.decode().splitlines():
             name = line.split()[0] if line.split() else ''
-            if 'trusttunnel' in name.lower() and not name.startswith('antirkn-'):
+            if 'trusttunnel' in name.lower() and not name.startswith('tunhub-'):
                 names.add(name)
     for proc in Path('/proc').glob('[0-9]*'):
         try:
@@ -35,7 +35,7 @@ def candidates():
             if not argv or Path(os.fsdecode(argv[0])).name != 'trusttunnel_endpoint': continue
             for line in (proc / 'cgroup').read_text().splitlines():
                 unit = line.rsplit('/',1)[-1]
-                if unit.endswith('.service') and not unit.startswith('antirkn-'): names.add(unit)
+                if unit.endswith('.service') and not unit.startswith('tunhub-'): names.add(unit)
         except (OSError, ValueError): pass
     return sorted(n for n in names if re.fullmatch(r'[A-Za-z0-9_.@:-]+\.service', n))[:64]
 

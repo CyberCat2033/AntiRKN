@@ -1,9 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_storage/antirkn_storage.dart';
-import 'package:antirkn_storage/src/backup_envelope.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_storage/tunhub_storage.dart';
+import 'package:tunhub_storage/src/backup_envelope.dart';
+import 'package:tunhub_storage/src/password_key.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -389,6 +390,28 @@ void main() {
     },
   );
 
+  // rebrand-legacy: a backup from before the rename (magic AntiRKNB) restores.
+  // AntiRKNB backups from before the product rename. rebrand-legacy
+  test('a backup with the pre-rename magic is restored', () async {
+    final salt = List.generate(16, (i) => i);
+    final header = [65, 110, 116, 105, 82, 75, 78, 66, 1, ...salt];
+    final key = await derivePasswordKey(password, salt);
+    final box = await AesGcm.with256bits().encrypt(
+      utf8.encode(source),
+      secretKey: key,
+      aad: header,
+    );
+    final legacy = Uint8List.fromList([...header, ...box.concatenation()]);
+    expect(await BackupEnvelope.open(legacy, password), source);
+    final db = open('legacy');
+    final plan = await db.prepareRestore(legacy, password);
+    expect(plan.summary.servers, 1);
+    await db.restoreBackup(plan);
+    await db.close();
+    final identity = await open('legacy').readWorkspaceIdentity();
+    expect(identity.workspaceId, sourceIdentity.workspaceId);
+  });
+
   test(
     'repeated edits do not grow the portable archive with history',
     () async {
@@ -453,14 +476,14 @@ void main() {
       final db = open();
       await db.writeDraft('before abrupt restore');
       await db.close();
-      final file = File('${directory.path}/fixture.antirkn');
+      final file = File('${directory.path}/fixture.tunhub');
       await file.writeAsBytes(backup);
       final worker = await Process.run(
         'flutter',
         ['test', '--no-pub', 'test/fixtures/backup_crash_worker.dart'],
         environment: {
-          'ANTIRKN_BACKUP_CRASH_DB': '${directory.path}/destination.sqlite',
-          'ANTIRKN_BACKUP_CRASH_FILE': file.path,
+          'TUNHUB_BACKUP_CRASH_DB': '${directory.path}/destination.sqlite',
+          'TUNHUB_BACKUP_CRASH_FILE': file.path,
         },
       );
       expect(worker.exitCode, isNot(0));
@@ -482,11 +505,11 @@ void main() {
   test(
     'desktop file replacement stages ciphertext and cleans up on rename failure',
     () async {
-      final path = '${directory.path}/copy.antirkn';
+      final path = '${directory.path}/copy.tunhub';
       await writeBackupFile(path, Uint8List.fromList([1, 2, 3]));
       await writeBackupFile(path, backup);
       expect(await File(path).readAsBytes(), backup);
-      final blocked = Directory('${directory.path}/directory.antirkn');
+      final blocked = Directory('${directory.path}/directory.tunhub');
       await blocked.create();
       await expectLater(
         writeBackupFile(blocked.path, backup),

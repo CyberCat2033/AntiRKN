@@ -24,7 +24,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parent.parent
 DIRECTORY = ROOT / 'artifacts/client-egress-test'
-os.environ['ANTIRKN_VM_DIRECTORY'] = str(DIRECTORY)
+os.environ['TUNHUB_VM_DIRECTORY'] = str(DIRECTORY)
 from test_panel_vm import python, remote, bundle_strings, rpc
 
 PREFIX = f"import sys,json;sys.path.insert(0,{rpc.runner_dir!r});"
@@ -41,17 +41,17 @@ def check(ok, label):
 def deploy():
     bundle = json.loads(bundle_strings()['runnerBundle'])
     python(f"""import sys,json,base64,pathlib,subprocess
-assert pathlib.Path('/etc/hostname').read_text().strip()=='antirkn-runner-fixture'
+assert pathlib.Path('/etc/hostname').read_text().strip()=='tunhub-runner-fixture'
 bundle=json.load(sys.stdin)
-subprocess.run(['systemctl','stop','antirkn-runner'],check=True)
+subprocess.run(['systemctl','stop','tunhub-runner'],check=True)
 base=pathlib.Path({rpc.runner_dir!r})
 base.mkdir(exist_ok=True)
 for name,raw in bundle['files'].items():
- path=pathlib.Path('/etc/systemd/system/antirkn-runner.service') if name=='antirkn-runner.service' else base/name
+ path=pathlib.Path('/etc/systemd/system/tunhub-runner.service') if name=='tunhub-runner.service' else base/name
  path.write_bytes(base64.b64decode(raw));path.chmod(0o644)
 (base/'manifest.json').write_text(json.dumps(dict(release=bundle['release'],hashes=bundle['hashes'])))
 subprocess.run(['systemctl','daemon-reload'],check=True)
-subprocess.run(['systemctl','start','antirkn-runner'],check=True)
+subprocess.run(['systemctl','start','tunhub-runner'],check=True)
 """, json.dumps(bundle).encode())
 
 
@@ -244,7 +244,7 @@ from vless import panel_for,wanted_inbound,owned_rows,canonical
 from observed_inbounds import object_field
 from egress_access import clients_for
 s=Store(STATE);p=json.load(sys.stdin);api=panel_for(s,p['panelId']);r=api.call('/panel/api/inbounds/get/%d'%p['inboundId'])
-saved=next(x for rid,x in owned_rows(s).items() if r['remark']=='AntiRKN:'+x['workspaceId']+':'+rid)
+saved=next(x for rid,x in owned_rows(s).items() if r['remark']=='TunHub:'+x['workspaceId']+':'+rid)
 wanted=wanted_inbound(dict(workspaceId=saved['workspaceId'],users=[]),saved['spec'],r)
 assert len(clients_for(r))==1
 assert object_field(wanted['settings'])['clients']==clients_for(r)
@@ -279,7 +279,7 @@ def main():
         after = python(PREFIX + "from runner import Store,STATE;from vless import panel_for;from client_egress import read_template;s=Store(STATE);p=json.load(sys.stdin);print(json.dumps(read_template(panel_for(s,p['panelId']))[0]));s.close()", json.dumps(info).encode()).stdout
         check(json.loads(after) == json.loads(template), 'original_panel_template_restored')
         check(python(PREFIX + "from tt_common import toml_loads;from pathlib import Path;v=toml_loads(Path('/opt/egress-tt/vpn.toml').read_text());assert v.get('forward_protocol')=={'direct':{}}").returncode == 0, 'trusttunnel_previous_exit_restored')
-        check(remote('iptables -t mangle -S ANTIRKN_EGRESS', check=False).returncode != 0, 'owned_firewall_removed')
+        check(remote('iptables -t mangle -S TUNHUB_EGRESS', check=False).returncode != 0, 'owned_firewall_removed')
         evidence = ROOT / 'docs/evidence/client-egress-ubuntu.json'
         evidence.parent.mkdir(parents=True, exist_ok=True)
         evidence.write_text(json.dumps(dict(results=RESULTS, exitProbeCounts=COUNTS), indent=2) + '\n')
@@ -326,7 +326,7 @@ s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);s.settimeout(8);q=b'\\x12\\x34
         python("import socket;s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);s.sendto(b'host-probe',('192.0.2.1',53));s.close()")
         time.sleep(.2)
         check(COUNTS == before, 'host_output_not_intercepted')
-        remote('systemctl restart antirkn-client-egress.service')
+        remote('systemctl restart tunhub-client-egress.service')
         remote('ip netns exec egress-client python3 -c ' + shlex.quote(source))
         check(True, 'network_service_restart_keeps_client_route')
     finally:

@@ -466,7 +466,7 @@ class ProbeRecordTests(Base):
     def test_retire_is_idempotent(self):
         units = self.root / 'units'; (units / 'multi-user.target.wants').mkdir(parents=True)
         key = 'c' * 32
-        name = 'antirkn-probe-' + key + '.service'
+        name = 'tunhub-probe-' + key + '.service'
         (units / name).write_text('unit')
         (units / 'multi-user.target.wants' / name).symlink_to(units / name)
         def command(argv, **kwargs):
@@ -541,12 +541,12 @@ class InstallerBusyTests(unittest.TestCase):
         state, real_path = self.state, install.Path
         def path(value, *rest):
             value = str(value)
-            if value.startswith('/var/lib/antirkn-runner'):
-                return real_path(str(state) + value[len('/var/lib/antirkn-runner'):], *rest)
+            if value.startswith('/var/lib/tunhub-runner'):
+                return real_path(str(state) + value[len('/var/lib/tunhub-runner'):], *rest)
             return real_path(value, *rest)
         unit = hashlib.sha256(b'').hexdigest()
-        hashes = {'antirkn-runner.service': unit}
-        bundle = dict(files={'antirkn-runner.service': ''}, hashes=hashes,
+        hashes = {'tunhub-runner.service': unit}
+        bundle = dict(files={'tunhub-runner.service': ''}, hashes=hashes,
                       release=hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest())
         before = dict(supported=True, fingerprint='f', state='installed', release='old', upgradable=True, active=True)
         with patch.object(install.os, 'geteuid', return_value=0), \

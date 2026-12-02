@@ -32,7 +32,7 @@ def poll(store,req):
         if store.db.execute("SELECT 1 FROM jobs WHERE status IN ('planned','running') AND id != ?",(req['id'],)).fetchone():
             return False
     if not value['issued']:
-        unit='antirkn-reboot-'+req['id']
+        unit='tunhub-reboot-'+req['id']
         try:command(['/usr/bin/systemctl','is-active','--quiet',unit+'.timer'])
         except Exception:
             # The executor checks the durable issued flag, so repeating an arm

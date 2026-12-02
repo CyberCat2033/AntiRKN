@@ -997,7 +997,7 @@ class AppOpenContainer extends StatelessWidget {
 
 /// Deliberate edit-mode entry, additions and confirmed deletions.
 abstract final class AppHaptics {
-  static const _channel = MethodChannel('org.antirkn/haptics');
+  static const _channel = MethodChannel('org.tunhub/haptics');
   static void selection() => _selection('press', HapticFeedback.selectionClick);
   static void dragStart() =>
       _selection('dragStart', HapticFeedback.heavyImpact);

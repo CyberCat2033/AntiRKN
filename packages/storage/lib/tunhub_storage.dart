@@ -7,7 +7,7 @@ export 'src/google_session_store.dart';
 export 'src/profile_exporter.dart';
 export 'src/incident_report_file.dart';
 export 'src/app_failure_store.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 export 'src/template_file_picker.dart';
@@ -22,7 +22,7 @@ final class LocalLanguagePreferenceStore implements LanguagePreferenceStore {
     : _preferences = preferences ?? SharedPreferencesAsync();
 
   final SharedPreferencesAsync _preferences;
-  static const _key = 'antirkn.language.v1';
+  static const _key = 'tunhub.language.v1';
 
   @override
   Future<AppLanguage> readLanguage() async {

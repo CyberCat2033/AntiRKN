@@ -1,7 +1,7 @@
 """Device connection checks around a 3x-ui, TrustTunnel or AmneziaWG upgrade.
 
 3x-ui upgrades run as component_upgrade_apply; TrustTunnel and AmneziaWG
-installed by AntiRKN update through the component installer
+installed by TunHub update through the component installer
 (component_install), whose payload carries the same deviceCheck.
 
 As for the Xray core (xray_transaction): before submitting the upgrade the
@@ -134,7 +134,7 @@ def retryable(error, logins):
 
 
 def panel_rows(store, panel_id, wait=0):
-    """The inbounds a fresh login lists, without AntiRKN's temporary target
+    """The inbounds a fresh login lists, without TunHub's temporary target
     probes (discovery hides them from the app too). Connection failures are
     retried for `wait` seconds; wrong access, a refused login or a list of
     another shape fail at once."""

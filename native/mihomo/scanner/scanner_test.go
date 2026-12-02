@@ -28,7 +28,7 @@ type authority struct {
 func newAuthority(t *testing.T) authority {
 	t.Helper()
 	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	template := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "Test Root", Organization: []string{"AntiRKN Test CA"}},
+	template := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "Test Root", Organization: []string{"TunHub Test CA"}},
 		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(24 * time.Hour), IsCA: true, BasicConstraintsValid: true,
 		KeyUsage: x509.KeyUsageCertSign}
 	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
@@ -116,7 +116,7 @@ func TestObservesModernTarget(t *testing.T) {
 		t.Fatalf("probe: %+v", p)
 	}
 	c := p.Certificate
-	if c == nil || c.Verify != "valid" || c.NamesTotal != 2 || c.Names[1] != "www.site.example.test" || c.Issuer != "AntiRKN Test CA" || c.CommonName != "site.example.test" || c.NotAfter <= c.NotBefore {
+	if c == nil || c.Verify != "valid" || c.NamesTotal != 2 || c.Names[1] != "www.site.example.test" || c.Issuer != "TunHub Test CA" || c.CommonName != "site.example.test" || c.NotAfter <= c.NotBefore {
 		t.Fatalf("certificate: %+v", c)
 	}
 }

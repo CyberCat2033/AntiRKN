@@ -26,10 +26,10 @@ def main():
     sources = bundle_strings()
     if '--reset' in sys.argv:
         # Only this disposable fixture's generated trust file/loopback port are used.
-        remote('systemctl stop x-ui antirkn-x-ui-bootstrap antirkn-runner', check=False)
-        remote('systemctl stop antirkn-fixture-listener', check=False)
-        remote('systemctl disable x-ui antirkn-runner', check=False)
-        remote('rm -rf /usr/local/x-ui /etc/x-ui /etc/antirkn-runner /usr/local/lib/antirkn-runner /var/lib/antirkn-runner /etc/systemd/system/x-ui.service /etc/systemd/system/antirkn-x-ui-bootstrap.service /etc/systemd/system/antirkn-runner.service')
+        remote('systemctl stop x-ui tunhub-x-ui-bootstrap tunhub-runner', check=False)
+        remote('systemctl stop tunhub-fixture-listener', check=False)
+        remote('systemctl disable x-ui tunhub-runner', check=False)
+        remote('rm -rf /usr/local/x-ui /etc/x-ui /etc/tunhub-runner /usr/local/lib/tunhub-runner /var/lib/tunhub-runner /etc/systemd/system/x-ui.service /etc/systemd/system/tunhub-x-ui-bootstrap.service /etc/systemd/system/tunhub-runner.service')
         remote('systemctl daemon-reload')
     inspect = lambda: json.loads(python(sources['runnerInspector'] + '\nprint(json.dumps(inspect_runner()))').stdout)
     plan = inspect()
@@ -40,11 +40,11 @@ def main():
     installed = json.loads(python(sources['runnerInstaller'], json.dumps(dict(fingerprint=plan['fingerprint'], bundle=json.loads(sources['runnerBundle']))).encode()).stdout)
     check(installed['active'], 'runner_install')
     job_id = '10000000000000000000000000000001'
-    archive = os.environ.get('ANTIRKN_PANEL_ARCHIVE')
+    archive = os.environ.get('TUNHUB_PANEL_ARCHIVE')
     if archive:
         # Test-only offline cache. The installer still validates the pinned
         # archive checksum before extracting any bytes.
-        directory = '/var/lib/antirkn-runner/panel-' + job_id
+        directory = '/var/lib/tunhub-runner/panel-' + job_id
         remote('mkdir -m 700 -p ' + directory)
         with open(archive, 'rb') as stream:
             subprocess.run(ssh_command() + ['umask 077; cat > ' + directory + '/release.tar.gz'], stdin=stream, check=True)
@@ -59,7 +59,7 @@ def main():
     check(rpc(request)['jobs'][0]['sequence'] == job['sequence'], 'repeat_same_id_no_effect')
     # This response is deliberately never printed or written to evidence.
     access = rpc(dict(version=1, action='panel_access', id=job_id))['panelAccess']
-    check(len(access['password']) == 43 and access['username'] == 'antirkn', 'stable_private_credentials')
+    check(len(access['password']) == 43 and access['username'] == 'tunhub', 'stable_private_credentials')
     check(rpc(dict(version=1, action='panel_access', id=job_id))['panelAccess'] == access, 'credential_repeat_stable')
     ports = remote('ss -lntp').stdout.decode()
     check('127.0.0.1:2053' in ports and '0.0.0.0:2053' not in ports and ':2096' not in ports, 'only_loopback_panel_no_subscription')
@@ -67,7 +67,7 @@ def main():
     check(preview2['state'] == 'existing', 'existing_installation_preserved')
     record = dict(results=results, panelVersion=access['panelVersion'], xrayVersion=access['xrayVersion'],
                   os=remote('lsb_release -ds').stdout.decode().strip())
-    (ROOT / 'docs/evidence' / os.environ.get('ANTIRKN_PANEL_EVIDENCE', 'panel-ubuntu.json')).write_text(json.dumps(record, indent=2) + '\n')
+    (ROOT / 'docs/evidence' / os.environ.get('TUNHUB_PANEL_EVIDENCE', 'panel-ubuntu.json')).write_text(json.dumps(record, indent=2) + '\n')
 
 
 if __name__ == '__main__':

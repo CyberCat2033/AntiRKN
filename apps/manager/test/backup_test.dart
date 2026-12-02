@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:typed_data';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/backup/backup_controller.dart';
-import 'package:antirkn_manager/backup/backup_panel.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/backup/backup_controller.dart';
+import 'package:tunhub/backup/backup_panel.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=TunHub
+Comment=Manage TunHub servers and client profiles
+Comment[ru]=Управление серверами и клиентскими профилями TunHub
+Exec=tunhub
+Icon=org.tunhub.manager
+Terminal=false
+Categories=Network;

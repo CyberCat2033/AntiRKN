@@ -1,6 +1,6 @@
 import 'dart:ui' as ui;
 
-import 'package:antirkn_manager/vpn/secret_link_box.dart';
+import 'package:tunhub/vpn/secret_link_box.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

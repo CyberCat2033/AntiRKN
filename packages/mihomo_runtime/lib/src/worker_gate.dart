@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 
 /// Process-wide gate of the bundled Mihomo worker. Every [NativeWorker] run
 /// enters it; an app update closes it and waits until no worker process is

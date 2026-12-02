@@ -1,14 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/sync/restored_cache_refresh.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/sync/restored_cache_refresh.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'auto_sync_test.dart' show Settings;
 import 'vpn_controller_test.dart'
     show MemoryVpn, Remote, alice, bob, inbound, panel, template;
-import 'package:antirkn_manager/vpn/vpn_controller.dart';
+import 'package:tunhub/vpn/vpn_controller.dart';
 import 'awg_test.dart' as awg;
 
 /// A device that pulled the snapshot: intent and bindings, no observations

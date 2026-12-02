@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_storage/antirkn_storage.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_storage/tunhub_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -171,7 +171,7 @@ AppFailureCode _code(Object error) => switch (error) {
 };
 
 final _packageFrame = RegExp(
-  r'\(package:antirkn_(manager|domain|design_system|storage|ssh_transport|mihomo_runtime|sync|app_update|profile_compiler)/'
+  r'\(package:tunhub(|_domain|_design_system|_storage|_ssh_transport|_mihomo_runtime|_sync|_app_update|_profile_compiler)/'
   r'([a-z0-9_/]+)\.dart:([1-9][0-9]{0,5})(?::[0-9]+)?\)',
 );
 
@@ -188,12 +188,12 @@ final _packageFrame = RegExp(
   );
   if (frame == null) return null;
   final area = switch (frame[1]) {
-    'storage' => AppFailureArea.storage,
-    'ssh_transport' => AppFailureArea.ssh,
-    'mihomo_runtime' || 'profile_compiler' => AppFailureArea.mihomo,
-    'sync' => AppFailureArea.sync,
-    'app_update' => AppFailureArea.updates,
-    'manager' => switch (frame[2]!.split('/').first) {
+    '_storage' => AppFailureArea.storage,
+    '_ssh_transport' => AppFailureArea.ssh,
+    '_mihomo_runtime' || '_profile_compiler' => AppFailureArea.mihomo,
+    '_sync' => AppFailureArea.sync,
+    '_app_update' => AppFailureArea.updates,
+    '' => switch (frame[2]!.split('/').first) {
       'main' => AppFailureArea.shell,
       'ssh' => AppFailureArea.ssh,
       'runner' => AppFailureArea.runner,

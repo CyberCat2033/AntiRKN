@@ -102,7 +102,7 @@ with socket.socket() as sock:
  sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
 config=dict(log=dict(loglevel='none'),inbounds=[dict(listen='127.0.0.1',port=port,protocol='socks',settings=dict(auth='noauth',udp=True,ip='127.0.0.1'))],outbounds=[out])
 r={}
-with tempfile.TemporaryDirectory(dir='/var/lib/antirkn-runner') as t:
+with tempfile.TemporaryDirectory(dir='/var/lib/tunhub-runner') as t:
  path=Path(t)/'c.json';path.write_text(json.dumps(config))
  pr=subprocess.Popen([str(BINARY),'run','-config',str(path)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,env={**os.environ,'XRAY_LOCATION_ASSET':str(BINARY.parent)})
  try:
@@ -152,7 +152,7 @@ def xray_pid():
 
 
 def scenario(fx, exit_node):
-    marker = lambda rid: 'AntiRKN:%s:%s' % (WORKSPACE, rid)
+    marker = lambda rid: 'TunHub:%s:%s' % (WORKSPACE, rid)
     R, C = fx.row(marker(RELAY_ID)), fx.row(marker(CLIENT_ID))
     origin = dict(ORIGIN, inboundId=R['id'])
     user_uuid = fx.vm("from vless import client_id;print(json.dumps(client_id(%r,%r,%r)))" % (WORKSPACE, CLIENT_ID, USER['id']))
@@ -242,7 +242,7 @@ def isolated_base():
     common = subprocess.check_output(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'],
                                      cwd=lib.ROOT, text=True).strip()
     shared = Path(common).parent / 'artifacts/regression-vm'
-    if 'ANTIRKN_REGRESSION_DIRECTORY' in __import__('os').environ or not (shared / 'golden.qcow2').exists():
+    if 'TUNHUB_REGRESSION_DIRECTORY' in __import__('os').environ or not (shared / 'golden.qcow2').exists():
         return
     own = Path(__file__).resolve().parent.parent / 'artifacts/egress-follow-vm'
     own.mkdir(mode=0o700, parents=True, exist_ok=True)

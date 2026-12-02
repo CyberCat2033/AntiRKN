@@ -1,7 +1,7 @@
 import 'dart:async';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:flutter/foundation.dart';
-import 'package:antirkn_mihomo_runtime/antirkn_mihomo_runtime.dart';
+import 'package:tunhub_mihomo_runtime/tunhub_mihomo_runtime.dart';
 import '../vpn/vpn_controller.dart';
 import 'device_upgrade_checks.dart';
 import 'runner_controller.dart';

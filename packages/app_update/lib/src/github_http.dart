@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 
 import 'ed25519.dart';
 
@@ -66,7 +66,7 @@ final class ReleaseHttp {
         }
         final request = await client.getUrl(uri).timeout(connectTimeout);
         request.followRedirects = false;
-        request.headers.set(HttpHeaders.userAgentHeader, 'AntiRKN-updater');
+        request.headers.set(HttpHeaders.userAgentHeader, 'TunHub-updater');
         request.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
         if (rangeStart != null && rangeStart > 0) {
           request.headers.set(HttpHeaders.rangeHeader, 'bytes=$rangeStart-');
@@ -141,7 +141,7 @@ Future<String> sha256OfFile(String path) async {
   return hash.close();
 }
 
-final _cacheFile = RegExp(r'^AntiRKN-v[0-9.]+-[A-Za-z0-9_.-]+$');
+final _cacheFile = RegExp(r'^TunHub-v[0-9.]+-[A-Za-z0-9_.-]+$');
 
 /// Streams an artifact into [cacheDirectory] (a temporary or cache
 /// directory, never the app's data directory) as `<name>.part`, hashing on

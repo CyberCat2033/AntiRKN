@@ -51,7 +51,7 @@ def document(reply):
 
 
 def multipart(metadata, content):
-    boundary = 'antirkn-probe-' + secrets.token_hex(24)
+    boundary = 'tunhub-probe-' + secrets.token_hex(24)
     body = ('--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' +
             json.dumps(metadata) + '\r\n--' + boundary + '\r\nContent-Type: application/yaml\r\n\r\n').encode()
     body += content + ('\r\n--' + boundary + '--\r\n').encode()
@@ -81,7 +81,7 @@ def main():
     parser.add_argument('--evidence', type=Path, required=True)
     parser.add_argument('--coordinator', action='store_true', help='Exercise the actual Dart publisher and coordinator')
     args = parser.parse_args()
-    config = Path.home()/'.config/antirkn/google/desktop-client.json'
+    config = Path.home()/'.config/tunhub/google/desktop-client.json'
     client = json.loads(config.read_text())['installed']
     try:
         credentials = authorize(client, SCOPE)
@@ -133,8 +133,8 @@ def main():
         receipt.write_text(json.dumps({'probe': nonce, 'allocatedIds': ids, 'accountKey': credentials['accountKey']}))
         receipt.chmod(0o600)
         fid = ids[0]
-        metadata = {'id': fid, 'name': 'AntiRKN synthetic publication probe.yml', 'mimeType': 'application/yaml',
-                    'appProperties': {'antirknProbe': nonce}}
+        metadata = {'id': fid, 'name': 'TunHub synthetic publication probe.yml', 'mimeType': 'application/yaml',
+                    'appProperties': {'tunhubProbe': nonce}}
         body, headers = multipart(metadata, content)
         created = document(call('POST', UPLOAD+'files?uploadType=multipart&fields=id,webContentLink', token, body, headers))
         checks['generated_id_create'] = created['id'] == fid
@@ -148,7 +148,7 @@ def main():
         observations['media_etag_present'] = any(k.lower() == 'etag' for k in media[1])
         # A fabricated validator must NEVER allow a conditional mutation.
         wrong = call('PATCH', UPLOAD+'files/'+fid+'?uploadType=media', token, replacement,
-                     {'Content-Type': 'application/yaml', 'If-Match': '"antirkn-nonexistent-version"'})
+                     {'Content-Type': 'application/yaml', 'If-Match': '"tunhub-nonexistent-version"'})
         after_wrong = call('GET', API+'files/'+fid+'?alt=media', token)
         observations['media_wrong_if_match_http'] = wrong[0]
         observations['media_wrong_if_match_preserved_content'] = after_wrong[2] == content
@@ -169,13 +169,13 @@ def main():
         v2upload = 'https://www.googleapis.com/upload/drive/v2/files/' + fid + '?uploadType=multipart'
         document(call('PATCH', UPLOAD+'files/'+fid+'?uploadType=media', token, content, {'Content-Type':'application/yaml'}))
         etag = document(call('GET', v2+'?fields=id,etag', token))['etag']
-        body, headers = multipart({'properties':[{'key':'antirknHead','value':'synthetic-two','visibility':'PRIVATE'}]}, replacement)
+        body, headers = multipart({'properties':[{'key':'tunhubHead','value':'synthetic-two','visibility':'PRIVATE'}]}, replacement)
         good = call('PUT', v2upload, token, body, {**headers,'If-Match':etag})
         stale = call('PUT', v2upload, token, body, {**headers,'If-Match':etag})
         checks['v2_matching_etag_updates'] = good[0] == 200
         checks['v2_stale_etag_rejected'] = stale[0] == 412
         props = document(call('GET', v2+'?fields=id,etag,properties', token))
-        checks['v2_body_and_head_updated'] = call('GET',API+'files/'+fid+'?alt=media',token)[2] == replacement and any(p.get('key')=='antirknHead' and p.get('value')=='synthetic-two' for p in props.get('properties',[]))
+        checks['v2_body_and_head_updated'] = call('GET',API+'files/'+fid+'?alt=media',token)[2] == replacement and any(p.get('key')=='tunhubHead' and p.get('value')=='synthetic-two' for p in props.get('properties',[]))
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=2) as pool:
             attempts = [pool.submit(call,'PUT',v2upload,token,body,{**headers,'If-Match':props['etag']}) for _ in range(2)]

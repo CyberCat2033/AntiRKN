@@ -44,7 +44,7 @@ def read_file(r):
         return path.read_bytes()
     # Fixed script; the discovered path is a separate positional argument.
     script = 'test -f "$1" && test ! -L "$1" && test "$(stat -c %u "$1")" = 0 && test "$(wc -c < "$1")" -le 1048576 && cat "$1"'
-    return exec_resource(r, ['/bin/sh', '-c', script, 'antirkn', r['path']]).stdout
+    return exec_resource(r, ['/bin/sh', '-c', script, 'tunhub', r['path']]).stdout
 
 
 def write_file(r, data):
@@ -60,8 +60,8 @@ def write_file(r, data):
         replace_preserving(path, data)
         return
     script = ('set -eu; test -f "$1"; test ! -L "$1"; umask 077; m=$(stat -c %a "$1"); '
-              't=$(mktemp "$1.antirkn.XXXXXX"); trap \'rm -f "$t"\' EXIT; cat > "$t"; chmod "$m" "$t"; mv -f "$t" "$1"')
-    exec_resource(r, ['/bin/sh', '-c', script, 'antirkn', r['path']], data)
+              't=$(mktemp "$1.tunhub.XXXXXX"); trap \'rm -f "$t"\' EXIT; cat > "$t"; chmod "$m" "$t"; mv -f "$t" "$1"')
+    exec_resource(r, ['/bin/sh', '-c', script, 'tunhub', r['path']], data)
 
 
 def parse(raw):

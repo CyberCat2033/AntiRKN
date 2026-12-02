@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "antirkn:schemas/cloud-snapshot-v5.json",
-  "title": "AntiRKN cloud snapshot v5",
-  "description": "Plain JSON inside the encrypted Google Drive appDataFolder snapshot used by automatic sync only. It carries intent: what the user decided and what cannot be read back from a server or Drive. Observations, compiled profiles, runner answers and publication results stay in the local cache of each device. The file backup (.antirkn) keeps format 4 and is not described here. Record sources are JSON documents encoded as strings, except template-draft (YAML text).",
+  "$id": "tunhub:schemas/cloud-snapshot-v5.json",
+  "title": "TunHub cloud snapshot v5",
+  "description": "Plain JSON inside the encrypted Google Drive appDataFolder snapshot used by automatic sync only. It carries intent: what the user decided and what cannot be read back from a server or Drive. Observations, compiled profiles, runner answers and publication results stay in the local cache of each device. The file backup (.tunhub) keeps format 4 and is not described here. Record sources are JSON documents encoded as strings, except template-draft (YAML text).",
   "version": 5,
   "readableVersions": [4, 5],
   "maxRecords": 100000,

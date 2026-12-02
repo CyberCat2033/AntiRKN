@@ -22,21 +22,21 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGING = ROOT / 'packaging'
 MARKER = 'install-kind'
-LINUX_EXECUTABLE = 'antirkn_manager'
-WINDOWS_EXECUTABLE = 'antirkn_manager.exe'
+LINUX_EXECUTABLE = 'tunhub'
+WINDOWS_EXECUTABLE = 'tunhub.exe'
 VC_RUNTIME = ('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')
-APP_ID = 'org.antirkn.antirkn_manager'
+APP_ID = 'org.tunhub.manager'
 # License and disclaimer ship next to the executable in every package.
 LEGAL = ('LICENSE', 'DISCLAIMER.md')
 TARBALL_EXTRA = ('install.sh', APP_ID + '.desktop', APP_ID + '.png')
 
 
 NAMES = {
-    'linux-tarball': 'AntiRKN-v%s-linux-x64.tar.gz',
-    'linux-appimage': 'AntiRKN-v%s-linux-x64.AppImage',
-    'linux-deb': 'AntiRKN-v%s-linux-x64.deb',
-    'windows-portable': 'AntiRKN-v%s-windows-x64-portable.zip',
-    'windows-installer': 'AntiRKN-v%s-windows-x64-setup.exe',
+    'linux-tarball': 'TunHub-v%s-linux-x64.tar.gz',
+    'linux-appimage': 'TunHub-v%s-linux-x64.AppImage',
+    'linux-deb': 'TunHub-v%s-linux-x64.deb',
+    'windows-portable': 'TunHub-v%s-windows-x64-portable.zip',
+    'windows-installer': 'TunHub-v%s-windows-x64-setup.exe',
 }
 
 
@@ -93,7 +93,7 @@ def tarball(bundle, version, out, epoch):
                 if path.is_dir():
                     add(archive, name, 0o755, directory=True)
                 else:
-                    mode = 0o755 if relative in (LINUX_EXECUTABLE, 'lib/antirkn-mihomo') else mode_of(path)
+                    mode = 0o755 if relative in (LINUX_EXECUTABLE, 'lib/tunhub-mihomo') else mode_of(path)
                     add(archive, name, mode, path.read_bytes())
             for name in LEGAL:
                 add(archive, top + '/' + name, 0o644, (ROOT / name).read_bytes())
@@ -142,7 +142,7 @@ def appdir(bundle, out):
     bundle_files(bundle, LINUX_EXECUTABLE)
     shutil.copytree(str(bundle), str(out), symlinks=False)
     os.chmod(str(out / LINUX_EXECUTABLE), 0o755)
-    mihomo = out / 'lib/antirkn-mihomo'
+    mihomo = out / 'lib/tunhub-mihomo'
     if mihomo.exists():
         os.chmod(str(mihomo), 0o755)
     shutil.copyfile(str(PACKAGING / 'linux/AppRun'), str(out / 'AppRun'))
@@ -156,7 +156,7 @@ def appdir(bundle, out):
     return out
 
 
-DEB_PREFIX = 'opt/antirkn'
+DEB_PREFIX = 'opt/tunhub'
 DEB_DEPENDS = 'libgtk-3-0t64 | libgtk-3-0, libsecret-1-0'
 
 
@@ -166,7 +166,7 @@ def _ar_member(name, data, epoch):
 
 
 def deb(bundle, version, out, epoch):
-    """Debian package for Ubuntu/Debian: the bundle under /opt/antirkn, a
+    """Debian package for Ubuntu/Debian: the bundle under /opt/tunhub, a
     launcher in /usr/bin, the desktop entry and icon. It carries no
     install-kind marker: the files belong to root, so the app cannot replace
     itself and only reports new versions with a link to the release page. The
@@ -193,7 +193,7 @@ def deb(bundle, version, out, epoch):
     extra.append(('usr/share/applications/%s.desktop' % APP_ID, PACKAGING / 'linux' / (APP_ID + '.desktop')))
     extra.append(('usr/share/icons/hicolor/256x256/apps/%s.png' % APP_ID,
                   ROOT / 'apps/manager/assets/branding/app_icon.png'))
-    executables = {DEB_PREFIX + '/' + LINUX_EXECUTABLE, DEB_PREFIX + '/lib/antirkn-mihomo'}
+    executables = {DEB_PREFIX + '/' + LINUX_EXECUTABLE, DEB_PREFIX + '/lib/tunhub-mihomo'}
     entries = sorted(files + extra)
     directories = set()
     for name, path in entries + [('usr/bin/' + LINUX_EXECUTABLE, None)]:
@@ -219,7 +219,7 @@ def deb(bundle, version, out, epoch):
             tar_add(archive, 'usr/bin/' + LINUX_EXECUTABLE, 0o777,
                     link='/%s/%s' % (DEB_PREFIX, LINUX_EXECUTABLE))
     control_text = '\n'.join([
-        'Package: antirkn',
+        'Package: tunhub',
         'Version: %s' % version,
         'Architecture: amd64',
         'Maintainer: CyberCat2033 <CyberCat2033@users.noreply.github.com>',
@@ -227,9 +227,9 @@ def deb(bundle, version, out, epoch):
         'Depends: %s' % DEB_DEPENDS,
         'Section: net',
         'Priority: optional',
-        'Homepage: https://github.com/CyberCat2033/AntiRKN',
+        'Homepage: https://github.com/CyberCat2033/TunHub',
         'Description: Manage your own servers and client profiles',
-        ' AntiRKN sets up and maintains your own Ubuntu servers over SSH and',
+        ' TunHub sets up and maintains your own Ubuntu servers over SSH and',
         ' builds Mihomo client profiles for their users.',
         '']).encode('utf-8')
     control = io.BytesIO()

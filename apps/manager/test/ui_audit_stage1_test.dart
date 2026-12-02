@@ -1,29 +1,28 @@
-// Regression tests for stage 1 of UI_AUDIT_REPORT.md (functional bugs).
+// Regression tests for stage 1 of the UI audit (functional bugs).
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/desktop_back_gesture.dart';
-import 'package:antirkn_storage/antirkn_storage.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/main.dart';
-import 'package:antirkn_manager/network/network_controller.dart';
-import 'package:antirkn_manager/publication/publication_controller.dart';
-import 'package:antirkn_manager/runner/component_updates_controller.dart';
-import 'package:antirkn_manager/runner/runner_controller.dart';
-import 'package:antirkn_manager/runner/runner_panel.dart';
-import 'package:antirkn_manager/settings_hub.dart';
-import 'package:antirkn_manager/ssh/server_detail_view.dart';
-import 'package:antirkn_manager/ssh/server_inventory_panel.dart';
-import 'package:antirkn_manager/ssh/ssh_controller.dart';
-import 'package:antirkn_manager/vpn/connection_check_view.dart';
-import 'package:antirkn_manager/vpn/connection_checks.dart'
-    show ConnectionTarget;
-import 'package:antirkn_manager/vpn/observed_inbound_dialog.dart';
-import 'package:antirkn_manager/vpn/tt_panel.dart';
-import 'package:antirkn_manager/vpn/users_page.dart';
-import 'package:antirkn_manager/vpn/vpn_controller.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/desktop_back_gesture.dart';
+import 'package:tunhub_storage/tunhub_storage.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/main.dart';
+import 'package:tunhub/network/network_controller.dart';
+import 'package:tunhub/publication/publication_controller.dart';
+import 'package:tunhub/runner/component_updates_controller.dart';
+import 'package:tunhub/runner/runner_controller.dart';
+import 'package:tunhub/runner/runner_panel.dart';
+import 'package:tunhub/settings_hub.dart';
+import 'package:tunhub/ssh/server_detail_view.dart';
+import 'package:tunhub/ssh/server_inventory_panel.dart';
+import 'package:tunhub/ssh/ssh_controller.dart';
+import 'package:tunhub/vpn/connection_check_view.dart';
+import 'package:tunhub/vpn/connection_checks.dart' show ConnectionTarget;
+import 'package:tunhub/vpn/observed_inbound_dialog.dart';
+import 'package:tunhub/vpn/tt_panel.dart';
+import 'package:tunhub/vpn/users_page.dart';
+import 'package:tunhub/vpn/vpn_controller.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -571,7 +570,7 @@ void main() {
         version: '1',
         etag: 'folder-etag',
         editable: true,
-        properties: {'antirknRegistry.${vpn.workspace.id}': 'ready:registry-1'},
+        properties: {'tunhubRegistry.${vpn.workspace.id}': 'ready:registry-1'},
       );
       final registryBytes = Uint8List.fromList(
         utf8.encode(
@@ -590,9 +589,9 @@ void main() {
         etag: 'registry-etag',
         editable: true,
         properties: {
-          'antirknWorkspace': vpn.workspace.id,
-          'antirknUser': 'registry',
-          'antirknHash': sha256.convert(registryBytes).toString(),
+          'tunhubWorkspace': vpn.workspace.id,
+          'tunhubUser': 'registry',
+          'tunhubHash': sha256.convert(registryBytes).toString(),
         },
       );
       remote.contents['registry-1'] = registryBytes;

@@ -1,15 +1,15 @@
 import 'dart:io';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_ssh_transport/src/inventory_probes.dart';
-import 'package:antirkn_ssh_transport/src/server_inventory_reader.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_ssh_transport/src/inventory_probes.dart';
+import 'package:tunhub_ssh_transport/src/server_inventory_reader.dart';
 import 'package:test/test.dart';
 
 void main() {
   test(
     'Docker permission fallback is a noninteractive metadata read; denial stays explicit',
     () async {
-      final directory = await Directory.systemTemp.createTemp('antirkn-probe-');
+      final directory = await Directory.systemTemp.createTemp('tunhub-probe-');
       final socketPath = '${directory.path}/docker.sock';
       final socket = await ServerSocket.bind(
         InternetAddress(socketPath, type: InternetAddressType.unix),

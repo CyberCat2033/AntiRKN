@@ -1,8 +1,8 @@
 import 'external_connection_check.dart';
 import 'connection_check_view.dart';
 import 'dart:async';
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:flutter/material.dart';
 import '../busy_reason.dart';
 import '../l10n/app_localizations.dart';

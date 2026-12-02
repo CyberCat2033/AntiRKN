@@ -15,14 +15,14 @@ import json
 from pathlib import Path
 import sys
 
-REPOSITORY = 'CyberCat2033/AntiRKN'
+REPOSITORY = 'CyberCat2033/TunHub'
 ANDROID_ARCHES = ('arm64-v8a', 'armeabi-v7a', 'universal', 'x86_64')
 DESKTOP = {
-    'windows-installer': 'AntiRKN-v%s-windows-x64-setup.exe',
-    'windows-portable': 'AntiRKN-v%s-windows-x64-portable.zip',
-    'linux-tarball': 'AntiRKN-v%s-linux-x64.tar.gz',
-    'linux-appimage': 'AntiRKN-v%s-linux-x64.AppImage',
-    'linux-deb': 'AntiRKN-v%s-linux-x64.deb',
+    'windows-installer': 'TunHub-v%s-windows-x64-setup.exe',
+    'windows-portable': 'TunHub-v%s-windows-x64-portable.zip',
+    'linux-tarball': 'TunHub-v%s-linux-x64.tar.gz',
+    'linux-appimage': 'TunHub-v%s-linux-x64.AppImage',
+    'linux-deb': 'TunHub-v%s-linux-x64.deb',
 }
 # Release assets that are not entries of the signed update manifest: clients
 # parse artifact kinds strictly, so a new kind there would break every
@@ -36,14 +36,14 @@ class AssetError(Exception):
 
 
 def expected(version):
-    names = {'AntiRKN-v%s-android-%s.apk' % (version, arch): ('android-apk', arch) for arch in ANDROID_ARCHES}
+    names = {'TunHub-v%s-android-%s.apk' % (version, arch): ('android-apk', arch) for arch in ANDROID_ARCHES}
     names.update({pattern % version: (kind, 'x64') for kind, pattern in DESKTOP.items()})
     return names
 
 
 ANDROID_LABELS = {'arm64-v8a': 'ARMv8', 'armeabi-v7a': 'ARMv7', 'x86_64': 'x64', 'universal': 'Universal'}
 DOWNLOAD_ROWS = (
-    ('Android', 'android', '3DDC84', [('APK', ANDROID_LABELS[arch], 'AntiRKN-v%%s-android-%s.apk' % arch)
+    ('Android', 'android', '3DDC84', [('APK', ANDROID_LABELS[arch], 'TunHub-v%%s-android-%s.apk' % arch)
                                        for arch in ('arm64-v8a', 'armeabi-v7a', 'x86_64', 'universal')]),
     ('Windows', None, '0078D4', [('Setup', 'x64', DESKTOP['windows-installer']),
                                  ('Portable', 'x64', DESKTOP['windows-portable'])]),
@@ -109,8 +109,8 @@ def sums(directory, version, extra):
 
 def decode_envelope(path):
     envelope = json.loads(path.read_text(encoding='utf-8'))
-    if envelope.get('format') != 'antirkn-app-update' or not envelope.get('signatures'):
-        raise AssetError('signed manifest has no antirkn-app-update envelope or signatures')
+    if envelope.get('format') != 'tunhub-app-update' or not envelope.get('signatures'):
+        raise AssetError('signed manifest has no tunhub-app-update envelope or signatures')
     raw = envelope['payload']
     return base64.urlsafe_b64decode(raw + '=' * (-len(raw) % 4))
 
@@ -119,7 +119,7 @@ def check(payload_path, directory, meta_path, tag, commit, build, manifest_path=
     version = tag[1:]
     payload = json.loads(payload_path.read_text(encoding='utf-8'))
     meta = json.loads(meta_path.read_text(encoding='utf-8'))
-    identity = {'schemaVersion': 1, 'appId': 'org.antirkn.manager', 'channel': 'stable',
+    identity = {'schemaVersion': 1, 'appId': 'org.tunhub.manager', 'channel': 'stable',
                 'version': version, 'tag': tag, 'commit': commit, 'build': build}
     for key, value in identity.items():
         if payload.get(key) != value:

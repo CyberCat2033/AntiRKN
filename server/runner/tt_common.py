@@ -17,9 +17,9 @@ from panel import atomic_file
 from vless import VlessError, canonical, digest
 from tt_tomli_parser import loads as toml_loads
 
-ROOT = Path('/etc/antirkn-components/trusttunnel')
-CERT_ROOT = Path('/etc/antirkn-certificates')
-STATE = Path('/var/lib/antirkn-runner')
+ROOT = Path('/etc/tunhub-components/trusttunnel')
+CERT_ROOT = Path('/etc/tunhub-certificates')
+STATE = Path('/var/lib/tunhub-runner')
 
 
 class TtError(VlessError):
@@ -258,17 +258,17 @@ def forward_protocol(outbound, socks_address=None):
     return {'socks5': dict(address=socks_address, extended_auth=False)}
 
 
-NO_CLIENTS = '_antirkn_no_clients'
+NO_CLIENTS = '_tunhub_no_clients'
 
 
 def own_names(clients):
-    """Usernames and (older records) ids of the clients AntiRKN issued."""
+    """Usernames and (older records) ids of the clients TunHub issued."""
     return ({c['username'] for c in clients if c.get('username')} |
             {c['id'] for c in clients if c.get('id')})
 
 
 def foreign(clients, own):
-    """Credentials in a file that AntiRKN neither issued nor uses as the
+    """Credentials in a file that TunHub neither issued nor uses as the
     empty-list sentinel."""
     return [c for c in clients if c.get('username') not in own and c.get('username') != NO_CLIENTS]
 

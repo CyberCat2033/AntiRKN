@@ -31,7 +31,7 @@ on:
         type: number
         default: 7
     secrets:
-      ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET:
+      TUNHUB_GOOGLE_DESKTOP_CLIENT_SECRET:
         description: Google Desktop OAuth client secret (Linux/Windows builds)
         required: false
 
@@ -47,10 +47,10 @@ env:
   # Mihomo (tool/build_mihomo.py) must build with the pinned Go above only.
   GOTOOLCHAIN: local
   # Public identifiers; repository variables, never secrets.
-  ANTIRKN_GOOGLE_PROJECT_ID: ${{ vars.ANTIRKN_GOOGLE_PROJECT_ID }}
-  ANTIRKN_GOOGLE_PICKER_API_KEY: ${{ vars.ANTIRKN_GOOGLE_PICKER_API_KEY }}
-  ANTIRKN_GOOGLE_PICKER_APP_ID: ${{ vars.ANTIRKN_GOOGLE_PICKER_APP_ID }}
-  ANTIRKN_GOOGLE_DESKTOP_CLIENT_ID: ${{ vars.ANTIRKN_GOOGLE_DESKTOP_CLIENT_ID }}
+  TUNHUB_GOOGLE_PROJECT_ID: ${{ vars.TUNHUB_GOOGLE_PROJECT_ID }}
+  TUNHUB_GOOGLE_PICKER_API_KEY: ${{ vars.TUNHUB_GOOGLE_PICKER_API_KEY }}
+  TUNHUB_GOOGLE_PICKER_APP_ID: ${{ vars.TUNHUB_GOOGLE_PICKER_APP_ID }}
+  TUNHUB_GOOGLE_DESKTOP_CLIENT_ID: ${{ vars.TUNHUB_GOOGLE_DESKTOP_CLIENT_ID }}
 
 jobs:
   android:
@@ -109,7 +109,7 @@ jobs:
         run: |
           out="$RUNNER_TEMP/flutter-apk"
           mkdir -p "$out"
-          common=(--release --no-pub --build-name "$VERSION" --build-number "$BUILD" "--dart-define-from-file=$RUNNER_TEMP/google-defines.json" "--dart-define=ANTIRKN_COMMIT=$GITHUB_SHA")
+          common=(--release --no-pub --build-name "$VERSION" --build-number "$BUILD" "--dart-define-from-file=$RUNNER_TEMP/google-defines.json" "--dart-define=TUNHUB_COMMIT=$GITHUB_SHA")
           # Release builds start with an empty Gradle cache, and Maven Central
           # rate-limits shared runners (HTTP 429). Retry only download failures.
           build_apk() {
@@ -183,7 +183,7 @@ jobs:
 
       - name: Write Google build defines with the Desktop OAuth client
         env:
-          ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET }}
+          TUNHUB_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.TUNHUB_GOOGLE_DESKTOP_CLIENT_SECRET }}
         run: python3 tool/ci/google_defines.py --desktop --out "$RUNNER_TEMP/google-defines.json" ${{ inputs.mode == 'check' && '--allow-placeholder' || '' }}
 
       - name: Build Linux bundle
@@ -193,7 +193,7 @@ jobs:
           --build-name '${{ steps.version.outputs.version }}'
           --build-number '${{ steps.version.outputs.build }}'
           "--dart-define-from-file=$RUNNER_TEMP/google-defines.json"
-          "--dart-define=ANTIRKN_COMMIT=$GITHUB_SHA"
+          "--dart-define=TUNHUB_COMMIT=$GITHUB_SHA"
 
       - name: Package tarball and AppImage
         env:
@@ -244,7 +244,7 @@ jobs:
 
       - name: Write Google build defines with the Desktop OAuth client
         env:
-          ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET }}
+          TUNHUB_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.TUNHUB_GOOGLE_DESKTOP_CLIENT_SECRET }}
         run: python tool/ci/google_defines.py --desktop --out "$RUNNER_TEMP/google-defines.json" ${{ inputs.mode == 'check' && '--allow-placeholder' || '' }}
 
       - name: Build Windows bundle
@@ -254,7 +254,7 @@ jobs:
           --build-name '${{ steps.version.outputs.version }}'
           --build-number '${{ steps.version.outputs.build }}'
           "--dart-define-from-file=$RUNNER_TEMP/google-defines.json"
-          "--dart-define=ANTIRKN_COMMIT=$GITHUB_SHA"
+          "--dart-define=TUNHUB_COMMIT=$GITHUB_SHA"
 
       - name: Add MSVC runtime and build portable zip
         env:
@@ -284,7 +284,7 @@ jobs:
           $bundle = Resolve-Path 'apps/manager/build/windows/x64/runner/Release'
           $dist = Resolve-Path 'dist/windows'
           & (Join-Path $inno 'ISCC.exe') /Q "/DAppVersion=$env:VERSION" "/DBuildNumber=$env:BUILD" `
-            "/DSourceDir=$bundle" "/DOutputDir=$dist" 'packaging/windows/antirkn.iss'
+            "/DSourceDir=$bundle" "/DOutputDir=$dist" 'packaging/windows/tunhub.iss'
           if ($LASTEXITCODE -ne 0) { Write-Output "::error::ISCC failed ($LASTEXITCODE)"; exit 1 }
 
       - name: Check Windows packages
@@ -298,9 +298,9 @@ jobs:
           done
           python - "$VERSION" <<'PY'
           import sys, zipfile
-          top = 'AntiRKN-v%s-windows-x64-portable' % sys.argv[1]
+          top = 'TunHub-v%s-windows-x64-portable' % sys.argv[1]
           names = zipfile.ZipFile('dist/windows/%s.zip' % top).namelist()
-          for required in ('install-kind', 'antirkn_manager.exe', 'antirkn-mihomo.exe', 'vcruntime140.dll'):
+          for required in ('install-kind', 'tunhub.exe', 'tunhub-mihomo.exe', 'vcruntime140.dll'):
               if '%s/%s' % (top, required) not in names:
                   print('::error::portable zip lacks %s' % required)
                   sys.exit(1)

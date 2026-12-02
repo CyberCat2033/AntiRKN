@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_ssh_transport/src/inventory_probes.dart';
-import 'package:antirkn_ssh_transport/src/server_inventory_reader.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_ssh_transport/src/inventory_probes.dart';
+import 'package:tunhub_ssh_transport/src/server_inventory_reader.dart';
 import 'package:test/test.dart';
 
 Map<String, String> cleanResponses() => {
@@ -395,11 +395,11 @@ void main() {
         isEmpty,
       );
       expect(
-        componentForUnit('antirkn-trusttunnel.service'),
+        componentForUnit('tunhub-trusttunnel.service'),
         VpnComponent.trustTunnel,
       );
       expect(
-        componentForUnit('antirkn-awg@awg0.service'),
+        componentForUnit('tunhub-awg@awg0.service'),
         VpnComponent.amneziaWg,
       );
       expect(() => parseUnits('not output', live: true), throwsFormatException);

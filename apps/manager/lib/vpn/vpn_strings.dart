@@ -1,5 +1,5 @@
 import '../l10n/app_localizations.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import '../app_strings.dart';
 import '../ssh/ssh_panel.dart';
 

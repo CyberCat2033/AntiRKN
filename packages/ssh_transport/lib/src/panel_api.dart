@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:dartssh2/dartssh2.dart';
 
 /// One HTTP/1.1 request to the panel and its whole raw response.

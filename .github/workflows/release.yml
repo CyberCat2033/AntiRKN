@@ -5,14 +5,14 @@ name: Release
 # with every asset -> publish. See docs/release-ci.md (owner checklist there).
 #
 # Secrets (Environment `release` only, never repository-wide):
-#   ANTIRKN_ANDROID_KEYSTORE_BASE64, ANTIRKN_ANDROID_KEYSTORE_PASSWORD,
-#   ANTIRKN_ANDROID_KEY_ALIAS, ANTIRKN_ANDROID_KEY_PASSWORD,
-#   ANTIRKN_UPDATE_SIGNING_KEY
+#   TUNHUB_ANDROID_KEYSTORE_BASE64, TUNHUB_ANDROID_KEYSTORE_PASSWORD,
+#   TUNHUB_ANDROID_KEY_ALIAS, TUNHUB_ANDROID_KEY_PASSWORD,
+#   TUNHUB_UPDATE_SIGNING_KEY
 # Repository secret (build job, compiled into Linux/Windows builds):
-#   ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET
-# Variables (public): ANTIRKN_GOOGLE_PROJECT_ID, ANTIRKN_GOOGLE_PICKER_API_KEY,
-#   ANTIRKN_GOOGLE_PICKER_APP_ID, ANTIRKN_GOOGLE_DESKTOP_CLIENT_ID,
-#   ANTIRKN_ANDROID_CERT_SHA256, ANTIRKN_UPDATE_KEY_ID
+#   TUNHUB_GOOGLE_DESKTOP_CLIENT_SECRET
+# Variables (public): TUNHUB_GOOGLE_PROJECT_ID, TUNHUB_GOOGLE_PICKER_API_KEY,
+#   TUNHUB_GOOGLE_PICKER_APP_ID, TUNHUB_GOOGLE_DESKTOP_CLIENT_ID,
+#   TUNHUB_ANDROID_CERT_SHA256, TUNHUB_UPDATE_KEY_ID
 
 on:
   push:
@@ -34,7 +34,7 @@ env:
 jobs:
   prepare:
     name: Validate tag
-    if: github.repository == 'CyberCat2033/AntiRKN'
+    if: github.repository == 'CyberCat2033/TunHub'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -89,7 +89,7 @@ jobs:
       cache: false # release builds never restore caches another ref wrote
       retention-days: 3
     secrets:
-      ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.ANTIRKN_GOOGLE_DESKTOP_CLIENT_SECRET }}
+      TUNHUB_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.TUNHUB_GOOGLE_DESKTOP_CLIENT_SECRET }}
 
   sign-android:
     name: Sign Android APKs
@@ -124,11 +124,11 @@ jobs:
 
       - name: Sign and verify APKs
         env:
-          ANTIRKN_ANDROID_KEYSTORE_BASE64: ${{ secrets.ANTIRKN_ANDROID_KEYSTORE_BASE64 }}
-          ANTIRKN_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANTIRKN_ANDROID_KEYSTORE_PASSWORD }}
-          ANTIRKN_ANDROID_KEY_ALIAS: ${{ secrets.ANTIRKN_ANDROID_KEY_ALIAS }}
-          ANTIRKN_ANDROID_KEY_PASSWORD: ${{ secrets.ANTIRKN_ANDROID_KEY_PASSWORD }}
-          EXPECTED_CERT: ${{ vars.ANTIRKN_ANDROID_CERT_SHA256 }}
+          TUNHUB_ANDROID_KEYSTORE_BASE64: ${{ secrets.TUNHUB_ANDROID_KEYSTORE_BASE64 }}
+          TUNHUB_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.TUNHUB_ANDROID_KEYSTORE_PASSWORD }}
+          TUNHUB_ANDROID_KEY_ALIAS: ${{ secrets.TUNHUB_ANDROID_KEY_ALIAS }}
+          TUNHUB_ANDROID_KEY_PASSWORD: ${{ secrets.TUNHUB_ANDROID_KEY_PASSWORD }}
+          EXPECTED_CERT: ${{ vars.TUNHUB_ANDROID_CERT_SHA256 }}
         run: >
           python3 tool/ci/android_release.py sign
           --in "$RUNNER_TEMP/presign" --out dist/android-signed
@@ -212,7 +212,7 @@ jobs:
           set -euo pipefail
           python3 tool/ci/android_release.py codes --meta "$RUNNER_TEMP/android-meta.json" \
             --out "$RUNNER_TEMP/android-version-codes.json" --cert-out "$RUNNER_TEMP/android-cert.txt"
-          # Certificate digest verified by sign-android against ANTIRKN_ANDROID_CERT_SHA256.
+          # Certificate digest verified by sign-android against TUNHUB_ANDROID_CERT_SHA256.
           dart run tool/app_update_manifest.dart build \
             --channel stable --tag "$TAG" --commit "$GITHUB_SHA" \
             --notes-url "https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" \
@@ -231,12 +231,12 @@ jobs:
 
       - name: Sign manifest
         env:
-          ANTIRKN_UPDATE_SIGNING_KEY: ${{ secrets.ANTIRKN_UPDATE_SIGNING_KEY }}
-          KEY_ID: ${{ vars.ANTIRKN_UPDATE_KEY_ID || 'k1' }}
+          TUNHUB_UPDATE_SIGNING_KEY: ${{ secrets.TUNHUB_UPDATE_SIGNING_KEY }}
+          KEY_ID: ${{ vars.TUNHUB_UPDATE_KEY_ID || 'k1' }}
         run: |
           set -euo pipefail
-          if [ -z "$ANTIRKN_UPDATE_SIGNING_KEY" ]; then
-            echo "::error::ANTIRKN_UPDATE_SIGNING_KEY is not set in the release environment."
+          if [ -z "$TUNHUB_UPDATE_SIGNING_KEY" ]; then
+            echo "::error::TUNHUB_UPDATE_SIGNING_KEY is not set in the release environment."
             exit 1
           fi
           dart run tool/app_update_manifest.dart sign --payload "$RUNNER_TEMP/payload.json" \
@@ -278,7 +278,7 @@ jobs:
           case "$state" in
             missing)
               gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
-                --title "AntiRKN $TAG" --notes-file "$RUNNER_TEMP/release-notes.md" ;;
+                --title "TunHub $TAG" --notes-file "$RUNNER_TEMP/release-notes.md" ;;
             true)
               echo "Reusing the draft left by an earlier attempt."
               gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$RUNNER_TEMP/release-notes.md" ;;

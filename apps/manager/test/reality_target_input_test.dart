@@ -1,10 +1,10 @@
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/network/network_controller.dart';
-import 'package:antirkn_manager/network/sample_inventory_reader.dart';
-import 'package:antirkn_manager/vpn/inbounds_panel.dart';
-import 'package:antirkn_manager/vpn/reality_scan_result.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/network/network_controller.dart';
+import 'package:tunhub/network/sample_inventory_reader.dart';
+import 'package:tunhub/vpn/inbounds_panel.dart';
+import 'package:tunhub/vpn/reality_scan_result.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

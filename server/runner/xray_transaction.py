@@ -235,12 +235,12 @@ def holds_lease(store,key):
     return False
 
 
-def unit(key,role):return 'antirkn-xray-'+role+'-'+probes.identifier(key)+'.service'
+def unit(key,role):return 'tunhub-xray-'+role+'-'+probes.identifier(key)+'.service'
 
 def arm(info):
     source=str(Path(__file__).resolve())
     name=unit(info['id'],'rollback')
-    atomic_file(UNITS/name,('[Unit]\nDescription=AntiRKN Xray rollback watchdog\nAfter=local-fs.target\nStartLimitIntervalSec=0\n'
+    atomic_file(UNITS/name,('[Unit]\nDescription=TunHub Xray rollback watchdog\nAfter=local-fs.target\nStartLimitIntervalSec=0\n'
         '[Service]\nType=simple\nUMask=0077\nRestart=on-failure\nRestartSec=10\n'
         f'ExecStart=/usr/bin/python3 -I {source} watchdog {info["id"]}\n[Install]\nWantedBy=multi-user.target\n').encode(),0o644)
     command(['/usr/bin/systemctl','daemon-reload'])
@@ -378,16 +378,16 @@ def restart(store,info,version):
 
 def cache_versions(store,info,actual):
     # The authenticated panel and both binaries have been read back. Update
-    # only AntiRKN's version observations, never credentials or panel settings.
+    # only TunHub's version observations, never credentials or panel settings.
     from panel_discovery import EXTERNAL_ACCESS,external_access
     external=external_access()
     if external and external['id']==info['payload']['panelId']:
         external.update(actual);atomic_file(EXTERNAL_ACCESS,vless.canonical(external).encode())
-    marker=panel.DATABASE/'.antirkn-owner'
+    marker=panel.DATABASE/'.tunhub-owner'
     if marker.exists():
         safe_file(marker,32)
         if marker.read_text()==info['payload']['panelId']:
-            atomic_file(panel.DATABASE/'.antirkn-versions',vless.canonical(dict(id=marker.read_text(),**actual)).encode())
+            atomic_file(panel.DATABASE/'.tunhub-versions',vless.canonical(dict(id=marker.read_text(),**actual)).encode())
 
 
 def panel_api(store,info):

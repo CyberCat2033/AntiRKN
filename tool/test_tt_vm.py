@@ -19,7 +19,7 @@ import urllib.request
 
 ROOT=Path(__file__).resolve().parent.parent
 DIRECTORY=ROOT/'artifacts/tt-test'
-os.environ['ANTIRKN_VM_DIRECTORY']=str(DIRECTORY)
+os.environ['TUNHUB_VM_DIRECTORY']=str(DIRECTORY)
 from test_panel_vm import remote,python,bundle_strings,rpc
 from test_vless_vm import socks,free_port
 
@@ -52,7 +52,7 @@ def download(url,sha,path):
 
 
 def bootstrap():
-    check(python("from pathlib import Path;assert Path('/etc/hostname').read_text().strip()=='antirkn-runner-fixture'").returncode==0,'isolated_ubuntu')
+    check(python("from pathlib import Path;assert Path('/etc/hostname').read_text().strip()=='tunhub-runner-fixture'").returncode==0,'isolated_ubuntu')
     sources=bundle_strings()
     preview=json.loads(python(sources['runnerInspector']+'\nprint(json.dumps(inspect_runner()))').stdout)
     release=json.loads(sources['runnerBundle'])['release']
@@ -63,13 +63,13 @@ def bootstrap():
             # Only this named development fixture may replace an in-progress
             # v12 bundle. The application upgrader remains immutable.
             python("""import pathlib,sqlite3,subprocess,shutil
-assert pathlib.Path('/etc/hostname').read_text().strip()=='antirkn-runner-fixture'
-db=sqlite3.connect('/var/lib/antirkn-runner/jobs.sqlite');assert not db.execute("SELECT 1 FROM jobs WHERE status IN ('planned','running')").fetchone();db.close()
-subprocess.run(['systemctl','stop','antirkn-runner','antirkn-tt-certificates.timer'],check=False,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-shutil.rmtree('/usr/local/lib/antirkn-runner/v12')
-base=pathlib.Path('/usr/local/lib/antirkn-runner')
+assert pathlib.Path('/etc/hostname').read_text().strip()=='tunhub-runner-fixture'
+db=sqlite3.connect('/var/lib/tunhub-runner/jobs.sqlite');assert not db.execute("SELECT 1 FROM jobs WHERE status IN ('planned','running')").fetchone();db.close()
+subprocess.run(['systemctl','stop','tunhub-runner','tunhub-tt-certificates.timer'],check=False,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+shutil.rmtree('/usr/local/lib/tunhub-runner/v12')
+base=pathlib.Path('/usr/local/lib/tunhub-runner')
 if not any(base.iterdir()):base.rmdir()
-pathlib.Path('/etc/systemd/system/antirkn-runner.service').unlink(missing_ok=True)
+pathlib.Path('/etc/systemd/system/tunhub-runner.service').unlink(missing_ok=True)
 """)
             preview=json.loads(python(sources['runnerInspector']+'\nprint(json.dumps(inspect_runner()))').stdout)
         result=python(sources['runnerInstaller'],json.dumps(dict(fingerprint=preview['fingerprint'],bundle=json.loads(sources['runnerBundle']))).encode())
@@ -83,7 +83,7 @@ pathlib.Path('/etc/systemd/system/antirkn-runner.service').unlink(missing_ok=Tru
         req=dict(version=1,action='submit',id=secrets.token_hex(16),kind='component_install',component='trusttunnel',count=6,interval=1,fingerprint=component['fingerprint'])
         artifact=json.loads((ROOT/'schemas/component-releases.json').read_text())['trusttunnel']['archives']['endpoint']
         raw=download(artifact['url'],artifact['sha256'],DIRECTORY/'trusttunnel.tar.gz')
-        directory='/var/lib/antirkn-runner/component-'+req['id'];remote('mkdir -m 700 -p '+directory);remote('cat > '+directory+'/endpoint.archive',raw)
+        directory='/var/lib/tunhub-runner/component-'+req['id'];remote('mkdir -m 700 -p '+directory);remote('cat > '+directory+'/endpoint.archive',raw)
         job=wait(req);check(job['status']=='succeeded','trusttunnel_install_'+job['events'][-1]['code'])
     mihomo=DIRECTORY/'mihomo-compatible'
     if not mihomo.exists():
@@ -101,7 +101,7 @@ import subprocess
 p=Path('/etc/tt-fixture');p.mkdir(mode=0o700,exist_ok=True)
 def run(args):subprocess.run(args,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 if not (p/'ca.key').exists():
- run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','10','-subj','/CN=AntiRKN TT fixture CA','-keyout',str(p/'ca.key'),'-out',str(p/'ca.crt')])
+ run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','10','-subj','/CN=TunHub TT fixture CA','-keyout',str(p/'ca.key'),'-out',str(p/'ca.crt')])
  Path('/usr/local/share/ca-certificates/tt-fixture.crt').write_bytes((p/'ca.crt').read_bytes());run(['update-ca-certificates'])
 if not (p/'certificate.pem').exists():
  run(['openssl','req','-new','-newkey','rsa:2048','-nodes','-subj','/CN=tt.fixture.test','-keyout',str(p/'private.pem'),'-out',str(p/'request.pem')])
@@ -198,7 +198,7 @@ from tt_common import toml_read,toml_bytes
 p=Path('/opt/trusttunnel-fixture');p.mkdir(mode=0o700,exist_ok=True)
 subprocess.run(['systemctl','stop','trusttunnel-fixture'],check=False,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 if not (p/'trusttunnel_endpoint').exists():shutil.copy2('/usr/local/bin/trusttunnel_endpoint',p/'trusttunnel_endpoint')
-v=toml_read('/etc/antirkn-components/trusttunnel/'+'b'*32+'/vpn.toml')
+v=toml_read('/etc/tunhub-components/trusttunnel/'+'b'*32+'/vpn.toml')
 v.update(listen_address='0.0.0.0:28444',credentials_file=str(p/'users.toml'),custom={'keep':['one','two']})
 h={'main_hosts':[{'hostname':'tt.fixture.test','cert_chain_path':'/etc/tt-fixture/certificate.pem','private_key_path':'/etc/tt-fixture/private.pem','keep':'yes'}]}
 (p/'vpn.toml').write_bytes(toml_bytes(v));(p/'hosts.toml').write_bytes(toml_bytes(h))
@@ -223,7 +223,7 @@ subprocess.run(['systemctl','daemon-reload'],check=True);subprocess.run(['system
 
 
 def renew_fixture():
-    unit='antirkn-tt@'+'b'*32+'.service'
+    unit='tunhub-tt@'+'b'*32+'.service'
     before=remote('systemctl show '+unit+' --property=MainPID --value').stdout
     old=observed()[0]['certificate']['fingerprint']
     python(f"""from pathlib import Path
@@ -270,7 +270,7 @@ for unit in ext.candidates():
         r=python(f'import sys;sys.path.insert(0,{rpc.runner_dir!r})\n' + """import sqlite3,json,traceback,subprocess
 import tt,tt_external
 from runner import Store
-s=Store('/var/lib/antirkn-runner');row=s.db.execute("SELECT * FROM jobs WHERE request LIKE '%tt_%' ORDER BY created DESC LIMIT 1").fetchone()
+s=Store('/var/lib/tunhub-runner');row=s.db.execute("SELECT * FROM jobs WHERE request LIKE '%tt_%' ORDER BY created DESC LIMIT 1").fetchone()
 req=json.loads(row['request'])
 print('Checkpoint',row['checkpoint'],'Status',row['status'])
 try:
@@ -298,12 +298,12 @@ print(log)
         external_fixture();renew_fixture();return
     if '--reset-managed' in sys.argv:
         python("""import pathlib,subprocess,shutil,sqlite3
-assert pathlib.Path('/etc/hostname').read_text().strip()=='antirkn-runner-fixture'
-unit='antirkn-tt@'+'b'*32+'.service'
+assert pathlib.Path('/etc/hostname').read_text().strip()=='tunhub-runner-fixture'
+unit='tunhub-tt@'+'b'*32+'.service'
 subprocess.run(['systemctl','disable','--now',unit],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-shutil.rmtree('/etc/antirkn-components/trusttunnel/'+'b'*32,ignore_errors=True)
+shutil.rmtree('/etc/tunhub-components/trusttunnel/'+'b'*32,ignore_errors=True)
 pathlib.Path('/etc/systemd/system',unit).unlink(missing_ok=True)
-db=sqlite3.connect('/var/lib/antirkn-runner/jobs.sqlite');db.execute('DELETE FROM tt_resources WHERE id=?',('b'*32,));db.commit();db.close()
+db=sqlite3.connect('/var/lib/tunhub-runner/jobs.sqlite');db.execute('DELETE FROM tt_resources WHERE id=?',('b'*32,));db.commit();db.close()
 """.replace('\n+','\n'))
     if '--deploy-only' in sys.argv:return
     certificate_fixture();p=desired();apply('tt_plan','tt_apply',p,3);before=observed()

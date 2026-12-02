@@ -1,14 +1,17 @@
 import 'dart:io';
 import 'dart:typed_data';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 
 /// Only authenticated ciphertext crosses the platform file boundary.
 final class SystemBackupFileStore implements BackupFileStore {
-  static const _channel = MethodChannel('org.antirkn/template_picker');
+  static const _channel = MethodChannel('org.tunhub/template_picker');
   static const _types = [
-    XTypeGroup(label: 'AntiRKN', extensions: ['antirkn']),
+    XTypeGroup(
+      label: 'TunHub',
+      extensions: ['tunhub', 'antirkn'], // rebrand-legacy
+    ),
   ];
 
   @override
@@ -49,7 +52,7 @@ final class SystemBackupFileStore implements BackupFileStore {
       throw const BackupFailure(BackupIssue.tooLarge);
     }
     final name =
-        'AntiRKN-${DateTime.now().toUtc().toIso8601String().replaceAll(':', '-')}.antirkn';
+        'TunHub-${DateTime.now().toUtc().toIso8601String().replaceAll(':', '-')}.tunhub';
     try {
       if (Platform.isAndroid) {
         return await _channel.invokeMethod<bool>('saveBackup', {

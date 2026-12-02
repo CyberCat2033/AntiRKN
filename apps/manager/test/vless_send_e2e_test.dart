@@ -1,14 +1,14 @@
 import 'dart:async';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/ssh/server_catalog_controller.dart';
-import 'package:antirkn_manager/ssh/ssh_controller.dart';
-import 'package:antirkn_manager/sync/sync_diag.dart';
-import 'package:antirkn_manager/vpn/vpn_catalog_wiring.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/vpn/missing_on_server_notice.dart';
-import 'package:antirkn_manager/vpn/vpn_controller.dart';
-import 'package:antirkn_manager/vpn/vpn_strings.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/ssh/server_catalog_controller.dart';
+import 'package:tunhub/ssh/ssh_controller.dart';
+import 'package:tunhub/sync/sync_diag.dart';
+import 'package:tunhub/vpn/vpn_catalog_wiring.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/vpn/missing_on_server_notice.dart';
+import 'package:tunhub/vpn/vpn_controller.dart';
+import 'package:tunhub/vpn/vpn_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -86,7 +86,7 @@ class _Server extends FakeRunnerTransport {
     recoveredAccess = {
       'id': 'e' * 32,
       'port': 2053,
-      'username': 'antirkn',
+      'username': 'tunhub',
       'password': 'A' * 43,
       'panelVersion': '3.7.0',
       'xrayVersion': '26.7.28',

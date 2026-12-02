@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/runner/runner_controller.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/runner/runner_controller.dart';
 
 RunnerJob runnerJob(
   String id, {
@@ -162,7 +162,7 @@ class FakeRunnerTransport implements RunnerTransport {
             'sha256': 'd' * 64,
             'bytes': 82291492,
             'paths': ['/usr/local/x-ui/x-ui'],
-            'backupRoot': '/var/lib/antirkn-runner',
+            'backupRoot': '/var/lib/tunhub-runner',
             'coreUrl':
                 'https://github.com/MHSanaei/3x-ui/releases/download/v3.7.0/x-ui-linux-amd64.tar.gz',
             'coreSha256': 'e' * 64,
@@ -237,7 +237,7 @@ class FakeRunnerTransport implements RunnerTransport {
         extra['panelAccess'] = {
           'id': request.id,
           'port': 2053,
-          'username': 'antirkn',
+          'username': 'tunhub',
           'password': 'A' * 43,
           'panelVersion': '3.7.0',
           'xrayVersion': '26.7.28',

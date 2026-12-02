@@ -1,4 +1,4 @@
-package org.antirkn.antirkn_manager
+package org.tunhub.manager
 
 import android.accounts.Account
 import android.app.Activity
@@ -18,7 +18,7 @@ import io.flutter.plugin.common.MethodChannel
 /** Google owns account selection/consent and token renewal. No token on disk/logs. */
 class GoogleAuthorizationBridge(private val activity: Activity, messenger: BinaryMessenger) {
     private val client = Identity.getAuthorizationClient(activity)
-    private val channel = MethodChannel(messenger, "org.antirkn/google_authorization")
+    private val channel = MethodChannel(messenger, "org.tunhub/google_authorization")
     private val handler = Handler(Looper.getMainLooper())
     private var pending: MethodChannel.Result? = null
     private var deadline: Runnable? = null

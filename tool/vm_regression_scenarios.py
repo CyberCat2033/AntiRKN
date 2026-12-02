@@ -17,7 +17,7 @@ OPTIONS = {}
 # Positive traffic checks wait up to ~(retries+1)*timeout for convergence after a
 # state change (restart, rollback, new probe credentials); each wait is logged as SLOW.
 POSITIVE_RETRIES = 1
-STATE_DIR = '/var/lib/antirkn-runner/'
+STATE_DIR = '/var/lib/tunhub-runner/'
 
 WORKSPACE = 'b' * 32
 PANEL_ID = '10000000000000000000000000000001'
@@ -38,11 +38,11 @@ AWG_RES_ID = 'a' * 32
 XRAY_CORE_REV = '0455d0d28c4526937380505153e65a843d8612e8'
 
 
-def active(unit='antirkn-runner'):
+def active(unit='tunhub-runner'):
     return remote('systemctl is-active ' + unit, check=False).stdout.decode().strip() == 'active'
 
 
-def enabled(unit='antirkn-runner'):
+def enabled(unit='tunhub-runner'):
     return remote('systemctl is-enabled ' + unit, check=False).stdout.decode().strip() == 'enabled'
 
 
@@ -58,18 +58,18 @@ def _vless_specs():
         dict(id=VLESS_RAW_ID, name='VLESS RAW REALITY', enabled=True, deleted=False,
              listen='0.0.0.0', port=2443, endpoint='127.0.0.1', externalPort=42443,
              transport='raw', security='reality', sni='vless.test', target='10.0.2.2:29443',
-             path='/antirkn/', host='', mode='auto', certificate='', certificateKey='', region=''),
+             path='/tunhub/', host='', mode='auto', certificate='', certificateKey='', region=''),
         dict(id=VLESS_XHTTP_REALITY_ID, name='VLESS XHTTP REALITY', enabled=True, deleted=False,
              listen='0.0.0.0', port=2444, endpoint='127.0.0.1', externalPort=42444,
              transport='xhttp', security='reality', sni='vless.test', target='10.0.2.2:29443',
-             path='/antirkn/', host='', mode='auto', certificate='', certificateKey='', region='',
+             path='/tunhub/', host='', mode='auto', certificate='', certificateKey='', region='',
              xhttp=xhttp_opts),
         dict(id=VLESS_XHTTP_TLS_ID, name='VLESS XHTTP TLS', enabled=True, deleted=False,
              listen='0.0.0.0', port=2445, endpoint='127.0.0.1', externalPort=42445,
              transport='xhttp', security='tls', sni='vless.test', target='10.0.2.2:29443',
-             path='/antirkn/', host='', mode='packet-up',
-             certificate='/etc/antirkn-test-tls/server.crt',
-             certificateKey='/etc/antirkn-test-tls/server.key',
+             path='/tunhub/', host='', mode='packet-up',
+             certificate='/etc/tunhub-test-tls/server.crt',
+             certificateKey='/etc/tunhub-test-tls/server.key',
              region='', xhttp=xhttp_opts),
     ]
 
@@ -118,10 +118,10 @@ def _allow_echo_routing(version, panel_id):
     """Allow local echo ports 29880/29881 on 10.0.2.2 through the panel's freedom outbound."""
     python(f'''import sys, json, urllib.request, urllib.parse
 from pathlib import Path
-sys.path.insert(0, '/usr/local/lib/antirkn-runner/{version}')
+sys.path.insert(0, '/usr/local/lib/tunhub-runner/{version}')
 from runner import Store
 from vless import panel_for
-store = Store(Path('/var/lib/antirkn-runner'))
+store = Store(Path('/var/lib/tunhub-runner'))
 api = panel_for(store, {panel_id!r})
 value = api.call('/panel/api/xray/', {{}})
 if isinstance(value, str): value = json.loads(value)
@@ -169,7 +169,7 @@ def _fetch_live_workspace(ctx, meta):
 
 
 def _component_plan(version, component, choice=''):
-    out = python(f"import sys, json; sys.path.insert(0, '/usr/local/lib/antirkn-runner/{version}'); "
+    out = python(f"import sys, json; sys.path.insert(0, '/usr/local/lib/tunhub-runner/{version}'); "
                  f"from components import component_plan; print(json.dumps(component_plan({component!r}, {choice!r})))").stdout
     return json.loads(out)
 
@@ -179,7 +179,7 @@ def _stage_awg_build(job_id, source, prefix='component-'):
     work directory (the runner reuses an archive whose digest matches), plus
     the Go module cache, so the job builds offline. `component-prepare-`
     stages a component_prepare job instead."""
-    directory = '/var/lib/antirkn-runner/' + prefix + job_id
+    directory = '/var/lib/tunhub-runner/' + prefix + job_id
     remote('mkdir -m 700 -p ' + directory + '/go-path/pkg')
     upload(source, directory + '/source.archive', mode='600')
     upload(lib.fixture('awg-tools'), directory + '/tools.archive', mode='600')
@@ -255,7 +255,7 @@ def _ensure_protocols_disk(ctx, vm):
 # installation it erases the job history (database stays valid), as an
 # installer that recreated or migrated the journal incorrectly would.
 DROP_JOBS = ("\nimport sqlite3 as _sqlite3\n"
-             "_db = _sqlite3.connect('/var/lib/antirkn-runner/jobs.sqlite', timeout=30)\n"
+             "_db = _sqlite3.connect('/var/lib/tunhub-runner/jobs.sqlite', timeout=30)\n"
              "_db.execute('DELETE FROM events'); _db.execute('DELETE FROM jobs'); _db.commit(); _db.close()\n")
 
 
@@ -321,10 +321,10 @@ def runner_incidents(ctx, vm, mutation=None):
     original = read()
     ctx.check(original['state'] == 'active' and original['history'] == 'ready'
               and original['events'] == [], 'fresh_history_is_empty')
-    remote('systemctl restart antirkn-runner.service')
+    remote('systemctl restart tunhub-runner.service')
     ctx.check(read()['events'] == [], 'planned_restart_not_recorded')
-    remote("logger -t antirkn-incident-fixture 'fixture-canary-private-token'")
-    remote('systemctl kill --kill-who=main --signal=KILL antirkn-runner.service')
+    remote("logger -t tunhub-incident-fixture 'fixture-canary-private-token'")
+    remote('systemctl kill --kill-who=main --signal=KILL tunhub-runner.service')
     recovered = wait_for(lambda snapshot: snapshot['state'] == 'active' and len(snapshot['events']) == 1)
     ctx.check(recovered and recovered['events'][0]['signal'] == 'KILL', 'crash_retained_after_auto_restart')
     ctx.check('fixture-canary-private-token' not in json.dumps(recovered)
@@ -337,18 +337,18 @@ def runner_incidents(ctx, vm, mutation=None):
     resumed = wait_for(lambda snapshot: snapshot['state'] == 'active')
     ctx.check(resumed and resumed['events'] == recovered['events'], 'history_unchanged_after_ssh_returns')
 
-    remote('systemctl stop antirkn-runner.service')
-    remote('mv /var/lib/antirkn-runner/jobs.sqlite /var/lib/antirkn-runner/jobs.saved')
+    remote('systemctl stop tunhub-runner.service')
+    remote('mv /var/lib/tunhub-runner/jobs.sqlite /var/lib/tunhub-runner/jobs.saved')
     stopped = read()
     ctx.check(stopped['state'] == 'inactive' and stopped['events'] == recovered['events'],
               'history_readable_with_daemon_stopped_and_jobs_db_missing')
     ctx.check(ctx.rpc(dict(version=1, action='incident_report'))['incidents'] == stopped,
               'runner_rpc_can_also_read_without_jobs_db')
-    remote('mkdir -p /run/systemd/system/antirkn-runner.service.d')
+    remote('mkdir -p /run/systemd/system/tunhub-runner.service.d')
     upload(b'[Unit]\nStartLimitBurst=2\n[Service]\nExecStart=\nExecStart=/usr/bin/false\n',
-           '/run/systemd/system/antirkn-runner.service.d/incident-test.conf')
-    remote('systemctl daemon-reload && systemctl reset-failed antirkn-runner.service')
-    remote('systemctl start antirkn-runner.service', check=False)
+           '/run/systemd/system/tunhub-runner.service.d/incident-test.conf')
+    remote('systemctl daemon-reload && systemctl reset-failed tunhub-runner.service')
+    remote('systemctl start tunhub-runner.service', check=False)
     # Some systemd releases retain the last process result when refusing the
     # next start. The failed state and two matching exits are both observable.
     failed = wait_for(lambda snapshot: snapshot['state'] == 'failed')
@@ -441,7 +441,7 @@ def protocols(ctx, vm, mutation=None):
     ctx.check(lib.install_runner(current)['active'] and active(), 'runner_installed')
     panel_plan = json.loads(python(current['panel_inspector'], json.dumps(dict(port=2053)).encode()).stdout)['panelPlan']
     ctx.check(panel_plan['state'] == 'missing' and panel_plan['supported'] and panel_plan['portAvailable'], 'panel_plan_missing')
-    panel_dir = '/var/lib/antirkn-runner/panel-' + PANEL_ID
+    panel_dir = '/var/lib/tunhub-runner/panel-' + PANEL_ID
     remote('mkdir -m 700 -p ' + panel_dir)
     upload(lib.fixture('panel'), panel_dir + '/release.tar.gz', mode='600')
     upload(lib.fixture('panel-core'), panel_dir + '/core.zip', mode='600')
@@ -456,12 +456,12 @@ def protocols(ctx, vm, mutation=None):
 
     # Allow test echo targets on 10.0.2.2:29880,29881 via panel API, and upload TLS certs.
     _allow_echo_routing(current['version'], PANEL_ID)
-    remote('mkdir -m 700 -p /etc/antirkn-test-tls /root/cert/tt.fixture.test')
-    upload(tls_dir / 'server.crt', '/etc/antirkn-test-tls/server.crt', mode='600')
-    upload(tls_dir / 'server.key', '/etc/antirkn-test-tls/server.key', mode='600')
+    remote('mkdir -m 700 -p /etc/tunhub-test-tls /root/cert/tt.fixture.test')
+    upload(tls_dir / 'server.crt', '/etc/tunhub-test-tls/server.crt', mode='600')
+    upload(tls_dir / 'server.key', '/etc/tunhub-test-tls/server.key', mode='600')
     upload(tls_dir / 'server.crt', '/root/cert/tt.fixture.test/fullchain.pem', mode='600')
     upload(tls_dir / 'server.key', '/root/cert/tt.fixture.test/privkey.pem', mode='600')
-    upload(tls_dir / 'ca.crt', '/usr/local/share/ca-certificates/antirkn-fixture.crt', mode='644')
+    upload(tls_dir / 'ca.crt', '/usr/local/share/ca-certificates/tunhub-fixture.crt', mode='644')
     remote('update-ca-certificates >/dev/null')
 
     # 2. VLESS inbounds (RAW/REALITY, XHTTP/REALITY, XHTTP/TLS) with 2 users
@@ -482,7 +482,7 @@ def protocols(ctx, vm, mutation=None):
     tt_comp_plan = _component_plan(current['version'], 'trusttunnel')
     ctx.check(tt_comp_plan['state'] == 'missing' and tt_comp_plan['supported'], 'tt_component_plan_missing')
     tt_comp_id = secrets.token_hex(16)
-    tt_comp_dir = '/var/lib/antirkn-runner/component-' + tt_comp_id
+    tt_comp_dir = '/var/lib/tunhub-runner/component-' + tt_comp_id
     remote('mkdir -m 700 -p ' + tt_comp_dir)
     upload(lib.fixture('tt-endpoint'), tt_comp_dir + '/endpoint.archive', mode='600')
     tt_comp_job = ctx.rpc.run_job(dict(version=1, action='submit', id=tt_comp_id, kind='component_install',
@@ -589,7 +589,7 @@ def inbound_isolation(ctx, vm, mutation=None):
     vm.start(lib.new_overlay('inbound-isolation', disk))
     ws, _, _, _ = _fetch_live_workspace(ctx, meta)
     all_ids = [s['id'] for s in meta['vless_specs']] + [TT_RES_ID, AWG_RES_ID]
-    tt_unit = 'antirkn-tt@%s.service' % TT_RES_ID
+    tt_unit = 'tunhub-tt@%s.service' % TT_RES_ID
 
     with lib.EchoFixtures(lib.BASE / 'protocols-tls'):
         ctx.check(all(all(_check_traffic(ctx, ws, rid, 'base-' + rid[-4:])) for rid in all_ids), 'baseline_all_inbounds_pass')
@@ -707,7 +707,7 @@ def upgrade_rollback(ctx, vm, mutation=None):
             leases.append(lease)
             probes.append(pws)
         tx_key = secrets.token_hex(16)
-        tx_dir = '/var/lib/antirkn-runner/xray-upgrades/' + tx_key
+        tx_dir = '/var/lib/tunhub-runner/xray-upgrades/' + tx_key
         remote('mkdir -m 700 -p ' + tx_dir)
         upload(candidate_zip, tx_dir + '/candidate.zip', mode='600')
         begin_payload = dict(
@@ -754,7 +754,7 @@ def upgrade_rollback(ctx, vm, mutation=None):
                       and check_probe_ws(probes_a[0], 'a-raw-ok')
                       and check_probe_ws(probes_a[2], 'a-tls-ok'), 'canary_regression_detected')
             if mutation == 'corrupt_rollback_previous':
-                remote('printf corrupted > /var/lib/antirkn-runner/xray-upgrades/%s/previous' % tx_a)
+                remote('printf corrupted > /var/lib/tunhub-runner/xray-upgrades/%s/previous' % tx_a)
             abort_resp = ctx.rpc(dict(version=1, action='xray_check_abort', id=tx_a, payload=json.dumps(commit_a)))
             ctx.check(abort_resp.get('code') == 'ok' and (abort_resp.get('xrayCheck') or {}).get('phase') == 'rolled_back',
                       'canary_abort_rolls_back')
@@ -767,13 +767,13 @@ def upgrade_rollback(ctx, vm, mutation=None):
         # (b) Deadline/watchdog path: runner stopped, deadline expires, independent watchdog rolls back
         tx_b, commit_b, leases_b, _ = begin_tx('b')
         ctx.check(_xray_version() == '26.11.9', 'watchdog_candidate_active_in_window')
-        remote('systemctl stop antirkn-runner')
-        watchdog_unit = 'antirkn-xray-rollback-' + tx_b + '.service'
+        remote('systemctl stop tunhub-runner')
+        watchdog_unit = 'tunhub-xray-rollback-' + tx_b + '.service'
         ctx.check(active(watchdog_unit), 'watchdog_unit_active')
         if mutation == 'disable_watchdog_unit':
             remote('systemctl stop ' + watchdog_unit)
         python(f'''import sys, time
-sys.path.insert(0, '/usr/local/lib/antirkn-runner/{meta["runner_version"]}')
+sys.path.insert(0, '/usr/local/lib/tunhub-runner/{meta["runner_version"]}')
 from runner import Store, STATE
 import xray_transaction as x
 import connectivity_probe as p
@@ -797,7 +797,7 @@ s.close()
             late = ctx.rpc(dict(version=1, action='xray_check_commit', id=tx_b, payload=json.dumps(commit_b)))
             ctx.check(late.get('code') == 'xray_check_late', 'late_commit_rejected')
         finally:
-            remote('systemctl start antirkn-runner')
+            remote('systemctl start tunhub-runner')
         close_leases(leases_b)
         ctx.check(_xray_version() == previous, 'watchdog_restored_original_xray_version')
         ctx.check(all_pass('after-watchdog'), 'all_inbounds_pass_after_watchdog_rollback')
@@ -826,7 +826,7 @@ def reboot(ctx, vm, mutation=None):
     previous_boot = lib.boot_id()
 
     if mutation == 'disable_tt_unit_before_reboot':
-        remote('systemctl disable antirkn-tt@%s.service' % TT_RES_ID)
+        remote('systemctl disable tunhub-tt@%s.service' % TT_RES_ID)
 
     reboot_req = dict(version=1, action='submit', id=secrets.token_hex(16), kind='server_reboot', count=2, interval=1)
     ctx.check(ctx.rpc(reboot_req).get('code') == 'ok', 'server_reboot_submitted')
@@ -834,10 +834,10 @@ def reboot(ctx, vm, mutation=None):
     ctx.check(lib.boot_id() != previous_boot, 'post_reboot_new_boot_id')
 
     for _ in range(30):
-        if active('antirkn-runner'):
+        if active('tunhub-runner'):
             break
         time.sleep(1)
-    ctx.check(active('antirkn-runner'), 'post_reboot_runner_active')
+    ctx.check(active('tunhub-runner'), 'post_reboot_runner_active')
     _guard_active(ctx, 'post_reboot_ssh_guard_active', timeout=120)
 
     reboot_job = ctx.rpc.wait_job(reboot_req['id'], timeout=60)
@@ -877,8 +877,8 @@ def tt_metrics_upgrade(ctx, vm, mutation=None):
     meta = _load_meta()
     vm.start(lib.new_overlay('tt-metrics', disk))
     ws, _, _, _ = _fetch_live_workspace(ctx, meta)
-    vpn = '/etc/antirkn-components/trusttunnel/%s/vpn.toml' % TT_RES_ID
-    unit = 'antirkn-tt@%s.service' % TT_RES_ID
+    vpn = '/etc/tunhub-components/trusttunnel/%s/vpn.toml' % TT_RES_ID
+    unit = 'tunhub-tt@%s.service' % TT_RES_ID
     ctx.check('per_client_metrics' not in remote('cat ' + vpn).stdout.decode(), 'old_endpoint_has_no_metrics')
     # The stage endpoint allows private networks (the echo fixtures); its
     # record now says it does not, like an endpoint of an older runner.
@@ -888,7 +888,7 @@ def tt_metrics_upgrade(ctx, vm, mutation=None):
            "from pathlib import Path\n"
            "p=Path(%r);t=p.read_text()\n"
            "t=re.sub(r'(?m)^\"?(non_connect_)?auth_failure_status_code\"? = .*\\n','',t);p.write_text(t)\n"
-           "db=sqlite3.connect('/var/lib/antirkn-runner/jobs.sqlite')\n"
+           "db=sqlite3.connect('/var/lib/tunhub-runner/jobs.sqlite')\n"
            "d=json.loads(db.execute('SELECT data FROM tt_resources WHERE id=?',(%r,)).fetchone()[0])\n"
            "d['spec']['allowPrivate']=False\n"
            "d['hashes'][0]=hashlib.sha256(p.read_bytes()).hexdigest()\n"
@@ -896,16 +896,16 @@ def tt_metrics_upgrade(ctx, vm, mutation=None):
            "db.commit()\n" % (vpn, TT_RES_ID, TT_RES_ID))
     ctx.check('auth_failure_status_code' not in remote('cat ' + vpn).stdout.decode(), 'old_endpoint_has_no_web_answers')
     pid = lib.main_pid()
-    remote('systemctl restart antirkn-runner')
+    remote('systemctl restart tunhub-runner')
     deadline = time.monotonic() + 90
     migrated = False
     while time.monotonic() < deadline and not migrated:
         time.sleep(3)
         migrated = re.search(r'per_client_metrics"?\s*=\s*true', remote('cat ' + vpn).stdout.decode()) is not None
     if not migrated:
-        print(remote('journalctl -u antirkn-runner -n 40 --no-pager | grep -v heartbeat; '
-                     'cat /var/lib/antirkn-runner/tt-metrics.json; echo; sha256sum ' + vpn + '; '
-                     "sqlite3 /var/lib/antirkn-runner/jobs.sqlite \"SELECT status FROM jobs WHERE status IN ('planned','running')\"",
+        print(remote('journalctl -u tunhub-runner -n 40 --no-pager | grep -v heartbeat; '
+                     'cat /var/lib/tunhub-runner/tt-metrics.json; echo; sha256sum ' + vpn + '; '
+                     "sqlite3 /var/lib/tunhub-runner/jobs.sqlite \"SELECT status FROM jobs WHERE status IN ('planned','running')\"",
                      check=False).stdout.decode(errors='replace')[-4000:])
     ctx.check(migrated and lib.main_pid() != pid, 'worker_enables_metrics_after_restart')
     ctx.check(remote('systemctl is-active ' + unit, check=False).returncode == 0, 'tt_active_with_metrics')
@@ -933,10 +933,10 @@ def _xray_pid():
 def _panel_rows(version, remark_prefix):
     out = python(f'''import sys, json
 from pathlib import Path
-sys.path.insert(0, '/usr/local/lib/antirkn-runner/{version}')
+sys.path.insert(0, '/usr/local/lib/tunhub-runner/{version}')
 from runner import Store
 from vless import panel_for
-store = Store(Path('/var/lib/antirkn-runner'))
+store = Store(Path('/var/lib/tunhub-runner'))
 rows = panel_for(store, {PANEL_ID!r}).call('/panel/api/inbounds/list')
 print(json.dumps([dict(id=r['id'], remark=r['remark'], port=r['port']) for r in rows if r['remark'].startswith({remark_prefix!r})]))
 store.close()
@@ -951,15 +951,15 @@ def tt_certificate_takeover(ctx, vm, mutation=None):
     disk = _ensure_protocols_disk(ctx, vm)
     vm.start(lib.new_overlay('tt-certificate-takeover', disk))
     version = ctx.bundle['version']  # 'v<N>'
-    unit = '/etc/systemd/system/antirkn-tt-certificates.service'
+    unit = '/etc/systemd/system/tunhub-tt-certificates.service'
     current = remote('cat ' + unit).stdout.decode()
-    ctx.check('/antirkn-runner/%s/tt_certificates.py watch' % version in current, 'unit_written_by_current_runner')
-    older = current.replace('/antirkn-runner/%s/' % version, '/antirkn-runner/v82/')
+    ctx.check('/tunhub-runner/%s/tt_certificates.py watch' % version in current, 'unit_written_by_current_runner')
+    older = current.replace('/tunhub-runner/%s/' % version, '/tunhub-runner/v82/')
     if mutation == 'foreign_certificate_unit':
         older = older.replace('TimeoutStartSec=900', 'TimeoutStartSec=0')
     python("from pathlib import Path\nPath(%r).write_text(%r)\n" % (unit, older))
     remote('systemctl daemon-reload')
-    pairs = 'ls -d /etc/antirkn-certificates/%s/pair-*' % TT_CERT_ID
+    pairs = 'ls -d /etc/tunhub-certificates/%s/pair-*' % TT_CERT_ID
     generations = remote(pairs).stdout.decode().split()
     ctx.check(len(generations) == 1, 'one_certificate_generation')
     cert_spec = dict(id=TT_CERT_ID, mode='files', domain='tt.fixture.test', listen='0.0.0.0',
@@ -974,7 +974,7 @@ def tt_certificate_takeover(ctx, vm, mutation=None):
                                fingerprint=plan['tt']['fingerprint']))
     ctx.check(job['status'] == 'succeeded', 'certificate_job_takes_over_older_runner_unit')
     ctx.check(remote('cat ' + unit).stdout.decode() == current, 'unit_points_at_current_runner')
-    ctx.check(remote('systemctl is-active antirkn-tt-certificates.timer', check=False).returncode == 0,
+    ctx.check(remote('systemctl is-active tunhub-tt-certificates.timer', check=False).returncode == 0,
               'renewal_timer_active')
     after = remote(pairs).stdout.decode().split()
     ctx.check(after == generations and all(
@@ -1017,10 +1017,10 @@ def reality_target(ctx, vm, mutation=None):
             port = observed['spec']['port']
             ctx.check(20000 <= port < 61000 and port != raw['port'], 'busy_form_port_falls_back_to_probe_range')
             ctx.check(_xray_pid() == pid, 'xray_not_restarted_by_begin')
-            ctx.check([r['port'] for r in _panel_rows(version, 'AntiRKN:probe:')] == [port], 'one_temporary_inbound')
+            ctx.check([r['port'] for r in _panel_rows(version, 'TunHub:probe:')] == [port], 'one_temporary_inbound')
             listed = ctx.rpc(dict(version=1, action='panel_discover'))
             names = [i['name'] for p in listed.get('panelDiscovery', {}).get('panels', []) for i in p.get('inbounds', [])]
-            ctx.check(listed.get('code') == 'ok' and bool(names) and not any(n.startswith('AntiRKN:probe:') for n in names),
+            ctx.check(listed.get('code') == 'ok' and bool(names) and not any(n.startswith('TunHub:probe:') for n in names),
                       'discovery_hides_temporary_inbound')
             local = lib._free_port()
             tunnel = subprocess.Popen(lib.ssh_command()[:-1] + ['-N', '-o', 'ExitOnForwardFailure=yes',
@@ -1048,7 +1048,7 @@ def reality_target(ctx, vm, mutation=None):
                 tunnel.wait(timeout=10)
             end = ctx.rpc(dict(version=1, action='probe_end', id=lease))
         ctx.check(end.get('code') == 'ok' and end['connectionProbe'] == dict(closed=True, stable=True), 'end_closed_stable')
-        ctx.check(_panel_rows(version, 'AntiRKN:probe:') == [], 'temporary_inbound_removed')
+        ctx.check(_panel_rows(version, 'TunHub:probe:') == [], 'temporary_inbound_removed')
         ctx.check(remote('ss -ltn | grep -q ":%d "' % port, check=False).returncode != 0, 'port_closed')
         ctx.check(_xray_pid() == pid, 'xray_not_restarted_by_end')
         ctx.check(all(_check_traffic(ctx, ws, VLESS_RAW_ID, 'managed-after')), 'managed_raw_after')
@@ -1125,20 +1125,20 @@ def _tt_endpoint_version():
 
 def _install_previous_tt(version_dir):
     """Puts the previous pinned TrustTunnel (1.1.0) back as the active
-    AntiRKN install, exactly as the runner that pinned it recorded it, and
+    TunHub install, exactly as the runner that pinned it recorded it, and
     restarts the endpoint on it: a server the owner has not updated yet."""
     previous = json.loads((lib.ROOT / 'schemas/component-test-releases.json').read_text())['trusttunnelPrevious']
-    work = '/var/lib/antirkn-runner/tt-previous'
+    work = '/var/lib/tunhub-runner/tt-previous'
     remote('rm -rf %s && mkdir -m 700 -p %s/x' % (work, work))
     upload(lib.fixture('tt-previous'), work + '/endpoint.tar.gz', mode='600')
     remote('tar -xzf %s/endpoint.tar.gz -C %s/x' % (work, work))
     python('\n'.join([
         'import json, os, shutil, sys',
         'from pathlib import Path',
-        'sys.path.insert(0, %r)' % ('/usr/local/lib/antirkn-runner/' + version_dir),
+        'sys.path.insert(0, %r)' % ('/usr/local/lib/tunhub-runner/' + version_dir),
         'from components import digest, encode, release_hash',
         'release = json.loads(%r)' % json.dumps(previous),
-        'root = Path("/usr/local/lib/antirkn-components/trusttunnel")',
+        'root = Path("/usr/local/lib/tunhub-components/trusttunnel")',
         'name = release_hash("trusttunnel", release)',
         'target = root / "versions" / name',
         'target.mkdir(mode=0o755, exist_ok=True)',
@@ -1155,7 +1155,7 @@ def _install_previous_tt(version_dir):
         'os.symlink("versions/" + name, root / ".current-previous")',
         'os.replace(root / ".current-previous", root / "current")',
     ]))
-    remote('rm -rf %s && systemctl restart antirkn-tt@%s.service' % (work, TT_RES_ID))
+    remote('rm -rf %s && systemctl restart tunhub-tt@%s.service' % (work, TT_RES_ID))
 
 
 def tt_component_update(ctx, vm, mutation=None):
@@ -1188,7 +1188,7 @@ def tt_component_update(ctx, vm, mutation=None):
         ctx.check(ctx.rpc(unchecked).get('code') == 'upgrade_checks_required', 'update_needs_device_checks')
 
         def stage(job_id):
-            directory = '/var/lib/antirkn-runner/component-' + job_id
+            directory = '/var/lib/tunhub-runner/component-' + job_id
             remote('mkdir -m 700 -p ' + directory)
             upload(lib.fixture('tt-endpoint'), directory + '/endpoint.archive', mode='600')
 
@@ -1210,7 +1210,7 @@ def tt_component_update(ctx, vm, mutation=None):
 
 # ------------------------------------------------- tt/awg_update_rollback
 
-COMPONENTS = '/usr/local/lib/antirkn-components/'
+COMPONENTS = '/usr/local/lib/tunhub-components/'
 
 
 def _installed_record(component):
@@ -1379,12 +1379,12 @@ def tt_update_rollback(ctx, vm, mutation=None):
     choice, data = _tt_release('1.3.2', 'exit 1')
 
     def stage(job_id):
-        directory = '/var/lib/antirkn-runner/component-' + job_id
+        directory = '/var/lib/tunhub-runner/component-' + job_id
         remote('mkdir -m 700 -p ' + directory)
         upload(data, directory + '/endpoint.archive', mode='600')
 
     def tt_config():
-        return remote('sha256sum /etc/antirkn-components/trusttunnel/*/* | sort', check=False).stdout
+        return remote('sha256sum /etc/tunhub-components/trusttunnel/*/* | sort', check=False).stdout
 
     def all_pass(tag):
         ws = _confirmed_workspace(ctx, meta, 'tt')
@@ -1394,7 +1394,7 @@ def tt_update_rollback(ctx, vm, mutation=None):
         ctx.check(all_pass('tt-before'), 'tt_passes_before')
         plan = _component_plan(ctx.bundle['version'], 'trusttunnel', choice)
         ctx.check(plan['state'] == 'update' and plan['version'] == '1.3.2'
-                  and plan['activeUnits'] == ['antirkn-tt@%s.service' % TT_RES_ID], 'broken_update_offered')
+                  and plan['activeUnits'] == ['tunhub-tt@%s.service' % TT_RES_ID], 'broken_update_offered')
         config = tt_config()
 
         # (a) Broken release: rolled back by the job itself, before any window.
@@ -1406,7 +1406,7 @@ def tt_update_rollback(ctx, vm, mutation=None):
                   'previous_version_restored')
         ctx.check(bool(config) and tt_config() == config,
                   'configuration_unchanged_by_rollback')
-        ctx.check(active('antirkn-tt@' + TT_RES_ID), 'endpoint_active_after_rollback')
+        ctx.check(active('tunhub-tt@' + TT_RES_ID), 'endpoint_active_after_rollback')
         ctx.check(all_pass('tt-after-rollback'), 'tt_passes_after_rollback')
         plan = _component_plan(ctx.bundle['version'], 'trusttunnel', choice)
         ctx.check(plan['state'] == 'update' and plan['installedVersion'] == pinned['version'],
@@ -1416,10 +1416,10 @@ def tt_update_rollback(ctx, vm, mutation=None):
         # (b) Reboot after the switch, before the check: the job resumes and rolls back.
         update = _checked_install(ctx, meta, 'trusttunnel', choice, stage, 'reboot', submit=False)
         job_id = update['id']
-        remote('systemctl stop antirkn-runner')
+        remote('systemctl stop tunhub-runner')
         reached = json.loads(python('\n'.join([
             'import json, sys',
-            'sys.path.insert(0, %r)' % ('/usr/local/lib/antirkn-runner/' + ctx.bundle['version']),
+            'sys.path.insert(0, %r)' % ('/usr/local/lib/tunhub-runner/' + ctx.bundle['version']),
             'from runner import Store, STATE',
             'store = Store(STATE)',
             'req = json.loads(%r)' % json.dumps(update['request']),
@@ -1462,7 +1462,7 @@ def awg_update_rollback(ctx, vm, mutation=None):
     ctx.check(pinned.get('version') == json.loads((lib.ROOT / 'schemas/component-releases.json').read_text())
               ['amneziawg']['version'], 'pinned_version_installed')
     units = [line.split()[0] for line in remote("systemctl list-units --state=active --no-legend "
-                                                "'antirkn-awg@*.service'").stdout.decode().splitlines() if line.strip()]
+                                                "'tunhub-awg@*.service'").stdout.decode().splitlines() if line.strip()]
     ctx.check(len(units) == 1, 'one_interface_active')
     unit = units[0]
 
@@ -1475,7 +1475,7 @@ def awg_update_rollback(ctx, vm, mutation=None):
                                                          timeout=timeout, retries=retries)) for i in (0, 1))
 
     def awg_config():
-        return remote('sha256sum /etc/antirkn-components/amneziawg/*.conf | sort', check=False).stdout
+        return remote('sha256sum /etc/tunhub-components/amneziawg/*.conf | sort', check=False).stdout
 
     with lib.EchoFixtures(lib.BASE / 'protocols-tls'):
         ctx.check(all_pass('awg-before'), 'awg_passes_before')
@@ -1546,7 +1546,7 @@ def awg_update_rollback(ctx, vm, mutation=None):
                   'chosen_version_current_after_update')
         # The runner sweeps at start (then every 15 minutes): the installed
         # release, with no window left open, no longer needs its copy.
-        remote('systemctl restart antirkn-runner')
+        remote('systemctl restart tunhub-runner')
         swept = False
         for _ in range(30):
             swept = remote('ls %s' % cache, check=False).stdout.split() == []
@@ -1574,7 +1574,7 @@ def _window(job_id):
 
 
 def _window_timer(job_id):
-    return 'antirkn-upgrade-deadman-%s.timer' % job_id
+    return 'tunhub-upgrade-deadman-%s.timer' % job_id
 
 
 def _window_opened(update, component, version):
@@ -1659,11 +1659,11 @@ def _expire_without_runner(ctx, update, component, mutation):
     record and the pointer as they are while the runner is still stopped."""
     left = _window(update['id']).get('deadline', 0) - float(remote('date +%s.%N').stdout.decode())
     ctx.check(60 < left <= 300, 'window_deadline_within_limit')
-    remote('systemctl stop antirkn-runner')
+    remote('systemctl stop tunhub-runner')
     if mutation == 'stop_window_timer':
         remote('systemctl stop ' + _window_timer(update['id']))
     info = _await_window_end(update['id'], left + 60)
-    return info, _pointer(component), active('antirkn-runner')
+    return info, _pointer(component), active('tunhub-runner')
 
 
 def _drop(rule, table='filter'):
@@ -1687,7 +1687,7 @@ def tt_update_window(ctx, vm, mutation=None):
               'pinned_version_installed')
     programs = _program_links(pinned)
     ctx.check(bool(programs), 'program_links_read')
-    unit = 'antirkn-tt@%s.service' % TT_RES_ID
+    unit = 'tunhub-tt@%s.service' % TT_RES_ID
     port = meta['tt_spec']['port']
     # Reports 1.3.2 and serves exactly like the pinned endpoint.
     choice, data = _tt_release('1.3.2', 'exec %strusttunnel/versions/%s/trusttunnel_endpoint "$@"'
@@ -1701,7 +1701,7 @@ def tt_update_window(ctx, vm, mutation=None):
             remote(before_submit)
 
     def tt_config():
-        return remote('sha256sum /etc/antirkn-components/trusttunnel/*/* | sort', check=False).stdout
+        return remote('sha256sum /etc/tunhub-components/trusttunnel/*/* | sort', check=False).stdout
 
     def all_pass(tag):
         ws = _confirmed_workspace(ctx, meta, 'tt')
@@ -1771,7 +1771,7 @@ def tt_update_window(ctx, vm, mutation=None):
             'os.replace(path + ".new", path)',
         ]))
         if mutation == 'no_runner_after_reboot':
-            remote('systemctl disable antirkn-runner')
+            remote('systemctl disable tunhub-runner')
         previous_boot = lib.boot_id()
         try:
             remote('systemctl reboot', check=False, timeout=15)
@@ -1779,7 +1779,7 @@ def tt_update_window(ctx, vm, mutation=None):
             pass
         vm.wait_boot(previous_boot, timeout=240)
         for _ in range(30):
-            if active('antirkn-runner') and active(_window_timer(update['id'])):
+            if active('tunhub-runner') and active(_window_timer(update['id'])):
                 break
             time.sleep(1)
         left = _window(update['id']).get('deadline', 0) - float(remote('date +%s.%N').stdout.decode())
@@ -1797,8 +1797,8 @@ def tt_update_window(ctx, vm, mutation=None):
             ctx.check(info.get('rolledBack') is True and pointer == 'versions/' + pinned['release'] and not runner,
                       'timer_rolls_back_without_runner')
         finally:
-            remote('systemctl start antirkn-runner')
-        ctx.check(active('antirkn-runner'), 'runner_restarted')
+            remote('systemctl start tunhub-runner')
+        ctx.check(active('tunhub-runner'), 'runner_restarted')
         ctx.check(_device_commit(ctx, update, 'deadline-late').get('code') == 'upgrade_rolled_back',
                   'late_commit_refused')
         ctx.check(_window_rolled_back(_settled_job(ctx, update['id'])), 'deadline_job_rolled_back')
@@ -1823,7 +1823,7 @@ def awg_update_window(ctx, vm, mutation=None):
     programs = _program_links(pinned)
     ctx.check(len(programs) >= 3, 'program_links_read')
     units = [line.split()[0] for line in remote("systemctl list-units --state=active --no-legend "
-                                                "'antirkn-awg@*.service'").stdout.decode().splitlines() if line.strip()]
+                                                "'tunhub-awg@*.service'").stdout.decode().splitlines() if line.strip()]
     ctx.check(len(units) == 1, 'one_interface_active')
     unit = units[0]
     version = '3.1.20260903'
@@ -1838,7 +1838,7 @@ def awg_update_window(ctx, vm, mutation=None):
         return remote('/usr/local/bin/amneziawg-go --version', check=False).stdout.decode()
 
     def awg_config():
-        return remote('sha256sum /etc/antirkn-components/amneziawg/*.conf | sort', check=False).stdout
+        return remote('sha256sum /etc/tunhub-components/amneziawg/*.conf | sort', check=False).stdout
 
     def keys():
         state = ctx.rpc(dict(version=1, action='awg_state', id=WORKSPACE))['awgState']
@@ -1892,8 +1892,8 @@ def awg_update_window(ctx, vm, mutation=None):
             ctx.check(info.get('rolledBack') is True and pointer == 'versions/' + pinned['release'] and not runner,
                       'timer_rolls_back_without_runner')
         finally:
-            remote('systemctl start antirkn-runner')
-        ctx.check(active('antirkn-runner'), 'runner_restarted')
+            remote('systemctl start tunhub-runner')
+        ctx.check(active('tunhub-runner'), 'runner_restarted')
         ctx.check(_device_commit(ctx, update, 'deadline-late').get('code') == 'upgrade_rolled_back',
                   'late_commit_refused')
         ctx.check(_window_rolled_back(_settled_job(ctx, update['id'])), 'deadline_job_rolled_back')
@@ -1925,12 +1925,12 @@ def _cold_attempt(mihomo, ca_crt, config_path, port, work_dir, timeout):
                     sock.settimeout(max(0.5, timeout - (time.monotonic() - begun)))
                     sock.sendall(b'GET / HTTP/1.0\r\nHost: 10.0.2.2\r\n\r\n')
                     data = b''
-                    while b'antirkn-vless-tcp-fixture' not in data:
+                    while b'tunhub-vless-tcp-fixture' not in data:
                         chunk = sock.recv(4096)
                         if not chunk:
                             break
                         data += chunk
-                    ok = b'antirkn-vless-tcp-fixture' in data
+                    ok = b'tunhub-vless-tcp-fixture' in data
                     error = '' if ok else 'no_body'
             except (OSError, RuntimeError) as failure:
                 error = type(failure).__name__
@@ -1963,7 +1963,7 @@ def xray_cold_start(ctx, vm, mutation=None):
         port, path = lib.compile_mihomo_config(ws, USERS[0]['id'], rid, ca_crt, work_dir)
         path.write_text(path.read_text().replace('log-level: silent', 'log-level: debug'))
         configs[label] = (port, path, work_dir)
-    timeout = float(os.environ.get('ANTIRKN_COLD_TIMEOUT', '4'))
+    timeout = float(os.environ.get('TUNHUB_COLD_TIMEOUT', '4'))
     results = {}
 
     def xray_pids():
@@ -1976,7 +1976,7 @@ def xray_cold_start(ctx, vm, mutation=None):
         signal that opens the device window) until all targets pass, its
         HTTPS fetch replaced by the host echo: the VM has no internet."""
         out = python(f'''import json, socket, struct, sys, time
-sys.path.insert(0, '/usr/local/lib/antirkn-runner/{meta["runner_version"]}')
+sys.path.insert(0, '/usr/local/lib/tunhub-runner/{meta["runner_version"]}')
 import upgrade_probe as u
 def fetch(port, timeout):
     with socket.create_connection(('127.0.0.1', port), timeout=timeout) as raw:
@@ -1984,7 +1984,7 @@ def fetch(port, timeout):
         raw.sendall(b'\\x05\\x01\\x00'); raw.recv(2)
         raw.sendall(b'\\x05\\x01\\x00\\x01' + socket.inet_aton('10.0.2.2') + struct.pack('>H', 29880)); raw.recv(10)
         raw.sendall(b'GET / HTTP/1.0\\r\\nHost: 10.0.2.2\\r\\n\\r\\n')
-        return b'antirkn-vless-tcp-fixture' in raw.recv(4096)
+        return b'tunhub-vless-tcp-fixture' in raw.recv(4096)
 u._socks_https = fetch
 start = time.monotonic()
 while time.monotonic() - start < {seconds}:
@@ -2043,7 +2043,7 @@ print(json.dumps(dict(ready=round(time.monotonic() - start, 1), probes=r)))
         print('  %s: %s; xray pid changes %s' % (condition, json.dumps(summary), [(t, len(p)) for t, p in changes]), flush=True)
 
     drop = 'iptables %s OUTPUT -d 10.0.2.2 -p tcp --dport 29443 -j DROP'
-    late = int(os.environ.get('ANTIRKN_COLD_LATE', '6'))
+    late = int(os.environ.get('TUNHUB_COLD_LATE', '6'))
 
     def lift():
         time.sleep(late)
@@ -2067,7 +2067,7 @@ print(json.dumps(dict(ready=round(time.monotonic() - start, 1), probes=r)))
         print('  stale config: %s' % json.dumps(stale), flush=True)
         ctx.check(stale['probes'] and all(stale['probes'].values()), 'server_probe_skips_a_removed_client')
         try:
-            for run_index in range(int(os.environ.get('ANTIRKN_COLD_RUNS', '2'))):
+            for run_index in range(int(os.environ.get('TUNHUB_COLD_RUNS', '2'))):
                 measure('restart-%d' % run_index, 40)
                 measure('target_late_%ds-%d' % (late, run_index), 60,
                         before_restart=lambda: remote(drop % '-I'), after_restart=lift)
@@ -2135,7 +2135,7 @@ def fail(source, port, count):
                                  '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null',
                                  '-o', 'PreferredAuthentications=password', '-o', 'PubkeyAuthentication=no',
                                  '-o', 'NumberOfPasswordPrompts=1', '-o', 'ConnectTimeout=5',
-                                 'antirkn@' + SERVER, 'true'],
+                                 'tunhub@' + SERVER, 'true'],
                                 env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.PIPE, timeout=30)
         error = result.stderr.decode(errors='replace')
@@ -2395,7 +2395,7 @@ def ssh_guard_switch(ctx, vm, mutation=None):
     ctx.check(_probe('198.18.0.4', 22) == 'open', 'not_banned_while_off')
     remote('rm -f ' + GUARD_MUTATION_JAIL)
 
-    remote('systemctl restart antirkn-runner.service')
+    remote('systemctl restart tunhub-runner.service')
     time.sleep(20)
     ctx.check(_guard(ctx).get('state') == 'disabled'
               and _jail_values(_guard_jail(ctx)).get('enabled') == 'false', 'stays_off_after_runner_restart')
@@ -2482,7 +2482,7 @@ def ssh_guard_removed(ctx, vm, mutation=None):
     remote('DEBIAN_FRONTEND=noninteractive apt-get purge -y -q fail2ban', timeout=600)
     ctx.check(_guard(ctx).get('state') == 'removed', 'reply_says_removed')
     ctx.check(_until(lambda: _stored_guard().get('state') == 'removed', 120), 'daemon_records_removed')
-    remote('systemctl restart antirkn-runner.service')
+    remote('systemctl restart tunhub-runner.service')
     if mutation == 'reinstall_without_retry':
         # As if the runner retried on its own.
         remote('echo 1 > %sssh-guard.retry' % STATE_DIR)
@@ -2503,7 +2503,7 @@ def ssh_guard_ports(ctx, vm, mutation=None):
     _guard_active(ctx)
     ctx.check(_jail_port() == '22', 'jail_on_port_22')
     if mutation == 'runner_stopped':
-        remote('systemctl stop antirkn-runner.service')
+        remote('systemctl stop tunhub-runner.service')
     ctx.check(_ssh_port(True), 'second_port_listens')
     ctx.check(_until(lambda: _jail_port() == '22,2222', 120, 3), 'jail_follows_second_port')
     ctx.check(_guard(ctx).get('ports') == [22, 2222] and _guard(ctx).get('state') == 'active', 'reply_lists_both_ports')
@@ -2538,7 +2538,7 @@ def ssh_guard_interrupt(ctx, vm, mutation=None):
     job = (ctx.rpc.status(request['id']).get('jobs') or [{}])[0]
     ctx.check(job.get('status') == 'planned' and _guard_unit_running(ctx), 'apt_job_waits_for_guard')
     pid = lib.main_pid()
-    remote('systemctl kill --kill-who=main --signal=KILL antirkn-runner.service')
+    remote('systemctl kill --kill-who=main --signal=KILL tunhub-runner.service')
     ctx.check(_until(lambda: active() and lib.main_pid() not in ('', '0', pid), 30), 'worker_restarted_after_kill')
     _guard_active(ctx, 'install_survives_worker_kill', timeout=400)
     job = ctx.rpc.wait_job(request['id'], timeout=300)

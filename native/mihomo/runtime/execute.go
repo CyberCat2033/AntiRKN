@@ -1,9 +1,9 @@
 package runtime
 
 import (
-	"antirkn.local/mihomo/probe"
-	"antirkn.local/mihomo/scanner"
-	"antirkn.local/mihomo/validator"
+	"tunhub.local/mihomo/probe"
+	"tunhub.local/mihomo/scanner"
+	"tunhub.local/mihomo/validator"
 	"context"
 	"encoding/json"
 	"github.com/metacubex/mihomo/component/dialer"

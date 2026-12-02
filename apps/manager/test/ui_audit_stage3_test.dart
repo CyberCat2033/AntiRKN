@@ -1,18 +1,18 @@
 // Regressions for UI audit stage 3: one indicator per process, one button
 // per action, one place per piece of information.
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/network/network_controller.dart';
-import 'package:antirkn_manager/runner/component_installation_view.dart';
-import 'package:antirkn_manager/runner/component_updates_controller.dart';
-import 'package:antirkn_manager/runner/runner_controller.dart';
-import 'package:antirkn_manager/runner/runner_panel.dart';
-import 'package:antirkn_manager/ssh/ssh_controller.dart';
-import 'package:antirkn_manager/ssh/ssh_panel.dart';
-import 'package:antirkn_manager/vpn/awg_existing_panel.dart';
-import 'package:antirkn_manager/vpn/awg_panel.dart';
-import 'package:antirkn_manager/vpn/connection_check_view.dart';
-import 'package:antirkn_manager/vpn/vpn_plan_view.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/network/network_controller.dart';
+import 'package:tunhub/runner/component_installation_view.dart';
+import 'package:tunhub/runner/component_updates_controller.dart';
+import 'package:tunhub/runner/runner_controller.dart';
+import 'package:tunhub/runner/runner_panel.dart';
+import 'package:tunhub/ssh/ssh_controller.dart';
+import 'package:tunhub/ssh/ssh_panel.dart';
+import 'package:tunhub/vpn/awg_existing_panel.dart';
+import 'package:tunhub/vpn/awg_panel.dart';
+import 'package:tunhub/vpn/connection_check_view.dart';
+import 'package:tunhub/vpn/vpn_plan_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

@@ -1,4 +1,4 @@
-import 'package:antirkn_manager/runner/idempotent_retry.dart';
+import 'package:tunhub/runner/idempotent_retry.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

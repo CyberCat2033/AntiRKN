@@ -5,7 +5,7 @@ import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:cryptography/dart.dart' show DartSha256;
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -53,7 +53,7 @@ Future<WorkspaceDatabase> openLocalWorkspace() async {
     );
     if (await store.readSetting('language') == null) {
       final old = await SharedPreferencesAsync().getString(
-        'antirkn.language.v1',
+        'tunhub.language.v1',
       );
       await store.writeSetting('language', old ?? AppLanguage.system.name);
     }
@@ -294,7 +294,7 @@ final class WorkspaceDatabase
       return (await _cipher.encrypt(
         plain,
         secretKey: _key,
-        aad: utf8.encode('antirkn:1:$scope:$revision'),
+        aad: utf8.encode('tunhub:1:$scope:$revision'),
       )).concatenation();
     } finally {
       plain.fillRange(0, plain.length, 0);
@@ -306,7 +306,7 @@ final class WorkspaceDatabase
       final plain = await _cipher.decrypt(
         SecretBox.fromConcatenation(payload, nonceLength: 12, macLength: 16),
         secretKey: _key,
-        aad: utf8.encode('antirkn:1:$scope:$revision'),
+        aad: utf8.encode('tunhub:1:$scope:$revision'),
       );
       try {
         return utf8.decode(plain);

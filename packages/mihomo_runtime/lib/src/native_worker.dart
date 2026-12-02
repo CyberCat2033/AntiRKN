@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -12,7 +12,7 @@ import 'worker_gate.dart';
 final class NativeWorker {
   NativeWorker({this.path});
   final String? path;
-  static const channel = MethodChannel('org.antirkn/mihomo');
+  static const channel = MethodChannel('org.tunhub/mihomo');
   Future<Map<String, dynamic>> invoke(
     Map<String, Object?> request,
     CancellationToken token, {
@@ -42,11 +42,11 @@ final class NativeWorker {
       if (!Platform.isLinux && !Platform.isWindows) {
         throw UnsupportedError('platform');
       }
-      directory = await Directory.systemTemp.createTemp('antirkn-mihomo-');
+      directory = await Directory.systemTemp.createTemp('tunhub-mihomo-');
       final executable =
           path ??
           '${File(Platform.resolvedExecutable).parent.path}'
-              '${Platform.isWindows ? '/antirkn-mihomo.exe' : '/lib/antirkn-mihomo'}';
+              '${Platform.isWindows ? '/tunhub-mihomo.exe' : '/lib/tunhub-mihomo'}';
       process = await Process.start(
         executable,
         [directory.path],
@@ -93,7 +93,7 @@ final class NativeWorker {
   }
 }
 
-/// Removes `antirkn-mihomo-*` directories left in the system temporary
+/// Removes `tunhub-mihomo-*` directories left in the system temporary
 /// directory by a validation the app did not finish (a crash or a kill);
 /// Linux clears them only at reboot, Windows never. A validation takes at
 /// most 18 s, so a directory older than [age] belongs to no running one.
@@ -109,7 +109,7 @@ Future<int> sweepStaleWorkerDirectories({
   try {
     await for (final entry in root.list(followLinks: false)) {
       final name = entry.uri.pathSegments.lastWhere((s) => s.isNotEmpty);
-      if (entry is! Directory || !name.startsWith('antirkn-mihomo-')) continue;
+      if (entry is! Directory || !name.startsWith('tunhub-mihomo-')) continue;
       try {
         if ((await entry.stat()).modified.isAfter(before)) continue;
         await entry.delete(recursive: true);

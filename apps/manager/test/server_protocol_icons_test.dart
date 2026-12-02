@@ -2,18 +2,18 @@
 // server: one icon per protocol everywhere, a menu that stays over its own
 // card with a surface apart from it, and the Xray core updated from the
 // 3x-ui / Xray row instead of a standalone block.
-// ANTIRKN_UI_EVIDENCE=<dir> saves screenshots.
+// TUNHUB_UI_EVIDENCE=<dir> saves screenshots.
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/protocol_icon.dart';
-import 'package:antirkn_manager/runner/component_updates_controller.dart';
-import 'package:antirkn_manager/runner/runner_controller.dart';
-import 'package:antirkn_manager/runner/runner_panel.dart';
-import 'package:antirkn_manager/ssh/server_detail_view.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/protocol_icon.dart';
+import 'package:tunhub/runner/component_updates_controller.dart';
+import 'package:tunhub/runner/runner_controller.dart';
+import 'package:tunhub/runner/runner_panel.dart';
+import 'package:tunhub/ssh/server_detail_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -38,7 +38,7 @@ Future<void> _loadFonts(WidgetTester tester) => tester.runAsync(() async {
 });
 
 Future<void> _evidence(WidgetTester tester, GlobalKey key, String name) async {
-  final dir = Platform.environment['ANTIRKN_UI_EVIDENCE'];
+  final dir = Platform.environment['TUNHUB_UI_EVIDENCE'];
   if (dir == null) return;
   await tester.runAsync(() async {
     final image =
@@ -328,7 +328,7 @@ void main() {
       'id': 'a' * 32,
       'port': 43127,
       'basePath': '/${'b' * 24}/',
-      'username': 'antirkn',
+      'username': 'tunhub',
       'password': 'A' * 43,
       'panelVersion': panel,
       'xrayVersion': '26.7.28',

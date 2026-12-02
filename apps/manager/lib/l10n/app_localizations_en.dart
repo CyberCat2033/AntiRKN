@@ -9,7 +9,7 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get appName => 'AntiRKN';
+  String get appName => 'TunHub';
 
   @override
   String get overview => 'Overview';
@@ -1328,7 +1328,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get componentsArchiveInvalid =>
-      'This release\'s archive does not contain the programs AntiRKN installs. Nothing was changed; choose another version.';
+      'This release\'s archive does not contain the programs TunHub installs. Nothing was changed; choose another version.';
 
   @override
   String get componentsApiFailed =>
@@ -1382,7 +1382,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get vpnUsersHelp =>
-      'Create each client once. AntiRKN prepares personal access to every configured managed inbound on every server.';
+      'Create each client once. TunHub prepares personal access to every configured managed inbound on every server.';
 
   @override
   String get vpnAddUser => 'Add client';
@@ -1930,7 +1930,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get vpnObservedHelp =>
-      'Existing settings and clients are preserved. This inbound is not assigned to AntiRKN clients.';
+      'Existing settings and clients are preserved. This inbound is not assigned to TunHub clients.';
 
   @override
   String get panelCliHelp =>
@@ -1941,7 +1941,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get panelInstallMethod =>
-      'Official GitHub release archive and x-ui.sh menu. AntiRKN installs and configures them in recoverable steps; upstream install.sh is not run.';
+      'Official GitHub release archive and x-ui.sh menu. TunHub installs and configures them in recoverable steps; upstream install.sh is not run.';
 
   @override
   String get vpnConnectionAddress => 'Inbound connection address';
@@ -2765,7 +2765,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get autoSyncUpdateRequired =>
-      'The data in Google Drive was saved by a newer version of AntiRKN. Update the app on this device. Until then nothing is downloaded from or sent to Google Drive; the data on this device is unchanged.';
+      'The data in Google Drive was saved by a newer version of TunHub. Update the app on this device. Until then nothing is downloaded from or sent to Google Drive; the data on this device is unchanged.';
 
   @override
   String get restoredCacheRunning =>
@@ -2836,7 +2836,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get publicationAuthorizeHelp =>
-      'Grant AntiRKN access to its sync data and published client files in Google.';
+      'Grant TunHub access to its sync data and published client files in Google.';
 
   @override
   String get publicationAccess => 'Profile access';
@@ -2859,7 +2859,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get publicationFolder => 'Folder';
 
   @override
-  String get publicationNewFolder => 'Create AntiRKN profiles folder';
+  String get publicationNewFolder => 'Create TunHub profiles folder';
 
   @override
   String get publicationChooseFolder => 'Choose a folder accessible to the app';
@@ -3074,11 +3074,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get publicationPickerWaiting =>
-      'Choose a file in your browser, then return to AntiRKN. Cancel ends the session.';
+      'Choose a file in your browser, then return to TunHub. Cancel ends the session.';
 
   @override
   String get publicationFileAccessHelp =>
-      'File not found or not yet accessible to AntiRKN. Use the \'Choose in Google Drive\' button above to grant access. Pasting a file ID works only for files this app already has access to.';
+      'File not found or not yet accessible to TunHub. Use the \'Choose in Google Drive\' button above to grant access. Pasting a file ID works only for files this app already has access to.';
 
   @override
   String get publicationBindReplace =>
@@ -3304,7 +3304,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get uiUpdatesAutomaticHelp =>
-      'Look for new AntiRKN releases on GitHub at start and from time to time';
+      'Look for new TunHub releases on GitHub at start and from time to time';
 
   @override
   String get uiUpdatesSuggestionsHelp =>
@@ -3362,7 +3362,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get uiRemoveProtocolHelp =>
-      'The services and all connections for this protocol will be removed from the server, including connections created outside AntiRKN. Clients will lose access through this protocol.';
+      'The services and all connections for this protocol will be removed from the server, including connections created outside TunHub. Clients will lose access through this protocol.';
 
   @override
   String get uiRemoveVlessHelp =>
@@ -3754,7 +3754,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get vpnAdoptWarning =>
-      'AntiRKN will manage access for its clients. Existing settings and users will be preserved.';
+      'TunHub will manage access for its clients. Existing settings and users will be preserved.';
 
   @override
   String get vpnAdopting => 'Waiting for management to be confirmed';
@@ -4560,7 +4560,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get relayMakeInternalHelp =>
-      'Clients of this inbound lose access: it leaves their profiles and their AntiRKN access is revoked. Then the direct exit for servers is turned on.';
+      'Clients of this inbound lose access: it leaves their profiles and their TunHub access is revoked. Then the direct exit for servers is turned on.';
 
   @override
   String get relayMakeInternalConfirm => 'Switch and turn on';
@@ -4978,21 +4978,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get templateReplace => 'Replace';
 
   @override
-  String get templateDefaultTitle => 'AntiRKN default config';
+  String get templateDefaultTitle => 'TunHub default config';
 
   @override
   String get templateReset => 'Reset to the default config';
 
   @override
   String get templateResetHelp =>
-      'Replace your file with the config built into AntiRKN';
+      'Replace your file with the config built into TunHub';
 
   @override
   String get templateResetTitle => 'Reset the base config?';
 
   @override
   String get templateResetMessage =>
-      'Your file will be replaced with the AntiRKN default config, and client profiles will be built from it. Keep a copy of your file if you still need it.';
+      'Your file will be replaced with the TunHub default config, and client profiles will be built from it. Keep a copy of your file if you still need it.';
 
   @override
   String get templateResetConfirm => 'Reset';
@@ -5074,19 +5074,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appUpdateHowAndroid =>
-      'The Android installer opens. AntiRKN starts again after the install.';
+      'The Android installer opens. TunHub starts again after the install.';
 
   @override
   String get appUpdateHowWindows =>
-      'The Windows installer runs. AntiRKN closes and opens again after the install.';
+      'The Windows installer runs. TunHub closes and opens again after the install.';
 
   @override
   String get appUpdateHowAppImage =>
-      'The AppImage file is replaced, then AntiRKN restarts.';
+      'The AppImage file is replaced, then TunHub restarts.';
 
   @override
   String get appUpdateHowTarball =>
-      'The files in the app folder are replaced, then AntiRKN restarts.';
+      'The files in the app folder are replaced, then TunHub restarts.';
 
   @override
   String get appUpdateHowPortable =>
@@ -5094,7 +5094,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appUpdateRestartWarning =>
-      'AntiRKN closes for the restart: running Mihomo checks stop and can be repeated afterwards.';
+      'TunHub closes for the restart: running Mihomo checks stop and can be repeated afterwards.';
 
   @override
   String get appUpdateLater => 'Later';
@@ -5125,7 +5125,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appUpdatePermission =>
-      'Android asks once to allow AntiRKN to install apps.';
+      'Android asks once to allow TunHub to install apps.';
 
   @override
   String get appUpdatePermissionStep1 => 'Tap “Open settings”.';
@@ -5135,7 +5135,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appUpdatePermissionStep3 =>
-      'Return to AntiRKN and tap “Install” again.';
+      'Return to TunHub and tap “Install” again.';
 
   @override
   String get appUpdatePermissionWaiting => 'Waiting for the Android permission';
@@ -5240,7 +5240,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appUpdateErrorPermission =>
-      'Installing apps is not allowed for AntiRKN.';
+      'Installing apps is not allowed for TunHub.';
 
   @override
   String get uiAbout => 'About';
@@ -5253,7 +5253,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aboutPurpose =>
-      'AntiRKN is an educational tool for administering your own servers and learning about network protocols. It is not a VPN service: the app provides no servers and no access to any network or resource. You are responsible for complying with the laws of your country and of the country where your server is located. The software is provided as is, without warranty.';
+      'TunHub is an educational tool for administering your own servers and learning about network protocols. It is not a VPN service: the app provides no servers and no access to any network or resource. You are responsible for complying with the laws of your country and of the country where your server is located. The software is provided as is, without warranty.';
 
   @override
   String get aboutLicenses => 'Licenses';
@@ -6011,21 +6011,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get githubIssueBrowserFailed =>
-      'Summary copied. Open AntiRKN Issues in your browser to paste it.';
+      'Summary copied. Open TunHub Issues in your browser to paste it.';
 
   @override
-  String get githubIssueAppTitle => '[Bug] AntiRKN app';
+  String get githubIssueAppTitle => '[Bug] TunHub app';
 
   @override
   String get githubIssueRunnerTitle => '[Bug] Runner service';
 
   @override
   String get githubIssueTemplate =>
-      '## What happened?\n\n## What were you doing before the failure?\n\n## AntiRKN summary\n\nPaste the copied summary.';
+      '## What happened?\n\n## What were you doing before the failure?\n\n## TunHub summary\n\nPaste the copied summary.';
 
   @override
   String get appFailureStartupNotice =>
-      'AntiRKN recorded an error during a previous run. You can review the local report.';
+      'TunHub recorded an error during a previous run. You can review the local report.';
 
   @override
   String get appFailureViewReport => 'Open report';
@@ -6171,7 +6171,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingAccountBody =>
-      'If you used AntiRKN before, your data comes from the account by itself. Without an account, tap “Without an account”.';
+      'If you used TunHub before, your data comes from the account by itself. Without an account, tap “Without an account”.';
 
   @override
   String get onboardingAccountSyncBody => 'Tap Synchronization.';
@@ -6188,7 +6188,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingAccountCloseBody =>
-      'Close the window. If the account holds AntiRKN data, it loads by itself.';
+      'Close the window. If the account holds TunHub data, it loads by itself.';
 
   @override
   String get onboardingAccountWaitTitle => 'Checking the account…';

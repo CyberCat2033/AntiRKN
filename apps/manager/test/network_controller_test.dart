@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/network/network_controller.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/network/network_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'network_support.dart';

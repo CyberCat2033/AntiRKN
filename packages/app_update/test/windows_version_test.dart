@@ -1,4 +1,4 @@
-import 'package:antirkn_app_update/antirkn_app_update.dart';
+import 'package:tunhub_app_update/tunhub_app_update.dart';
 import 'package:test/test.dart';
 
 void main() {

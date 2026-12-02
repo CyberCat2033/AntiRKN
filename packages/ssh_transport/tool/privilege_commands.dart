@@ -1,6 +1,6 @@
 import 'dart:convert';
-import 'package:antirkn_ssh_transport/src/inventory_probes.dart';
-import 'package:antirkn_ssh_transport/src/privilege_runner.dart';
+import 'package:tunhub_ssh_transport/src/inventory_probes.dart';
+import 'package:tunhub_ssh_transport/src/privilege_runner.dart';
 
 void main() => print(
   jsonEncode(

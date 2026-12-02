@@ -274,7 +274,7 @@ class CapacityTests(Base):
 class RunnerVersionTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.base = Path(self.temp.name) / 'lib' / 'antirkn-runner'
+        self.base = Path(self.temp.name) / 'lib' / 'tunhub-runner'
         for number in range(1, 7):
             (self.base / ('v%d' % number)).mkdir(parents=True)
             (self.base / ('v%d' % number) / 'runner.py').write_text('')
@@ -294,12 +294,12 @@ class RunnerVersionTests(unittest.TestCase):
         from runner import runner_references
         root = Path(self.temp.name)
         (root / 'units').mkdir()
-        (root / 'units' / 'antirkn-client-egress.service').write_text(
-            'ExecStart=/usr/bin/python3 -I /usr/local/lib/antirkn-runner/v3/egress_network.py\n')
+        (root / 'units' / 'tunhub-client-egress.service').write_text(
+            'ExecStart=/usr/bin/python3 -I /usr/local/lib/tunhub-runner/v3/egress_network.py\n')
         (root / 'awg').mkdir()
-        (root / 'awg' / 'ar0.conf').write_text('PostUp = /usr/bin/python3 -I /usr/local/lib/antirkn-runner/v12/awg_network.py up ar0\n')
+        (root / 'awg' / 'ar0.conf').write_text('PostUp = /usr/bin/python3 -I /usr/local/lib/tunhub-runner/v12/awg_network.py up ar0\n')
         (root / 'proc' / '42').mkdir(parents=True)
-        (root / 'proc' / '42' / 'cmdline').write_bytes(b'/usr/bin/python3\0-I\0/usr/local/lib/antirkn-runner/v7/component_upgrade.py\0')
+        (root / 'proc' / '42' / 'cmdline').write_bytes(b'/usr/bin/python3\0-I\0/usr/local/lib/tunhub-runner/v7/component_upgrade.py\0')
         self.assertEqual(runner_references((root / 'units', root / 'awg', root / 'missing'), root / 'proc'), {'v3', 'v12', 'v7'})
 
 
@@ -336,8 +336,8 @@ class CertificateTests(unittest.TestCase):
         import subprocess
         import protocol_remove as removal
         from tt_common import CERT_ROOT
-        present = {CERT_ROOT, Path('/etc/systemd/system/antirkn-tt-certificates.timer'),
-                   Path('/etc/systemd/system/antirkn-tt-certificates.service')}
+        present = {CERT_ROOT, Path('/etc/systemd/system/tunhub-tt-certificates.timer'),
+                   Path('/etc/systemd/system/tunhub-tt-certificates.service')}
         empty = subprocess.CompletedProcess([], 0, b'', b'')
         with patch.object(removal, 'exists', side_effect=lambda p: Path(p) in present), \
              patch.object(removal, 'run', return_value=empty), \
@@ -347,6 +347,6 @@ class CertificateTests(unittest.TestCase):
              patch('tt_external.definitions', return_value=[]), \
              patch.object(removal.shutil, 'which', return_value=None):
             record = removal.discover('trusttunnel')
-        self.assertEqual(record['units'], ['antirkn-tt-certificates.service', 'antirkn-tt-certificates.timer'])
+        self.assertEqual(record['units'], ['tunhub-tt-certificates.service', 'tunhub-tt-certificates.timer'])
         self.assertEqual(record['paths'][str(CERT_ROOT)], 'certificates')
-        self.assertIn('/etc/systemd/system/antirkn-tt-certificates.timer', record['paths'])
+        self.assertIn('/etc/systemd/system/tunhub-tt-certificates.timer', record['paths'])

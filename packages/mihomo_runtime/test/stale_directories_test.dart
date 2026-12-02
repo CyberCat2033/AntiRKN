@@ -1,19 +1,19 @@
 import 'dart:io';
 
-import 'package:antirkn_mihomo_runtime/antirkn_mihomo_runtime.dart';
+import 'package:tunhub_mihomo_runtime/tunhub_mihomo_runtime.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('old worker directories go, recent and foreign ones stay', () async {
     final root = await Directory.systemTemp.createTemp('sweep-test-');
     addTearDown(() => root.delete(recursive: true));
-    final old = await Directory('${root.path}/antirkn-mihomo-1').create();
+    final old = await Directory('${root.path}/tunhub-mihomo-1').create();
     await File('${old.path}/request.json').writeAsString('{}');
-    final recent = await Directory('${root.path}/antirkn-mihomo-2').create();
+    final recent = await Directory('${root.path}/tunhub-mihomo-2').create();
     final foreign = await Directory('${root.path}/other-1').create();
     final target = await Directory('${root.path}/target').create();
     final link = await Link(
-      '${root.path}/antirkn-mihomo-link',
+      '${root.path}/tunhub-mihomo-link',
     ).create(target.path);
     final removed = await sweepStaleWorkerDirectories(
       temporary: root,

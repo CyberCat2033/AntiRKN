@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_network_inventory/antirkn_network_inventory.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_network_inventory/tunhub_network_inventory.dart';
 
 Map<String, dynamic> networkFixture() {
   final candidate1 = File(

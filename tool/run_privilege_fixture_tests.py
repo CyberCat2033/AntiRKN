@@ -11,7 +11,7 @@ import time
 
 root = Path(__file__).resolve().parent.parent
 image = 'ubuntu@sha256:224a1869083a311ef3f13648a154ba79832fbef6364d31493642ca03082da254'
-name = f'antirkn-privileges-{os.getpid()}'
+name = f'tunhub-privileges-{os.getpid()}'
 
 def run(args, **kwargs):
     return subprocess.run(args, check=True, **kwargs)
@@ -24,7 +24,7 @@ def dart(script, *args):
         raise RuntimeError(result.stderr)
     return result.stdout
 
-with tempfile.TemporaryDirectory(prefix='antirkn-privileges-') as directory:
+with tempfile.TemporaryDirectory(prefix='tunhub-privileges-') as directory:
     fixture = Path(directory)
     (fixture / 'privilege-commands.json').write_text(dart('privilege_commands.dart'))
     shutil.copyfile(root / 'tool/privilege_fixture_setup.sh', fixture / 'privilege-setup.sh')
@@ -50,7 +50,7 @@ with tempfile.TemporaryDirectory(prefix='antirkn-privileges-') as directory:
         mapping = run(['docker', 'port', name, '22/tcp'], capture_output=True, text=True).stdout.strip()
         (fixture / 'port').write_text(mapping.rsplit(':', 1)[1])
         hashes_command = ['docker', 'exec', name, 'sha256sum',
-            '/etc/sudoers.d/antirkn-fixture', '/etc/ssh/sshd_config.d/00-antirkn-fixture.conf',
+            '/etc/sudoers.d/tunhub-fixture', '/etc/ssh/sshd_config.d/00-tunhub-fixture.conf',
             '/opt/trusttunnel/trusttunnel_endpoint']
         before = run(hashes_command, capture_output=True).stdout
         results = json.loads(dart('test_privilege_ubuntu.dart', fixture))

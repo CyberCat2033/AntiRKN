@@ -1,10 +1,10 @@
 import 'dart:async';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/runner/runner_controller.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/ssh/ssh_controller.dart';
-import 'package:antirkn_manager/ssh/ssh_panel.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/runner/runner_controller.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/ssh/ssh_controller.dart';
+import 'package:tunhub/ssh/ssh_panel.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

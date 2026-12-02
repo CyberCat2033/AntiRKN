@@ -10,7 +10,7 @@ import time
 
 ROOT = Path(__file__).resolve().parent.parent
 DIRECTORY = ROOT / 'artifacts/local-server'
-UNIT = 'antirkn-local-test-server.service'
+UNIT = 'tunhub-local-test-server.service'
 
 
 def active():
@@ -19,7 +19,7 @@ def active():
 
 def status():
     print('Running' if active() else 'Stopped')
-    print('SSH: 127.0.0.1:2222 · root (private key) or antirkn (password/sudo)')
+    print('SSH: 127.0.0.1:2222 · root (private key) or tunhub (password/sudo)')
     print(f'Private key: {DIRECTORY / "client"}')
     print(f'Password file: {DIRECTORY / "credentials.json"}')
     if (DIRECTORY / 'fingerprint').exists():
@@ -56,9 +56,9 @@ def main():
         subprocess.run(['systemd-run', '--user', '--collect', '--unit', UNIT,
             '--property=KillMode=control-group', '--property=TimeoutStopSec=30',
             '--property=UMask=0077', '--working-directory=' + str(ROOT),
-            '--setenv=ANTIRKN_VM_DIRECTORY=' + str(DIRECTORY),
-            '--setenv=ANTIRKN_VM_REUSE=1', '--setenv=ANTIRKN_VM_SSH_PORT=2222',
-            '--setenv=ANTIRKN_VM_FORWARDS={"2223":2223}',
+            '--setenv=TUNHUB_VM_DIRECTORY=' + str(DIRECTORY),
+            '--setenv=TUNHUB_VM_REUSE=1', '--setenv=TUNHUB_VM_SSH_PORT=2222',
+            '--setenv=TUNHUB_VM_FORWARDS={"2223":2223}',
             sys.executable, str(ROOT / 'tool/runner_vm.py')], check=True)
         print('Downloading/booting Ubuntu; status: journalctl --user -u ' + UNIT, flush=True)
         deadline = time.monotonic() + 900

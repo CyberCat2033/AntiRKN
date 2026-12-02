@@ -27,9 +27,9 @@ from test_panel_vm import rpc, remote, python, ROOT
 PANEL_ID='10000000000000000000000000000001'
 WORKSPACE='b'*32
 USERS=[dict(id='c'*32,enabled=True),dict(id='d'*32,enabled=True)]
-MIHOMO=Path(os.environ.get('ANTIRKN_MIHOMO','/tmp/antirkn-vless-research/mihomo'))
-FIXTURE=Path(os.environ.get('ANTIRKN_VLESS_FIXTURE','/tmp/antirkn-vless-network'))
-HOST_BASE=int(os.environ.get('ANTIRKN_VLESS_HOST_BASE','25443'))
+MIHOMO=Path(os.environ.get('TUNHUB_MIHOMO','/tmp/tunhub-vless-research/mihomo'))
+FIXTURE=Path(os.environ.get('TUNHUB_VLESS_FIXTURE','/tmp/tunhub-vless-network'))
+HOST_BASE=int(os.environ.get('TUNHUB_VLESS_HOST_BASE','25443'))
 results={}
 
 def check(value,name):
@@ -41,8 +41,8 @@ def public_spec(index,transport='raw',security='reality',mode='auto'):
     return dict(id=f'{index:032x}',name='VLESS '+str(index),enabled=True,deleted=False,
         listen='0.0.0.0',port=2443+index,endpoint='127.0.0.1',externalPort=HOST_BASE+index,
         transport=transport,security=security,sni='vless.test',target='10.0.2.2:29443',
-        path='/antirkn/',host='',mode=mode,certificate='/etc/antirkn-test-tls/server.crt' if security=='tls' else '',
-        certificateKey='/etc/antirkn-test-tls/server.key' if security=='tls' else '',region='')
+        path='/tunhub/',host='',mode=mode,certificate='/etc/tunhub-test-tls/server.crt' if security=='tls' else '',
+        certificateKey='/etc/tunhub-test-tls/server.key' if security=='tls' else '',region='')
 
 def payload(resources,users=None):
     return dict(version=1,workspaceId=WORKSPACE,panelId=PANEL_ID,resources=resources,users=USERS if users is None else users)
@@ -87,7 +87,7 @@ def socks(port,command,host,remote_port):
 
 class QuietHttp(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        body=b'antirkn-vless-tcp-fixture'
+        body=b'tunhub-vless-tcp-fixture'
         self.send_response(200);self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
     def log_message(self,*args):pass
 
@@ -96,22 +96,22 @@ def fixtures():
     FIXTURE.mkdir(mode=0o700,exist_ok=True);FIXTURE.chmod(0o700)
     def openssl(args):subprocess.run(['openssl']+args,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     if not (FIXTURE/'ca.crt').exists():
-        openssl(['req','-x509','-newkey','rsa:2048','-nodes','-keyout',str(FIXTURE/'ca.key'),'-out',str(FIXTURE/'ca.crt'),'-days','2','-subj','/CN=AntiRKN isolated test CA'])
+        openssl(['req','-x509','-newkey','rsa:2048','-nodes','-keyout',str(FIXTURE/'ca.key'),'-out',str(FIXTURE/'ca.crt'),'-days','2','-subj','/CN=TunHub isolated test CA'])
         openssl(['req','-new','-newkey','rsa:2048','-nodes','-keyout',str(FIXTURE/'server.key'),'-out',str(FIXTURE/'server.csr'),'-subj','/CN=vless.test'])
         (FIXTURE/'extensions').write_text('subjectAltName=DNS:vless.test\nkeyUsage=digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n')
         openssl(['x509','-req','-in',str(FIXTURE/'server.csr'),'-CA',str(FIXTURE/'ca.crt'),'-CAkey',str(FIXTURE/'ca.key'),'-CAcreateserial','-out',str(FIXTURE/'server.crt'),'-days','2','-extfile',str(FIXTURE/'extensions')])
     for f in FIXTURE.iterdir():
         if f.is_file():f.chmod(0o600)
-    remote('mkdir -m 700 -p /etc/antirkn-test-tls')
+    remote('mkdir -m 700 -p /etc/tunhub-test-tls')
     for name in ('server.crt','server.key'):
-        remote('umask 077; cat > /etc/antirkn-test-tls/'+name,data=(FIXTURE/name).read_bytes())
+        remote('umask 077; cat > /etc/tunhub-test-tls/'+name,data=(FIXTURE/name).read_bytes())
     # The panel's default routing blocks RFC1918 destinations. Through its
     # supported API, allow only the two local test echo ports on this VM.
     python(f'import sys;sys.path.insert(0,{rpc.runner_dir!r})\n' + '''import json,urllib.request,urllib.parse
 from pathlib import Path
 from runner import Store
 from vless import panel_for
-store=Store(Path('/var/lib/antirkn-runner'))
+store=Store(Path('/var/lib/tunhub-runner'))
 api=panel_for(store,'10000000000000000000000000000001')
 value=api.call('/panel/api/xray/',{})
 if isinstance(value,str):value=json.loads(value)
@@ -198,8 +198,8 @@ def network(state,resources,index,user_index=0,expected=True):
                     b=sock.recv(4096)
                     if not b:break
                     data+=b
-                    if b'antirkn-vless-tcp-fixture' in data:break
-                tcp_ok=b'antirkn-vless-tcp-fixture' in data
+                    if b'tunhub-vless-tcp-fixture' in data:break
+                tcp_ok=b'tunhub-vless-tcp-fixture' in data
         except (OSError,RuntimeError):pass
         check(tcp_ok==expected,label+('_tcp' if expected else '_revoked_tcp'))
         if expected:
@@ -251,7 +251,7 @@ def main():
             tlsTrust='Dedicated test CA, no skip-cert-verify',productionCompiler=True,
             realityCompatibility='minClientVer=1.8.2 for pinned Mihomo handshake; Xray default 26.3.27 rejects it',
             testRouting='Panel API explicitly allows only 10.0.2.2 TCP/UDP ports 29880/29881 in routing and freedom finalRules')
-        target=ROOT/os.environ.get('ANTIRKN_VLESS_EVIDENCE','docs/evidence/vless-ubuntu.json');target.write_text(json.dumps(report,indent=2)+'\n')
+        target=ROOT/os.environ.get('TUNHUB_VLESS_EVIDENCE','docs/evidence/vless-ubuntu.json');target.write_text(json.dumps(report,indent=2)+'\n')
     finally:close()
 
 if __name__=='__main__':main()

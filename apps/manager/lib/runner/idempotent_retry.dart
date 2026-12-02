@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 
 /// Repeats one idempotent request until it gives an answer that is not
 /// transient, [until] passes or [stopped] says so. Each attempt gets its own

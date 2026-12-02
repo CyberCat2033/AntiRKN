@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/network/socket_ip_probe_transport.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/network/socket_ip_probe_transport.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

@@ -1,7 +1,7 @@
 import 'external_connection_check.dart';
 import 'dart:async';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_design_system/antirkn_design_system.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
 import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../network/network_controller.dart';
@@ -10,7 +10,7 @@ import 'vpn_strings.dart';
 import 'vpn_controller.dart';
 import 'adopt_resource.dart';
 
-/// AmneziaWG interfaces on the server that AntiRKN does not manage yet.
+/// AmneziaWG interfaces on the server that TunHub does not manage yet.
 List<Map> awgExternalResources(
   RunnerController runner,
   VpnController controller,

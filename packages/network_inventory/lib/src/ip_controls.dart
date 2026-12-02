@@ -1,4 +1,4 @@
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 
 /// Versioned public measurement targets; sources and date in docs/ip-diagnostics.md.
 /// Anycast operators are not treated as proof of a foreign route.

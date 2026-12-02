@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 
@@ -10,7 +10,7 @@ final class SystemPrivateKeyFilePicker implements PrivateKeyFilePicker {
   Future<void> cancel() async {
     if (Platform.isAndroid) {
       await const MethodChannel(
-        'org.antirkn/template_picker',
+        'org.tunhub/template_picker',
       ).invokeMethod<void>('cancelKey');
     }
   }
@@ -20,7 +20,7 @@ final class SystemPrivateKeyFilePicker implements PrivateKeyFilePicker {
     try {
       if (Platform.isAndroid) {
         final data = await const MethodChannel(
-          'org.antirkn/template_picker',
+          'org.tunhub/template_picker',
         ).invokeMapMethod<String, Object?>('pickKey');
         if (data == null) return null;
         return ImportedPrivateKey(

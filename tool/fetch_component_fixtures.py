@@ -20,7 +20,7 @@ def main():
         'awg-old-source.tar.gz':previous['amneziawgOld'],
     }
     for name,artifact in entries.items():
-        path=Path('/tmp/antirkn-'+name)
+        path=Path('/tmp/tunhub-'+name)
         if not path.exists() or hashlib.sha256(path.read_bytes()).hexdigest()!=artifact['sha256']:
             with urllib.request.urlopen(artifact['url'],timeout=60) as source:
                 data=source.read(artifact['bytes']+1)
@@ -29,11 +29,11 @@ def main():
             path.write_bytes(data)
         print('Verified',name)
     # Minimal public asset metadata expected by the update fixture.
-    Path('/tmp/antirkn-tt-old.json').write_text(json.dumps({'assets':[{
+    Path('/tmp/tunhub-tt-old.json').write_text(json.dumps({'assets':[{
         'name':'trusttunnel-v1.0.33-linux-x86_64.tar.gz',
         'digest':'sha256:'+previous['trusttunnelOld']['sha256']}]}))
     with urllib.request.urlopen('https://raw.githubusercontent.com/TrustTunnel/TrustTunnel/v1.1.0/CONFIGURATION.md',timeout=30) as source:
-        Path('/tmp/antirkn-tt-config.md').write_bytes(source.read(1024*1024))
+        Path('/tmp/tunhub-tt-config.md').write_bytes(source.read(1024*1024))
 
 
 if __name__=='__main__': main()

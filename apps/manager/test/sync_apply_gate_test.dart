@@ -1,11 +1,11 @@
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/language_controller.dart';
-import 'package:antirkn_manager/main.dart';
-import 'package:antirkn_manager/sync/auto_sync_controller.dart';
-import 'package:antirkn_manager/sync/google_account_panel.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/language_controller.dart';
+import 'package:tunhub/main.dart';
+import 'package:tunhub/sync/auto_sync_controller.dart';
+import 'package:tunhub/sync/google_account_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
 import 'auto_sync_test.dart' show Session, Settings;
 import 'desktop_lifecycle_sync_test.dart'
     show AndroidAccountService, TestLanguageStore;
@@ -57,7 +57,7 @@ void main() {
     );
     var reopened = 0;
     await tester.pumpWidget(
-      AntiRknApp(
+      TunHubApp(
         source: '',
         languages: LanguageController(TestLanguageStore()),
         googleAccount: AndroidAccountService(),
@@ -125,7 +125,7 @@ void main() {
       apply: (_) async => false,
     );
     await tester.pumpWidget(
-      AntiRknApp(
+      TunHubApp(
         source: '',
         languages: LanguageController(TestLanguageStore()),
         googleAccount: AndroidAccountService(),

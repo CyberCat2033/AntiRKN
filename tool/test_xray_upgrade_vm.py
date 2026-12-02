@@ -15,12 +15,12 @@ def rpc(action,key,payload=None):
     if response['code']!='ok':raise AssertionError(action+': '+response['code'])
     return response.get('xrayCheck') or response.get('connectionProbe')
 def private(source,data=None):
-    return python("import sys;sys.path.insert(0,'/usr/local/lib/antirkn-runner/"+m.VERSION+"');from runner import Store,STATE;import xray_transaction as x;import connectivity_probe as p;s=Store(STATE);\n"+source,data)
+    return python("import sys;sys.path.insert(0,'/usr/local/lib/tunhub-runner/"+m.VERSION+"');from runner import Store,STATE;import xray_transaction as x;import connectivity_probe as p;s=Store(STATE);\n"+source,data)
 def reset():
     # Restore test fixture input between independent cases, never an owner host.
-    archive=Path('/tmp/antirkn-mihomo-xray-old.zip')
+    archive=Path('/tmp/tunhub-mihomo-xray-old.zip')
     remote('cat > /tmp/mihomo-xray-old.zip',archive.read_bytes())
-    private("import zipfile\nassert __import__('pathlib').Path('/etc/hostname').read_text().strip()=='antirkn-runner-fixture'\nassert not x.active(s)\nx.atomic_file(x.BINARY,zipfile.ZipFile('/tmp/mihomo-xray-old.zip').read('xray'),0o755)\nx.panel.client(x.vless.access_for_panel(s,"+repr(PANEL)+")).call('/panel/api/server/restartXrayService',{})")
+    private("import zipfile\nassert __import__('pathlib').Path('/etc/hostname').read_text().strip()=='tunhub-runner-fixture'\nassert not x.active(s)\nx.atomic_file(x.BINARY,zipfile.ZipFile('/tmp/mihomo-xray-old.zip').read('xray'),0o755)\nx.panel.client(x.vless.access_for_panel(s,"+repr(PANEL)+")).call('/panel/api/server/restartXrayService',{})")
     time.sleep(2)
     private("x.cache_versions(s,{'payload':{'panelId':"+repr(PANEL)+"}},dict(panelVersion='3.8.0',xrayVersion='26.7.28'))")
 def check(fields,expected=True):
@@ -47,7 +47,7 @@ def begin(plan,keys):
     key=secrets.token_hex(16)
     # Supply only a checksum-verified official archive to avoid network variance
     # while keeping the production digest/extraction/config tests in force.
-    remote('cat > /tmp/mihomo-xray-new.zip',Path('/tmp/antirkn-mihomo-xray-new.zip').read_bytes())
+    remote('cat > /tmp/mihomo-xray-new.zip',Path('/tmp/tunhub-mihomo-xray-new.zip').read_bytes())
     private("path=x.location(s,"+repr(key)+");path.mkdir(mode=0o700);x.atomic_file(path/'candidate.zip',__import__('pathlib').Path('/tmp/mihomo-xray-new.zip').read_bytes())")
     data=dict(panelId=PANEL,fingerprint=plan['fingerprint'],leases=keys,network='vm-fixture-device',core='0455d0d28c4526937380505153e65a843d8612e8',baseline=[dict(lease=k,tcp=True,udp=True) for k in keys])
     result=rpc('xray_check_begin',key,data)
@@ -86,7 +86,7 @@ def expiry(reboot=False):
     plan,keys,fields=prepare()
     try:
         key,commit=begin(plan,keys)
-        remote('systemctl stop antirkn-runner')
+        remote('systemctl stop tunhub-runner')
         if reboot:
             remote('systemctl reboot',check=False)
             time.sleep(5)
@@ -104,7 +104,7 @@ def expiry(reboot=False):
         record('independent_rollback_'+('reboot' if reboot else 'deadline_runner_stopped')+'_and_traffic')
         record('late_commit_rejected')
     finally:
-        remote('systemctl start antirkn-runner');cleanup(keys)
+        remote('systemctl start tunhub-runner');cleanup(keys)
 
 def udp_regression():
     plan,keys,fields=prepare()

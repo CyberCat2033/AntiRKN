@@ -10,8 +10,8 @@ import sys
 import time
 
 ROOT=Path(__file__).resolve().parent.parent
-DIRECTORY=Path('/tmp/antirkn-mihomo-vm')
-os.environ['ANTIRKN_VM_DIRECTORY']=str(DIRECTORY)
+DIRECTORY=Path('/tmp/tunhub-mihomo-vm')
+os.environ['TUNHUB_VM_DIRECTORY']=str(DIRECTORY)
 from test_panel_vm import remote, python, bundle_strings, rpc
 VERSION = rpc.version
 WORKSPACE='b'*32
@@ -28,26 +28,26 @@ def install():
     sources=bundle_strings()
     state=json.loads(python(sources['runnerInspector']+'\nprint(json.dumps(inspect_runner()))').stdout)
     desired=json.loads(sources['runnerBundle'])['release']
-    if state['release']!=desired and not state.get('upgradable') and remote('test -d /usr/local/lib/antirkn-runner/v24',check=False).returncode==0:
+    if state['release']!=desired and not state.get('upgradable') and remote('test -d /usr/local/lib/tunhub-runner/v24',check=False).returncode==0:
         # Only this named, disposable VM may replace an unpublished development bundle.
         python("""import pathlib,sqlite3,subprocess,shutil
-assert pathlib.Path('/etc/hostname').read_text().strip()=='antirkn-runner-fixture'
+assert pathlib.Path('/etc/hostname').read_text().strip()=='tunhub-runner-fixture'
 import sys
-sys.path.insert(0,'/usr/local/lib/antirkn-runner/v24')
+sys.path.insert(0,'/usr/local/lib/tunhub-runner/v24')
 from runner import Store,STATE
 import xray_transaction as x
 s=Store(STATE);assert not x.active(s);s.close()
-c=sqlite3.connect('/var/lib/antirkn-runner/jobs.sqlite');assert not c.execute("SELECT 1 FROM jobs WHERE status IN ('planned','running')").fetchone();c.close()
-subprocess.run(['systemctl','stop','antirkn-runner'],check=True)
-shutil.rmtree('/usr/local/lib/antirkn-runner/v24')
-base=pathlib.Path('/usr/local/lib/antirkn-runner')
+c=sqlite3.connect('/var/lib/tunhub-runner/jobs.sqlite');assert not c.execute("SELECT 1 FROM jobs WHERE status IN ('planned','running')").fetchone();c.close()
+subprocess.run(['systemctl','stop','tunhub-runner'],check=True)
+shutil.rmtree('/usr/local/lib/tunhub-runner/v24')
+base=pathlib.Path('/usr/local/lib/tunhub-runner')
 if not any(base.iterdir()):base.rmdir()
-unit=pathlib.Path('/etc/systemd/system/antirkn-runner.service')
+unit=pathlib.Path('/etc/systemd/system/tunhub-runner.service')
 previous=base/'v23/manifest.json'
 if previous.exists():
  import hashlib,json
  data=unit.read_bytes().replace(b'/v24/',b'/v23/')
- assert hashlib.sha256(data).hexdigest()==json.loads(previous.read_text())['hashes']['antirkn-runner.service']
+ assert hashlib.sha256(data).hexdigest()==json.loads(previous.read_text())['hashes']['tunhub-runner.service']
  unit.write_bytes(data)
 else:unit.unlink()
 """)
@@ -55,13 +55,13 @@ else:unit.unlink()
     result=json.loads(python(sources['runnerInstaller'],json.dumps(dict(fingerprint=state['fingerprint'],bundle=json.loads(sources['runnerBundle']))).encode()).stdout)
     assert result['active']; print('PASS runner installation',flush=True)
     if remote('test -e /usr/local/x-ui/x-ui',check=False).returncode:
-        archive=Path('/tmp/antirkn-mihomo-panel.tar.gz')
+        archive=Path('/tmp/tunhub-mihomo-panel.tar.gz')
         assert hashlib.sha256(archive.read_bytes()).hexdigest()=='236b837627520f0c4ae4134dc6a34ea5e294b69e158879795fe8cd51c5f3582c'
         remote('cat > /tmp/mihomo-panel.tar.gz',archive.read_bytes())
         remote('tar --no-same-owner -xzf /tmp/mihomo-panel.tar.gz -C /usr/local')
         remote('cp /usr/local/x-ui/x-ui.service.debian /etc/systemd/system/x-ui.service')
-        old=Path('/tmp/antirkn-mihomo-xray-old.zip')
-        meta=json.loads(Path('/tmp/antirkn-mihomo-xray-old-release.json').read_text())
+        old=Path('/tmp/tunhub-mihomo-xray-old.zip')
+        meta=json.loads(Path('/tmp/tunhub-mihomo-xray-old-release.json').read_text())
         asset=next(a for a in meta['assets'] if a['name']=='Xray-linux-64.zip')
         assert 'sha256:'+hashlib.sha256(old.read_bytes()).hexdigest()==asset['digest']
         remote('cat > /tmp/mihomo-xray-old.zip',old.read_bytes())
@@ -78,7 +78,7 @@ else:unit.unlink()
     print('PASS panel 3.8.0 / Xray 26.7.28 baseline',flush=True)
 
 def component(name):
-    preview=json.loads(python("import sys,json;sys.path.insert(0,'/usr/local/lib/antirkn-runner/"+VERSION+"');from components import component_plan; print(json.dumps(component_plan("+repr(name)+")))").stdout)
+    preview=json.loads(python("import sys,json;sys.path.insert(0,'/usr/local/lib/tunhub-runner/"+VERSION+"');from components import component_plan; print(json.dumps(component_plan("+repr(name)+")))").stdout)
     if preview['state']=='current':return
     req=dict(version=1,action='submit',kind='component_install',component=name,id=secrets.token_hex(16),count=6,interval=1,fingerprint=preview['fingerprint'])
     wait(req);print('PASS '+name+' installation',flush=True)
@@ -92,7 +92,7 @@ def native_check(fields, ca=None):
     env={**os.environ}
     if ca:env['SSL_CERT_FILE']=str(ca)
     with tempfile.TemporaryDirectory(prefix='mihomo-native-',dir=DIRECTORY) as work:
-        result=subprocess.run([str(ROOT/'build/mihomo/linux/antirkn-mihomo'),work],input=json.dumps(dict(mode='probe',yaml=json.dumps(fields),udp=True)).encode(),capture_output=True,env=env,timeout=20)
+        result=subprocess.run([str(ROOT/'build/mihomo/linux/tunhub-mihomo'),work],input=json.dumps(dict(mode='probe',yaml=json.dumps(fields),udp=True)).encode(),capture_output=True,env=env,timeout=20)
         if result.returncode:raise AssertionError('native worker crashed')
         return json.loads(result.stdout)
 
@@ -120,7 +120,7 @@ def lease_check(protocol,spec,expected=True,ca=None):
             result=native_check(fields,ca)
         print('PROBE',protocol,spec.get('transport',''),spec.get('security',''),{k:result[k] for k in ('status','code','tcp','udp')},flush=True)
         if result['status']!='success' and expected:
-            subprocess.run(['go','test','-tags','with_gvisor','./probe','-run','TestLiveFixture','-v'],cwd=ROOT/'native/mihomo',env={**os.environ,'GOCACHE':'/tmp/antirkn-go-build-cache','ANTIRKN_PROBE_FIXTURE':str(DIRECTORY/'proxy.json'),'SSL_CERT_FILE':str(ca) if ca else ''},timeout=45)
+            subprocess.run(['go','test','-tags','with_gvisor','./probe','-run','TestLiveFixture','-v'],cwd=ROOT/'native/mihomo',env={**os.environ,'GOCACHE':'/tmp/tunhub-go-build-cache','TUNHUB_PROBE_FIXTURE':str(DIRECTORY/'proxy.json'),'SSL_CERT_FILE':str(ca) if ca else ''},timeout=45)
         assert (result['status']=='success')==expected,result
         wrong=dict(fields)
         if protocol=='vless':wrong['uuid']='99999999-9999-4999-8999-999999999999'
@@ -176,7 +176,7 @@ def tt_tests():
     python("""from pathlib import Path
 p=Path('/root/cert/vless.test');p.mkdir(mode=0o700,parents=True,exist_ok=True)
 for name,source in [('fullchain.pem','server.crt'),('privkey.pem','server.key')]:
- (p/name).write_bytes((Path('/etc/antirkn-test-tls')/source).read_bytes());(p/name).chmod(0o600)
+ (p/name).write_bytes((Path('/etc/tunhub-test-tls')/source).read_bytes());(p/name).chmod(0o600)
 """)
     certificate=dict(id='e'*32,mode='files',domain='vless.test',listen='0.0.0.0',expectedIps=['127.0.0.1'],email='',certificate='/root/cert/vless.test/fullchain.pem',privateKey='/root/cert/vless.test/privkey.pem',certificatePem='',privateKeyPem='')
     plan=rpc(dict(version=1,action='tt_certificate_plan',payload=json.dumps(certificate)))
@@ -200,16 +200,16 @@ def unattended_cleanup():
         req=dict(version=1,action='probe_begin',id=key,payload=json.dumps(dict(protocol=protocol,resource=spec['id'],workspace=WORKSPACE,spec=spec)))
         result=rpc(req);assert result['code']=='ok',result['code']
         try:
-            remote('systemctl stop antirkn-runner')
-            python("import sys,time;sys.path.insert(0,'/usr/local/lib/antirkn-runner/"+VERSION+"');from runner import Store,STATE;import connectivity_probe as p\ns=Store(STATE)\nwith p.operation_lock(s):\n i=p.load(s,"+repr(key)+");i['expires']=time.time()-1;p.save(s,i)")
+            remote('systemctl stop tunhub-runner')
+            python("import sys,time;sys.path.insert(0,'/usr/local/lib/tunhub-runner/"+VERSION+"');from runner import Store,STATE;import connectivity_probe as p\ns=Store(STATE)\nwith p.operation_lock(s):\n i=p.load(s,"+repr(key)+");i['expires']=time.time()-1;p.save(s,i)")
             for _ in range(45):
-                closed=python("import sys;sys.path.insert(0,'/usr/local/lib/antirkn-runner/"+VERSION+"');from runner import Store,STATE;import connectivity_probe as p;s=Store(STATE);print(p.load(s,"+repr(key)+").get('status'))").stdout.strip()
+                closed=python("import sys;sys.path.insert(0,'/usr/local/lib/tunhub-runner/"+VERSION+"');from runner import Store,STATE;import connectivity_probe as p;s=Store(STATE);print(p.load(s,"+repr(key)+").get('status'))").stdout.strip()
                 if closed==b'closed':break
                 time.sleep(1)
             assert closed==b'closed','cleanup watchdog did not complete'
             print('PASS independent cleanup with runner stopped '+protocol,flush=True)
         finally:
-            remote('systemctl start antirkn-runner')
+            remote('systemctl start tunhub-runner')
             rpc(dict(version=1,action='probe_end',id=key))
 
 if __name__=='__main__' and sys.argv[1:]==['cleanup']:unattended_cleanup()

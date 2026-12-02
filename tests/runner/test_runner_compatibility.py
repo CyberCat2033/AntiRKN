@@ -25,13 +25,13 @@ class RunnerCompatibilityTests(unittest.TestCase):
             base = root / 'runner'
             installed = base / version
             installed.mkdir(parents=True)
-            unit = root / 'antirkn-runner.service'
+            unit = root / 'tunhub-runner.service'
             fixtures = {}
             for name, expected in manifest['hashes'].items():
                 content = ('released-fixture:' + name).encode()
                 if name != tamper:
                     fixtures[content] = expected
-                path = unit if name == 'antirkn-runner.service' else installed / name
+                path = unit if name == 'tunhub-runner.service' else installed / name
                 path.write_bytes(content)
             # This exercises trust in registered manifests, independently of
             # future source edits. The release-lock gate verifies current bytes.

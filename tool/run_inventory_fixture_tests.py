@@ -12,11 +12,11 @@ import time
 
 root = Path(__file__).resolve().parent.parent
 image = 'ubuntu@sha256:224a1869083a311ef3f13648a154ba79832fbef6364d31493642ca03082da254'
-name = f'antirkn-inventory-{os.getpid()}'
+name = f'tunhub-inventory-{os.getpid()}'
 def run(args, **kwargs):
     return subprocess.run(args, check=True, **kwargs)
 
-with tempfile.TemporaryDirectory(prefix='antirkn-inventory-') as directory:
+with tempfile.TemporaryDirectory(prefix='tunhub-inventory-') as directory:
     fixture = Path(directory)
     commands = run(['dart', 'run', 'tool/inventory_commands.dart'], cwd=root / 'packages/ssh_transport', capture_output=True, text=True).stdout
     (fixture / 'inventory-commands.json').write_text(commands)
@@ -96,7 +96,7 @@ chmod 700 /opt/trusttunnel
             raise RuntimeError('Unknown audit entry')
         evidence['only_allowlisted_read_commands'] = True
         evidence['inventory_command_count'] = len(audit)
-        docker_tag = f'antirkn-inventory-fixture/amneziawg:{os.getpid()}'
+        docker_tag = f'tunhub-inventory-fixture/amneziawg:{os.getpid()}'
         docker_fixture = name + '-metadata'
         try:
             run(['docker', 'tag', image, docker_tag])

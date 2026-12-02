@@ -110,7 +110,7 @@ def main(argv=None):
             (ROOT / name).write_text(text, encoding='utf-8')
         _git('add', '--', *changed)
         _git('commit', '-q', '-m', 'release: %s' % tag)
-        _git('tag', '-a', tag, '-m', 'AntiRKN %s' % tag)
+        _git('tag', '-a', tag, '-m', 'TunHub %s' % tag)
         if options.push:
             _git('push', '-q', 'origin', branch)
             _git('push', '-q', 'origin', tag)

@@ -19,7 +19,7 @@ key.properties
 *.seed
 *update-signing*
 *update-key*.private
-antirkn-update-k*.key
+tunhub-update-k*.key
 .env
 *.log
 coverage/
@@ -34,7 +34,7 @@ id_ed25519*
 *.db-shm
 *.db-wal
 device-key.json
-*.antirkn
+*.tunhub
 
 __pycache__/
 *.pyc

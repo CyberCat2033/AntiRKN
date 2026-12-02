@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:antirkn_app_update/antirkn_app_update.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_app_update/tunhub_app_update.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';
@@ -248,7 +248,7 @@ void main() {
 ### Added
 - Old
 
-[1.2.0]: https://github.com/CyberCat2033/AntiRKN/releases/tag/v1.2.0
+[1.2.0]: https://github.com/CyberCat2033/TunHub/releases/tag/v1.2.0
 ''';
     const ru = '''
 ## [Unreleased]

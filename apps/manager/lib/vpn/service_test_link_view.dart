@@ -1,5 +1,5 @@
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_profile_compiler/antirkn_profile_compiler.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub_profile_compiler/tunhub_profile_compiler.dart';
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';

@@ -198,7 +198,7 @@ class NativeApplyTests(unittest.TestCase):
         key.write_bytes(b'')  # A power loss after the old non-atomic create.
         p, _ = self.installed()
         self.assertEqual(len(key.read_bytes()), 32)
-        self.assertFalse([x for x in key.parent.iterdir() if x.name.endswith('.antirkn-tmp')])
+        self.assertFalse([x for x in key.parent.iterdir() if x.name.endswith('.tunhub-tmp')])
         key.write_bytes(b'\x00' * 7)
         with self.assertRaises(ValueError):
             awg.create_key(key, in_use=True)  # Records exist: fail closed.
@@ -257,17 +257,17 @@ class SharedHelperTests(unittest.TestCase):
 
     def test_firewall_listing_matches_reordered_rules_and_falls_back_to_check(self):
         listing = ('-P INPUT ACCEPT\n'
-                   '-A INPUT -p udp -m udp --dport 51820 -m comment --comment antirkn-arbbbbbbbbbbbb -j ACCEPT\n'
-                   '-A POSTROUTING -s 10.10.0.0/20 ! -o arbbbbbbbbbbbb -m comment --comment antirkn-arbbbbbbbbbbbb -j MASQUERADE\n')
+                   '-A INPUT -p udp -m udp --dport 51820 -m comment --comment tunhub-arbbbbbbbbbbbb -j ACCEPT\n'
+                   '-A POSTROUTING -s 10.10.0.0/20 ! -o arbbbbbbbbbbbb -m comment --comment tunhub-arbbbbbbbbbbbb -j MASQUERADE\n')
         calls = []
         def run(argv, **kwargs):
             calls.append(argv)
             return types.SimpleNamespace(returncode=0 if '-S' in argv else 1, stdout=listing.encode())
         cache = {}
         with patch.object(awg.subprocess, 'run', side_effect=run):
-            self.assertTrue(awg.rule_present('/usr/sbin/iptables', 'filter', 'INPUT', ['-p', 'udp', '--dport', '51820', '-m', 'comment', '--comment', 'antirkn-arbbbbbbbbbbbb', '-j', 'ACCEPT'], cache))
-            self.assertTrue(awg.rule_present('/usr/sbin/iptables', 'filter', 'POSTROUTING', ['-s', '10.10.0.0/20', '!', '-o', 'arbbbbbbbbbbbb', '-m', 'comment', '--comment', 'antirkn-arbbbbbbbbbbbb', '-j', 'MASQUERADE'], cache))
-            self.assertFalse(awg.rule_present('/usr/sbin/iptables', 'filter', 'INPUT', ['-p', 'udp', '--dport', '51821', '-m', 'comment', '--comment', 'antirkn-arbbbbbbbbbbbb', '-j', 'ACCEPT'], cache))
+            self.assertTrue(awg.rule_present('/usr/sbin/iptables', 'filter', 'INPUT', ['-p', 'udp', '--dport', '51820', '-m', 'comment', '--comment', 'tunhub-arbbbbbbbbbbbb', '-j', 'ACCEPT'], cache))
+            self.assertTrue(awg.rule_present('/usr/sbin/iptables', 'filter', 'POSTROUTING', ['-s', '10.10.0.0/20', '!', '-o', 'arbbbbbbbbbbbb', '-m', 'comment', '--comment', 'tunhub-arbbbbbbbbbbbb', '-j', 'MASQUERADE'], cache))
+            self.assertFalse(awg.rule_present('/usr/sbin/iptables', 'filter', 'INPUT', ['-p', 'udp', '--dport', '51821', '-m', 'comment', '--comment', 'tunhub-arbbbbbbbbbbbb', '-j', 'ACCEPT'], cache))
         self.assertEqual([c for c in calls if '-S' in c], [['/usr/sbin/iptables', '-w', '10', '-t', 'filter', '-S']])
         self.assertEqual(len([c for c in calls if '-C' in c]), 1)
 

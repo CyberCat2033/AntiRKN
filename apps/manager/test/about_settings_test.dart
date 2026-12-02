@@ -1,12 +1,12 @@
 import 'dart:io';
 
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/about_settings.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/licenses_page.dart';
-import 'package:antirkn_manager/update/app_update_controller.dart';
-import 'package:antirkn_manager/update/app_update_platform.dart'
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/about_settings.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/licenses_page.dart';
+import 'package:tunhub/update/app_update_controller.dart';
+import 'package:tunhub/update/app_update_platform.dart'
     show createAppUpdateController, readInstalledApp;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -41,7 +41,7 @@ void main() {
     expect(
       packages,
       containsAll([
-        'AntiRKN',
+        'TunHub',
         'github.com/metacubex/mihomo',
         'github.com/metacubex/chacha',
         'Go standard library',
@@ -122,7 +122,7 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('about-copy')));
       await tester.pump();
-      expect(copied, contains('AntiRKN 0.1.6 · build 7'));
+      expect(copied, contains('TunHub 0.1.6 · build 7'));
       expect(
         copied,
         contains(
@@ -205,7 +205,7 @@ void main() {
       dartVersion: '3.11.0',
     );
     final report = info.report(lookupAppLocalizations(const Locale('en')));
-    expect(report, contains('AntiRKN 0.1.6 · build 7'));
+    expect(report, contains('TunHub 0.1.6 · build 7'));
     expect(report, contains('Platform: Linux x64 · AppImage'));
     expect(report, contains('Server runner: v90 (abc123)'));
     expect(report, contains('OS: Ubuntu 24.04'));

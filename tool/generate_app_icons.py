@@ -118,7 +118,7 @@ def main():
         raise SystemExit('app_icon.svg must start with the full-canvas background path')
     desktop = desktop.replace(background, '<rect x="16" y="16" width="76" height="76" rx="18" '
                               f'fill="{palette["background"]}"/>')
-    with tempfile.TemporaryDirectory(prefix='antirkn-icons-') as temporary:
+    with tempfile.TemporaryDirectory(prefix='tunhub-icons-') as temporary:
         png = Path(temporary)/'icon.png'
         subprocess.run(['rsvg-convert', '-w', '1024', '-h', '1024', '-o', str(png)],
                        input=desktop.encode(), check=True)

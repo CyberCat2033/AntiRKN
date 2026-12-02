@@ -2,8 +2,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_ssh_transport/antirkn_ssh_transport.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_ssh_transport/tunhub_ssh_transport.dart';
 
 Future<void> main(List<String> args) async {
   final path = args.single;
@@ -85,7 +85,7 @@ Future<void> main(List<String> args) async {
     );
     check(
       (await admin(
-            'test ! -e /var/lib/antirkn-runner && test ! -e /usr/local/lib/antirkn-runner',
+            'test ! -e /var/lib/tunhub-runner && test ! -e /usr/local/lib/tunhub-runner',
           )).exitCode ==
           0,
       'no_bootstrap_before_plan',
@@ -100,7 +100,7 @@ Future<void> main(List<String> args) async {
       'install_root_verified_worker',
     );
     final pid = (await admin(
-      'systemctl show -p MainPID --value antirkn-runner',
+      'systemctl show -p MainPID --value tunhub-runner',
     )).stdout;
     final again = await connection.runner!.install(
       installed,
@@ -110,7 +110,7 @@ Future<void> main(List<String> args) async {
       again.active &&
           pid ==
               (await admin(
-                'systemctl show -p MainPID --value antirkn-runner',
+                'systemctl show -p MainPID --value tunhub-runner',
               )).stdout,
       'repeat_install_preserves_worker',
     );
@@ -120,7 +120,7 @@ Future<void> main(List<String> args) async {
     } on RunnerFailure catch (e) {
       check(e.issue == RunnerIssue.installFailed, 'stale_plan_rejected');
     }
-    final user = await connect(user: 'antirkn', passwordAuth: true);
+    final user = await connect(user: 'tunhub', passwordAuth: true);
     try {
       check(
         (await user.runner!.inspect(CancellationToken())).state == 'installed',
@@ -164,7 +164,7 @@ Future<void> main(List<String> args) async {
         'sudo_failure_preserves_ssh',
       );
       await admin(
-        "printf 'antirkn ALL=(ALL) NOPASSWD: ALL\\n' > /etc/sudoers.d/99-antirkn-runner-fixture; chmod 440 /etc/sudoers.d/99-antirkn-runner-fixture",
+        "printf 'tunhub ALL=(ALL) NOPASSWD: ALL\\n' > /etc/sudoers.d/99-tunhub-runner-fixture; chmod 440 /etc/sudoers.d/99-tunhub-runner-fixture",
       );
       check(
         (await user.runner!.request(
@@ -174,7 +174,7 @@ Future<void> main(List<String> args) async {
         )).alive,
         'nopasswd_rpc',
       );
-      await admin('rm /etc/sudoers.d/99-antirkn-runner-fixture');
+      await admin('rm /etc/sudoers.d/99-tunhub-runner-fixture');
     } finally {
       user.close();
     }
@@ -232,7 +232,7 @@ Future<void> main(List<String> args) async {
       (j) => j.checkpoint >= 2,
     )).checkpoint;
     await admin(
-      'systemctl kill --signal=KILL --kill-whom=main antirkn-runner.service',
+      'systemctl kill --signal=KILL --kill-whom=main tunhub-runner.service',
     );
     final recovered = await waitFor(crashId, (j) => j.terminal);
     check(
@@ -266,7 +266,7 @@ Future<void> main(List<String> args) async {
     );
     check(
       (await admin(
-            'stat -c %a /var/lib/antirkn-runner /var/lib/antirkn-runner/jobs.sqlite',
+            'stat -c %a /var/lib/tunhub-runner /var/lib/tunhub-runner/jobs.sqlite',
           )).stdout.toString().trim() ==
           '700\n600',
       'private_server_journal',

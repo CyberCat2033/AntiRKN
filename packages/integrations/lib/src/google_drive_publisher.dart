@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:cryptography/cryptography.dart';
 
 import 'drive_conditional.dart';
@@ -305,7 +305,7 @@ final class GoogleDrivePublisher
       throw const PublicationFailure(PublicationIssue.size);
     }
     final boundary =
-        'antirkn-${List.generate(24, (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0')).join()}';
+        'tunhub-${List.generate(24, (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0')).join()}';
     final hashDigest = (await Sha256().hash(
       bytes,
     )).bytes.map((v) => v.toRadixString(16).padLeft(2, '0')).join();
@@ -315,12 +315,12 @@ final class GoogleDrivePublisher
       'parents': [_id(folderId)],
       'mimeType': 'application/yaml',
       'appProperties': {
-        'antirknWorkspace': workspaceId,
-        'antirknUser': userId,
-        'antirknHead': headId,
-        'antirknExecutor': executorId,
-        'antirknHash': hashDigest,
-        'antirknBase': ?base,
+        'tunhubWorkspace': workspaceId,
+        'tunhubUser': userId,
+        'tunhubHead': headId,
+        'tunhubExecutor': executorId,
+        'tunhubHash': hashDigest,
+        'tunhubBase': ?base,
       },
     });
     final body = BytesBuilder(copy: false)
@@ -405,7 +405,7 @@ final class GoogleDrivePublisher
           jsonEncode({
             ..._propertyBody({
               ...expected.properties,
-              'antirknDeleted': deletionId,
+              'tunhubDeleted': deletionId,
             }),
             'labels': {'trashed': true},
           }),
@@ -428,7 +428,7 @@ final class GoogleDrivePublisher
       throw const PublicationFailure(PublicationIssue.size);
     }
     final boundary =
-        'antirkn-${List.generate(24, (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0')).join()}';
+        'tunhub-${List.generate(24, (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0')).join()}';
     final hashDigest = (await Sha256().hash(
       bytes,
     )).bytes.map((v) => v.toRadixString(16).padLeft(2, '0')).join();
@@ -436,7 +436,7 @@ final class GoogleDrivePublisher
       _propertyBody({
         ...expected.properties,
         ...properties,
-        'antirknHash': hashDigest,
+        'tunhubHash': hashDigest,
       }),
     );
     final body = BytesBuilder(copy: false)
@@ -482,7 +482,7 @@ final class GoogleDrivePublisher
     await _create(
       fileId: fileId,
       folderId: folderId,
-      name: '.antirkn-publications-$workspaceId.json',
+      name: '.tunhub-publications-$workspaceId.json',
       workspaceId: workspaceId,
       userId: 'registry',
       headId: 'registry',

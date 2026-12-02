@@ -1,7 +1,7 @@
-; AntiRKN per-user installer (Inno Setup 6). Built by .github/workflows/build.yml:
-;   ISCC.exe /DAppVersion=X.Y.Z /DBuildNumber=N /DSourceDir=<bundle> /DOutputDir=<dist> packaging\windows\antirkn.iss
+; TunHub per-user installer (Inno Setup 6). Built by .github/workflows/build.yml:
+;   ISCC.exe /DAppVersion=X.Y.Z /DBuildNumber=N /DSourceDir=<bundle> /DOutputDir=<dist> packaging\windows\tunhub.iss
 ; Silent update from the app (closes the running app, relaunches it afterwards):
-;   AntiRKN-vX.Y.Z-windows-x64-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /relaunch=1
+;   TunHub-vX.Y.Z-windows-x64-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /relaunch=1
 ; User data (%APPDATA%, %LOCALAPPDATA% outside {app}) is never removed by the uninstaller.
 
 #ifndef AppVersion
@@ -17,8 +17,8 @@
   #define OutputDir "."
 #endif
 
-#define AppName "AntiRKN"
-#define AppExe "antirkn_manager.exe"
+#define AppName "TunHub"
+#define AppExe "tunhub.exe"
 
 [Setup]
 ; Stable AppId: never change it, otherwise upgrades install side by side.
@@ -26,10 +26,10 @@ AppId={{F122C408-92CD-4DEA-895B-655A4CDABC33}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
-AppPublisher=AntiRKN
-AppPublisherURL=https://github.com/CyberCat2033/AntiRKN
-AppSupportURL=https://github.com/CyberCat2033/AntiRKN/issues
-AppUpdatesURL=https://github.com/CyberCat2033/AntiRKN/releases
+AppPublisher=TunHub
+AppPublisherURL=https://github.com/CyberCat2033/TunHub
+AppSupportURL=https://github.com/CyberCat2033/TunHub/issues
+AppUpdatesURL=https://github.com/CyberCat2033/TunHub/releases
 VersionInfoVersion={#AppVersion}.0
 VersionInfoProductVersion={#AppVersion}
 ; Per-user install without UAC: {autopf} resolves to %LOCALAPPDATA%\Programs.
@@ -44,14 +44,14 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 ; The app holds this mutex while running (see docs/release-ci.md); together with
 ; the Restart Manager it prevents replacing files of a running instance.
-AppMutex=Local\AntiRKNManagerRunning,Global\AntiRKNManagerRunning
+AppMutex=Local\TunHubManagerRunning,Global\TunHubManagerRunning
 CloseApplications=yes
 RestartApplications=no
 SetupIconFile=..\..\apps\manager\windows\runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
 OutputDir={#OutputDir}
-OutputBaseFilename=AntiRKN-v{#AppVersion}-windows-x64-setup
+OutputBaseFilename=TunHub-v{#AppVersion}-windows-x64-setup
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern

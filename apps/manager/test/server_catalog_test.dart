@@ -1,16 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/language_controller.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/main.dart';
-import 'package:antirkn_manager/catalog_selection.dart';
-import 'package:antirkn_manager/ssh/server_catalog.dart';
-import 'package:antirkn_manager/ssh/server_catalog_controller.dart';
-import 'package:antirkn_manager/ssh/ssh_controller.dart';
-import 'package:antirkn_manager/vpn/vpn_controller.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/language_controller.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/main.dart';
+import 'package:tunhub/catalog_selection.dart';
+import 'package:tunhub/ssh/server_catalog.dart';
+import 'package:tunhub/ssh/server_catalog_controller.dart';
+import 'package:tunhub/ssh/ssh_controller.dart';
+import 'package:tunhub/vpn/vpn_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -840,7 +840,7 @@ void main() {
     addTearDown(languages.dispose);
 
     await tester.pumpWidget(
-      AntiRknApp(
+      TunHubApp(
         source: '',
         languages: languages,
         servers: repository,
@@ -885,7 +885,7 @@ void main() {
     await languages.load();
     addTearDown(languages.dispose);
     await tester.pumpWidget(
-      AntiRknApp(
+      TunHubApp(
         source: '',
         languages: languages,
         servers: repository,
@@ -1004,7 +1004,7 @@ void main() {
         addTearDown(languages.dispose);
         Future<void> launch() async {
           await tester.pumpWidget(
-            AntiRknApp(
+            TunHubApp(
               source: '',
               languages: languages,
               servers: repository,

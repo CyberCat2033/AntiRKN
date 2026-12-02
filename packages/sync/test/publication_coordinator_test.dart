@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_sync/antirkn_sync.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_sync/tunhub_sync.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:test/test.dart';
 
@@ -165,7 +165,7 @@ class Remote implements PublicationRemoteStore {
     final b = blobs[id];
     if (b == null) return 'missing';
     if (b.folder) return 'folder';
-    return b.properties['antirknUser'] == 'registry' ? 'registry' : 'profile';
+    return b.properties['tunhubUser'] == 'registry' ? 'registry' : 'profile';
   }
 
   void _call(String method, String id) => calls.add('$method:${_kind(id)}');
@@ -242,12 +242,12 @@ class Remote implements PublicationRemoteStore {
       throw const PublicationFailure(PublicationIssue.conflict);
     }
     blobs[fileId] = Blob(Uint8List.fromList(bytes), {
-      'antirknWorkspace': workspaceId,
-      'antirknUser': userId,
-      'antirknHead': headId,
-      'antirknExecutor': executorId,
-      'antirknHash': digest,
-      'antirknBase': ?base,
+      'tunhubWorkspace': workspaceId,
+      'tunhubUser': userId,
+      'tunhubHead': headId,
+      'tunhubExecutor': executorId,
+      'tunhubHash': digest,
+      'tunhubBase': ?base,
     });
     if (userId != 'registry') {
       createdProfiles++;
@@ -297,7 +297,7 @@ class Remote implements PublicationRemoteStore {
     final b = _check(expected);
     b.properties = {...b.properties, ...properties};
     b.version++;
-    if (!b.folder && b.properties['antirknUser'] != 'registry') {
+    if (!b.folder && b.properties['tunhubUser'] != 'registry') {
       profilePropertyWrites++;
     }
     return _read(expected.id);
@@ -319,9 +319,9 @@ class Remote implements PublicationRemoteStore {
     }
     final b = _check(expected);
     b.content = Uint8List.fromList(data);
-    b.properties = {...b.properties, ...properties, 'antirknHash': digest};
+    b.properties = {...b.properties, ...properties, 'tunhubHash': digest};
     b.version++;
-    if (b.properties['antirknUser'] != 'registry') {
+    if (b.properties['tunhubUser'] != 'registry') {
       updatedProfiles++;
       if (loseUpdate) {
         loseUpdate = false;
@@ -336,7 +336,7 @@ class Remote implements PublicationRemoteStore {
     _call('download', id);
     await _rtt();
     downloadCalls++;
-    if (blobs[id]?.properties['antirknUser'] == 'registry') {
+    if (blobs[id]?.properties['tunhubUser'] == 'registry') {
       registryDownloadCalls++;
     } else {
       profileDownloadCalls++;
@@ -380,7 +380,7 @@ class Remote implements PublicationRemoteStore {
   }
 
   String get profileId => blobs.entries
-      .singleWhere((e) => e.value.properties['antirknUser'] == user)
+      .singleWhere((e) => e.value.properties['tunhubUser'] == user)
       .key;
 }
 
@@ -526,7 +526,7 @@ void main() {
       (await publish(repo, remote, retryNow: false))['status'],
       'published',
     );
-    expect(remote.blobs[remote.profileId]!.properties['antirknHead'], 'head-2');
+    expect(remote.blobs[remote.profileId]!.properties['tunhubHead'], 'head-2');
   });
   test(
     'forceUpload overrides up-to-date hash and re-uploads profile bytes',
@@ -595,7 +595,7 @@ void main() {
       expect(forced?['issue'], isNull);
       expect(remote.updatedProfiles, 1);
       expect(remote.blobs[oldProfileId]!.content, draft2.bytes);
-      expect(remote.blobs[oldProfileId]!.properties['antirknHead'], 'head-2');
+      expect(remote.blobs[oldProfileId]!.properties['tunhubHead'], 'head-2');
     },
   );
   test(
@@ -813,7 +813,7 @@ void main() {
 
       // Verify that all 3 users exist in the final registry:
       final registryFile = remote.blobs.values.firstWhere(
-        (b) => b.properties['antirknUser'] == 'registry',
+        (b) => b.properties['tunhubUser'] == 'registry',
       );
       final registryJson = jsonDecode(utf8.decode(registryFile.content)) as Map;
       final usersMap = registryJson['users'] as Map;
@@ -837,7 +837,7 @@ void main() {
       clean: clean,
     );
     String? tag(Remote remote) =>
-        remote.blobs[remote.profileId]!.properties['antirknBase'];
+        remote.blobs[remote.profileId]!.properties['tunhubBase'];
 
     test('a device behind the sync does not replace a profile compiled from '
         'a later version; an explicit overwrite does', () async {
@@ -931,13 +931,13 @@ void main() {
       final synced = await device('two', deviceA);
       expect((await publish(synced, remote))['status'], 'published');
       for (final foreign in ['other:9', 'garbage', 'none', 'snap:x']) {
-        remote.blobs[remote.profileId]!.properties['antirknBase'] = foreign;
+        remote.blobs[remote.profileId]!.properties['tunhubBase'] = foreign;
         final next = await device('$foreign-next', deviceA);
         expect((await publish(next, remote))['status'], 'published');
       }
       // An unbound device overwrites and clears the tag it cannot vouch for.
       final unbound = Repository(await draft('unbound', device: deviceB));
-      remote.blobs[remote.profileId]!.properties['antirknBase'] = 'snap:9';
+      remote.blobs[remote.profileId]!.properties['tunhubBase'] = 'snap:9';
       expect(
         (await coordinator(
           unbound,
@@ -1239,7 +1239,7 @@ void main() {
       ]);
       expect(results.map((r) => r?['status']), everyElement('published'));
       final registry = remote.blobs.values.singleWhere(
-        (b) => b.properties['antirknUser'] == 'registry',
+        (b) => b.properties['tunhubUser'] == 'registry',
       );
       final entries =
           (jsonDecode(utf8.decode(registry.content)) as Map)['users'] as Map;
@@ -1285,7 +1285,7 @@ class UntrustedWriteRemote extends Remote {
       data,
       properties: properties,
     );
-    if (written.properties['antirknUser'] != 'registry') return written;
+    if (written.properties['tunhubUser'] != 'registry') return written;
     return PublicationFile(
       id: written.id,
       name: written.name,
@@ -1293,7 +1293,7 @@ class UntrustedWriteRemote extends Remote {
       version: written.version,
       etag: written.etag,
       editable: written.editable,
-      properties: {...written.properties, 'antirknHash': 'unrelated'},
+      properties: {...written.properties, 'tunhubHash': 'unrelated'},
       downloadUrl: written.downloadUrl,
     );
   }

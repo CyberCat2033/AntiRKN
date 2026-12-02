@@ -1,5 +1,5 @@
 import 'dart:io';
-import 'package:antirkn_storage/antirkn_storage.dart';
+import 'package:tunhub_storage/tunhub_storage.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -7,9 +7,9 @@ void main() {
   test(
     'exit immediately after committing restore without checkpoint',
     () async {
-      final path = Platform.environment['ANTIRKN_BACKUP_CRASH_DB']!;
+      final path = Platform.environment['TUNHUB_BACKUP_CRASH_DB']!;
       final bytes = await File(
-        Platform.environment['ANTIRKN_BACKUP_CRASH_FILE']!,
+        Platform.environment['TUNHUB_BACKUP_CRASH_FILE']!,
       ).readAsBytes();
       final db = WorkspaceDatabase.open(
         path,

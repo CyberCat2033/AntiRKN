@@ -30,9 +30,9 @@ from tt_common import toml_bytes, toml_loads
 TTL = 900
 UNITS = Path('/etc/systemd/system')
 # FR-SNI: a temporary REALITY inbound for one chosen target. Its remark keeps
-# every "AntiRKN:" guard (no edit, removal or adoption as an external row);
+# every "TunHub:" guard (no edit, removal or adoption as an external row);
 # discovery hides it from the app.
-TARGET_MARK = 'AntiRKN:probe:'
+TARGET_MARK = 'TunHub:probe:'
 TARGET_PORTS = (20000, 61000)
 # Seconds a temporary REALITY inbound has to complete its first handshake.
 TARGET_READY = 15
@@ -156,9 +156,9 @@ def arm(info):
     source = str(Path(__file__).resolve())
     if not re.fullmatch('/[A-Za-z0-9_./-]+', source):
         raise ProbeError()
-    name = 'antirkn-probe-' + identifier(info['id']) + '.service'
+    name = 'tunhub-probe-' + identifier(info['id']) + '.service'
     atomic_file(UNITS / name, (
-        '[Unit]\nDescription=AntiRKN temporary access cleanup\nAfter=local-fs.target\nStartLimitIntervalSec=0\n'
+        '[Unit]\nDescription=TunHub temporary access cleanup\nAfter=local-fs.target\nStartLimitIntervalSec=0\n'
         '[Service]\nType=simple\nUMask=0077\nRestart=on-failure\nRestartSec=3\n'
         f'ExecStart=/usr/bin/python3 -I {source} watchdog {info["id"]}\n'
         '[Install]\nWantedBy=multi-user.target\n').encode(), 0o644)
@@ -188,7 +188,7 @@ def retire_unit(name):
 
 
 def retire(key):
-    retire_unit('antirkn-probe-' + identifier(key) + '.service')
+    retire_unit('tunhub-probe-' + identifier(key) + '.service')
 
 
 def users(saved, key):
@@ -527,7 +527,7 @@ def remove_user(raw, client):
     config = toml_loads(raw)
     config['client'] = [c for c in config.get('client', []) if c.get('username') != client['username']]
     if not config['client']:
-        config['client'] = [dict(username='_antirkn_no_clients', password=secrets.token_hex(32))]
+        config['client'] = [dict(username='_tunhub_no_clients', password=secrets.token_hex(32))]
     return toml_bytes(config).decode()
 
 

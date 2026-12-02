@@ -1,13 +1,13 @@
 <div align="center">
 
-<img src="apps/manager/assets/branding/app_icon.png" width="128" alt="AntiRKN">
+<img src="apps/manager/assets/branding/app_icon.png" width="128" alt="TunHub">
 
-# AntiRKN
+# TunHub
 
 **Your own network infrastructure, from one window.**
 Deploy, configure and maintain your own servers without hand-editing configs in a terminal.
 
-[![Release](https://img.shields.io/github/v/release/CyberCat2033/AntiRKN?style=flat-square)](https://github.com/CyberCat2033/AntiRKN/releases/latest)
+[![Release](https://img.shields.io/github/v/release/CyberCat2033/TunHub?style=flat-square)](https://github.com/CyberCat2033/TunHub/releases/latest)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
 ![Platforms](https://img.shields.io/badge/Android%20%7C%20Windows%20%7C%20Linux-informational?style=flat-square)
 [![Flutter](https://img.shields.io/badge/Flutter-02569B?style=flat-square&logo=flutter&logoColor=white)](https://flutter.dev)
@@ -19,20 +19,20 @@ Deploy, configure and maintain your own servers without hand-editing configs in 
 </div>
 
 > [!NOTE]
-> AntiRKN is an educational and research tool for administering **your own** servers and learning about network protocols. It is not a VPN service: the project provides no servers and no access to any network or resource. You are responsible for complying with the laws of your country and of the country where your server is located. See the [disclaimer](DISCLAIMER.md).
+> TunHub is an educational and research tool for administering **your own** servers and learning about network protocols. It is not a VPN service: the project provides no servers and no access to any network or resource. You are responsible for complying with the laws of your country and of the country where your server is located. See the [disclaimer](DISCLAIMER.md).
 
 ---
 
 ## What it is
 
-AntiRKN is a control panel, not a VPN client. You add your own Ubuntu server; the app installs and configures the components over SSH, keeps track of users and builds ready-to-import [Mihomo](https://github.com/MetaCubeX/mihomo) profiles for them. What usually takes a dozen commands and manual config edits becomes a few taps, with a clear plan of changes shown before anything is applied.
+TunHub is a control panel, not a VPN client. You add your own Ubuntu server; the app installs and configures the components over SSH, keeps track of users and builds ready-to-import [Mihomo](https://github.com/MetaCubeX/mihomo) profiles for them. What usually takes a dozen commands and manual config edits becomes a few taps, with a clear plan of changes shown before anything is applied.
 
 <table>
 <tr>
 <td width="50%" valign="top">
 
 ### 🖥️ Servers
-Password, key or SSH agent authentication with host key pinning. The `antirkn-runner` agent runs as a systemd service and applies changes step by step, resuming after a failure.
+Password, key or SSH agent authentication with host key pinning. The `tunhub-runner` agent runs as a systemd service and applies changes step by step, resuming after a failure.
 
 </td>
 <td width="50%" valign="top">
@@ -52,7 +52,7 @@ One user gets one profile covering all your servers. Changes reach the servers i
 <td valign="top">
 
 ### 📦 Profiles
-Self-contained YAML for Mihomo-based clients: groups, routing rules and a per-user base template. Share by QR code or a subscription link. The built-in base config can be [downloaded](https://raw.githubusercontent.com/CyberCat2033/AntiRKN/master/apps/manager/assets/templates/default.yml), edited and loaded in Settings.
+Self-contained YAML for Mihomo-based clients: groups, routing rules and a per-user base template. Share by QR code or a subscription link. The built-in base config can be [downloaded](https://raw.githubusercontent.com/CyberCat2033/TunHub/master/apps/manager/assets/templates/default.yml), edited and loaded in Settings.
 
 </td>
 </tr>
@@ -76,7 +76,7 @@ No backend, no accounts, no telemetry. Data is stored locally and encrypted; sec
 
 ```mermaid
 flowchart LR
-    subgraph App["AntiRKN — Android / Windows / Linux"]
+    subgraph App["TunHub — Android / Windows / Linux"]
         UI["Material 3 UI"]
         DB[("Encrypted<br/>storage")]
         PC["Profile compiler<br/>+ Mihomo core validation"]
@@ -85,7 +85,7 @@ flowchart LR
     end
 
     subgraph VPS["Your server — Ubuntu"]
-        R["antirkn-runner<br/>(systemd)"]
+        R["tunhub-runner<br/>(systemd)"]
         R --> V["VLESS / 3x-ui"]
         R --> A["AmneziaWG"]
         R --> T["TrustTunnel"]
@@ -101,7 +101,7 @@ flowchart LR
 
 ## 📥 Install
 
-Builds are published in [**Releases**](https://github.com/CyberCat2033/AntiRKN/releases/latest):
+Builds are published in [**Releases**](https://github.com/CyberCat2033/TunHub/releases/latest):
 
 | Platform | File |
 |---|---|
@@ -116,8 +116,8 @@ The app offers updates by itself: the update manifest is signed, files are check
 ## 🛠 Build from source
 
 ```bash
-git clone https://github.com/CyberCat2033/AntiRKN.git
-cd AntiRKN
+git clone https://github.com/CyberCat2033/TunHub.git
+cd TunHub
 bash tool/build_linux.sh
 ```
 
@@ -136,10 +136,10 @@ You need Flutter, Go and Python 3. Per-distribution dependencies, manual builds 
 
 ## 🤝 Contributing
 
-Bugs and ideas go to [Issues](https://github.com/CyberCat2033/AntiRKN/issues). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md), not in Issues. Run `tool/verify.sh` before opening a pull request.
+Bugs and ideas go to [Issues](https://github.com/CyberCat2033/TunHub/issues). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md), not in Issues. Run `tool/verify.sh` before opening a pull request.
 
 ## ⚖️ License
 
-AntiRKN is licensed under the [GNU GPL v3.0](LICENSE). The app embeds the [Mihomo](https://github.com/MetaCubeX/mihomo) core (GPL-3.0). Third-party components installed on servers (Xray, 3x-ui, AmneziaWG, TrustTunnel) are distributed under their own licenses; their authors are not affiliated with this project.
+TunHub is licensed under the [GNU GPL v3.0](LICENSE). The app embeds the [Mihomo](https://github.com/MetaCubeX/mihomo) core (GPL-3.0). Third-party components installed on servers (Xray, 3x-ui, AmneziaWG, TrustTunnel) are distributed under their own licenses; their authors are not affiliated with this project.
 
 The software is provided "as is", without any warranty. See [DISCLAIMER.md](DISCLAIMER.md).

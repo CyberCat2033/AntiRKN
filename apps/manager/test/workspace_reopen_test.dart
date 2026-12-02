@@ -1,9 +1,9 @@
-import 'package:antirkn_design_system/antirkn_design_system.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
 import 'dart:async';
 import 'dart:io';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/main.dart';
-import 'package:antirkn_storage/antirkn_storage.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/main.dart';
+import 'package:tunhub_storage/tunhub_storage.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -93,7 +93,7 @@ void main() {
     (tester) async {
       final f = _Fixture(tester);
       await f.start();
-      final before = tester.widget<AntiRknApp>(find.byType(AntiRknApp));
+      final before = tester.widget<TunHubApp>(find.byType(TunHubApp));
 
       // What the auto-sync gate does once a received version replaced the
       // workspace (and a restored backup does too).
@@ -112,7 +112,7 @@ void main() {
 
       f.held!.complete();
       await f.untilOpened(3);
-      final after = tester.widget<AntiRknApp>(find.byType(AntiRknApp));
+      final after = tester.widget<TunHubApp>(find.byType(TunHubApp));
       expect(identical(after, before), isFalse);
       expect(f.opened.length, 3);
       expect(find.byKey(const ValueKey('workspace-reopening')), findsNothing);
@@ -132,7 +132,7 @@ void main() {
   testWidgets('two reopen requests at once make one reopen', (tester) async {
     final f = _Fixture(tester);
     await f.start();
-    final before = tester.widget<AntiRknApp>(find.byType(AntiRknApp));
+    final before = tester.widget<TunHubApp>(find.byType(TunHubApp));
     f.held = Completer<void>();
     unawaited(before.onRestored!());
     unawaited(before.onRestored!());
@@ -147,7 +147,7 @@ void main() {
     expect(f.opened.length, 3);
     expect(await f.closed(f.opened[1]), isTrue);
     expect(await f.closed(f.opened[2]), isFalse);
-    expect(find.byType(AntiRknApp), findsOneWidget);
+    expect(find.byType(TunHubApp), findsOneWidget);
     expect(find.byKey(const ValueKey('settings-back')), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -159,7 +159,7 @@ void main() {
   ) async {
     final f = _Fixture(tester);
     await f.start();
-    final before = tester.widget<AntiRknApp>(find.byType(AntiRknApp));
+    final before = tester.widget<TunHubApp>(find.byType(TunHubApp));
     f.held = Completer<void>();
     unawaited(before.onRestored!());
     await f.frames();

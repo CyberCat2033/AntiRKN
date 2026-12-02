@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/l10n/app_localizations_ru.dart';
-import 'package:antirkn_manager/vpn/vpn_controller.dart';
-import 'package:antirkn_manager/vpn/vpn_strings.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/l10n/app_localizations_ru.dart';
+import 'package:tunhub/vpn/vpn_controller.dart';
+import 'package:tunhub/vpn/vpn_strings.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'vpn_controller_test.dart' as v;

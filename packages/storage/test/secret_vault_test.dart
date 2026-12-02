@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_storage/antirkn_storage.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub_storage/tunhub_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class TestKeys implements VaultKeyStore {
@@ -86,7 +86,7 @@ void main() {
     'master vault survives a new instance and stores only ciphertext on disk',
     () async {
       final directory = await Directory.systemTemp.createTemp(
-        'antirkn-vault-test-',
+        'tunhub-vault-test-',
       );
       addTearDown(() => directory.delete(recursive: true));
       final file = File('${directory.path}/vault.json');
@@ -214,7 +214,7 @@ void main() {
     'concurrent app instances cannot silently overwrite newer server trust',
     () async {
       final directory = await Directory.systemTemp.createTemp(
-        'antirkn-vault-cas-',
+        'tunhub-vault-cas-',
       );
       addTearDown(() => directory.delete(recursive: true));
       final files = LocalVaultFileStore(File('${directory.path}/vault.json'));

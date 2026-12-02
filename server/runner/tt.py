@@ -61,7 +61,7 @@ def validate_resource(r):
 
 
 def unit_for(rid):
-    return 'antirkn-tt@' + identifier(rid) + '.service'
+    return 'tunhub-tt@' + identifier(rid) + '.service'
 
 
 def paths(rid):
@@ -153,7 +153,7 @@ def desired(p, spec, old, preview=False):
     creds = dict(client=at_least_one(
         [dict(username=c['username'], password=c['password']) for c in clients if c['enabled']],
         lambda: hmac.new(key, ('tt-deny-all/' + p['workspaceId'] + '/' + spec['id']).encode(), hashlib.sha256).hexdigest()))
-    service = ('[Unit]\nDescription=AntiRKN TrustTunnel endpoint\nAfter=network-online.target\nWants=network-online.target\n'
+    service = ('[Unit]\nDescription=TunHub TrustTunnel endpoint\nAfter=network-online.target\nWants=network-online.target\n'
         '[Service]\nType=simple\nUMask=0077\nWorkingDirectory=' + str(base) + '\n'
         'ExecStart=/usr/local/bin/trusttunnel_endpoint vpn.toml hosts.toml\nRestart=on-failure\nRestartSec=3\n'
         '[Install]\nWantedBy=multi-user.target\n').encode()
@@ -423,7 +423,7 @@ class TtApply:
 
 
 def drop_foreign(store, rid, record, save):
-    """Remove credentials AntiRKN did not issue from one managed endpoint and
+    """Remove credentials TunHub did not issue from one managed endpoint and
     restart it. The record's hash follows the file right after the write."""
     if record.get('adopted'):
         import managed_tt
@@ -449,7 +449,7 @@ def drop_foreign(store, rid, record, save):
         if len(record.get('hashes', [])) >= 3:
             record['hashes'][2] = hashlib.sha256(raw).hexdigest()
         save(record)
-        unit = 'antirkn-tt@' + spec_id + '.service'
+        unit = 'tunhub-tt@' + spec_id + '.service'
         if active(unit):
             run(['/usr/bin/systemctl', 'restart', unit], timeout=60)
         return len(dropped)

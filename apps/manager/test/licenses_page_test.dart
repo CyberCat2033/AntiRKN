@@ -1,6 +1,6 @@
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/licenses_page.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/licenses_page.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,7 +11,7 @@ void main() {
     LicenseRegistry.addLicense(
       () => Stream.fromIterable([
         const LicenseEntryWithLineBreaks(['zeta'], 'Zeta license text'),
-        const LicenseEntryWithLineBreaks(['AntiRKN'], 'GPL text'),
+        const LicenseEntryWithLineBreaks(['TunHub'], 'GPL text'),
         const LicenseEntryWithLineBreaks(['alpha'], 'Alpha first text'),
         const LicenseEntryWithLineBreaks(['alpha', 'Beta'], 'Shared text'),
       ]),
@@ -39,7 +39,7 @@ void main() {
           child: child!,
         ),
         home: const LicensesPage(
-          applicationName: 'AntiRKN',
+          applicationName: 'TunHub',
           applicationVersion: '0.1.1',
           applicationLegalese: 'Free software',
           motion: MotionPreference.off,
@@ -50,8 +50,8 @@ void main() {
   }
 
   test('components are grouped by package with the app first', () async {
-    final components = await loadLicensedComponents(first: 'AntiRKN');
-    expect(components.map((c) => c.name), ['AntiRKN', 'alpha', 'Beta', 'zeta']);
+    final components = await loadLicensedComponents(first: 'TunHub');
+    expect(components.map((c) => c.name), ['TunHub', 'alpha', 'Beta', 'zeta']);
     expect(components[1].licenses, hasLength(2));
   });
 

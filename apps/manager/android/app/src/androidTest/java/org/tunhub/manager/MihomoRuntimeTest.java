@@ -1,4 +1,4 @@
-package org.antirkn.antirkn_manager;
+package org.tunhub.manager;
 
 import android.content.ComponentName;
 import android.content.Context;
@@ -73,7 +73,7 @@ public class MihomoRuntimeTest extends Instrumentation {
             @Override public void onServiceDisconnected(ComponentName name) { died.countDown(); }
         };
         Intent intent = new Intent().setClassName(context,
-            "org.antirkn.antirkn_manager.MihomoValidationService");
+            "org.tunhub.manager.MihomoValidationService");
         boolean bound = false;
         try {
             bound = context.bindService(intent, connection, Context.BIND_AUTO_CREATE);

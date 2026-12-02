@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:antirkn_profile_compiler/antirkn_profile_compiler.dart';
+import 'package:tunhub_profile_compiler/tunhub_profile_compiler.dart';
 import '../packages/profile_compiler/test/support/fixtures.dart';
 
 /// Generates only public, non-operational P0 fixtures. No runtime server access.

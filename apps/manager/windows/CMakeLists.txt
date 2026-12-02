@@ -1,10 +1,10 @@
 # Project-level configuration.
 cmake_minimum_required(VERSION 3.14)
-project(antirkn_manager LANGUAGES CXX)
+project(tunhub LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
-set(BINARY_NAME "antirkn_manager")
+set(BINARY_NAME "tunhub")
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.
@@ -108,5 +108,5 @@ install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
   COMPONENT Runtime)
 
 # Pinned native validator is built with the application, never downloaded at runtime.
-set(ANTIRKN_MIHOMO_TARGET windows)
+set(TUNHUB_MIHOMO_TARGET windows)
 include("${CMAKE_CURRENT_SOURCE_DIR}/../native_mihomo.cmake")

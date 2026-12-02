@@ -1,13 +1,13 @@
 // Regressions for UI audit stage 5: l10n, accessibility, dead code (UI-71…
 // UI-75), the shared protocol save step (UI-52) and the lazy client list
 // (UI-31).
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/app_strings.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/publication/profile_link_qr.dart';
-import 'package:antirkn_manager/vpn/users_page.dart';
-import 'package:antirkn_manager/vpn/vpn_controller.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/app_strings.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/publication/profile_link_qr.dart';
+import 'package:tunhub/vpn/users_page.dart';
+import 'package:tunhub/vpn/vpn_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';

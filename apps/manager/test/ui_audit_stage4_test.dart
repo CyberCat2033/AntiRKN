@@ -3,14 +3,14 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_domain/antirkn_domain.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/network/network_controller.dart';
-import 'package:antirkn_manager/network/sample_inventory_reader.dart';
-import 'package:antirkn_manager/ssh/protocol_removal.dart';
-import 'package:antirkn_manager/ssh/server_detail_view.dart';
-import 'package:antirkn_manager/vpn/inbounds_panel.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub_domain/tunhub_domain.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/network/network_controller.dart';
+import 'package:tunhub/network/sample_inventory_reader.dart';
+import 'package:tunhub/ssh/protocol_removal.dart';
+import 'package:tunhub/ssh/server_detail_view.dart';
+import 'package:tunhub/vpn/inbounds_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -50,7 +50,7 @@ Future<void> _loadFonts(WidgetTester tester) => tester.runAsync(() async {
 });
 
 Future<void> _evidence(WidgetTester tester, GlobalKey key, String name) async {
-  final dir = Platform.environment['ANTIRKN_UI_EVIDENCE'];
+  final dir = Platform.environment['TUNHUB_UI_EVIDENCE'];
   if (dir == null) return;
   await tester.runAsync(() async {
     final image =

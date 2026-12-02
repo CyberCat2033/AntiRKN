@@ -1,11 +1,11 @@
 import 'dart:async';
-import 'package:antirkn_design_system/antirkn_design_system.dart';
-import 'package:antirkn_manager/l10n/app_localizations.dart';
-import 'package:antirkn_manager/ssh/server_busy_banner.dart';
-import 'package:antirkn_manager/ssh/ssh_controller.dart';
-import 'package:antirkn_manager/ssh/ssh_panel.dart';
-import 'package:antirkn_manager/vpn/vpn_controller.dart';
-import 'package:antirkn_manager/vpn/vpn_plan_view.dart';
+import 'package:tunhub_design_system/tunhub_design_system.dart';
+import 'package:tunhub/l10n/app_localizations.dart';
+import 'package:tunhub/ssh/server_busy_banner.dart';
+import 'package:tunhub/ssh/ssh_controller.dart';
+import 'package:tunhub/ssh/ssh_panel.dart';
+import 'package:tunhub/vpn/vpn_controller.dart';
+import 'package:tunhub/vpn/vpn_plan_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'ssh_support.dart' as ssh;
