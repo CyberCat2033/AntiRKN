@@ -14,6 +14,9 @@ String serverBytes(int value) {
   return '${amount.toStringAsFixed(unit == 0 ? 0 : 1)} ${units[unit]}';
 }
 
+/// Whole minutes of [time], rounded up: "30 min" for a ban of 1800 s.
+int wholeMinutes(Duration time) => (time.inSeconds + 59) ~/ 60;
+
 extension DateTimeLabels on AppLocalizations {
   String formatDateTime(DateTime at) =>
       DateFormat.yMd(localeName).add_Hm().format(at.toLocal());

@@ -2,72 +2,15 @@ import 'dart:async';
 
 import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:antirkn_manager/runner/runner_controller.dart';
+import 'package:antirkn_manager/l10n/app_localizations.dart';
 import 'package:antirkn_manager/ssh/ssh_controller.dart';
+import 'package:antirkn_manager/ssh/ssh_panel.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'runner_support.dart';
+import 'ssh_guard_support.dart';
 import 'ssh_support.dart';
-
-Map<String, dynamic> guardFixture([String state = 'active']) => {
-  'state': state,
-  'code': null,
-  'ports': [22],
-  'maxRetry': 5,
-  'findTime': 600,
-  'banTime': 1800,
-  'banned': state == 'active' ? 2 : null,
-  'attempts': 0,
-  'maxAttempts': 4,
-  'nextAttempt': null,
-  'retryRequested': false,
-};
-
-/// A runner that knows the guard's actions ([guardCode] `invalid`: one
-/// that does not).
-class GuardTransport extends FakeRunnerTransport {
-  GuardTransport() : super(MemoryRunnerJournal()) {
-    installed = true;
-  }
-
-  Map<String, dynamic> guard = guardFixture();
-  String guardCode = 'ok';
-  String retryCode = 'ok';
-  Object? guardThrows;
-  int reads = 0, retries = 0;
-  Completer<void>? readGate;
-
-  @override
-  Future<RunnerResponse> request(
-    RunnerRequest request,
-    CancellationToken cancellation, {
-    String? sudoPassword,
-  }) async {
-    final action = request.json['action'];
-    if (action != 'ssh_guard_state' && action != 'ssh_guard_retry') {
-      return super.request(request, cancellation, sudoPassword: sudoPassword);
-    }
-    requests.add(request);
-    final retry = action == 'ssh_guard_retry';
-    if (retry) {
-      retries++;
-    } else {
-      reads++;
-      await readGate?.future;
-    }
-    if (guardThrows case final error?) throw error;
-    final code = retry && retryCode != 'ok' ? retryCode : guardCode;
-    if (retry && code == 'ok') {
-      guard = {...guard, 'state': 'pending', 'retryRequested': true};
-    }
-    return RunnerResponse.fromJson({
-      'version': 1,
-      'code': code,
-      'alive': true,
-      'jobs': <Object?>[],
-      if (code == 'ok') 'sshGuard': guard,
-    });
-  }
-}
 
 SshGuardController guardController(
   GuardTransport remote, {
@@ -112,7 +55,7 @@ void main() {
         DateTime.fromMillisecondsSinceEpoch(1800000000000, isUtc: true),
       );
       expect(state.settling, isTrue);
-      expect(state.retryable, isFalse);
+      expect(state.retryable, isTrue, reason: 'a failed attempt waits');
       expect(() => state.ports.add(1), throwsUnsupportedError);
     });
 
@@ -347,6 +290,68 @@ void main() {
       remote.guardThrows = const SshFailure(SshIssue.disconnected);
       await c.retry();
       expect(c.retryIssue, 'ssh:disconnected');
+      remote.guardThrows = null;
+      await c.refresh();
+      expect(c.retryIssue, isNull, reason: 'the server answers again');
+    });
+
+    test('a refusal goes once the state no longer needs it', () async {
+      final remote = GuardTransport()..guard = guardFixture('degraded');
+      final c = guardController(remote);
+      await c.refresh();
+      // The daemon mended it meanwhile: the runner refuses, the read shows
+      // it active, and the conflict says nothing more.
+      remote
+        ..retryCode = 'conflict'
+        ..guard = guardFixture('active');
+      await c.retry();
+      await settle();
+      expect(c.state!.phase, SshGuardPhase.active);
+      expect(c.retryIssue, isNull);
+
+      // A refusal that still explains a failed guard stays.
+      remote
+        ..retryCode = 'ssh_guard_failed'
+        ..guard = guardFixture('failed');
+      await c.refresh();
+      await c.retry();
+      await settle();
+      expect(c.retryIssue, 'ssh_guard_failed');
+      await c.refresh();
+      expect(c.retryIssue, 'ssh_guard_failed');
+      remote.guard = guardFixture('installing');
+      await c.refresh();
+      expect(c.retryIssue, isNull);
+    });
+
+    test('a failed attempt far ahead is read rarely', () async {
+      final now = DateTime.utc(2026, 12, 2, 12);
+      final remote = GuardTransport()
+        ..guard = {
+          ...guardFixture('pending'),
+          'attempts': 2,
+          'nextAttempt':
+              now.add(const Duration(hours: 1)).millisecondsSinceEpoch ~/ 1000,
+        };
+      final c = guardController(remote)
+        ..clock = (() => now)
+        ..slowPollInterval = const Duration(milliseconds: 200);
+      final unwatch = c.watch();
+      addTearDown(unwatch);
+      await settle();
+      expect(c.state!.waitsAfterFailure, isTrue);
+      expect(c.state!.retryable, isTrue);
+      expect(c.polling, c.slowPollInterval);
+
+      // Close to it, or once a retry is asked for, often again.
+      remote.guard = {
+        ...remote.guard,
+        'nextAttempt': now.millisecondsSinceEpoch ~/ 1000,
+      };
+      await c.refresh();
+      expect(c.polling, c.pollInterval);
+      unwatch();
+      expect(c.polling, isNull);
     });
   });
 
@@ -376,6 +381,8 @@ void main() {
       expect(c.runner.sshGuard.state!.phase, SshGuardPhase.installing);
       expect(c.runner.hasUnfinishedJob, isFalse);
       expect(c.runner.canRequestAction, isTrue);
+      // What the guide reads as "installing components" (main.dart).
+      expect(c.runner.installing('panel'), isFalse);
       expect(remote.submissions, 0);
 
       remote.guard = guardFixture('failed');
@@ -427,13 +434,31 @@ void main() {
         await c.connect();
         expect(c.error, issue);
         expect(c.possiblyBanned, isTrue, reason: issue.name);
+        final l = lookupAppLocalizations(const Locale('en'));
+        expect(
+          sshErrorLabel(l, c),
+          '${sshIssueLabel(l, issue)} ${l.sshPossiblyBanned(30)}',
+        );
       }
       connector.failWith = (_) => const SshFailure(SshIssue.hostKeyRejected);
       await c.connect();
       expect(c.possiblyBanned, isFalse);
+      expect(
+        sshErrorLabel(lookupAppLocalizations(const Locale('en')), c),
+        sshIssueLabel(
+          lookupAppLocalizations(const Locale('en')),
+          SshIssue.hostKeyRejected,
+        ),
+      );
+
+      // The hint counts down from the refused login.
+      now = now.add(const Duration(minutes: 25));
+      connector.failWith = (_) => const SshFailure(SshIssue.network);
+      await c.connect();
+      expect(c.possibleBan, const Duration(minutes: 5));
 
       // After the ban time the refusal says nothing more.
-      now = now.add(const Duration(minutes: 31));
+      now = now.add(const Duration(minutes: 6));
       connector.failWith = (_) => const SshFailure(SshIssue.network);
       await c.connect();
       expect(c.possiblyBanned, isFalse);
@@ -462,6 +487,12 @@ void main() {
       connector.failWith = (_) => const SshFailure(SshIssue.network);
       await c.connect();
       expect(c.possiblyBanned, isTrue);
+      expect(c.possibleBan, const Duration(minutes: 30));
+      // A running job (a restart) takes SSH down on purpose.
+      c.runner.selected = runnerJob('a' * 32);
+      expect(c.runner.hasUnfinishedJob, isTrue);
+      expect(c.possiblyBanned, isFalse);
+      c.runner.selected = null;
       // A timeout alone is no sign of a ban: fail2ban refuses at once.
       connector.failWith = (_) => const SshFailure(SshIssue.timeout);
       await c.connect();

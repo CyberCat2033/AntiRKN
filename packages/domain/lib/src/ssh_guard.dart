@@ -87,12 +87,18 @@ final class SshGuardState {
       phase == SshGuardPhase.installing ||
       phase == SshGuardPhase.configuring;
 
-  /// A retry or install the person may ask for (Retry / Install).
+  /// A retry or install the person may ask for (Retry / Install); also a
+  /// failed attempt waiting for the next one, to try now instead.
   bool get retryable =>
       !retryRequested &&
       (phase == SshGuardPhase.failed ||
           phase == SshGuardPhase.degraded ||
-          phase == SshGuardPhase.removed);
+          phase == SshGuardPhase.removed ||
+          waitsAfterFailure);
+
+  /// A failed attempt waits for [nextAttempt].
+  bool get waitsAfterFailure =>
+      phase == SshGuardPhase.pending && attempts > 0 && nextAttempt != null;
 }
 
 SshGuardPhase _phase(Object? raw) =>

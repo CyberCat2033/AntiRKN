@@ -343,19 +343,28 @@ class SshController extends ChangeNotifier {
   /// guard's ban time, or its guard is known to be active and the
   /// connection was refused. A hint, never a certainty: the server may
   /// just be down. The automatic reconnect never follows a refused login,
-  /// so the app itself does not add failures to the ban count.
-  bool get possiblyBanned {
+  /// so the app itself does not add failures to the ban count. While a job
+  /// runs (a restart takes SSH down on purpose) a refusal is no such sign.
+  bool get possiblyBanned => possibleBan != null;
+
+  /// At most how long a likely ban ([possiblyBanned]) still lasts: the rest
+  /// of the ban time since the refused login, or the whole ban time when
+  /// only the guard's state hints at it. Null when no ban is likely.
+  Duration? get possibleBan {
     final issue = error;
-    if (issue != SshIssue.network && issue != SshIssue.timeout) return false;
+    if (issue != SshIssue.network && issue != SshIssue.timeout) return null;
     final guard = runner.sshGuard.state;
+    final banTime = guard?.banTime ?? const Duration(minutes: 30);
     final refused = _loginRefused;
-    if (refused != null &&
-        refused.address == _address &&
-        clock().difference(refused.at) <
-            (guard?.banTime ?? const Duration(minutes: 30))) {
-      return true;
+    if (refused != null && refused.address == _address) {
+      final left = banTime - clock().difference(refused.at);
+      if (left > Duration.zero) return left;
     }
-    return issue == SshIssue.network && guard?.phase == SshGuardPhase.active;
+    return issue == SshIssue.network &&
+            guard?.phase == SshGuardPhase.active &&
+            !runner.hasUnfinishedJob
+        ? banTime
+        : null;
   }
 
   Timer? _reconnectTimer;

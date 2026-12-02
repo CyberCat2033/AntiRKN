@@ -31,6 +31,15 @@ class SshGuardController extends ChangeNotifier {
   @visibleForTesting
   Duration pollInterval = const Duration(seconds: 5);
 
+  /// How often a failed attempt waiting for a later one is read: nothing
+  /// changes on the server before then.
+  @visibleForTesting
+  Duration slowPollInterval = const Duration(minutes: 1);
+
+  /// Time source of the poll interval; replaced only in tests.
+  @visibleForTesting
+  DateTime Function() clock = DateTime.now;
+
   SshGuardState? _state;
   String? _stateIdentity;
 
@@ -52,6 +61,7 @@ class SshGuardController extends ChangeNotifier {
   CancellationToken? _read;
   int _watchers = 0;
   Timer? _poll;
+  Duration? _pollEvery;
   bool _disposed = false;
 
   /// A page shows the guard: it is read now and, while the runner works on
@@ -73,18 +83,37 @@ class SshGuardController extends ChangeNotifier {
   bool get watched => _watchers > 0;
 
   void _schedule() {
-    final wanted =
-        !_disposed &&
-        _watchers > 0 &&
-        (state?.settling ?? false) &&
-        transport() != null;
-    if (!wanted) {
-      _poll?.cancel();
-      _poll = null;
-    } else {
-      _poll ??= Timer.periodic(pollInterval, (_) => unawaited(refresh()));
-    }
+    final every = _interval();
+    if (every == _pollEvery && (_poll != null) == (every != null)) return;
+    _poll?.cancel();
+    _poll = every == null
+        ? null
+        : Timer.periodic(every, (_) => unawaited(refresh()));
+    _pollEvery = every;
   }
+
+  /// How often to read while watched: often while the runner works on the
+  /// guard, rarely while a failed attempt waits for a later one.
+  Duration? _interval() {
+    final current = state;
+    if (_disposed ||
+        _watchers == 0 ||
+        current == null ||
+        !current.settling ||
+        transport() == null) {
+      return null;
+    }
+    final next = current.nextAttempt;
+    return current.waitsAfterFailure &&
+            !current.retryRequested &&
+            next!.difference(clock()) > slowPollInterval
+        ? slowPollInterval
+        : pollInterval;
+  }
+
+  /// The poll in place, if any, and how often it reads.
+  @visibleForTesting
+  Duration? get polling => _poll == null ? null : _pollEvery;
 
   Future<void> refresh() async {
     final remote = transport();
@@ -123,6 +152,18 @@ class SshGuardController extends ChangeNotifier {
   void _accept(RunnerResponse response, String current) {
     final value = response.sshGuard;
     if (response.code == 'ok' && value != null) {
+      // A refusal stays while it still explains the state: the guard still
+      // waits for a retry, or turned out to be foreign or unsupported. A
+      // conflict (the state moved on) and an SSH or runner failure say
+      // nothing more once the server answers again.
+      if (retryIssue case final issue?
+          when issue == 'conflict' ||
+              issue.contains(':') ||
+              !value.retryable &&
+                  value.phase != SshGuardPhase.foreign &&
+                  value.phase != SshGuardPhase.unsupported) {
+        retryIssue = null;
+      }
       _state = value;
       _stateIdentity = current;
       readFailed = false;

@@ -1,8 +1,12 @@
+import 'package:antirkn_design_system/antirkn_design_system.dart';
 import 'package:antirkn_domain/antirkn_domain.dart';
+import 'package:antirkn_manager/l10n/app_localizations.dart';
+import 'package:antirkn_manager/onboarding/onboarding_guide.dart';
 import 'package:antirkn_manager/onboarding/onboarding_controller.dart';
 import 'package:antirkn_manager/onboarding/onboarding_route.dart';
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 GuideServer _server({
@@ -17,6 +21,7 @@ GuideServer _server({
   bool panelDetected = false,
   bool runnerBusy = false,
   SshAuthMethod auth = SshAuthMethod.password,
+  Duration? possibleBan,
 }) => (
   saved: saved,
   busy: busy,
@@ -29,6 +34,7 @@ GuideServer _server({
   panelDetected: panelDetected,
   runnerBusy: runnerBusy,
   auth: auth,
+  possibleBan: possibleBan,
 );
 
 GuideStep _step(
@@ -226,12 +232,79 @@ void main() {
       );
       expect(form.target, GuideTargets.password);
       expect(form.retry, isTrue);
+      expect(form.ban, isNull);
       final overview = _step(
         {GuideTargets.serverError},
         servers: 1,
         server: _server(connected: false, error: true),
       );
       expect(overview.target, GuideTargets.serverError);
+    });
+
+    test('a possible ban of this device rides on the field step', () {
+      const ban = Duration(minutes: 30);
+      final form = _step(
+        {GuideTargets.host, GuideTargets.password, GuideTargets.connect},
+        servers: 1,
+        server: _server(connected: false, error: true, possibleBan: ban),
+      );
+      expect(form.target, GuideTargets.password);
+      expect(form.retry, isTrue);
+      expect(form.ban, ban);
+      // Without an error (not connected yet) there is nothing to hint at.
+      final idle = _step(
+        {GuideTargets.host, GuideTargets.password, GuideTargets.connect},
+        servers: 1,
+        server: _server(connected: false, possibleBan: ban),
+      );
+      expect(idle.ban, isNull);
+    });
+
+    testWidgets('the card says a ban may hold the connection, not the '
+        'field', (tester) async {
+      late BuildContext context;
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: Builder(
+            builder: (c) {
+              context = c;
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      String message(Duration? ban) {
+        final progress = GuideProgress()
+          ..phase = OnboardingPhase.tour
+          ..base = _empty;
+        final controller = OnboardingController(progress: progress);
+        final spotlight = AppSpotlightController();
+        addTearDown(controller.dispose);
+        addTearDown(spotlight.dispose);
+        final guide = OnboardingGuide(
+          controller: controller,
+          spotlight: spotlight,
+          world: () => GuideWorld(
+            shows: {
+              GuideTargets.host,
+              GuideTargets.password,
+              GuideTargets.connect,
+            }.contains,
+            servers: 1,
+            server: _server(connected: false, error: true, possibleBan: ban),
+          ),
+        );
+        return (guide.request(context)!.card as AppCoachCard).message;
+      }
+
+      final l = AppLocalizations.of(context);
+      expect(message(null), startsWith(l.onboardingRetryHint));
+      final banned = message(const Duration(minutes: 30));
+      expect(banned, startsWith(l.sshPossiblyBanned(30)));
+      expect(banned, isNot(contains(l.onboardingRetryHint)));
     });
 
     test('host key, sudo and the runner come in that order', () {

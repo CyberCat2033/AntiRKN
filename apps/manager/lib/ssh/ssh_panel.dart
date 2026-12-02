@@ -185,7 +185,7 @@ class _SshPanelState extends State<SshPanel> {
 
   Widget? _issue(SshController c, AppLocalizations l) => switch (c.error) {
     final issue? => AppNotice(
-      message: sshIssueLabel(l, issue),
+      message: sshErrorLabel(l, c),
       error: true,
       action: issue == SshIssue.hostKeyChanged
           ? OutlinedButton(
@@ -703,6 +703,17 @@ class SshStageStatus extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The connection's current failure, with the hint of a temporary ban of
+/// this device's address where one is likely ([SshController.possiblyBanned]).
+/// One wording for every place that shows why the connection failed.
+String sshErrorLabel(AppLocalizations l, SshController c) {
+  final label = sshIssueLabel(l, c.error!);
+  return switch (c.possibleBan) {
+    final ban? => '$label ${l.sshPossiblyBanned(wholeMinutes(ban))}',
+    null => label,
+  };
 }
 
 String sshIssueLabel(AppLocalizations l, SshIssue issue) => switch (issue) {

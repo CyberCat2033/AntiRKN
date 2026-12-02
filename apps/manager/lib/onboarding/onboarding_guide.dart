@@ -1,6 +1,7 @@
 import 'package:antirkn_design_system/antirkn_design_system.dart';
 import 'package:flutter/material.dart';
 
+import '../app_strings.dart';
 import '../l10n/app_localizations.dart';
 import 'onboarding_controller.dart';
 import 'onboarding_route.dart';
@@ -138,7 +139,12 @@ class OnboardingGuide {
         phases.length,
       ),
       title: title,
-      message: step.retry ? '${l.onboardingRetryHint} $body' : body,
+      message: switch (step) {
+        GuideStep(ban: final ban?) =>
+          '${l.sshPossiblyBanned(wholeMinutes(ban))} $body',
+        GuideStep(retry: true) => '${l.onboardingRetryHint} $body',
+        _ => body,
+      },
       onClose: step.kind == GuideKind.done ? null : controller.close,
       closeTooltip: l.onboardingClose,
       actions: actions,
