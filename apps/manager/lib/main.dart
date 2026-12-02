@@ -194,6 +194,9 @@ class _WorkspaceLauncherState extends State<WorkspaceLauncher>
   int _generation = 0;
   bool _retrying = false, _reopening = false;
 
+  /// The startup screen says "Syncing" while the launch pulls from Drive.
+  bool _syncing = false;
+
   /// The saved theme, for the screens shown before the app opens.
   ThemeMode _theme = ThemeMode.system;
   final _placement = ShellPlacement();
@@ -344,6 +347,13 @@ class _WorkspaceLauncherState extends State<WorkspaceLauncher>
   Future<Widget> _load({bool pull = true}) async {
     final generation = _generation;
     bool stale() => !mounted || generation != _generation;
+    // A stale load may still turn the caption back, never on.
+    void syncing(bool value) {
+      if (mounted && value != _syncing && !(value && stale())) {
+        setState(() => _syncing = value);
+      }
+    }
+
     final database = await widget.openWorkspace();
     try {
       if (stale()) throw StateError('stale workspace load');
@@ -358,7 +368,9 @@ class _WorkspaceLauncherState extends State<WorkspaceLauncher>
           // Unreachable Google or a slow link must not hold the launch: past
           // the deadline local data opens and the next launch pulls again.
           final waited = Stopwatch()..start();
-          if (await google.restore().timeout(startupPullDeadline) != null &&
+          final account = await google.restore().timeout(startupPullDeadline);
+          if (account != null) syncing(true);
+          if (account != null &&
               await database.pullCurrentSnapshot(
                 google,
                 remote: GoogleDriveSyncStore(tokens: google),
@@ -372,6 +384,8 @@ class _WorkspaceLauncherState extends State<WorkspaceLauncher>
           }
         } catch (_) {
           // An unavailable or invalid cloud file must not block local data.
+        } finally {
+          syncing(false);
         }
       }
       final languages = LanguageController(database);
@@ -538,11 +552,11 @@ class _WorkspaceLauncherState extends State<WorkspaceLauncher>
                         ),
                       ),
                     )
-                  : AppBrandLoader(
+                  : AppBrandLoadingView(
                       key: const ValueKey('workspace-loading'),
-                      semanticsLabel: AppLocalizations.of(
-                        context,
-                      ).uiBusyLoading,
+                      label: _syncing
+                          ? AppLocalizations.of(context).startupSyncing
+                          : AppLocalizations.of(context).startupLoading,
                     ),
             ),
           );

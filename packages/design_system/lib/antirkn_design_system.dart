@@ -646,6 +646,175 @@ final class _BrandMarkPainter extends CustomPainter {
       old.scheme != scheme || old.progress != progress;
 }
 
+/// The startup screen: [AppBrandLoader] exactly in the centre, where the
+/// Android launch screen draws the same mark, and [label] under it as an
+/// [AppWaveText]. The caption sits below the centre, so it never moves the
+/// mark. Fills the space it is given.
+final class AppBrandLoadingView extends StatelessWidget {
+  const AppBrandLoadingView({super.key, required this.label});
+  final String label;
+
+  /// The mark on phones: the largest that fits the 192dp circle of the
+  /// Android 12+ splash icon (`tool/generate_app_icons.py` draws it at this
+  /// size), so the launch screen turns into the loader without a jump.
+  static const phoneMark = 176.0;
+
+  /// The mark on desktop, which has no launch screen to match.
+  static const desktopMark = 264.0;
+  static const _captionGap = 24.0;
+
+  /// How far the drawn shapes reach below the centre (the shield tip, 35.8
+  /// icon units), as a share of the loader size (an 88-unit viewport).
+  static const _inkBelow = 35.8 / 88;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = _AppWaveTextState.styleOf(context);
+    final captionHeight = MediaQuery.textScalerOf(
+      context,
+    ).scale(style.fontSize! * (style.height ?? 1.2));
+    final mark = switch (Theme.of(context).platform) {
+      TargetPlatform.android ||
+      TargetPlatform.iOS ||
+      TargetPlatform.fuchsia => phoneMark,
+      _ => desktopMark,
+    };
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth, height = constraints.maxHeight;
+        // A small window shrinks the mark until it and the caption fit.
+        final size = math.max(
+          48.0,
+          math.min(
+            mark,
+            math.min(
+              width - 2 * AppLayout.gap,
+              (height / 2 - _captionGap - captionHeight) / _inkBelow,
+            ),
+          ),
+        );
+        return SizedBox(
+          width: width,
+          height: height,
+          child: Stack(
+            children: [
+              Center(
+                child: AppBrandLoader(size: size, semanticsLabel: label),
+              ),
+              Positioned(
+                left: AppLayout.gap,
+                right: AppLayout.gap,
+                top: height / 2 + size * _inkBelow + _captionGap,
+                child: ExcludeSemantics(child: AppWaveText(label)),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// A one-line caption whose letters rise in turn, a wave that runs once per
+/// half loop of [AppBrandLoader]. A new [text] fades in over the old one.
+/// While animations are off it is plain text and runs no ticker.
+final class AppWaveText extends StatefulWidget {
+  const AppWaveText(this.text, {super.key});
+  final String text;
+
+  /// One wave across the text: half a loop of the brand mark.
+  static const period = Duration(milliseconds: 1350);
+
+  @override
+  State<AppWaveText> createState() => _AppWaveTextState();
+}
+
+class _AppWaveTextState extends State<AppWaveText>
+    with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: AppWaveText.period,
+  );
+
+  static TextStyle styleOf(BuildContext context) {
+    final theme = Theme.of(context);
+    return theme.textTheme.titleMedium!.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+  }
+
+  /// The share of the period one letter spends lifted; the last letter
+  /// lands as the period ends.
+  static const _lift = 0.3;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Widget _wave(String text, TextStyle style) {
+    final letters = text.characters.toList();
+    final glyphs = [for (final c in letters) Text(c, style: style)];
+    final amplitude =
+        MediaQuery.textScalerOf(context).scale(style.fontSize!) * 0.18;
+    final step = letters.length < 2 ? 0.0 : (1 - _lift) / (letters.length - 1);
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < glyphs.length; i++)
+            Transform.translate(
+              offset: Offset(
+                0,
+                -amplitude * _rise((_controller.value - i * step) % 1.0),
+              ),
+              child: glyphs[i],
+            ),
+        ],
+      ),
+    );
+  }
+
+  static double _rise(double t) =>
+      t < _lift ? math.sin(t / _lift * math.pi) : 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = styleOf(context);
+    final text = widget.text;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(text, style: style, maxLines: 1, softWrap: false),
+      );
+    }
+    // A switcher keeps the duration its first child started with, so it is
+    // never built while animations are off.
+    return AnimatedSwitcher(
+      duration: AppMotion.standard,
+      switchInCurve: AppMotion.curve,
+      switchOutCurve: AppMotion.curve,
+      child: FittedBox(
+        key: ValueKey(text),
+        fit: BoxFit.scaleDown,
+        child: _wave(text, style),
+      ),
+    );
+  }
+}
+
 /// Opens a full page above the current one with the shared-axis transition
 /// of nested pages; [motion] and the system setting can turn it off.
 Future<T?> pushAppPage<T>(

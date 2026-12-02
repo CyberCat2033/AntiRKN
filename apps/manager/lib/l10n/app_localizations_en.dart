@@ -4377,6 +4377,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get uiBusyLoading => 'Loading data…';
 
   @override
+  String get startupLoading => 'Loading';
+
+  @override
+  String get startupSyncing => 'Syncing';
+
+  @override
   String get uiNeedsFirstConnect => 'Connect to the server to confirm its key';
 
   @override

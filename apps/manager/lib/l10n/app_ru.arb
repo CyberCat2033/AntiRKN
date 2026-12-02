@@ -1540,6 +1540,8 @@
   "uiBusyConnecting": "Идёт подключение к серверу",
   "uiNeedsConnection": "Нет подключения к серверу",
   "uiBusyLoading": "Загрузка данных…",
+  "startupLoading": "Загрузка",
+  "startupSyncing": "Синхронизация",
   "uiNeedsFirstConnect": "Подключитесь к серверу, чтобы подтвердить его ключ",
   "serverBusyRequest": "Запрос к серверу…",
   "serverBusyApplying": "Применение изменений…",

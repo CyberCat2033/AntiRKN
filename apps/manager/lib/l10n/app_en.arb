@@ -1614,6 +1614,8 @@
   "uiBusyConnecting": "Connecting to the server",
   "uiNeedsConnection": "Not connected to the server",
   "uiBusyLoading": "Loading data…",
+  "startupLoading": "Loading",
+  "startupSyncing": "Syncing",
   "uiNeedsFirstConnect": "Connect to the server to confirm its key",
   "serverBusyRequest": "Contacting the server…",
   "serverBusyApplying": "Applying changes…",

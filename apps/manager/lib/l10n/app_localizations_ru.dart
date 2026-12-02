@@ -4388,6 +4388,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get uiBusyLoading => 'Загрузка данных…';
 
   @override
+  String get startupLoading => 'Загрузка';
+
+  @override
+  String get startupSyncing => 'Синхронизация';
+
+  @override
   String get uiNeedsFirstConnect =>
       'Подключитесь к серверу, чтобы подтвердить его ключ';
 
