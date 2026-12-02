@@ -422,7 +422,11 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
       );
     }
     final total = s.total;
-    final status = l.realitySearchFound(s.tlsFound, c.recommended.length);
+    // Suitability is known only after the SNI check; until its first answer
+    // the count of addresses waiting for it is the real number, not 0.
+    final status = s.pairs.isEmpty && s.phase != RealitySearchPhase.done
+        ? l.realitySearchFoundToCheck(s.tlsFound, s.sniCandidates)
+        : l.realitySearchFound(s.tlsFound, c.recommended.length);
     if (!c.running && c.connecting.isNotEmpty) {
       return AppProgressCard(
         title: l.realitySearchConnecting,

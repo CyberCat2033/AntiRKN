@@ -985,6 +985,23 @@ void main() {
       expect(find.widgetWithText(SnackBarAction, 'Use'), findsOneWidget);
     });
 
+    testWidgets('before the name check the count to check is shown, not 0', (
+      tester,
+    ) async {
+      final c = controller(World(), Settings());
+      final plan = RealitySearchPlan.neighbors('8.8.8.37');
+      final s = RealitySearchState(plan, 'net', now)
+        ..phase = RealitySearchPhase.cancelled;
+      for (final ip in plan.addresses) {
+        final p = observe(TlsScanTarget(ip.canonical, 443));
+        s.discoveries[p.target.ip] = p;
+      }
+      c.state = s;
+      await open(tester, c);
+      expect(find.text('TLS found: 1, to check by name: 1'), findsOneWidget);
+      expect(find.textContaining('suitable: 0'), findsNothing);
+    });
+
     testWidgets('without a server address only own addresses are offered', (
       tester,
     ) async {

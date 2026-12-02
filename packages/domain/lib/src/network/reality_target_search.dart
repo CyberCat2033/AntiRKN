@@ -512,6 +512,14 @@ List<String> realitySniCandidates(TlsCertificateInfo certificate) {
   return names.toList();
 }
 
+/// A handshake without SNI that may serve a REALITY target: TLS 1.3 and a
+/// certificate with at least one name to check.
+bool _sniEligible(TlsProbeResult p) =>
+    p.handshake == TlsHandshake.ok &&
+    p.version == '1.3' &&
+    p.certificate != null &&
+    realitySniCandidates(p.certificate!).isNotEmpty;
+
 enum RealitySearchPhase {
   discovery,
   confirmation,
@@ -545,6 +553,10 @@ final class RealitySearchState {
   /// Addresses that completed a TLS handshake without SNI.
   int get tlsFound =>
       discoveries.values.where((p) => p.handshake == TlsHandshake.ok).length;
+
+  /// Addresses whose certificate names go to the SNI check. Suitability is
+  /// known only after it: before, this is the honest count to show.
+  int get sniCandidates => discoveries.values.where(_sniEligible).length;
 
   List<RealityCandidate> candidates(DateTime now) => [
     for (final p in pairs.values)
@@ -686,19 +698,11 @@ class RealityTargetSearch {
     Map<IpAddress, TlsProbeResult> discoveries,
     int port,
   ) {
-    final eligible =
-        discoveries.values
-            .where(
-              (p) =>
-                  p.handshake == TlsHandshake.ok &&
-                  p.version == '1.3' &&
-                  p.certificate != null,
-            )
-            .toList()
-          ..sort((a, b) {
-            final time = a.tls.compareTo(b.tls);
-            return time != 0 ? time : a.target.ip.compareTo(b.target.ip);
-          });
+    final eligible = discoveries.values.where(_sniEligible).toList()
+      ..sort((a, b) {
+        final time = a.tls.compareTo(b.tls);
+        return time != 0 ? time : a.target.ip.compareTo(b.target.ip);
+      });
     final out = <TlsScanTarget>[];
     for (final p in eligible) {
       for (final name in realitySniCandidates(

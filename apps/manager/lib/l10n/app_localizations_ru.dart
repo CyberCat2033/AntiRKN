@@ -5527,6 +5527,11 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String realitySearchFoundToCheck(int tls, int candidates) {
+    return 'TLS найден: $tls, на проверку имён: $candidates';
+  }
+
+  @override
   String realitySearchFailedCode(String code) {
     return 'Код: $code';
   }

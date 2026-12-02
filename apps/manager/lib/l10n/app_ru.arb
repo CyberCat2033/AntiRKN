@@ -1896,6 +1896,8 @@
   "@realitySearchAbout": {"placeholders": {"seconds": {"type": "int"}}},
   "realitySearchFound": "TLS найден: {tls}, подходят: {suitable}",
   "@realitySearchFound": {"placeholders": {"tls": {"type": "int"}, "suitable": {"type": "int"}}},
+  "realitySearchFoundToCheck": "TLS найден: {tls}, на проверку имён: {candidates}",
+  "@realitySearchFoundToCheck": {"placeholders": {"tls": {"type": "int"}, "candidates": {"type": "int"}}},
   "realitySearchFailedCode": "Код: {code}",
   "@realitySearchFailedCode": {"placeholders": {"code": {"type": "String"}}},
   "realitySearchScore": "Оценка {score} из 100",

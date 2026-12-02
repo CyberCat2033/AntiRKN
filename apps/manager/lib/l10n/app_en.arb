@@ -1983,6 +1983,8 @@
   "@realitySearchAbout": {"placeholders": {"seconds": {"type": "int"}}},
   "realitySearchFound": "TLS found: {tls}, suitable: {suitable}",
   "@realitySearchFound": {"placeholders": {"tls": {"type": "int"}, "suitable": {"type": "int"}}},
+  "realitySearchFoundToCheck": "TLS found: {tls}, to check by name: {candidates}",
+  "@realitySearchFoundToCheck": {"placeholders": {"tls": {"type": "int"}, "candidates": {"type": "int"}}},
   "realitySearchFailedCode": "Code: {code}",
   "@realitySearchFailedCode": {"placeholders": {"code": {"type": "String"}}},
   "realitySearchScore": "Score {score} of 100",

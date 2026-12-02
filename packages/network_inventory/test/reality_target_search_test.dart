@@ -382,6 +382,7 @@ void main() {
       ]);
       expect(state.discoveries.length, 40);
       expect(state.tlsFound, 3);
+      expect(state.sniCandidates, 2);
       // Two concrete names per address; TLS 1.2 is not confirmed.
       expect(state.pairs.keys, [
         '8.8.8.10|443|alpha.example',

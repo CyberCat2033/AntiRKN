@@ -5506,6 +5506,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String realitySearchFoundToCheck(int tls, int candidates) {
+    return 'TLS found: $tls, to check by name: $candidates';
+  }
+
+  @override
   String realitySearchFailedCode(String code) {
     return 'Code: $code';
   }

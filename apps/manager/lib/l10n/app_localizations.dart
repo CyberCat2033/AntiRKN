@@ -9512,6 +9512,12 @@ abstract class AppLocalizations {
   /// **'TLS found: {tls}, suitable: {suitable}'**
   String realitySearchFound(int tls, int suitable);
 
+  /// No description provided for @realitySearchFoundToCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'TLS found: {tls}, to check by name: {candidates}'**
+  String realitySearchFoundToCheck(int tls, int candidates);
+
   /// No description provided for @realitySearchFailedCode.
   ///
   /// In en, this message translates to:
