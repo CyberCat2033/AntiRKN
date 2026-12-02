@@ -9311,14 +9311,44 @@ abstract class AppLocalizations {
   /// No description provided for @realitySearchGentleHelp.
   ///
   /// In en, this message translates to:
-  /// **'One connection at a time with a pause after each. Slower, but the hoster\'s network protection is less likely to take the search for a scan.'**
+  /// **'One connection at a time with a pause. The hoster\'s network is less likely to take it for a scan.'**
   String get realitySearchGentleHelp;
 
   /// No description provided for @realitySearchFastHelp.
   ///
   /// In en, this message translates to:
-  /// **'Faster, but the hoster\'s network protection may take the search for a scan and cut this network off the server and its neighbours for a while. A connection check from here then fails until the block is lifted.'**
+  /// **'Several connections at once, with hardly a pause.'**
   String get realitySearchFastHelp;
+
+  /// No description provided for @realitySearchRememberHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'You can change it under Where to search.'**
+  String get realitySearchRememberHelp;
+
+  /// No description provided for @realitySearchRemember.
+  ///
+  /// In en, this message translates to:
+  /// **'Remember my choice'**
+  String get realitySearchRemember;
+
+  /// No description provided for @realitySearchPaceAsk.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask on start'**
+  String get realitySearchPaceAsk;
+
+  /// No description provided for @realitySearchPaceHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Addresses are checked from this device, over its network.'**
+  String get realitySearchPaceHelp;
+
+  /// No description provided for @realitySearchFastCaution.
+  ///
+  /// In en, this message translates to:
+  /// **'The hoster may take this for a scan and close the server to this network for a while. A connection check from here then fails.'**
+  String get realitySearchFastCaution;
 
   /// No description provided for @realitySearchAboutMinutes.
   ///

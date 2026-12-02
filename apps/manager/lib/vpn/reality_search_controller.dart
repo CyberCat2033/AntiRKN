@@ -120,6 +120,11 @@ class RealitySearchController extends ChangeNotifier {
 
   /// The pace of the saved or running search; a resume keeps it.
   RealitySearchPace pace = RealitySearchPace.gentle;
+
+  /// The pace a new search starts with without asking, on every server of
+  /// this device; null asks each time (owner, 2026-12-02).
+  RealitySearchPace? rememberedPace;
+  static const _paceKey = 'realitySearch.pace';
   bool running = false;
 
   /// The device network differs from the one the saved results come from.
@@ -155,6 +160,13 @@ class RealitySearchController extends ChangeNotifier {
       }.contains(state!.phase);
 
   Future<void> _load() async {
+    try {
+      final saved = await store?.readSetting(_paceKey);
+      rememberedPace ??= RealitySearchPace.values.asNameMap()[saved];
+    } catch (_) {
+      // Unreadable: the pace is asked for, as before it was remembered.
+    }
+    _notify();
     try {
       final raw = await store?.readSetting(_key);
       if (raw == null) return;
@@ -205,6 +217,18 @@ class RealitySearchController extends ChangeNotifier {
     if (running) return;
     this.pace = pace;
     await _run(plan, null);
+  }
+
+  /// Remembers [pace] for new searches, or asks again when it is null.
+  Future<void> rememberPace(RealitySearchPace? pace) async {
+    rememberedPace = pace;
+    _notify();
+    try {
+      await store?.writeSetting(_paceKey, pace?.name ?? 'ask');
+    } catch (_) {
+      storeFailed = true;
+      _notify();
+    }
   }
 
   Future<void> resume() async {

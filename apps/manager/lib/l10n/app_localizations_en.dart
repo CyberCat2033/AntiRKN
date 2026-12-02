@@ -5410,11 +5410,29 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get realitySearchGentleHelp =>
-      'One connection at a time with a pause after each. Slower, but the hoster\'s network protection is less likely to take the search for a scan.';
+      'One connection at a time with a pause. The hoster\'s network is less likely to take it for a scan.';
 
   @override
   String get realitySearchFastHelp =>
-      'Faster, but the hoster\'s network protection may take the search for a scan and cut this network off the server and its neighbours for a while. A connection check from here then fails until the block is lifted.';
+      'Several connections at once, with hardly a pause.';
+
+  @override
+  String get realitySearchRememberHelp =>
+      'You can change it under Where to search.';
+
+  @override
+  String get realitySearchRemember => 'Remember my choice';
+
+  @override
+  String get realitySearchPaceAsk => 'Ask on start';
+
+  @override
+  String get realitySearchPaceHelp =>
+      'Addresses are checked from this device, over its network.';
+
+  @override
+  String get realitySearchFastCaution =>
+      'The hoster may take this for a scan and close the server to this network for a while. A connection check from here then fails.';
 
   @override
   String realitySearchAboutMinutes(int minutes) {

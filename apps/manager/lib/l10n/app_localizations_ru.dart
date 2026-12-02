@@ -5431,11 +5431,28 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get realitySearchGentleHelp =>
-      'По одному соединению с паузой после каждого. Дольше, зато защита сети хостера реже принимает поиск за сканирование.';
+      'По одному соединению с паузой. Сеть хостера реже принимает такой поиск за сканирование.';
 
   @override
   String get realitySearchFastHelp =>
-      'Быстрее, но защита сети хостера может принять поиск за сканирование и на время отрезать эту сеть от сервера и его соседей. Тогда проверка подключения отсюда не пройдёт, пока блокировка не снимется.';
+      'Несколько соединений сразу, почти без пауз.';
+
+  @override
+  String get realitySearchRememberHelp => 'Изменить можно в «Где искать».';
+
+  @override
+  String get realitySearchRemember => 'Запомнить выбор';
+
+  @override
+  String get realitySearchPaceAsk => 'Спрашивать при запуске';
+
+  @override
+  String get realitySearchPaceHelp =>
+      'Адреса проверяются с этого устройства, через его сеть.';
+
+  @override
+  String get realitySearchFastCaution =>
+      'Хостер может принять это за сканирование и на время закрыть доступ к серверу из этой сети. Тогда проверка подключения отсюда не пройдёт.';
 
   @override
   String realitySearchAboutMinutes(int minutes) {

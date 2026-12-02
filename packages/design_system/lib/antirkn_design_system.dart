@@ -2455,6 +2455,119 @@ class AppChoice<T> extends StatelessWidget {
   );
 }
 
+/// One of a few mutually exclusive options that need more than a label: an
+/// icon, a short [badge] (a time, a size) and a [description]. A [caution]
+/// option says what it risks with an error-toned line. Selected, the card
+/// takes the secondary container and a primary outline; ink stays inside.
+class AppOptionCard extends StatelessWidget {
+  const AppOptionCard({
+    required this.title,
+    required this.selected,
+    required this.onTap,
+    this.icon,
+    this.badge,
+    this.description,
+    this.caution,
+    super.key,
+  });
+  final String title;
+  final bool selected;
+  final VoidCallback? onTap;
+  final IconData? icon;
+  final String? badge, description, caution;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context), colors = theme.colorScheme;
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppLayout.radius),
+      side: BorderSide(
+        color: selected ? colors.primary : colors.outlineVariant,
+        width: selected ? 2 : 1,
+      ),
+    );
+    final muted = theme.textTheme.bodyMedium?.copyWith(
+      color: selected ? colors.onSecondaryContainer : colors.onSurfaceVariant,
+    );
+    return Semantics(
+      selected: selected,
+      inMutuallyExclusiveGroup: true,
+      button: true,
+      child: Material(
+        color: selected
+            ? colors.secondaryContainer
+            : colors.surfaceContainerLow,
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (icon != null) ...[
+                  AppIconTile(icon: icon, round: true, size: 40),
+                  const SizedBox(width: 16),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(title, style: theme.textTheme.titleMedium),
+                          if (badge != null) AppBadge(label: badge!),
+                        ],
+                      ),
+                      if (description != null) ...[
+                        const SizedBox(height: 4),
+                        Text(description!, style: muted),
+                      ],
+                      if (caution != null) ...[
+                        const SizedBox(height: 8),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.warning_amber_rounded,
+                              size: 18,
+                              color: colors.error,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                caution!,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.error,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(
+                  selected
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked,
+                  color: selected ? colors.primary : colors.onSurfaceVariant,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Shared elements of the approved compact dashboard design.
 class AppSectionHeading extends StatelessWidget {
   const AppSectionHeading({
