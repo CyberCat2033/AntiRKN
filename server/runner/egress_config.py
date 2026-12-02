@@ -11,6 +11,14 @@ SOCKS = TAG + '-socks'
 TUN4 = TAG + '-awg4'
 TUN6 = TAG + '-awg6'
 TAGS = {TAG, SOCKS, TUN4, TUN6}
+# Our copies of the panel's blocking and API rules ahead of the egress rule,
+# numbered: Xray refuses a repeated ruleTag.
+COPY = TAG + '-copy-'
+# The direct exit of relay inbounds (relay_inbound) and its service clients.
+RELAY = 'antirkn-relay-direct'
+RELAY_PREFIX = 'ar_relay_'
+# Outbounds whose traffic leaves from this server itself.
+DIRECT = frozenset({'freedom', 'dns', 'loopback'})
 
 
 class EgressError(Exception):
@@ -103,6 +111,60 @@ def service_inbounds(socks_port, transparent_port):
               for tag, listen in ((TUN4, '127.0.0.1'), (TUN6, '::1'))]]
 
 
+def relay_rule(tag, email=None):
+    """The direct route of one relay inbound. ``email`` limits it to the
+    service client: another client of that inbound, or a later inbound
+    under the same tag, still takes the egress. Runner v70-v105 wrote it
+    without ``email``; the egress rewrites such a rule (see configure)."""
+    value = dict(type='field', inboundTag=[tag], outboundTag=RELAY)
+    if email is not None: value['user'] = [email]
+    return value
+
+
+def is_relay_rule(item):
+    tags, users = item.get('inboundTag'), item.get('user')
+    return (isinstance(tags, list) and len(tags) == 1 and isinstance(tags[0], str)
+            and isinstance(users, list) and len(users) == 1 and isinstance(users[0], str)
+            and users[0].startswith(RELAY_PREFIX) and item == relay_rule(tags[0], users[0]))
+
+
+def outcomes(template, item):
+    """Protocols of the outbounds a routing rule may choose. None stands for
+    a tag Xray does not know: it then uses its default (first) outbound.
+    As in Xray, a set outboundTag wins over a balancerTag."""
+    protocols = {x.get('tag'): x.get('protocol') for x in template.get('outbounds', []) if isinstance(x, dict)}
+    api = (template.get('api') or {}).get('tag')
+    if isinstance(api, str) and api: protocols.setdefault(api, 'api')
+    known = lambda tag: protocols.get(tag) if isinstance(tag, str) else None
+    target = item.get('outboundTag')
+    if isinstance(target, str) and target: return {known(target)}
+    if not item.get('balancerTag'): return {None}
+    balancer = next((b for b in template.get('routing', {}).get('balancers', [])
+                     if isinstance(b, dict) and b.get('tag') == item['balancerTag']), {})
+    selectors = [s for s in balancer.get('selector', []) if isinstance(s, str)]
+    tags = [t for t in protocols if isinstance(t, str) and any(t.startswith(s) for s in selectors)]
+    if balancer.get('fallbackTag'): tags.append(balancer['fallbackTag'])
+    return {known(t) for t in tags} or {None}
+
+
+def is_copy(item):
+    return isinstance(item.get('ruleTag'), str) and item['ruleTag'].startswith(COPY)
+
+
+def copied(template, item):
+    """A panel rule that keeps acting ahead of the egress rule (as our
+    copy): it blocks traffic or serves the panel's API, never client traffic."""
+    return outcomes(template, item) in ({'blackhole'}, {'api'})
+
+
+def direct_rules(template):
+    """Rules ahead of the egress rule that may send client traffic straight
+    out of this server; relay service clients are the only intended exception."""
+    rules = template.get('routing', {}).get('rules', [])
+    index = next((i for i, x in enumerate(rules) if x.get('outboundTag') == TAG), len(rules))
+    return [x for x in rules[:index] if not is_relay_rule(x) and outcomes(template, x) & (DIRECT | {None})]
+
+
 def remove_owned(template, owned):
     """Remove our exact entries; keep later unrelated panel edits and rule order."""
     result = copy.deepcopy(template)
@@ -114,22 +176,47 @@ def remove_owned(template, owned):
             entries.remove(item)
     rules = result.get('routing', {}).get('rules', [])
     for item in owned.get('rules', []):
+        # 3x-ui rewrites the inbound tags of every rule, our copies too.
+        if is_copy(item): continue
         if rules.count(item) != 1: raise EgressError('egress_conflict')
         rules.remove(item)
+    rules[:] = [x for x in rules if not is_copy(x)]
     if any(x.get('outboundTag') == TAG or x.get('balancerTag') == TAG for x in rules):
         raise EgressError('egress_conflict')
     return result
 
 
-def configure(template, connection, socks_port, transparent_port, previous=None):
+def configure(template, connection, socks_port, transparent_port, previous=None, relays=None):
+    """The egress rule catches all client traffic. Only blocking rules, the
+    API route and relay routes precede it: the panel's leading run of
+    blocking and API rules, our copies of its later ones, then every relay
+    route. Other panel rules keep their place behind it and act again once
+    it leaves; relay routes then go last, where relay_inbound puts them
+    without egress. ``relays``: {tag: service email} of the panel's relay
+    inbounds; their routes without the user (runner v70-v105) get it."""
     result = remove_owned(template, previous) if previous else copy.deepcopy(template)
     if any(x.get('tag') in TAGS for key in ('inbounds', 'outbounds') for x in result.get(key, [])):
         raise EgressError('egress_conflict')
-    if connection is None: return result, {}
+    rules = result.setdefault('routing', {}).setdefault('rules', [])
+    if connection is None:
+        if previous: rules[:] = [*[x for x in rules if not is_relay_rule(x)], *[x for x in rules if is_relay_rule(x)]]
+        return result, {}
+    if any(is_copy(x) for x in rules): raise EgressError('egress_conflict')
+    for tag, email in (relays or {}).items():
+        rules[:] = [relay_rule(tag, email) if x == relay_rule(tag) else x for x in rules]
     inbounds = service_inbounds(socks_port, transparent_port)
     rule = dict(type='field', network='tcp,udp', outboundTag=TAG)
     result.setdefault('inbounds', []).extend(inbounds)
     result.setdefault('outbounds', []).append(connection['outbound'])
-    result.setdefault('routing', {}).setdefault('rules', []).append(rule)
-    owned = copy.deepcopy(dict(inbounds=inbounds, outbounds=[connection['outbound']], rules=[rule]))
+    routes = [x for x in rules if is_relay_rule(x)]
+    rules[:] = [x for x in rules if not is_relay_rule(x)]
+    index = next((i for i, x in enumerate(rules) if not copied(result, x)), len(rules))
+    copies = []
+    for item in rules[index:]:
+        item = {k: v for k, v in item.items() if k != 'ruleTag'}
+        if copied(result, item) and item not in copies: copies.append(item)
+    copies = [dict(x, ruleTag=COPY + str(i)) for i, x in enumerate(copies, 1)]
+    rules[index:index] = [*copies, *routes, rule]
+    if direct_rules(result): raise EgressError('egress_conflict')
+    owned = copy.deepcopy(dict(inbounds=inbounds, outbounds=[connection['outbound']], rules=[*copies, rule]))
     return result, owned

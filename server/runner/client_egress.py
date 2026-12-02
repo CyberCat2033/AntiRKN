@@ -13,7 +13,7 @@ import time
 from sysutil import port_available, resolve
 from panel import atomic_file, safe_file
 from vless import canonical, digest, panel_for
-from egress_config import EgressError, parse_link, configure, remove_owned, TAG
+from egress_config import EgressError, parse_link, configure, TAG
 import egress_network as network
 import egress_probe as probe
 
@@ -145,6 +145,12 @@ def inventory(store):
     return dict(interfaces=network.validate_interfaces(interfaces), tt=records)
 
 
+def relay_routes(panel_id):
+    """{tag: service email} of the panel's relay inbounds."""
+    import relay_inbound
+    return {e['tag']: relay_inbound.email_for(e['key']) for e in relay_inbound.active(panel_id)}
+
+
 def choose_port(preferred, occupied=()):
     candidates = [preferred] if preferred else [1080, *range(1081, 1181)]
     for port in candidates:
@@ -204,7 +210,8 @@ def prepare(store, req):
         local_ips = {a['local'] for i in local for a in i.get('addr_info', [])}
         if addresses & (local_ips | {'127.0.0.1', '::1'}): raise EgressError('egress_loop')
         network.check_reservations(bool(old and old.get('enabled')))
-    desired, owned = configure(template, connection, socks_port, transparent_port, old.get('owned') if old and old.get('enabled') else None)
+    desired, owned = configure(template, connection, socks_port, transparent_port,
+                               old.get('owned') if old and old.get('enabled') else None, relay_routes(p['panelId']))
     if connection: probe.validate(desired)
     previous = old.get('ttOriginal', {}) if old and old.get('enabled') else {}
     original = dict(previous)
@@ -378,7 +385,12 @@ def check(store, panel_id):
         raise EgressError('egress_conflict')
     api = panel_for(store, panel_id)
     template, _ = read_template(api)
-    remove_owned(template, info['owned'])
+    # The rules must be as applying the exit now would leave them: a panel
+    # edit since may route client traffic past it (a direct rule ahead), or
+    # leave a copy of a blocking rule stale. Applying again repairs both.
+    wanted, _ = configure(template, parse_link(info['uri']), info['socksPort'], info['transparentPort'],
+                          info['owned'], relay_routes(panel_id))
+    if wanted['routing']['rules'] != template['routing']['rules']: raise EgressError('egress_conflict')
     verify_clients(store, info)
     info['lastCheck'] = probe.check(info['socksPort'])
     save(info)

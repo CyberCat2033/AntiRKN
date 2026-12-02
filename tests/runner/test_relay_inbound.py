@@ -20,6 +20,7 @@ from runner import Store
 PANEL = 'a' * 32
 EXIT = 'vless://11111111-2222-4333-8444-555555555555@exit.example:443?type=tcp&security=reality&pbk=' + 'a' * 43 + '&sid=abcd&flow=xtls-rprx-vision#Exit'
 TEMPLATE = dict(
+    api=dict(tag='api', services=['HandlerService', 'LoggerService', 'StatsService']),
     inbounds=[dict(tag='api', listen='127.0.0.1', port=62789, protocol='dokodemo-door')],
     outbounds=[dict(tag='direct', protocol='freedom'), dict(tag='blocked', protocol='blackhole')],
     routing=dict(rules=[dict(type='field', inboundTag=['api'], outboundTag='api'),
@@ -34,6 +35,9 @@ def inbound_row(inbound_id, port, security='tls', remark='servers'):
                 tag='inbound-%d' % port, expiryTime=0, sniffing='{}', streamSettings=json.dumps(stream),
                 settings=json.dumps(dict(clients=[dict(id='foreign-uuid', email='someone', enable=True)],
                                          decryption='none', fallbacks=[])))
+
+
+K3, K4 = relay.key_for(PANEL, 3), relay.key_for(PANEL, 4)
 
 
 class Panel:
@@ -60,63 +64,63 @@ class Panel:
 class RelayTemplateTests(unittest.TestCase):
     def test_rule_goes_before_egress_and_outbound_is_shared(self):
         egressed, _ = egress_config.configure(TEMPLATE, egress_config.parse_link(EXIT), 1080, 1081)
-        one = relay.configure(egressed, add='inbound-443')
+        one = relay.configure(egressed, K3, add='inbound-443')
         rules = one['routing']['rules']
         self.assertEqual(rules[:2], TEMPLATE['routing']['rules'])
-        self.assertEqual(rules[2], relay.rule('inbound-443'))
+        self.assertEqual(rules[2], relay.rule('inbound-443', K3))
         self.assertEqual(rules[3]['outboundTag'], egress_config.TAG)
-        two = relay.configure(one, add='inbound-8443')
+        two = relay.configure(one, K4, add='inbound-8443')
         self.assertEqual([r.get('outboundTag') for r in two['routing']['rules'][2:]],
                          [relay.TAG, relay.TAG, egress_config.TAG])
         self.assertEqual(two['outbounds'].count(relay.OUTBOUND), 1)
         self.assertEqual(two['outbounds'][0]['tag'], 'direct')  # The default outbound stays first.
-        back = relay.configure(relay.configure(two, remove='inbound-8443'), remove='inbound-443', last=True)
+        back = relay.configure(relay.configure(two, K4, remove='inbound-8443'), K3, remove='inbound-443', last=True)
         self.assertEqual(back, egressed)
 
     def test_without_egress_the_rule_is_appended(self):
-        result = relay.configure(TEMPLATE, add='inbound-443')
-        self.assertEqual(result['routing']['rules'][-1], relay.rule('inbound-443'))
-        self.assertEqual(relay.configure(result, remove='inbound-443', last=True), TEMPLATE)
+        result = relay.configure(TEMPLATE, K3, add='inbound-443')
+        self.assertEqual(result['routing']['rules'][-1], relay.rule('inbound-443', K3))
+        self.assertEqual(relay.configure(result, K3, remove='inbound-443', last=True), TEMPLATE)
 
     def test_tag_change_moves_the_rule(self):
-        one = relay.configure(TEMPLATE, add='inbound-443')
-        moved = relay.configure(one, remove='inbound-443', add='inbound-444')
-        self.assertNotIn(relay.rule('inbound-443'), moved['routing']['rules'])
-        self.assertIn(relay.rule('inbound-444'), moved['routing']['rules'])
+        one = relay.configure(TEMPLATE, K3, add='inbound-443')
+        moved = relay.configure(one, K3, remove='inbound-443', add='inbound-444')
+        self.assertNotIn(relay.rule('inbound-443', K3), moved['routing']['rules'])
+        self.assertIn(relay.rule('inbound-444', K3), moved['routing']['rules'])
 
     def test_foreign_changes_of_our_objects_conflict(self):
-        one = relay.configure(TEMPLATE, add='inbound-443')
+        one = relay.configure(TEMPLATE, K3, add='inbound-443')
         changed = copy.deepcopy(one)
         changed['outbounds'][-1]['settings'] = dict(domainStrategy='UseIP')
-        with self.assertRaises(relay.RelayError) as error: relay.configure(changed, remove='inbound-443', last=True)
+        with self.assertRaises(relay.RelayError) as error: relay.configure(changed, K3, remove='inbound-443', last=True)
         self.assertEqual(error.exception.code, 'relay_conflict')
         changed = copy.deepcopy(one)
         changed['routing']['rules'][-1]['network'] = 'tcp'
-        with self.assertRaises(relay.RelayError): relay.configure(changed, remove='inbound-443', last=True)
+        with self.assertRaises(relay.RelayError): relay.configure(changed, K3, remove='inbound-443', last=True)
         foreign = copy.deepcopy(one)
         foreign['routing']['rules'].insert(0, dict(type='field', domain=['example.com'], outboundTag=relay.TAG))
-        with self.assertRaises(relay.RelayError): relay.configure(foreign, remove='inbound-443', last=True)
-        with self.assertRaises(relay.RelayError): relay.configure(one, add='inbound-443')
+        with self.assertRaises(relay.RelayError): relay.configure(foreign, K3, remove='inbound-443', last=True)
+        with self.assertRaises(relay.RelayError): relay.configure(one, K3, add='inbound-443')
 
     def test_foreign_panel_edits_survive_removal(self):
-        one = relay.configure(TEMPLATE, add='inbound-443')
+        one = relay.configure(TEMPLATE, K3, add='inbound-443')
         one['routing']['rules'].insert(0, dict(type='field', domain=['example.com'], outboundTag='blocked'))
         one['dns'] = dict(servers=['1.1.1.1'])
-        back = relay.configure(one, remove='inbound-443', last=True)
+        back = relay.configure(one, K3, remove='inbound-443', last=True)
         self.assertEqual(back['routing']['rules'][0]['domain'], ['example.com'])
         self.assertEqual(back['dns'], dict(servers=['1.1.1.1']))
         self.assertNotIn(relay.OUTBOUND, back['outbounds'])
 
     def test_egress_reconfigure_and_disable_keep_relay_rules(self):
         egressed, owned = egress_config.configure(TEMPLATE, egress_config.parse_link(EXIT), 1080, 1081)
-        with_relay = relay.configure(egressed, add='inbound-443')
+        with_relay = relay.configure(egressed, K3, add='inbound-443')
         # Egress changes its exit: its rule returns at the end, after ours.
         again, owned = egress_config.configure(with_relay, egress_config.parse_link(EXIT.replace('exit.example', 'exit2.example')),
                                                1080, 1081, owned)
         rules = again['routing']['rules']
-        self.assertLess(rules.index(relay.rule('inbound-443')), next(i for i, r in enumerate(rules) if r.get('outboundTag') == egress_config.TAG))
+        self.assertLess(rules.index(relay.rule('inbound-443', K3)), next(i for i, r in enumerate(rules) if r.get('outboundTag') == egress_config.TAG))
         disabled, _ = egress_config.configure(again, None, 1080, 1081, owned)
-        self.assertEqual(disabled, relay.configure(TEMPLATE, add='inbound-443'))
+        self.assertEqual(disabled, relay.configure(TEMPLATE, K3, add='inbound-443'))
 
 
 class RelayTransactionTests(unittest.TestCase):
@@ -178,7 +182,7 @@ class RelayTransactionTests(unittest.TestCase):
         job = self.finish(self.submit('b'))
         self.assertEqual(job['status'], 'succeeded')
         self.assertEqual([e['code'] for e in job['events']][-4:], ['relay_preparing', 'relay_applying', 'relay_checking', 'succeeded'])
-        self.assertIn(relay.rule('inbound-443'), self.template['routing']['rules'])
+        self.assertIn(relay.rule('inbound-443', K3), self.template['routing']['rules'])
         self.assertIn(relay.OUTBOUND, self.template['outbounds'])
         self.assertTrue(self.validated)
         self.assertEqual(len(self.service()), 1)
@@ -213,8 +217,20 @@ class RelayTransactionTests(unittest.TestCase):
         self.assertEqual(self.finish(self.submit('c'))['status'], 'succeeded')
         self.assertEqual([c['id'] for c in self.service()], [uid])
         rules = self.template['routing']['rules']
-        self.assertIn(relay.rule('inbound-0.0.0.0:443'), rules)
-        self.assertNotIn(relay.rule('inbound-443'), rules)
+        self.assertIn(relay.rule('inbound-0.0.0.0:443', K3), rules)
+        self.assertNotIn(relay.rule('inbound-443', K3), rules)
+        self.assertFalse(self.store.request(dict(version=1, action='relay_state'))['relay']['inbounds'][0]['stale'])
+
+    def test_a_rule_of_runner_v105_is_stale_until_applied_again(self):
+        self.finish(self.submit('b'))
+        uid = self.service()[0]['id']
+        rules = self.template['routing']['rules']
+        rules[rules.index(relay.rule('inbound-443', K3))] = egress_config.relay_rule('inbound-443')
+        self.assertTrue(self.store.request(dict(version=1, action='relay_state'))['relay']['inbounds'][0]['stale'])
+        self.assertEqual(self.finish(self.submit('c'))['status'], 'succeeded')
+        rules = self.template['routing']['rules']
+        self.assertEqual([r for r in rules if r.get('outboundTag') == relay.TAG], [relay.rule('inbound-443', K3)])
+        self.assertEqual([c['id'] for c in self.service()], [uid])
         self.assertFalse(self.store.request(dict(version=1, action='relay_state'))['relay']['inbounds'][0]['stale'])
 
     def panel_retags(self, inbound_id, tag):
@@ -235,8 +251,8 @@ class RelayTransactionTests(unittest.TestCase):
         # Applying again refreshes the record instead of reporting a conflict.
         self.assertEqual(self.finish(self.submit('c'))['status'], 'succeeded')
         rules = self.template['routing']['rules']
-        self.assertEqual(rules.count(relay.rule('inbound-0.0.0.0:443')), 1)
-        self.assertNotIn(relay.rule('inbound-443'), rules)
+        self.assertEqual(rules.count(relay.rule('inbound-0.0.0.0:443', K3)), 1)
+        self.assertNotIn(relay.rule('inbound-443', K3), rules)
         self.assertEqual([c['id'] for c in self.service()], [uid])
         self.assertEqual(relay.load()['inbounds'][0]['tag'], 'inbound-0.0.0.0:443')
         self.panel_retags(3, 'inbound-444')
@@ -250,7 +266,7 @@ class RelayTransactionTests(unittest.TestCase):
         self.panel_retags(3, 'inbound-0.0.0.0:443')
         self.assertEqual(self.finish(self.submit('d', 3, False))['status'], 'succeeded')
         self.assertEqual([r for r in self.template['routing']['rules'] if r.get('outboundTag') == relay.TAG],
-                         [relay.rule('inbound-8443')])
+                         [relay.rule('inbound-8443', K4)])
         self.assertIn(relay.OUTBOUND, self.template['outbounds'])
         self.assertEqual(self.finish(self.submit('e', 4, False))['status'], 'succeeded')
         self.assertEqual(self.template, TEMPLATE)
@@ -261,7 +277,7 @@ class RelayTransactionTests(unittest.TestCase):
         self.assertEqual(self.template['outbounds'].count(relay.OUTBOUND), 1)
         self.finish(self.submit('d', 3, False))
         self.assertIn(relay.OUTBOUND, self.template['outbounds'])
-        self.assertEqual(self.template['routing']['rules'][-1], relay.rule('inbound-8443'))
+        self.assertEqual(self.template['routing']['rules'][-1], relay.rule('inbound-8443', K4))
         self.finish(self.submit('e', 4, False))
         self.assertEqual(self.template, TEMPLATE)
 
@@ -277,7 +293,7 @@ class RelayTransactionTests(unittest.TestCase):
         self.finish(self.submit('d', 3, False))
         self.assertEqual(self.template['routing']['rules'][-1]['outboundTag'], egress_config.TAG)
         disabled, _ = egress_config.configure(self.template, None, 1080, 1081, owned)
-        self.assertEqual(disabled['routing']['rules'][-1], relay.rule('inbound-8443'))
+        self.assertEqual(disabled['routing']['rules'][-1], relay.rule('inbound-8443', K4))
         self.template = disabled
         self.finish(self.submit('e', 4, False))
         self.assertEqual(self.template, TEMPLATE)
@@ -365,7 +381,7 @@ class RelayTransactionTests(unittest.TestCase):
         live, state = self.service(), relay.load()
         self.assertEqual(self.store.request(dict(version=1, action='resume', id=req['id']))['code'], 'ok')
         self.assertEqual(self.finish(req)['status'], 'failed')
-        self.assertIn(relay.rule('inbound-443'), self.template['routing']['rules'])
+        self.assertIn(relay.rule('inbound-443', K3), self.template['routing']['rules'])
         self.assertEqual(self.service(), live)
         self.assertEqual(relay.load(), state)
 
@@ -417,7 +433,7 @@ class RelayTransactionTests(unittest.TestCase):
         job = self.cancel(req)
         self.assertEqual(job['status'], 'needs_attention')
         # The live client keeps its direct route.
-        self.assertIn(relay.rule('inbound-443'), self.template['routing']['rules'])
+        self.assertIn(relay.rule('inbound-443', K3), self.template['routing']['rules'])
         self.assertEqual(len(self.service()), 1)
 
     def test_rollback_order_mirrors_the_effects(self):
@@ -430,7 +446,7 @@ class RelayTransactionTests(unittest.TestCase):
         self.finish(self.submit('c'))
         self.assertEqual(self.cancel(self.applied('d', enabled=False)[0])['status'], 'cancelled')
         self.assertEqual(order[-2:], ['template', 'client'])
-        self.assertIn(relay.rule('inbound-443'), self.template['routing']['rules'])
+        self.assertIn(relay.rule('inbound-443', K3), self.template['routing']['rules'])
         self.assertEqual(len(self.service()), 1)
 
     def test_failed_client_restore_keeps_the_route(self):
@@ -439,7 +455,7 @@ class RelayTransactionTests(unittest.TestCase):
             self.assertEqual(self.cancel(req)['status'], 'needs_attention')
         # The client stays live, and its traffic still leaves directly.
         self.assertEqual(len(self.service()), 1)
-        self.assertIn(relay.rule('inbound-443'), self.template['routing']['rules'])
+        self.assertIn(relay.rule('inbound-443', K3), self.template['routing']['rules'])
 
     def test_panel_login_codes_reach_the_app(self):
         payload = self.payload()
@@ -486,7 +502,7 @@ class RelayTransactionTests(unittest.TestCase):
         task.step(0); task.step(1)
         with self.store.db: self.store.db.execute('UPDATE jobs SET checkpoint=1 WHERE id=?', (req['id'],))
         self.assertEqual(self.finish(req)['status'], 'succeeded')
-        self.assertEqual(self.template['routing']['rules'].count(relay.rule('inbound-443')), 1)
+        self.assertEqual(self.template['routing']['rules'].count(relay.rule('inbound-443', K3)), 1)
         self.assertEqual(self.template['outbounds'].count(relay.OUTBOUND), 1)
         self.assertEqual(len(self.service()), 1)
 

@@ -42,7 +42,7 @@ class LinkTests(unittest.TestCase):
             with self.subTest(link=link), self.assertRaises(c.EgressError): c.parse_link(link)
 
     def test_existing_routing_and_outbounds_survive_round_trip(self):
-        before = dict(inbounds=[dict(tag='api', port=4000)], outbounds=[dict(tag='direct', protocol='freedom')],
+        before = dict(api=dict(tag='api'), inbounds=[dict(tag='api', port=4000)], outbounds=[dict(tag='direct', protocol='freedom')],
                       routing=dict(domainStrategy='AsIs', rules=[dict(type='field', inboundTag=['api'], outboundTag='api')]),
                       dns=dict(servers=['1.1.1.1']))
         configured, owned = c.configure(before, c.parse_link(LINK), 1080, 1081)

@@ -2,7 +2,9 @@
 
 A relay inbound serves the owner's own servers, not catalog clients. Its
 traffic leaves this server directly: one routing rule per inbound sends it
-to a runner-owned freedom outbound, placed before the egress catch-all. One
+of the inbound's service client to a runner-owned freedom outbound, placed
+before the egress catch-all. Other clients of the inbound, and a later
+inbound under the same tag, take the egress like any other. One
 dedicated service client per inbound (egress_access records) carries the
 link; the link is built on request and never stored or logged.
 """
@@ -17,13 +19,13 @@ from contract import SCHEMA
 from vless import VlessError, canonical, digest, panel_for
 from panel import atomic_file, safe_file
 from observed_inbounds import object_field
-from egress_config import EgressError, TAG as EGRESS_TAG, TAGS as EGRESS_TAGS
+from egress_config import EgressError, TAG as EGRESS_TAG, TAGS as EGRESS_TAGS, RELAY, RELAY_PREFIX, relay_rule
 import egress_access as access
 
 STATE = Path('/var/lib/antirkn-runner/relay-inbounds.json')
-TAG = 'antirkn-relay-direct'
+TAG = RELAY
 OUTBOUND = dict(tag=TAG, protocol='freedom', settings={})
-PREFIX = 'ar_relay_'
+PREFIX = RELAY_PREFIX
 # Any syntactically valid public name: the share link check needs a host.
 CHECK_HOST = 'relay.invalid'
 CODES = ('relay_unsupported', 'relay_client_inbound', 'relay_conflict', 'relay_config_failed',
@@ -83,11 +85,15 @@ def key_for(panel_id, inbound_id):
     return digest(['relay', panel_id, inbound_id])
 
 
-def rule(tag):
-    return dict(type='field', inboundTag=[tag], outboundTag=TAG)
+def email_for(key):
+    return PREFIX + key[:40]
 
 
-def configure(template, remove=None, add=None, last=False):
+def rule(tag, key):
+    return relay_rule(tag, email_for(key))
+
+
+def configure(template, key, remove=None, add=None, last=False):
     """Our rule for ``remove`` leaves, one for ``add`` goes right before the
     egress rule (or last). Earlier panel rules keep their priority; foreign
     edits stay. The outbound leaves with the panel's last relay rule.
@@ -102,17 +108,19 @@ def configure(template, remove=None, add=None, last=False):
     found = [x for x in outbounds if x.get('tag') == TAG]
     if found not in ([], [OUTBOUND]): raise RelayError('relay_conflict')
     ours = lambda tag: [x for x in rules if x.get('outboundTag') == TAG and
-                        isinstance(x.get('inboundTag'), list) and tag in x['inboundTag']]
+                        isinstance(x.get('inboundTag'), list) and tag in x['inboundTag']
+                        and x.get('user') in (None, [email_for(key)])]
     for tag in dict.fromkeys(remove or ()):
         matches = ours(tag)
         # An absent rule is already removed; a changed one is a foreign edit.
-        if matches not in ([], [rule(tag)]): raise RelayError('relay_conflict')
+        # A rule without the user is ours from runner v70-v105.
+        if matches not in ([], [rule(tag, key)], [relay_rule(tag)]): raise RelayError('relay_conflict')
         for item in matches: rules.remove(item)
     if add is not None:
         if ours(add): raise RelayError('relay_conflict')
         index = next((i for i, x in enumerate(rules)
                       if x.get('outboundTag') == EGRESS_TAG or x.get('balancerTag') == EGRESS_TAG), len(rules))
-        rules.insert(index, rule(add))
+        rules.insert(index, rule(add, key))
         if not found: outbounds.append(copy.deepcopy(OUTBOUND))
     elif last:
         for item in found: outbounds.remove(item)
@@ -182,18 +190,18 @@ def prepare(store, req):
                 access.link(row, client, CHECK_HOST, row['port'])
             except (EgressError, VlessError, KeyError, TypeError, ValueError, AttributeError):
                 raise RelayError('relay_unsupported') from None
-            desired = configure(template, [entry['tag'], row['tag']] if entry else None, row['tag'])
+            desired = configure(template, key, [entry['tag'], row['tag']] if entry else None, row['tag'])
             probe.validate(desired)
             others.append(dict(panelId=p['panelId'], inboundId=p['inboundId'], tag=row['tag'], key=key))
         else:
             saved = access.record(key)
             # A lost record still leaves the deterministic service email.
             listed = object_field(row['settings']).get('clients', []) if row is not None else []
-            client = saved['client'] if saved else next((c for c in listed if c.get('email') == PREFIX + key[:40]), None)
+            client = saved['client'] if saved else next((c for c in listed if c.get('email') == email_for(key)), None)
             after = access.revoke(row, client) if row is not None and client else row
             if row is not None and vless.normal(after) == vless.normal(row): after = row
             tags = [entry['tag']] + ([row['tag']] if row is not None and isinstance(row.get('tag'), str) else [])
-            desired = configure(template, tags, last=not any(e['panelId'] == p['panelId'] for e in others))
+            desired = configure(template, key, tags, last=not any(e['panelId'] == p['panelId'] for e in others))
     new = dict(inbounds=sorted(others, key=lambda e: (e['panelId'], e['inboundId']))) if others else None
     value = dict(panelId=p['panelId'], inboundId=p['inboundId'], enabled=p['enabled'], key=key, client=client,
                  previous=saved, before=row, after=after, templateBefore=template, templateAfter=desired,
@@ -211,7 +219,8 @@ def plan(store, req):
 def public(store):
     """Relay inbounds; ``stale`` once our rule no longer routes the inbound's
     current tag (the inbound is gone, its tag changed without the panel
-    following in routing, or the rule was removed)."""
+    following in routing, the rule was removed, or it is a rule of runner
+    v70-v105 without the service client: applying again replaces it)."""
     import client_egress as egress
     info = load()
     panels, result = {}, []
@@ -226,7 +235,7 @@ def public(store):
         rows, rules = panels[e['panelId']]
         row = rows.get(e['inboundId'])
         tag = row.get('tag') if row is not None and isinstance(row.get('tag'), str) and row.get('tag') else e['tag']
-        stale = row is None or rule(tag) not in rules
+        stale = row is None or rule(tag, e['key']) not in rules
         result.append(dict(panelId=e['panelId'], inboundId=e['inboundId'], tag=tag, stale=stale))
     return dict(inbounds=result, observedHash=digest(info))
 
