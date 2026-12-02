@@ -13,6 +13,7 @@ import 'client_egress_card.dart';
 import '../app_strings.dart';
 import 'server_service_mode_view.dart';
 import 'runner_incidents_view.dart';
+import 'ssh_guard_view.dart';
 
 class ServerAboutView extends StatelessWidget {
   const ServerAboutView({
@@ -74,7 +75,14 @@ class ServerAboutView extends StatelessWidget {
               relay: c.runner.relayInbounds.isNotEmpty,
               motion: motion,
             ),
-          AppSettingsSection(child: RunnerIncidentsTile(controller: c)),
+          AppSettingsSection(
+            child: Column(
+              children: [
+                RunnerIncidentsTile(controller: c),
+                SshGuardTile(controller: c, motion: motion),
+              ],
+            ),
+          ),
           AppSettingsSection(
             title: l.uiPublicAddresses,
             // Diagnostics check these addresses and show the result under

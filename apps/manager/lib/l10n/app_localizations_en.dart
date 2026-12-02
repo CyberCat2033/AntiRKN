@@ -6361,4 +6361,163 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingSudoCheckBody => 'Tap Check.';
+
+  @override
+  String get sshGuardTitle => 'SSH brute-force protection';
+
+  @override
+  String get sshGuardActive => 'On';
+
+  @override
+  String get sshGuardInstalling => 'Installing…';
+
+  @override
+  String get sshGuardPending => 'Waits until the server is free';
+
+  @override
+  String sshGuardNextAttempt(String time) {
+    return 'Next attempt · $time';
+  }
+
+  @override
+  String get sshGuardFailed => 'Could not install';
+
+  @override
+  String get sshGuardDegraded => 'Installed, but not working';
+
+  @override
+  String get sshGuardRemoved => 'Removed by hand';
+
+  @override
+  String get sshGuardForeign => 'Set up outside the app';
+
+  @override
+  String get sshGuardUnsupported => 'Not available on this system';
+
+  @override
+  String get sshGuardRetry => 'Retry';
+
+  @override
+  String get sshGuardInstall => 'Install';
+
+  @override
+  String sshGuardRule(int retries, int find, int ban) {
+    return '$retries failed sign-ins within $find min block the address for $ban min. Only SSH is blocked: VPN keeps working for it.';
+  }
+
+  @override
+  String get sshGuardSelfBan =>
+      'Mistype the password that often and your own address is blocked too: wait, or connect from another network.';
+
+  @override
+  String get sshGuardForeignHint =>
+      'fail2ban was on the server before the app: the app leaves it and its settings as they are.';
+
+  @override
+  String get sshGuardRemovedHint =>
+      'The app does not put a removed protection back on its own: tap Install.';
+
+  @override
+  String get sshGuardUnsupportedHint =>
+      'The protection can only be installed on Ubuntu with systemd and APT.';
+
+  @override
+  String get sshGuardDisabled => 'Off';
+
+  @override
+  String get sshGuardTurningOff => 'Turning off…';
+
+  @override
+  String get sshGuardTurningOn => 'Turning on…';
+
+  @override
+  String get sshGuardSwitch => 'Protection on';
+
+  @override
+  String get sshGuardDisabledHint =>
+      'Password guessing is not blocked. Turn the protection back on with the switch.';
+
+  @override
+  String get sshGuardOffTitle => 'Turn off SSH protection?';
+
+  @override
+  String get sshGuardOffMessage =>
+      'Password guessing on the server will no longer be blocked, and blocked addresses can connect again. fail2ban stays installed: you can turn the protection back on here.';
+
+  @override
+  String get sshGuardOffConfirm => 'Turn off';
+
+  @override
+  String get sshGuardPorts => 'SSH ports';
+
+  @override
+  String get sshGuardBansTitle => 'Blocked now';
+
+  @override
+  String get sshGuardBansNone => 'No address is blocked now.';
+
+  @override
+  String sshGuardBanLeft(int minutes) {
+    return '$minutes min left';
+  }
+
+  @override
+  String get sshGuardBanEnding => 'Lifting now';
+
+  @override
+  String get sshGuardUnban => 'Unblock';
+
+  @override
+  String sshGuardBansShowAll(int count) {
+    return 'Show all ($count)';
+  }
+
+  @override
+  String sshGuardBansMore(int count) {
+    return '$count more are not listed.';
+  }
+
+  @override
+  String sshGuardUnbanFailed(String address, String reason) {
+    return 'Could not unblock $address: $reason';
+  }
+
+  @override
+  String get sshGuardAttempts => 'Install attempts';
+
+  @override
+  String sshGuardAttemptsValue(int attempts, int max) {
+    return '$attempts of $max';
+  }
+
+  @override
+  String get sshGuardNextAttemptTitle => 'Next attempt';
+
+  @override
+  String get sshGuardFailedCode =>
+      'Could not set up the brute-force protection.';
+
+  @override
+  String get sshGuardForeignCode =>
+      'The server has its own fail2ban: the app does not change it.';
+
+  @override
+  String get sshGuardUnsupportedCode =>
+      'The brute-force protection needs Ubuntu with systemd and APT.';
+
+  @override
+  String get sshGuardConfigFailedCode =>
+      'fail2ban did not accept the protection settings.';
+
+  @override
+  String get sshGuardServiceFailedCode =>
+      'The fail2ban service does not answer.';
+
+  @override
+  String sshPossiblyBanned(int minutes) {
+    return 'This device\'s address may be blocked after failed sign-ins; the block lifts within $minutes min. Try again then or from another network.';
+  }
+
+  @override
+  String get sshGuardStale => 'Not checked now: the last known state';
 }

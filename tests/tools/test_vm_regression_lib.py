@@ -2,6 +2,7 @@ import importlib
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -126,3 +127,22 @@ class RpcJobTests(unittest.TestCase):
 
         self.assertEqual(rpc.wait_job(JOB_ID, on_progress=observed.append)['status'], 'cancelled')
         self.assertEqual(observed, [response['jobs'][0] for response in (planned, running, checkpoint, cancelled)])
+
+
+class Fail2banRepoTests(unittest.TestCase):
+    def test_uploads_pinned_packages_then_makes_them_the_only_source(self):
+        calls = []
+        with tempfile.TemporaryDirectory() as directory, patch.object(lib, 'fixture', return_value=Path(directory)):
+            for filename, _, _ in lib.FAIL2BAN_DEBS:
+                (Path(directory) / filename).write_bytes(filename.encode())
+            lib.fail2ban_repo(lambda command, data=b'': calls.append((command, data)))
+
+        self.assertEqual(calls[0], ('mkdir -p -m 755 ' + lib.FAIL2BAN_REPO, b''))
+        uploads = calls[1:-1]
+        self.assertEqual([data for _, data in uploads], [name.encode() for name, _, _ in lib.FAIL2BAN_DEBS])
+        for (command, _), (name, _, _) in zip(uploads, lib.FAIL2BAN_DEBS):
+            self.assertTrue(command.endswith('cat > ' + lib.FAIL2BAN_REPO + '/' + name))
+        script = calls[-1][0]
+        self.assertTrue(script.startswith('set -e\n'))
+        self.assertIn("echo 'deb [trusted=yes] file:%s ./'" % lib.FAIL2BAN_REPO, script)
+        self.assertIn('apt-ftparchive packages . > Packages', script)

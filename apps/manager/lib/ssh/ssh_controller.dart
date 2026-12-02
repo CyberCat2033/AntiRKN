@@ -325,6 +325,50 @@ class SshController extends ChangeNotifier {
   }
 
   Timer? _clock;
+
+  /// Time source of [possiblyBanned]; replaced only in tests.
+  @visibleForTesting
+  DateTime Function() clock = DateTime.now;
+
+  /// The last login this server refused (a wrong password or key), and the
+  /// address it was made to. A later successful connection clears it.
+  ({DateTime at, String address})? _loginRefused;
+  String? get _address {
+    final target = unlocked ? _vault!.profile : null;
+    return target == null ? null : '${target.host}:${target.port}';
+  }
+
+  /// The connection was refused or timed out where a temporary ban of this
+  /// device's address is likely: this server refused a login within the
+  /// guard's ban time, or its guard is known to be active and the
+  /// connection was refused. A hint, never a certainty: the server may
+  /// just be down. The automatic reconnect never follows a refused login,
+  /// so the app itself does not add failures to the ban count. While a job
+  /// runs (a restart takes SSH down on purpose) a refusal is no such sign.
+  bool get possiblyBanned => possibleBan != null;
+
+  /// At most how long a likely ban ([possiblyBanned]) still lasts: the rest
+  /// of the ban time since the refused login, or the whole ban time when
+  /// only the guard's state hints at it. Null when no ban is likely.
+  Duration? get possibleBan {
+    final issue = error;
+    if (issue != SshIssue.network && issue != SshIssue.timeout) return null;
+    final guard = runner.sshGuard.state;
+    // Turned off: no jail of the app's own bans anyone.
+    if (guard?.phase == SshGuardPhase.disabled) return null;
+    final banTime = guard?.banTime ?? const Duration(minutes: 30);
+    final refused = _loginRefused;
+    if (refused != null && refused.address == _address) {
+      final left = banTime - clock().difference(refused.at);
+      if (left > Duration.zero) return left;
+    }
+    return issue == SshIssue.network &&
+            guard?.phase == SshGuardPhase.active &&
+            !runner.hasUnfinishedJob
+        ? banTime
+        : null;
+  }
+
   Timer? _reconnectTimer;
   Timer? _refreshRetry;
 
@@ -1215,10 +1259,17 @@ class SshController extends ChangeNotifier {
       unawaited(refreshRunnerIncidents());
       _autoReconnect = false;
       _reconnectAttempt = 0;
+      _loginRefused = null;
     } on SshFailure catch (e) {
       logFailure(e.issue, e);
       if (!_disposed && generation == _generation) {
         error = e.issue;
+        if ((e.issue, _address) case (
+          SshIssue.authentication,
+          final String address,
+        )) {
+          _loginRefused = (at: clock(), address: address);
+        }
         _connection?.close();
         _connection = null;
       }

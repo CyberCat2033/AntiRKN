@@ -14,8 +14,17 @@ import time
 import urllib.request
 
 DIRECTORY = Path(os.environ.get('ANTIRKN_VM_DIRECTORY', '/tmp/antirkn-runner-vm'))
-IMAGE_URL = 'https://cloud-images.ubuntu.com/noble/20260911/noble-server-cloudimg-amd64.img'
-IMAGE_SHA256 = '612b2c0cc1bc413a6cb8c38fd611794caf0f2b436c50013d8b3794db12ad7354'
+# Pinned Ubuntu cloud images. ANTIRKN_VM_UBUNTU picks one for a manual fixture;
+# the default (and the regression suite) stays on noble.
+IMAGES = {
+    'noble': ('https://cloud-images.ubuntu.com/noble/20260911/noble-server-cloudimg-amd64.img',
+              '612b2c0cc1bc413a6cb8c38fd611794caf0f2b436c50013d8b3794db12ad7354'),
+    'jammy': ('https://cloud-images.ubuntu.com/jammy/20261109/jammy-server-cloudimg-amd64.img',
+              '77d19e53656f87c95f1f6c6be59c789083b3f77fa08f9d88011ee04085c61f87'),
+    'resolute': ('https://cloud-images.ubuntu.com/resolute/20261108/resolute-server-cloudimg-amd64.img',
+                 '7b90593f5532b49b7e3fe3d2743f0d1f0d822e5b07cebcd8e00c0df8069ecab9'),
+}
+IMAGE_URL, IMAGE_SHA256 = IMAGES['noble']
 
 
 def prepare():
@@ -26,16 +35,20 @@ def prepare():
     disk = Path(os.environ['ANTIRKN_VM_DISK']) if os.environ.get('ANTIRKN_VM_DISK') else DIRECTORY / 'disk.qcow2'
     if 'ANTIRKN_VM_DISK' not in os.environ and disk.exists() and not reuse:
         raise RuntimeError('Stop the old fixture and remove its disposable overlay before preparing a new VM')
-    image = DIRECTORY / 'ubuntu.img'
+    release = os.environ.get('ANTIRKN_VM_UBUNTU', 'noble')
+    if release not in IMAGES:
+        raise ValueError('Unknown ANTIRKN_VM_UBUNTU release')
+    image_url, image_sha256 = IMAGES[release]
+    image = DIRECTORY / ('ubuntu.img' if release == 'noble' else 'ubuntu-%s.img' % release)
     if not image.exists():
         download = DIRECTORY / 'ubuntu.download'
-        urllib.request.urlretrieve(IMAGE_URL, download)
+        urllib.request.urlretrieve(image_url, download)
         with download.open('rb') as stream:
-            if hashlib.file_digest(stream, 'sha256').hexdigest() != IMAGE_SHA256:
+            if hashlib.file_digest(stream, 'sha256').hexdigest() != image_sha256:
                 raise RuntimeError('Ubuntu image checksum mismatch')
         os.replace(download, image)
     with image.open('rb') as stream:
-        if hashlib.file_digest(stream, 'sha256').hexdigest() != IMAGE_SHA256:
+        if hashlib.file_digest(stream, 'sha256').hexdigest() != image_sha256:
             raise RuntimeError('Ubuntu image checksum mismatch')
     seed = DIRECTORY / 'seed'
     seed.mkdir(mode=0o700, exist_ok=True)
@@ -109,7 +122,9 @@ def prepare():
                 check = subprocess.run(ssh_command('root') + ['cloud-init status --wait'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
             except subprocess.TimeoutExpired:
                 continue
-            if check.returncode == 0:
+            # 2 = done with recoverable errors: resolute warns about the
+            # lock_passwd key that older releases accept silently.
+            if check.returncode in (0, 2):
                 (DIRECTORY / 'ready').touch()
                 print('Ubuntu QEMU fixture ready: real SSH, sudo, systemd.', flush=True)
                 break

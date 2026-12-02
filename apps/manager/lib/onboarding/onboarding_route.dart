@@ -107,6 +107,10 @@ typedef GuideServer = ({
   /// The runner talks to the server (signing in to the panel).
   bool runnerBusy,
   SshAuthMethod auth,
+
+  /// The connection failed where a temporary ban of this device's address
+  /// is likely: how long such a ban lasts; null otherwise.
+  Duration? possibleBan,
 });
 
 /// What the guide reads from the app to choose a step.
@@ -174,6 +178,7 @@ class GuideStep {
     this.fields = const [],
     this.destination,
     this.retry = false,
+    this.ban,
     this.reachable = const {},
   });
 
@@ -191,6 +196,10 @@ class GuideStep {
 
   /// A field step after a failed connection.
   final bool retry;
+
+  /// The failed connection may be a temporary ban of this device's address
+  /// ([GuideServer] `possibleBan`): waiting helps, not the fields.
+  final Duration? ban;
 
   /// Other controls that stay usable under the veil.
   final Set<String> reachable;
@@ -261,6 +270,7 @@ GuideStep resolveGuideStep(GuideWorld w, GuideProgress p) {
     List<String> fields, {
     required String start,
     bool retry = false,
+    Duration? ban,
     Set<String> reachable = const {},
   }) {
     final focused = w.focused;
@@ -276,6 +286,7 @@ GuideStep resolveGuideStep(GuideWorld w, GuideProgress p) {
       kind: field == fields.last ? GuideKind.tap : GuideKind.field,
       fields: fields,
       retry: retry,
+      ban: retry ? ban : null,
       reachable: reachable,
     );
   }
@@ -369,6 +380,7 @@ GuideStep resolveGuideStep(GuideWorld w, GuideProgress p) {
           serverFields,
           start: secret ?? GuideTargets.host,
           retry: s.error,
+          ban: s.possibleBan,
         );
       }
       if (s.error && shows(GuideTargets.serverError)) {

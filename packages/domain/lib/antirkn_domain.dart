@@ -36,6 +36,7 @@ export 'src/ssh.dart';
 export 'src/vault.dart';
 export 'src/server_inventory.dart';
 export 'src/ssh_harden.dart';
+export 'src/ssh_guard.dart';
 
 /// Identifies an already provisioned access. Compiling never creates credentials.
 final class AccessIdentity {

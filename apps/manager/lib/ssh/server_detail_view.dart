@@ -735,7 +735,7 @@ class _ServerDetailViewState extends State<ServerDetailView> {
                     Icons.error_outline,
                     color: Theme.of(context).colorScheme.error,
                   ),
-                  title: Text(sshIssueLabel(l, c.error!)),
+                  title: Text(sshErrorLabel(l, c)),
                   // A lost connection is tried again first; the settings
                   // open only when that fails.
                   onTap: c.busy

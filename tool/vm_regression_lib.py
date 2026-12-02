@@ -435,7 +435,18 @@ def _fetch_awg_gomod(source_archive, go_archive, source_sha, go_sha, commit):
     return archive
 
 
-ALL_FIXTURES = ('panel', 'panel-core', 'xray-candidate', 'tt-endpoint', 'tt-previous', 'awg-source', 'awg-tools', 'awg-go', 'mihomo', 'awg-gomod')
+ALL_FIXTURES = ('panel', 'panel-core', 'xray-candidate', 'tt-endpoint', 'tt-previous', 'awg-source', 'awg-tools', 'awg-go', 'mihomo', 'awg-gomod',
+                'fail2ban-debs')
+
+# Offline closure of `apt-get install --no-install-recommends fail2ban` on the
+# pinned noble image: every other dependency (python3-systemd, nftables, ...)
+# is already in it. Launchpad keeps these files after the archive pool drops
+# a superseded version. Served in the VM as a local trusted apt repository.
+FAIL2BAN_DEBS = (
+    ('fail2ban_1.0.2-3ubuntu0.1_all.deb', 'f0f1047f6787d3cbf2552bdbcadd5752e50d618b7b9bb3eafdb9ec50f44ee469', 408694),
+    ('python3-pyasyncore_1.0.2-2_all.deb', '3e96681aafcad04d13f8587c0ddbba9b3df23a65088a7128cffc66bdc4ec13d7', 10130),
+)
+LAUNCHPAD_FILES = 'https://launchpad.net/ubuntu/+archive/primary/+files/'
 
 
 def fixture(name, fetch=False):
@@ -480,6 +491,12 @@ def fixture(name, fetch=False):
                 or sha256_file(archive) != meta.get('gomodSha256')):
             raise RuntimeError('Invalid/stale AWG Go module cache. Run: python3 tool/vm_regression.py --fetch')
         return archive
+    if name == 'fail2ban-debs':
+        directory = CACHE / 'fail2ban-debs'
+        directory.mkdir(mode=0o700, exist_ok=True)
+        for filename, sha256, size in FAIL2BAN_DEBS:
+            _download(LAUNCHPAD_FILES + filename, directory / filename, sha256, size, fetch=fetch)
+        return directory
     if name == 'mihomo':
         # Pinned official Mihomo v1.19.34 (same pin as tool/test_vless_vm.py).
         binary = CACHE / 'mihomo'
@@ -501,13 +518,41 @@ def fixture(name, fetch=False):
     raise KeyError(name)
 
 
+FAIL2BAN_REPO = '/var/local/regression-fail2ban'
+_FAIL2BAN_SOURCES = r'''set -e
+cd %(repo)s
+apt-ftparchive packages . > Packages
+mkdir -p /etc/apt/sources.disabled
+for f in /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list; do
+  [ -e "$f" ] && mv "$f" /etc/apt/sources.disabled/
+done
+[ -s /etc/apt/sources.list ] && mv /etc/apt/sources.list /etc/apt/sources.disabled/sources.list
+: > /etc/apt/sources.list
+echo 'deb [trusted=yes] file:%(repo)s ./' > /etc/apt/sources.list.d/regression-fail2ban.list
+find /var/lib/apt/lists -maxdepth 1 -type f ! -name lock -delete
+'''
+
+
+def fail2ban_repo(run):
+    """Make the pinned fail2ban packages the guest's only apt source.
+
+    The VM is offline: with the Ubuntu sources left in place `apt-get update`
+    fails and the runner's background install cannot find the package.
+    ``run(command, data=b'')`` executes one root shell command in the guest."""
+    debs = fixture('fail2ban-debs')
+    run('mkdir -p -m 755 ' + FAIL2BAN_REPO)
+    for filename, _, _ in FAIL2BAN_DEBS:
+        run('umask 022; cat > ' + shlex.quote(FAIL2BAN_REPO + '/' + filename), (debs / filename).read_bytes())
+    run(_FAIL2BAN_SOURCES % dict(repo=FAIL2BAN_REPO))
+
+
 def fetch_all():
     """Download and digest-verify the Ubuntu image and every pinned offline fixture."""
     img = ensure_image(fetch=True)
     print('OK ubuntu.img (%s)' % sha256_file(img)[:12], flush=True)
     for name in ALL_FIXTURES:
         path = fixture(name, fetch=True)
-        print('OK %s (%s)' % (name, sha256_file(path)[:12]), flush=True)
+        print('OK %s (%s)' % (name, sha256_file(path)[:12] if path.is_file() else 'directory'), flush=True)
 
 
 def verify_cache():

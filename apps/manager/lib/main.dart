@@ -1176,6 +1176,7 @@ class _ManagerShellState extends State<ManagerShell>
               panelDetected: runner.panelDetected,
               runnerBusy: runner.busy,
               auth: session.authMethod,
+              possibleBan: session.possibleBan,
             ),
       protocols: workspace == null ? 0 : clientAccessCount(workspace),
       vpnWorking: vpn?.hasRunning ?? false,

@@ -10945,6 +10945,270 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Tap Check.'**
   String get onboardingSudoCheckBody;
+
+  /// No description provided for @sshGuardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'SSH brute-force protection'**
+  String get sshGuardTitle;
+
+  /// No description provided for @sshGuardActive.
+  ///
+  /// In en, this message translates to:
+  /// **'On'**
+  String get sshGuardActive;
+
+  /// No description provided for @sshGuardInstalling.
+  ///
+  /// In en, this message translates to:
+  /// **'Installing…'**
+  String get sshGuardInstalling;
+
+  /// No description provided for @sshGuardPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Waits until the server is free'**
+  String get sshGuardPending;
+
+  /// No description provided for @sshGuardNextAttempt.
+  ///
+  /// In en, this message translates to:
+  /// **'Next attempt · {time}'**
+  String sshGuardNextAttempt(String time);
+
+  /// No description provided for @sshGuardFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not install'**
+  String get sshGuardFailed;
+
+  /// No description provided for @sshGuardDegraded.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed, but not working'**
+  String get sshGuardDegraded;
+
+  /// No description provided for @sshGuardRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed by hand'**
+  String get sshGuardRemoved;
+
+  /// No description provided for @sshGuardForeign.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up outside the app'**
+  String get sshGuardForeign;
+
+  /// No description provided for @sshGuardUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Not available on this system'**
+  String get sshGuardUnsupported;
+
+  /// No description provided for @sshGuardRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get sshGuardRetry;
+
+  /// No description provided for @sshGuardInstall.
+  ///
+  /// In en, this message translates to:
+  /// **'Install'**
+  String get sshGuardInstall;
+
+  /// No description provided for @sshGuardRule.
+  ///
+  /// In en, this message translates to:
+  /// **'{retries} failed sign-ins within {find} min block the address for {ban} min. Only SSH is blocked: VPN keeps working for it.'**
+  String sshGuardRule(int retries, int find, int ban);
+
+  /// No description provided for @sshGuardSelfBan.
+  ///
+  /// In en, this message translates to:
+  /// **'Mistype the password that often and your own address is blocked too: wait, or connect from another network.'**
+  String get sshGuardSelfBan;
+
+  /// No description provided for @sshGuardForeignHint.
+  ///
+  /// In en, this message translates to:
+  /// **'fail2ban was on the server before the app: the app leaves it and its settings as they are.'**
+  String get sshGuardForeignHint;
+
+  /// No description provided for @sshGuardRemovedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The app does not put a removed protection back on its own: tap Install.'**
+  String get sshGuardRemovedHint;
+
+  /// No description provided for @sshGuardUnsupportedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The protection can only be installed on Ubuntu with systemd and APT.'**
+  String get sshGuardUnsupportedHint;
+
+  /// No description provided for @sshGuardDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get sshGuardDisabled;
+
+  /// No description provided for @sshGuardTurningOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Turning off…'**
+  String get sshGuardTurningOff;
+
+  /// No description provided for @sshGuardTurningOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Turning on…'**
+  String get sshGuardTurningOn;
+
+  /// No description provided for @sshGuardSwitch.
+  ///
+  /// In en, this message translates to:
+  /// **'Protection on'**
+  String get sshGuardSwitch;
+
+  /// No description provided for @sshGuardDisabledHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Password guessing is not blocked. Turn the protection back on with the switch.'**
+  String get sshGuardDisabledHint;
+
+  /// No description provided for @sshGuardOffTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off SSH protection?'**
+  String get sshGuardOffTitle;
+
+  /// No description provided for @sshGuardOffMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Password guessing on the server will no longer be blocked, and blocked addresses can connect again. fail2ban stays installed: you can turn the protection back on here.'**
+  String get sshGuardOffMessage;
+
+  /// No description provided for @sshGuardOffConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off'**
+  String get sshGuardOffConfirm;
+
+  /// No description provided for @sshGuardPorts.
+  ///
+  /// In en, this message translates to:
+  /// **'SSH ports'**
+  String get sshGuardPorts;
+
+  /// No description provided for @sshGuardBansTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked now'**
+  String get sshGuardBansTitle;
+
+  /// No description provided for @sshGuardBansNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No address is blocked now.'**
+  String get sshGuardBansNone;
+
+  /// No description provided for @sshGuardBanLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min left'**
+  String sshGuardBanLeft(int minutes);
+
+  /// No description provided for @sshGuardBanEnding.
+  ///
+  /// In en, this message translates to:
+  /// **'Lifting now'**
+  String get sshGuardBanEnding;
+
+  /// No description provided for @sshGuardUnban.
+  ///
+  /// In en, this message translates to:
+  /// **'Unblock'**
+  String get sshGuardUnban;
+
+  /// No description provided for @sshGuardBansShowAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all ({count})'**
+  String sshGuardBansShowAll(int count);
+
+  /// No description provided for @sshGuardBansMore.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} more are not listed.'**
+  String sshGuardBansMore(int count);
+
+  /// No description provided for @sshGuardUnbanFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not unblock {address}: {reason}'**
+  String sshGuardUnbanFailed(String address, String reason);
+
+  /// No description provided for @sshGuardAttempts.
+  ///
+  /// In en, this message translates to:
+  /// **'Install attempts'**
+  String get sshGuardAttempts;
+
+  /// No description provided for @sshGuardAttemptsValue.
+  ///
+  /// In en, this message translates to:
+  /// **'{attempts} of {max}'**
+  String sshGuardAttemptsValue(int attempts, int max);
+
+  /// No description provided for @sshGuardNextAttemptTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Next attempt'**
+  String get sshGuardNextAttemptTitle;
+
+  /// No description provided for @sshGuardFailedCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not set up the brute-force protection.'**
+  String get sshGuardFailedCode;
+
+  /// No description provided for @sshGuardForeignCode.
+  ///
+  /// In en, this message translates to:
+  /// **'The server has its own fail2ban: the app does not change it.'**
+  String get sshGuardForeignCode;
+
+  /// No description provided for @sshGuardUnsupportedCode.
+  ///
+  /// In en, this message translates to:
+  /// **'The brute-force protection needs Ubuntu with systemd and APT.'**
+  String get sshGuardUnsupportedCode;
+
+  /// No description provided for @sshGuardConfigFailedCode.
+  ///
+  /// In en, this message translates to:
+  /// **'fail2ban did not accept the protection settings.'**
+  String get sshGuardConfigFailedCode;
+
+  /// No description provided for @sshGuardServiceFailedCode.
+  ///
+  /// In en, this message translates to:
+  /// **'The fail2ban service does not answer.'**
+  String get sshGuardServiceFailedCode;
+
+  /// No description provided for @sshPossiblyBanned.
+  ///
+  /// In en, this message translates to:
+  /// **'This device\'s address may be blocked after failed sign-ins; the block lifts within {minutes} min. Try again then or from another network.'**
+  String sshPossiblyBanned(int minutes);
+
+  /// No description provided for @sshGuardStale.
+  ///
+  /// In en, this message translates to:
+  /// **'Not checked now: the last known state'**
+  String get sshGuardStale;
 }
 
 class _AppLocalizationsDelegate

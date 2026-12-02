@@ -7,9 +7,11 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
 export 'runner_call.dart';
+export 'ssh_guard_controller.dart';
 
 import 'device_upgrade_checks.dart';
 import 'runner_call.dart';
+import 'ssh_guard_controller.dart';
 import 'update_check_schedule.dart';
 
 /// One controller per server. Connection setup prepares the runner; polling
@@ -68,6 +70,13 @@ class RunnerController extends ChangeNotifier {
     this.refreshSoftware,
     this.connectForAction,
   }) {
+    sshGuard = SshGuardController(
+      transport: transport,
+      identity: identity,
+      password: password,
+      ready: () => installed,
+      accessFailure: accessFailure,
+    )..addListener(_notify);
     _timer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (!pollingPaused &&
           !busy &&
@@ -81,6 +90,10 @@ class RunnerController extends ChangeNotifier {
   }
   final String serverId;
   final Future<bool> Function()? connectForAction;
+
+  /// The fail2ban guard the runner keeps in the background; not a job, so
+  /// it never touches [canRequestAction] or [hasUnfinishedJob].
+  late final SshGuardController sshGuard;
 
   /// An edit of this server's panel inbounds succeeded: a client exit of
   /// another server issued from one of them may need the new link.
@@ -538,7 +551,12 @@ class RunnerController extends ChangeNotifier {
     }
     _pendingConnectionReady = false;
     if (error == RunnerIssue.unavailable) error = null;
-    unawaited(refresh(prepare: true).then((_) => _autoCheckApt()));
+    unawaited(
+      refresh(prepare: true).then((_) {
+        unawaited(sshGuard.refresh());
+        return _autoCheckApt();
+      }),
+    );
   }
 
   /// Ubuntu packages are checked on their own like the other components: on
@@ -645,6 +663,7 @@ class RunnerController extends ChangeNotifier {
     panelIssue = null;
     choosingAptUpdate = false;
     connectionLost = hasUnfinishedJob;
+    sshGuard.disconnected();
     _notify();
   }
 
@@ -3598,6 +3617,7 @@ class RunnerController extends ChangeNotifier {
     _completeSettled();
     _timer?.cancel();
     _token?.cancel();
+    sshGuard.dispose();
     xrayRevision.dispose();
     super.dispose();
   }

@@ -85,7 +85,12 @@
           "component_upgrade_confirm",
           "component_upgrade_commit",
           "component_upgrade_abort",
-          "traffic_read"
+          "traffic_read",
+          "ssh_guard_state",
+          "ssh_guard_retry",
+          "ssh_guard_unban",
+          "ssh_guard_enable",
+          "ssh_guard_disable"
         ]
       },
       "id": {
@@ -170,6 +175,11 @@
       "panelId": {
         "type": "string",
         "pattern": "^[a-f0-9]{32}$"
+      },
+      "address": {
+        "type": "string",
+        "maxLength": 45,
+        "pattern": "^[0-9A-Fa-f.:]+$"
       },
       "protocol": {
         "type": "string",
@@ -498,6 +508,27 @@
         "version",
         "action",
         "id"
+      ],
+      "ssh_guard_state": [
+        "version",
+        "action"
+      ],
+      "ssh_guard_retry": [
+        "version",
+        "action"
+      ],
+      "ssh_guard_unban": [
+        "version",
+        "action",
+        "address"
+      ],
+      "ssh_guard_enable": [
+        "version",
+        "action"
+      ],
+      "ssh_guard_disable": [
+        "version",
+        "action"
       ]
     },
     "submissions": {
@@ -1117,7 +1148,12 @@
     "upgrade_checks_timeout",
     "upgrade_checks_failed",
     "upgrade_checks_panel_api",
-    "traffic_failed"
+    "traffic_failed",
+    "ssh_guard_failed",
+    "ssh_guard_foreign",
+    "ssh_guard_unsupported",
+    "ssh_guard_config_failed",
+    "ssh_guard_service_failed"
   ],
   "maxRequestBytes": 524288,
   "maxEvents": 256,

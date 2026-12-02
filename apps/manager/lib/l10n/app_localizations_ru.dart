@@ -6387,4 +6387,162 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get onboardingSudoCheckBody => 'Нажмите «Проверить».';
+
+  @override
+  String get sshGuardTitle => 'Защита SSH от подбора пароля';
+
+  @override
+  String get sshGuardActive => 'Включена';
+
+  @override
+  String get sshGuardInstalling => 'Устанавливается…';
+
+  @override
+  String get sshGuardPending => 'Ожидает освобождения сервера';
+
+  @override
+  String sshGuardNextAttempt(String time) {
+    return 'Следующая попытка · $time';
+  }
+
+  @override
+  String get sshGuardFailed => 'Не удалось установить';
+
+  @override
+  String get sshGuardDegraded => 'Установлена, но не работает';
+
+  @override
+  String get sshGuardRemoved => 'Удалена вручную';
+
+  @override
+  String get sshGuardForeign => 'Настроена вне приложения';
+
+  @override
+  String get sshGuardUnsupported => 'Недоступна в этой системе';
+
+  @override
+  String get sshGuardRetry => 'Повторить';
+
+  @override
+  String get sshGuardInstall => 'Установить';
+
+  @override
+  String sshGuardRule(int retries, int find, int ban) {
+    return '$retries неудачных входов за $find мин блокируют адрес на $ban мин. Блокируется только SSH: VPN для этого адреса работает.';
+  }
+
+  @override
+  String get sshGuardSelfBan =>
+      'Если вы сами столько раз ошибётесь в пароле, ваш адрес тоже заблокируется: подождите или подключитесь из другой сети.';
+
+  @override
+  String get sshGuardForeignHint =>
+      'fail2ban стоял на сервере до приложения: приложение не меняет ни его, ни его настройки.';
+
+  @override
+  String get sshGuardRemovedHint =>
+      'Удалённую защиту приложение само не возвращает: нажмите «Установить».';
+
+  @override
+  String get sshGuardUnsupportedHint =>
+      'Защита устанавливается на Ubuntu с systemd и APT.';
+
+  @override
+  String get sshGuardDisabled => 'Выключена';
+
+  @override
+  String get sshGuardTurningOff => 'Выключается…';
+
+  @override
+  String get sshGuardTurningOn => 'Включается…';
+
+  @override
+  String get sshGuardSwitch => 'Защита включена';
+
+  @override
+  String get sshGuardDisabledHint =>
+      'Подбор пароля не блокируется. Включите защиту снова переключателем.';
+
+  @override
+  String get sshGuardOffTitle => 'Выключить защиту SSH?';
+
+  @override
+  String get sshGuardOffMessage =>
+      'Подбор пароля к серверу больше не будет блокироваться, заблокированные адреса снова смогут подключаться. fail2ban останется установленным: защиту можно включить здесь же.';
+
+  @override
+  String get sshGuardOffConfirm => 'Выключить';
+
+  @override
+  String get sshGuardPorts => 'Порты SSH';
+
+  @override
+  String get sshGuardBansTitle => 'Заблокированы сейчас';
+
+  @override
+  String get sshGuardBansNone => 'Сейчас ни один адрес не заблокирован.';
+
+  @override
+  String sshGuardBanLeft(int minutes) {
+    return 'Ещё $minutes мин';
+  }
+
+  @override
+  String get sshGuardBanEnding => 'Снимается';
+
+  @override
+  String get sshGuardUnban => 'Разблокировать';
+
+  @override
+  String sshGuardBansShowAll(int count) {
+    return 'Показать все ($count)';
+  }
+
+  @override
+  String sshGuardBansMore(int count) {
+    return 'Ещё $count не показаны.';
+  }
+
+  @override
+  String sshGuardUnbanFailed(String address, String reason) {
+    return 'Не удалось разблокировать $address: $reason';
+  }
+
+  @override
+  String get sshGuardAttempts => 'Попытки установки';
+
+  @override
+  String sshGuardAttemptsValue(int attempts, int max) {
+    return '$attempts из $max';
+  }
+
+  @override
+  String get sshGuardNextAttemptTitle => 'Следующая попытка';
+
+  @override
+  String get sshGuardFailedCode =>
+      'Не удалось настроить защиту от подбора пароля.';
+
+  @override
+  String get sshGuardForeignCode =>
+      'На сервере свой fail2ban: приложение его не меняет.';
+
+  @override
+  String get sshGuardUnsupportedCode =>
+      'Для защиты от подбора пароля нужна Ubuntu с systemd и APT.';
+
+  @override
+  String get sshGuardConfigFailedCode => 'fail2ban не принял настройки защиты.';
+
+  @override
+  String get sshGuardServiceFailedCode => 'Служба fail2ban не отвечает.';
+
+  @override
+  String sshPossiblyBanned(int minutes) {
+    return 'Возможно, адрес этого устройства заблокирован после неудачных входов; блокировка снимется не позже чем через $minutes мин. Попробуйте тогда или из другой сети.';
+  }
+
+  @override
+  String get sshGuardStale =>
+      'Сейчас не проверено: последнее известное состояние';
 }
