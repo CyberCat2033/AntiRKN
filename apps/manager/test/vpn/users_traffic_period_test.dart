@@ -36,11 +36,15 @@ void main() {
     addTearDown(t.dispose);
     await tester.runAsync(t.load);
     final answer = traffic.runnerAnswer();
-    final users = (answer['resources'] as List).first['users'] as List;
+    final resources = answer['resources'] as List;
+    final users = resources.first['users'] as List;
     users[0] = traffic.user(traffic.alice, 0, 0, {
       '2026-12': [3 * traffic.gib, 0],
       '2027-01': [7 * traffic.gib, 0],
     });
+    // The fixture's other resources count in the real current month; keep
+    // them out, or the test breaks when the real clock reaches these months.
+    resources.removeRange(1, resources.length);
     t.readings = {'s1': ServerTrafficReading.fromRunner(answer)};
     await tester.pumpWidget(
       MaterialApp(
