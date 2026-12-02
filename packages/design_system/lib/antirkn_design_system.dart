@@ -105,6 +105,127 @@ final class AppProgressRing extends StatelessWidget {
   );
 }
 
+/// The small ring of running work: in place of a button's icon while the
+/// work it started runs, and before the words of an [AppBusyLine].
+final class AppBusyIcon extends StatelessWidget {
+  const AppBusyIcon({super.key, this.size = 18});
+  final double size;
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: const AppProgressRing(strokeWidth: 2),
+  );
+}
+
+/// Work the person waits for, in words: an [AppBusyIcon] before [label] in a
+/// tonal pill as wide as its text, never a bare full-width bar.
+///
+/// It comes and goes through [AppDelayedStatus], so a short request does not
+/// flash. With [keepLabel] the label stays as plain text while nothing runs:
+/// a status line ("Waiting to be published") that gains the ring while work
+/// on it runs.
+class AppBusyLine extends StatelessWidget {
+  const AppBusyLine({
+    required this.label,
+    this.busy = true,
+    this.keepLabel = false,
+    this.motion = MotionPreference.system,
+    super.key,
+  });
+  final String label;
+  final bool busy;
+  final bool keepLabel;
+  final MotionPreference motion;
+
+  @override
+  Widget build(BuildContext context) => AppDelayedStatus(
+    motion: motion,
+    idle: keepLabel
+        ? Align(alignment: AlignmentDirectional.centerStart, child: Text(label))
+        : null,
+    child: busy ? _BusyPill(label: label) : null,
+  );
+}
+
+/// [child] with an [AppBusyLine] floating over its top edge: background work
+/// on a list or a page is shown without moving what lies under the pointer.
+class AppBusyOverlay extends StatelessWidget {
+  const AppBusyOverlay({
+    required this.child,
+    required this.busy,
+    required this.label,
+    this.motion = MotionPreference.system,
+    super.key,
+  });
+  final Widget child;
+  final bool busy;
+  final String label;
+  final MotionPreference motion;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: [
+      child,
+      Positioned(
+        top: AppLayout.smallGap,
+        left: AppLayout.gap,
+        right: AppLayout.gap,
+        child: Center(
+          child: AppDelayedStatus(
+            motion: motion,
+            child: busy ? _BusyPill(label: label, floating: true) : null,
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+class _BusyPill extends StatelessWidget {
+  const _BusyPill({required this.label, this.floating = false});
+  final String label;
+  final bool floating;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context), colors = theme.colorScheme;
+    return Align(
+      alignment: floating ? Alignment.center : AlignmentDirectional.centerStart,
+      child: Semantics(
+        container: true,
+        liveRegion: true,
+        child: Material(
+          color: floating
+              ? colors.surfaceContainerHigh
+              : colors.surfaceContainerHighest,
+          elevation: floating ? 3 : 0,
+          // One line reads as a pill; wrapped text keeps the app's radius.
+          borderRadius: BorderRadius.circular(AppLayout.radius),
+          clipBehavior: Clip.antiAlias,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 16, 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const ExcludeSemantics(child: AppBusyIcon()),
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Text(
+                    label,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurface,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// The app mark as an indeterminate loader: light runs along the open ring,
 /// the servers blink, the globe turns and the shield pulses. The shapes are
 /// those of `apps/manager/assets/branding/app_icon.svg`; every color is a
@@ -1929,10 +2050,7 @@ class ResourceTile extends StatelessWidget {
                             ),
                             const SizedBox(width: AppLayout.smallGap),
                             if (badgeBusy)
-                              const SizedBox.square(
-                                dimension: 20,
-                                child: AppProgressRing(strokeWidth: 2),
-                              )
+                              const AppBusyIcon(size: 20)
                             else
                               Switch(
                                 key: ValueKey('resource-switch-$storageId'),
@@ -1949,12 +2067,7 @@ class ResourceTile extends StatelessWidget {
                     : _own(
                         FilledButton.tonal(
                           onPressed: badgeBusy ? null : onBadgeTap,
-                          child: badgeBusy
-                              ? const SizedBox.square(
-                                  dimension: 18,
-                                  child: AppProgressRing(strokeWidth: 2),
-                                )
-                              : Text(badge!),
+                          child: badgeBusy ? const AppBusyIcon() : Text(badge!),
                         ),
                       ),
               if (details.isNotEmpty)
@@ -3095,12 +3208,7 @@ class AppFormAction extends StatelessWidget {
     Widget button = FilledButton.tonalIcon(
       key: buttonKey,
       onPressed: busy ? null : onPressed,
-      icon: busy
-          ? const SizedBox.square(
-              dimension: 18,
-              child: AppProgressRing(strokeWidth: 2),
-            )
-          : Icon(icon),
+      icon: busy ? const AppBusyIcon() : Icon(icon),
       label: Text(label),
     );
     if (tooltip case final message?) {
@@ -4109,11 +4217,15 @@ class AppDelayedStatus extends StatefulWidget {
     required this.child,
     required this.motion,
     this.immediate = false,
+    this.idle,
     super.key,
   });
   final Widget? child;
   final MotionPreference motion;
   final bool immediate;
+
+  /// What stands in the place while no status is shown.
+  final Widget? idle;
 
   static const delay = Duration(milliseconds: 300);
   static const hold = Duration(milliseconds: 600);
@@ -4194,7 +4306,7 @@ class _AppDelayedStatusState extends State<AppDelayedStatus> {
   @override
   Widget build(BuildContext context) => AppAnimatedSize(
     motion: widget.motion,
-    child: _shown ?? const SizedBox(width: double.infinity),
+    child: _shown ?? widget.idle ?? const SizedBox(width: double.infinity),
   );
 }
 
