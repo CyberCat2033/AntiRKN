@@ -112,6 +112,12 @@ final class ConnectBudget {
   }
 }
 
+/// Own limit for decoding one private key, outside the connection budget.
+///
+/// A passphrase-protected key with many bcrypt rounds can take seconds on a
+/// slow device; that is local work, not the network the budget measures.
+const keyDecodeLimit = Duration(seconds: 30);
+
 Duration watchdogGrace(Duration timeout) {
   final fifth = Duration(microseconds: timeout.inMicroseconds ~/ 5);
   if (fifth < const Duration(milliseconds: 200)) {

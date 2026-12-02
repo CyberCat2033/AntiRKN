@@ -28,6 +28,10 @@ BIN = Path('/usr/local/bin')
 CONFIG = Path('/etc/antirkn-components')
 UNITS = Path('/etc/systemd/system')
 STEPS = 6
+PREPARE_STEPS = 3
+# A prepared release nobody installed is dropped after this long.
+CACHE_SECONDS = 7 * 86400
+CACHE_FILES = 32
 BUILD_PROCESSES = {}
 
 
@@ -373,6 +377,115 @@ def component_plan(component, payload=None):
     return data
 
 
+def cache_root(directory):
+    """Releases a component_prepare job downloaded, built and checked."""
+    return Path(directory) / 'component-cache'
+
+
+def cache_entry(directory, component, release):
+    return cache_root(directory) / component / release_hash(component, release)
+
+
+def cached_files(directory, component, release):
+    """{file: sha256} of an intact prepared copy of exactly this release (its
+    commit and archive digests) built on this machine, else None."""
+    entry = cache_entry(directory, component, release)
+    try:
+        if entry.is_symlink() or not entry.is_dir():
+            return None
+        for path in (cache_root(directory), entry.parent, entry):
+            safe_directory(path)
+        safe_file(entry / 'manifest.json')
+        record = json.loads((entry / 'manifest.json').read_text())
+        files = record['files']
+        if (record['component'] != component or record['release'] != entry.name
+                or record['machine'] != platform.machine() or not isinstance(files, dict)
+                or len(files) > CACHE_FILES or not set(names(component)) <= set(files)):
+            return None
+        for name, expected in files.items():
+            if not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]*', name):
+                return None
+            safe_file(entry / name, 100 * 1024 * 1024)
+            if digest(entry / name) != expected:
+                return None
+        return files
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, ComponentError, PanelError):
+        return None
+
+
+def publish_cache(directory, component, release, output, job_id):
+    """The checked build of this release becomes the one prepared copy of the
+    component (an older prepared release would never be installed now)."""
+    root = cache_root(directory)
+    folder = root / component
+    for path in (root, folder):
+        path.mkdir(mode=0o700, exist_ok=True)
+        safe_directory(path)
+    entry = folder / release_hash(component, release)
+    staging = folder / ('.' + job_id)
+    if staging.is_dir() and not staging.is_symlink():
+        shutil.rmtree(str(staging))
+    staging.mkdir(mode=0o700)
+    files = {}
+    for path in sorted(output.iterdir()):
+        safe_file(path, 100 * 1024 * 1024)
+        atomic_copy(path, staging / path.name, 0o700)
+        files[path.name] = digest(staging / path.name)
+    if len(files) > CACHE_FILES:
+        raise ComponentError('component_archive_invalid')
+    atomic_file(staging / 'manifest.json', encode(dict(component=component, release=entry.name,
+        machine=platform.machine(), files=files, created=time.time())))
+    sync_directory(staging)
+    if entry.is_dir() and not entry.is_symlink():
+        shutil.rmtree(str(entry))  # A damaged earlier copy of the same release.
+    os.rename(str(staging), str(entry))
+    for other in folder.iterdir():
+        if other.name != entry.name and not other.name.startswith('.'):
+            remove_tree(other)
+    sync_directory(folder)
+
+
+def remove_tree(path):
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(str(path), ignore_errors=True)
+    else:
+        path.unlink(missing_ok=True)
+
+
+def sweep_cache(store, now=None):
+    """Prepared releases go once installed (and no confirmation window may
+    still roll back to a retry), after CACHE_SECONDS unused, or when they are
+    not readable; a crashed job's staging copy goes once no job runs."""
+    root = cache_root(store.directory)
+    if root.is_symlink() or not root.is_dir():
+        return
+    safe_directory(root)
+    now = time.time() if now is None else now
+    running = {r[0] for r in store.db.execute("SELECT id FROM jobs WHERE status IN ('planned','running')")}
+    from component_upgrade import window_open
+    windows = any(window_open(store.directory, p.parent.name[len('upgrade-'):])
+                  for p in Path(store.directory).glob('upgrade-*/deadman.json'))
+    for folder in root.iterdir():
+        if folder.name not in RELEASES or folder.is_symlink() or not folder.is_dir():
+            remove_tree(folder)
+            continue
+        try:
+            current = (installed(folder.name) or {}).get('release')
+        except (OSError, ValueError, KeyError, TypeError, ComponentError, PanelError):
+            current = None
+        for entry in folder.iterdir():
+            if entry.name.startswith('.'):
+                stale = entry.name[1:] not in running
+            else:
+                try:
+                    created = float(json.loads((entry / 'manifest.json').read_text())['created'])
+                except (OSError, ValueError, KeyError, TypeError):
+                    created = 0
+                stale = created < now - CACHE_SECONDS or entry.name == current and not windows
+            if stale:
+                remove_tree(entry)
+
+
 def extract(archive, destination, kind, maximum=600 * 1024 * 1024):
     """No links/devices/traversal/duplicate entries, including on Python 3.8."""
     destination.mkdir(mode=0o700, exist_ok=True)
@@ -439,6 +552,23 @@ class ComponentInstaller:
         except DownloadError as error:
             raise ComponentError({'cancelled': 'cancelled', 'checksum': 'component_checksum_failed'}.get(
                 error.reason, 'component_download_failed')) from None
+
+    def from_cache(self):
+        """Take the programs a component_prepare job built for this release:
+        the build step then only checks them (`--version`). A checked update
+        spends seconds here, not its leases on up to 20 minutes of Go build."""
+        files = cached_files(self.store.directory, self.component, self.release)
+        if files is None:
+            return False
+        entry = cache_entry(self.store.directory, self.component, self.release)
+        output = self.directory / 'output'
+        output.mkdir(mode=0o700, exist_ok=True)
+        for name, expected in files.items():
+            atomic_copy(entry / name, output / name, 0o700)
+            if digest(output / name) != expected:
+                raise ComponentError('component_checksum_failed')
+        atomic_file(self.directory / '.build_prepared', b'ok')
+        return True
 
     def verify(self, directory):
         for name, expected in (('trusttunnel_endpoint', self.release['version']),) if self.component == 'trusttunnel' else (
@@ -586,8 +716,9 @@ class ComponentInstaller:
         if plan['fingerprint'] != self.request['fingerprint']:
             raise ComponentError()
         if number == 1:
-            for name, artifact in self.release['archives'].items():
-                self.download(name, artifact)
+            if not self.from_cache():
+                for name, artifact in self.release['archives'].items():
+                    self.download(name, artifact)
             self.checkpoint(2, 'component_downloaded')
             return True
         elif number == 2:
@@ -847,6 +978,49 @@ class ComponentInstaller:
             self.restore_previous(plan, restart=row is not None and row[0] >= 5)
         except (ComponentError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
             sys.stderr.write(f'[runner] component switch back failed: {type(error).__name__}\n')
+
+
+class ComponentPreparer(ComponentInstaller):
+    """component_prepare: download, build and check a release into the cache
+    (cache_root) without any effect on the server. The app runs it before it
+    opens the device's checks of an update, so the checked component_install
+    finds the programs ready (from_cache) and fits the leases' time."""
+
+    def __init__(self, store, request):
+        super().__init__(store, request)
+        self.directory = store.directory / ('component-prepare-' + request['id'])
+
+    def checkpoint(self, number, code):
+        with self.store.db:
+            self.store.checkpoint(self.request['id'], number, code, PREPARE_STEPS)
+
+    def device_checks(self):
+        return None
+
+    def step(self, number):
+        if number == 0:
+            plan = component_plan(self.component, self.payload)
+            if plan['state'] not in ('missing', 'update'):
+                raise ComponentError('component_incompatible' if plan['state'] == 'incompatible' else 'component_conflict')
+            if not plan['supported']:
+                raise ComponentError('component_prerequisites')
+            if cached_files(self.store.directory, self.component, self.release) is not None:
+                self.checkpoint(PREPARE_STEPS, 'component_built')  # Prepared before.
+                return True
+            self.directory.mkdir(mode=0o700, exist_ok=True)
+            self.checkpoint(1, 'component_prepared')
+            return True
+        safe_directory(self.directory)
+        if number == 1:
+            for name, artifact in self.release['archives'].items():
+                self.download(name, artifact)
+            self.checkpoint(2, 'component_downloaded')
+            return True
+        if not self.build():
+            return False
+        publish_cache(self.store.directory, self.component, self.release, self.directory / 'output', self.request['id'])
+        self.checkpoint(PREPARE_STEPS, 'component_built')
+        return True
 
 
 def _job_records(store, component):

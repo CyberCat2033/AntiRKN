@@ -23,6 +23,8 @@ String runnerJobTitle(AppLocalizations l, String kind) => switch (kind) {
   'panel_install' => '3x-ui · ${l.activityInstall}',
   'panel_update' => '3x-ui · ${l.activityUpdate}',
   'component_install' => '${l.activityComponents} · ${l.activityInstall}',
+  // The download and build of a release before a checked update.
+  'component_prepare' => '${l.activityComponents} · ${l.activityUpdate}',
   'component_upgrade_apply' => '${l.activityComponents} · ${l.activityUpdate}',
   'protocol_remove' => l.uiRemoveProtocol,
   'egress_apply' => '${l.egressTitle} · ${l.activityApply}',

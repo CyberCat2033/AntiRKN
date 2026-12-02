@@ -140,6 +140,25 @@ final class RunnerRequest {
           }),
     'fingerprint': plan.fingerprint,
   });
+
+  /// Downloads, builds and checks the TrustTunnel or AmneziaWG release of
+  /// [choice] ('' = the pinned one) on the server without installing it.
+  /// A checked update runs it before the device's checks open, so the
+  /// install then fits their time ([RunnerRequest.componentInstall]).
+  factory RunnerRequest.componentPrepare(
+    String id,
+    String component, {
+    String choice = '',
+  }) => RunnerRequest.fromJson({
+    'version': 1,
+    'action': 'submit',
+    'id': id,
+    'kind': 'component_prepare',
+    'count': 3,
+    'interval': 1,
+    'component': component,
+    'payload': choice,
+  });
   factory RunnerRequest.realityScan(String id, String target, String sni) =>
       RunnerRequest.fromJson({
         'version': 1,
@@ -399,6 +418,7 @@ final class RunnerJob {
       interval = json['interval'] as int,
       sequence = json['sequence'] as int,
       cancelRequested = json['cancelRequested'] as bool,
+      resumable = json['resumable'] as bool? ?? false,
       events = List.unmodifiable(
         (json['events'] as List).map(
           (e) => RunnerEvent.fromJson(Map<String, dynamic>.from(e as Map)),
@@ -416,6 +436,7 @@ final class RunnerJob {
           'tt_external_edit',
           'tt_certificate',
           'component_install',
+          'component_prepare',
           'component_upgrade_apply',
           'protocol_remove',
           'server_reboot',
@@ -455,6 +476,10 @@ final class RunnerJob {
   final int interval;
   final int sequence;
   final bool cancelRequested;
+
+  /// Whether the runner would continue this job on `resume` (runner v106+):
+  /// its own rule, so a Retry the server refuses is never offered.
+  final bool resumable;
   final List<RunnerEvent> events;
   bool get terminal => runnerStatusTerminal(status);
   Map<String, Object?> toJson() => {
@@ -466,6 +491,7 @@ final class RunnerJob {
     'interval': interval,
     'sequence': sequence,
     'cancelRequested': cancelRequested,
+    'resumable': resumable,
     'events': events.map((e) => e.toJson()).toList(),
   };
   RunnerJob mergeEvents(RunnerJob? previous) {

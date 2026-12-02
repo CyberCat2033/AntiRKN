@@ -17,6 +17,19 @@ SshProfile profile(int port) => SshProfile(
   secrets: {ServerSecret.sshPassword: 'unused-test-password'},
 );
 
+/// Test-only Ed25519 key, `ssh-keygen -a 32`: bcrypt makes decoding take
+/// about two seconds in pure Dart.
+const _slowKey = '''
+-----BEGIN OPENSSH PRIVATE KEY-----
+b3BlbnNzaC1rZXktdjEAAAAACmFlczI1Ni1jdHIAAAAGYmNyeXB0AAAAGAAAABCR1nMZVb
+Ylh17FaISoUxqzAAAAIAAAAAEAAAAzAAAAC3NzaC1lZDI1NTE5AAAAIMWBCkMGX6XT5C7m
+D20rtQDtAAxPqxulnzfpffROLFC7AAAAkL84D46CuYDP70vGU4/bNhJm/x42sGOlQtUDsr
+bCjXy5P6MkaF907DP9G9KnrcXIIV4YlZMVClNLf8N3EO1fGaE1J8AHu3Lb9Y2HYFSfgY6q
+8HO8wT6Luv4ScycCL35VZL1CHMQdf8uJIVY0Sn6HubRh/oDl6qoS6/buEEeeBUi2rgzWaW
+1SQO+w+gLlM7zZ9Q==
+-----END OPENSSH PRIVATE KEY-----
+''';
+
 void main() {
   test(
     'invalid settings reject before transport or host trust callback',
@@ -281,6 +294,116 @@ void main() {
       );
     },
   );
+
+  test(
+    'a route decodes each key once, outside the connection budget',
+    () async {
+      final budget = ConnectBudget(const Duration(milliseconds: 100));
+      final decoded = <String>[];
+      final keys = RouteKeys(budget, (pem, passphrase, cancellation) async {
+        decoded.add(pem);
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        return const [];
+      });
+      final cancellation = CancellationToken();
+      // Two jump hosts and the target share one key; one hop has its own.
+      for (final pem in ['shared', 'shared', 'own', 'shared']) {
+        await keys.decode(pem, 'fixture-passphrase', cancellation);
+      }
+      expect(decoded, ['shared', 'own']);
+      expect(budget.isExpired, isFalse);
+      expect(budget.elapsed, lessThan(const Duration(milliseconds: 100)));
+    },
+  );
+
+  test(
+    'a slow key decode before two jump hosts does not use the connect budget',
+    () async {
+      final closed = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final refusedPort = closed.port;
+      await closed.close();
+      SshProfile hop(String id, int port, [String? jump]) => SshProfile(
+        id: id,
+        host: '127.0.0.1',
+        port: port,
+        username: 'test',
+        authMethod: SshAuthMethod.privateKey,
+        jumpServerId: jump,
+        secrets: const {
+          ServerSecret.privateKey: 'fixture-key',
+          ServerSecret.keyPassphrase: 'fixture-passphrase',
+        },
+      );
+      final first = hop('jump-1', refusedPort);
+      final second = hop('jump-2', 22, 'jump-1');
+      final target = hop('target', 22, 'jump-2');
+      final events = <SshConnectDiagEvent>[];
+      await expectLater(
+        DirectSshConnector(
+          connectTimeout: const Duration(milliseconds: 150),
+          keyDecoder: (pem, passphrase, cancellation) async {
+            await Future<void>.delayed(const Duration(milliseconds: 400));
+            return const [];
+          },
+        ).connect(
+          target,
+          jumpHosts: [first, second],
+          verifyHostKey: (_) async => true,
+          verifyJumpHostKey: (_, _) async => true,
+          cancellation: CancellationToken(),
+          onDiag: events.add,
+        ),
+        throwsA(issue(SshIssue.network)),
+      );
+      expect(
+        events.map((e) => e.step),
+        containsAllInOrder([
+          SshConnectStep.keyDecodeStart,
+          SshConnectStep.keyDecodeOk,
+          SshConnectStep.tcpStart,
+          SshConnectStep.fail,
+        ]),
+      );
+      expect(events.last.serverId, 'jump-1');
+      expect(events.last.failedStep, SshConnectStep.tcpSocket);
+    },
+  );
+
+  test('the worker watchdog waits out a slow passphrase key decode', () async {
+    final closed = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final refusedPort = closed.port;
+    await closed.close();
+    const timeout = Duration(milliseconds: 150);
+    final events = <SshConnectDiagEvent>[];
+    await expectLater(
+      const DartSshConnector(connectTimeout: timeout).connect(
+        SshProfile(
+          host: '127.0.0.1',
+          port: refusedPort,
+          username: 'test',
+          authMethod: SshAuthMethod.privateKey,
+          secrets: const {
+            ServerSecret.privateKey: _slowKey,
+            ServerSecret.keyPassphrase: 'fixture-passphrase',
+          },
+        ),
+        verifyHostKey: (_) async => true,
+        cancellation: CancellationToken(),
+        onDiag: events.add,
+      ),
+      throwsA(issue(SshIssue.network)),
+    );
+    int at(SshConnectStep step) =>
+        events.firstWhere((e) => e.step == step).elapsedMs;
+    final decodeMs =
+        at(SshConnectStep.keyDecodeOk) - at(SshConnectStep.keyDecodeStart);
+    // The fixture must outlast the budget and the watchdog grace together.
+    expect(
+      decodeMs,
+      greaterThan((timeout + watchdogGrace(timeout)).inMilliseconds),
+    );
+    expect(events.last.failedStep, SshConnectStep.tcpSocket);
+  });
 
   test(
     'DartSshConnector delivers TCP refusal, invalid key, cancellation and safe diag without secrets',

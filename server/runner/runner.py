@@ -54,6 +54,7 @@ discover_panel = _Lazy('panel_discovery', 'discover')
 connect_existing = _Lazy('panel_discovery', 'connect_existing')
 external_access = _Lazy('panel_discovery', 'external_access')
 ComponentInstaller = _Lazy('components', 'ComponentInstaller')
+ComponentPreparer = _Lazy('components', 'ComponentPreparer')
 ProtocolRemoval = _Lazy('protocol_remove', 'ProtocolRemoval')
 protocol_removal_plan = _Lazy('protocol_remove', 'plan')
 SshHardenJob = _Lazy('ssh_harden', 'SshHardenJob')
@@ -125,8 +126,9 @@ RETAIN_SECONDS = 30 * 86400
 RETAINED_KINDS = ('panel_install', 'component_install', 'panel_update', 'ssh_harden',
                   'component_upgrade_apply', 'egress_access', 'egress_apply', 'relay_apply')
 # Per-job work directories of installs and updates (prefix order matters:
-# 'panel-' would also match 'panel-update-').
-WORK_PREFIXES = (('panel-update-', 'panel_update'), ('component-', 'component_install'), ('panel-', 'panel_install'))
+# 'panel-' would also match 'panel-update-', 'component-' 'component-prepare-').
+WORK_PREFIXES = (('panel-update-', 'panel_update'), ('component-prepare-', 'component_prepare'),
+                 ('component-', 'component_install'), ('panel-', 'panel_install'))
 WORK_KINDS = tuple(kind for _, kind in WORK_PREFIXES)
 WORK_EXPIRED = 'expired'
 RESUME_SECONDS = 7 * 86400  # A failed install keeps its downloads for a resume this long.
@@ -320,10 +322,11 @@ def prune_adoption_intents(store):
                 pass
 
 
-def checks_allow_resume(store, request):
+def checks_allow_resume(store, request, required=None):
     """A TrustTunnel/AmneziaWG update is checked from the device around the
     switch; a resume runs without anyone checking: never for a checked one,
-    nor for an unchecked one that now needs checks (or armed a window)."""
+    nor for an unchecked one that now needs checks (or armed a window).
+    [required] caches upgrade_checks.required per component for one reply."""
     if request.get('kind') != 'component_install':
         return True
     import upgrade_checks
@@ -332,9 +335,36 @@ def checks_allow_resume(store, request):
         value = upgrade_checks.subject(request)
         if 'deviceCheck' in value or window_record(store.directory, request['id']):
             return False
-        return not upgrade_checks.required(store, request['component'], 'component_install')
+        component = request['component']
+        required = {} if required is None else required
+        if component not in required:
+            required[component] = upgrade_checks.required(store, component, 'component_install')
+        return not required[component]
     except Exception:
         return False
+
+
+RESUMABLE_KINDS = ('panel_install', 'panel_update', 'vless_apply', 'awg_apply', 'awg_external_edit',
+                   'tt_apply', 'tt_external_edit', 'tt_certificate', 'component_install', 'component_prepare',
+                   'protocol_remove',
+                   'inbound_update', 'inbound_remove', 'egress_access', 'relay_apply')
+
+
+def resumable(store, row, request, required=None):
+    """Whether resume continues this job: the one rule of the resume action
+    and of the job's "resumable", so the app offers Retry only when it can
+    work. Another job running (busy) does not count: that passes."""
+    kind = request['kind']
+    if kind not in RESUMABLE_KINDS or row['status'] not in ('failed', 'partially_applied'):
+        return False
+    if row['checkpoint'] >= request['count']:
+        return False  # Every step ran (a window rolled it back): a new attempt checks anew.
+    if kind in WORK_KINDS and work_expired(store.directory, row['id'], kind):
+        return False  # Its downloads and backups are gone: a new plan installs afresh.
+    if kind == 'egress_access' and row['checkpoint'] > 0 and \
+            not (store.directory / ('egress-access-' + row['id'] + '.json')).is_file():
+        return False  # Its intent expired: a new plan issues new access.
+    return checks_allow_resume(store, request, required)
 
 
 def slim_finished_job(directory, job_id):
@@ -343,7 +373,7 @@ def slim_finished_job(directory, job_id):
     MB per AmneziaWG build, kept forever before)."""
     if not job_id or not isinstance(job_id, str):
         return
-    for prefix in ('component-', 'panel-'):
+    for prefix in ('component-prepare-', 'component-', 'panel-'):
         work = Path(directory) / (prefix + job_id)
         if not work.is_dir() or work.is_symlink():
             continue
@@ -374,6 +404,8 @@ def _left_no_effect(work, kind):
     """A failed job whose files serve only a resume: nothing of it is in effect."""
     if kind == 'component_install':
         return not (work / 'target.json').exists()
+    if kind == 'component_prepare':
+        return True  # It only fills its own directory and the release cache.
     if kind == 'panel_install':
         return not (work / 'ownership.json').exists()
     return not (work / 'switch-started').exists() and not (work / 'rollback-started').exists()
@@ -513,10 +545,11 @@ class Store:
         self.db.execute('UPDATE jobs SET checkpoint=? WHERE id=?', (number, job_id))
         self.event(job_id, code, number if progress is None else progress, total)
 
-    def job(self, row, cursor=0):
+    def job(self, row, cursor=0, required=None):
         req = json.loads(row['request'])
         events = [json.loads(r[0]) for r in self.db.execute('SELECT event FROM events WHERE id=? AND sequence>? ORDER BY sequence', (row['id'], cursor))]
-        return dict(id=row['id'], kind=req['kind'], count=req['count'], interval=req['interval'], status=row['status'], checkpoint=row['checkpoint'], sequence=row['sequence'], cancelRequested=bool(row['cancel']), events=events)
+        return dict(id=row['id'], kind=req['kind'], count=req['count'], interval=req['interval'], status=row['status'], checkpoint=row['checkpoint'], sequence=row['sequence'], cancelRequested=bool(row['cancel']),
+                    resumable=resumable(self, row, req, required), events=events)
 
     def response(self, code, jobs=None):
         row = self.db.execute('SELECT heartbeat FROM health WHERE id=1').fetchone()
@@ -789,7 +822,8 @@ class Store:
             # changed and its outcome code, so a history shows time and
             # reason without a status read per job. The full timeline stays
             # with status. pageSize x 1 event keeps the reply small.
-            return self.response('ok', [self.job(row, max(row['sequence'] - 1, 0)) for row in rows])
+            required = {}  # Each component's installed files are read once per reply.
+            return self.response('ok', [self.job(row, max(row['sequence'] - 1, 0), required) for row in rows])
         self.db.execute('BEGIN IMMEDIATE')
         try:
             stopped = self.daemon_stopped()
@@ -815,18 +849,8 @@ class Store:
                 code = 'missing'
             elif action == 'resume':
                 original = json.loads(row['request'])
-                if original['kind'] not in ('panel_install', 'panel_update', 'vless_apply', 'awg_apply', 'awg_external_edit', 'tt_apply', 'tt_external_edit', 'tt_certificate', 'component_install', 'protocol_remove', 'inbound_update', 'inbound_remove', 'egress_access', 'relay_apply') or row['status'] not in ('failed', 'partially_applied'):
+                if not resumable(self, row, original):
                     code = 'conflict'
-                elif row['checkpoint'] >= original['count'] or not checks_allow_resume(self, original):
-                    # Every step ran (a window rolled it back), or the update
-                    # needs this device's checks again: a new attempt checks anew.
-                    code = 'conflict'
-                elif original['kind'] in WORK_KINDS and work_expired(self.directory, req['id'], original['kind']):
-                    # Its downloads and backups are gone: a new plan installs afresh.
-                    code = 'conflict'
-                elif original['kind'] == 'egress_access' and row['checkpoint'] > 0 and \
-                        not (self.directory / ('egress-access-' + req['id'] + '.json')).is_file():
-                    code = 'conflict'  # Its intent expired: a new plan issues new access.
                 elif self.db.execute("SELECT 1 FROM jobs WHERE status IN ('planned','running')").fetchone():
                     code = 'busy'
                 else:
@@ -881,7 +905,7 @@ class Store:
         transaction."""
         request = json.loads(row['request'])
         code = 'cancelled' if cancel else 'failed'
-        if row['checkpoint'] > 0 and request['kind'] != 'diagnostic':
+        if row['checkpoint'] > 0 and request['kind'] not in ('diagnostic', 'component_prepare'):
             status = 'partially_applied'  # Earlier steps changed the server.
         elif request['kind'] in ('apt_update', 'apt_upgrade') and (self.directory / ('apt-' + row['id'] + '.started')).exists():
             # Its transient apt unit runs on (or ran) without the worker.
@@ -1257,8 +1281,8 @@ class Store:
                 # are of no further use. needs_attention keeps them.
                 cleanup_job_transients(self.directory, job_id)
             return 0.1
-        if req['kind'] == 'component_install':
-            installer = ComponentInstaller(self, req)
+        if req['kind'] in ('component_install', 'component_prepare'):
+            installer = (ComponentInstaller if req['kind'] == 'component_install' else ComponentPreparer)(self, req)
             try:
                 if row['cancel']:
                     status = installer.abort()
@@ -1272,18 +1296,21 @@ class Store:
             except (ComponentError, ComponentUpgradeError, PanelError, OSError, ValueError, KeyError, TypeError,
                     subprocess.SubprocessError) as error:
                 # A device-check refusal before the switch is its own code (upgrade_checks_*).
-                code = error.code if isinstance(error, (ComponentError, ComponentUpgradeError)) else 'component_partial'
+                code = (error.code if isinstance(error, (ComponentError, ComponentUpgradeError))
+                        else 'component_partial' if req['kind'] == 'component_install' else 'failed')
                 status = installer.abort()
                 if status == 'cancelled' and code != 'cancelled':
                     status = 'failed'
             self.finish(job_id, status, code, req['count'])
             if status == 'succeeded':
                 slim_finished_job(self.directory, job_id)
-                try:
-                    from components import prune_versions
-                    prune_versions(self, req['component'])
-                except Exception as error:
-                    sys.stderr.write(f'[runner] version sweep skipped: {type(error).__name__}\n')
+                if req['kind'] == 'component_install':
+                    try:
+                        from components import prune_versions, sweep_cache
+                        prune_versions(self, req['component'])
+                        sweep_cache(self)
+                    except Exception as error:
+                        sys.stderr.write(f'[runner] version sweep skipped: {type(error).__name__}\n')
             return 0.1
         if req['kind'] in ('panel_install', 'panel_update'):
             installer = (PanelUpdate if req['kind'] == 'panel_update' else PanelInstaller)(self, req)
@@ -1402,6 +1429,10 @@ def sweep_disk(store):
         from components import sweep_versions
         sweep_versions(store)
 
+    def prepared(store):
+        from components import sweep_cache
+        sweep_cache(store)
+
     def egress(store):
         from egress_access import settle
         now = time.time()
@@ -1417,7 +1448,7 @@ def sweep_disk(store):
         drop_closed_windows(store, time.time() - RESUME_SECONDS)
 
     for name, sweep in (('job directory', slim_finished_jobs), ('egress access', egress), ('component versions', versions),
-                        ('upgrade windows', windows), ('runner versions', lambda store: prune_runner_versions())):
+                        ('prepared components', prepared), ('upgrade windows', windows), ('runner versions', lambda store: prune_runner_versions())):
         try:
             sweep(store)
         except Exception as error:

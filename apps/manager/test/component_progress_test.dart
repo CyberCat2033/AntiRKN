@@ -133,6 +133,47 @@ void main() {
       c.dispose();
     });
 
+    testWidgets('a release being prepared shows its step and can be stopped '
+        'while the update waits for it', (tester) async {
+      final store = MemoryRunnerJournal();
+      final remote = FakeRunnerTransport(store);
+      final c = RunnerController(
+        serverId: 'srv1',
+        transport: () => remote,
+        identity: () => 'fixture|key',
+        password: () => null,
+        accessFailure: (_) {},
+        store: store,
+      );
+      c.selected = runnerJob(
+        'a' * 32,
+        kind: 'component_prepare',
+        progress: 2,
+        count: 3,
+        interval: 1,
+      );
+      c.activeComponent = 'amneziawg';
+      // installComponent waits for the job inside the requested action.
+      c.actionPending = true;
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ru'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(body: ComponentInstallationView(controller: c)),
+        ),
+      );
+      final l = AppLocalizations.of(
+        tester.element(find.byType(ComponentInstallationView)),
+      );
+      expect(find.text(l.componentsBuilding), findsOneWidget);
+      expect(c.installing('amneziawg'), isTrue);
+      await tester.tap(find.byKey(const ValueKey('component-cancel')));
+      await tester.pump();
+      expect(remote.cancellations, 1);
+      c.dispose();
+    });
+
     testWidgets('displays cancelRequested when cancel is pending', (
       tester,
     ) async {
@@ -189,57 +230,63 @@ void main() {
       c.dispose();
     });
 
-    testWidgets('displays partial warning and retry button when failed', (
-      tester,
-    ) async {
-      final store = MemoryRunnerJournal();
-      final remote = FakeRunnerTransport(store);
-      final c = RunnerController(
-        serverId: 'srv1',
-        transport: () => remote,
-        identity: () => 'fixture|key',
-        password: () => null,
-        accessFailure: (_) {},
-        store: store,
-      );
+    for (final resumable in [true, false]) {
+      testWidgets('displays partial warning and retry button when failed '
+          '(server resumable: $resumable)', (tester) async {
+        final store = MemoryRunnerJournal();
+        final remote = FakeRunnerTransport(store);
+        final c = RunnerController(
+          serverId: 'srv1',
+          transport: () => remote,
+          identity: () => 'fixture|key',
+          password: () => null,
+          accessFailure: (_) {},
+          store: store,
+        );
 
-      c.selected = RunnerJob.fromJson({
-        'id': 'a' * 32,
-        'kind': 'component_install',
-        'status': 'partially_applied',
-        'checkpoint': 2,
-        'count': 6,
-        'interval': 1,
-        'sequence': 1,
-        'cancelRequested': false,
-        'events': [
-          {
-            'sequence': 1,
-            'timestamp': 1789340000,
-            'code': 'component_download_failed',
-            'progress': 2,
-            'total': 6,
-          },
-        ],
+        c.selected = RunnerJob.fromJson({
+          'id': 'a' * 32,
+          'kind': 'component_install',
+          'status': 'partially_applied',
+          'checkpoint': 2,
+          'count': 6,
+          'interval': 1,
+          'sequence': 1,
+          'cancelRequested': false,
+          'resumable': resumable,
+          'events': [
+            {
+              'sequence': 1,
+              'timestamp': 1789340000,
+              'code': 'component_download_failed',
+              'progress': 2,
+              'total': 6,
+            },
+          ],
+        });
+
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('ru'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            home: Scaffold(body: ComponentInstallationView(controller: c)),
+          ),
+        );
+
+        final l = AppLocalizations.of(
+          tester.element(find.byType(ComponentInstallationView)),
+        );
+        expect(find.text(l.componentsPartial), findsOneWidget);
+        // Retry only when the server would continue the job.
+        expect(
+          find.byKey(const ValueKey('component-retry')),
+          resumable ? findsOneWidget : findsNothing,
+        );
+
+        c.dispose();
       });
-
-      await tester.pumpWidget(
-        MaterialApp(
-          locale: const Locale('ru'),
-          supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: Scaffold(body: ComponentInstallationView(controller: c)),
-        ),
-      );
-
-      final l = AppLocalizations.of(
-        tester.element(find.byType(ComponentInstallationView)),
-      );
-      expect(find.text(l.componentsPartial), findsOneWidget);
-      expect(find.byKey(const ValueKey('component-retry')), findsOneWidget);
-
-      c.dispose();
-    });
+    }
   });
 
   group('RunnerPanel with active component_install', () {
