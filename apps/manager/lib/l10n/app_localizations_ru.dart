@@ -3861,7 +3861,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get connectionMaybeBlocked =>
-      'Возможно, временная блокировка: проверки подбора SNI только что шли на этот порт сервера, и провайдер мог на время ограничить доступ к адресу. Проверьте через 10 минут или из другой сети.';
+      'Похоже, временное ограничение провайдера, а не ошибка настройки: недавно отсюда шёл подбор SNI для этого сервера, и после него провайдер может минут на 15 ограничить VPN к серверу из этой сети. SSH и остальной интернет при этом работают. Проверьте позже или из другой сети.';
 
   @override
   String get connectionCancelled => 'Проверка остановлена';
@@ -5431,11 +5431,34 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get realitySearchGentleHelp =>
-      'По одному соединению с паузой. Сеть хостера реже принимает такой поиск за сканирование.';
+      'По одному соединению с паузой: дольше, зато меньше соединений в минуту.';
 
   @override
   String get realitySearchFastHelp =>
       'Несколько соединений сразу, почти без пауз.';
+
+  @override
+  String realityConnectSnackBlocked(String sni) {
+    return '$sni: проверке, похоже, помешало временное ограничение провайдера';
+  }
+
+  @override
+  String realityConnectBlockedHelp(String time) {
+    return 'Проверка не прошла вскоре после подбора, поэтому SNI не отбракован. Проверьте снова после $time или из другой сети.';
+  }
+
+  @override
+  String get realityConnectBlocked =>
+      'Похоже, временное ограничение провайдера';
+
+  @override
+  String get realitySearchCooldownBody =>
+      'Подбор проверял соседей сервера, и провайдер может на время ограничить подключения к ним и к серверу из этой сети. SSH и остальной интернет работают, ограничение снимется само. Проверка подключения до этого времени может не пройти — это не значит, что SNI плохой.';
+
+  @override
+  String realitySearchCooldownTitle(String time) {
+    return 'VPN к серверу из этой сети может не работать до $time';
+  }
 
   @override
   String get realitySearchRememberHelp => 'Изменить можно в «Где искать».';
@@ -5448,11 +5471,11 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get realitySearchPaceHelp =>
-      'Адреса проверяются с этого устройства, через его сеть.';
+      'Адреса проверяются с этого устройства. После подбора провайдер может минут на 15 ограничить VPN к этому серверу из этой сети; SSH и остальной интернет работают, ограничение снимается само. Если VPN нужен прямо сейчас, подбирайте из другой сети, например мобильной.';
 
   @override
   String get realitySearchFastCaution =>
-      'Хостер может принять это за сканирование и на время закрыть доступ к серверу из этой сети. Тогда проверка подключения отсюда не пройдёт.';
+      'Больше соединений в минуту: ограничение провайдера после подбора вероятнее.';
 
   @override
   String realitySearchAboutMinutes(int minutes) {

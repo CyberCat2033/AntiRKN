@@ -9,7 +9,25 @@ import 'package:flutter/foundation.dart';
 typedef RealityTargetChoice = ({String target, String sni});
 
 /// What a connection check of this session ended with, as shown in place.
-enum RealityConnectOutcome { works, fails, unknown, cancelled, cleanupPending }
+/// [blocked]: it failed within [realitySearchCooldown] of the search, so
+/// the provider's limit may be the reason; the pair is not rejected.
+enum RealityConnectOutcome {
+  works,
+  fails,
+  blocked,
+  unknown,
+  cancelled,
+  cleanupPending,
+}
+
+/// How long after a search the provider may keep TLS from this network to
+/// the server's range limited (owner's report, Aeza, 2026-12-02: VPN from
+/// the home network fails for a while, SSH keeps working). Reports put such
+/// a TSPU limit at minutes; 15 is a margin, not a measurement.
+const realitySearchCooldown = Duration(minutes: 15);
+
+/// The code a Mihomo check failed within the cooldown is saved with.
+const realityCooldownCode = 'search_cooldown';
 
 /// One finished connection check, for a notice when its details are closed.
 typedef RealityConnectFinished = ({
@@ -59,6 +77,7 @@ class RealitySearchController extends ChangeNotifier {
     this.store,
     this.checkFromServer,
     this.checkConnection,
+    this.onProbes,
     DateTime Function()? clock,
   }) : clock = clock ?? DateTime.now {
     ready = _load();
@@ -83,7 +102,24 @@ class RealitySearchController extends ChangeNotifier {
     int? port,
   )?
   checkConnection;
+
+  /// Told after every batch of probes, so other checks of this server
+  /// know the provider may limit it for a while.
+  final void Function()? onProbes;
   final DateTime Function() clock;
+
+  /// When the last probe of a search left this device; with the network
+  /// of the saved state it marks [cooldownUntil].
+  DateTime? probedAt;
+
+  /// Until when VPN from this network to the server may fail because of
+  /// the search; null when that time passed or the network is another.
+  DateTime? get cooldownUntil {
+    final at = probedAt;
+    if (at == null || otherNetwork) return null;
+    final until = at.add(realitySearchCooldown);
+    return clock().isBefore(until) ? until : null;
+  }
 
   /// Pairs whose connection check runs now, with its stage (0 create,
   /// 1 traffic, 2 remove).
@@ -180,6 +216,7 @@ class RealitySearchController extends ChangeNotifier {
         limit: RealitySearchPlan.hardLimit,
       );
       final restored = RealitySearchState.fromJson(checkpoint, plan);
+      probedAt ??= DateTime.tryParse('${json['probedAt']}');
       restored
         ..phase = RealitySearchPhase.values.byName(json['phase'] as String)
         ..code = json['code'] as String;
@@ -252,6 +289,10 @@ class RealitySearchController extends ChangeNotifier {
         plan,
         token,
         (s) {
+          if (s.processed > 0 && !s.finished) {
+            probedAt = clock();
+            onProbes?.call();
+          }
           state = s;
           _save(s);
           _notify();
@@ -350,6 +391,7 @@ class RealitySearchController extends ChangeNotifier {
       'phase': s.phase.name,
       'code': s.code,
       'pace': pace.name,
+      if (probedAt != null) 'probedAt': probedAt!.toUtc().toIso8601String(),
       'checkpoint': s.toJson(),
     });
     _writes = _writes.then((_) async {
@@ -410,6 +452,10 @@ class RealitySearchController extends ChangeNotifier {
         RealityConnectOutcome.cancelled,
       _ when result.status == ConnectionCheckStatus.working =>
         RealityConnectOutcome.works,
+      _
+          when result.status == ConnectionCheckStatus.failed &&
+              cooldownUntil != null =>
+        RealityConnectOutcome.blocked,
       _ when result.status == ConnectionCheckStatus.failed =>
         RealityConnectOutcome.fails,
       _ => RealityConnectOutcome.unknown,
@@ -425,7 +471,9 @@ class RealitySearchController extends ChangeNotifier {
           RealityConnectOutcome.fails => RealityMihomoStatus.failed,
           _ => RealityMihomoStatus.inconclusive,
         },
-        code: RegExp(r'^[a-z_]{1,40}$').hasMatch(result.code)
+        code: outcome == RealityConnectOutcome.blocked
+            ? realityCooldownCode
+            : RegExp(r'^[a-z_]{1,40}$').hasMatch(result.code)
             ? result.code
             : 'failed',
         at: clock(),
