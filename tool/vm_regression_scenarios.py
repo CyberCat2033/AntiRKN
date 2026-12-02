@@ -433,7 +433,9 @@ def protocols(ctx, vm, mutation=None):
     building = lib.new_overlay(overlay_name, lib.BASE / 'golden.qcow2')
     vm.start(building)
 
-    # 1. Runner + panel from cache
+    # 1. Runner + panel from cache; the runner installs fail2ban in the
+    # background from the local repository (it must not get in the way).
+    lib.fail2ban_repo(_run)
     ctx.check(lib.install_runner(current)['active'] and active(), 'runner_installed')
     panel_plan = json.loads(python(current['panel_inspector'], json.dumps(dict(port=2053)).encode()).stdout)['panelPlan']
     ctx.check(panel_plan['state'] == 'missing' and panel_plan['supported'] and panel_plan['portAvailable'], 'panel_plan_missing')
@@ -539,6 +541,7 @@ def protocols(ctx, vm, mutation=None):
 
     # 5. Real TCP + UDP traffic through every inbound via pinned Mihomo + production compiler
     ws = _compiler_workspace(vless_specs, vless_obs, tt_spec, tt_obs, awg_spec, awg_obs)
+    _guard_active(ctx, 'ssh_guard_active_with_protocols', timeout=120)
     _traffic(ctx)  # The first read of each resource is the accounting baseline.
     with lib.EchoFixtures(tls_dir):
         for label, rid in [('vless_raw_reality', VLESS_RAW_ID), ('vless_xhttp_reality', VLESS_XHTTP_REALITY_ID)]:
@@ -833,6 +836,7 @@ def reboot(ctx, vm, mutation=None):
             break
         time.sleep(1)
     ctx.check(active('antirkn-runner'), 'post_reboot_runner_active')
+    _guard_active(ctx, 'post_reboot_ssh_guard_active', timeout=120)
 
     reboot_job = ctx.rpc.wait_job(reboot_req['id'], timeout=60)
     ctx.check(reboot_job['status'] == 'succeeded', 'post_reboot_job_succeeded')
@@ -2040,6 +2044,465 @@ print(json.dumps(dict(ready=round(time.monotonic() - start, 1), probes=r)))
     (ctx.run_dir / 'xray-cold-start.json').write_text(json.dumps(results, indent=2) + '\n')
 
 
+# ---------------------------------------------------------------- ssh_guard (fail2ban)
+
+# What the runner's jail must say (owner decision 2026-12-02 and the values
+# chosen on 22.04/24.04/26.04): 5 failures in 10 min ban for 30 min, SSH only.
+GUARD_JAIL = dict(enabled='true', port='22', maxretry='5', findtime='600', bantime='1800', backend='systemd',
+                  journalmatch='_SYSTEMD_UNIT=ssh.service + _SYSTEMD_UNIT=sshd.service + _COMM=sshd + _COMM=sshd-session',
+                  banaction='nftables-multiport', ignoreip='127.0.0.1/8 ::1')
+GUARD_MUTATION_JAIL = '/etc/fail2ban/jail.d/zz-regression-mutation.local'
+GUARD_LOCK_UNIT = 'regression-dpkg-lock'
+# apt hooks that hold every apt-get run of the guard for a while, so a
+# scenario can act while its unit runs (the local repository takes ~3 s).
+GUARD_SLOW_APT = b'APT::Update::Pre-Invoke {"sleep 20";};\nDPkg::Pre-Invoke {"sleep 20";};\n'
+# The attacker: a network namespace inside the guest. From the host every
+# connection arrives from 10.0.2.2, the harness's own address (QEMU user-net).
+ATTACKER = r'''
+import json, os, socket, subprocess, sys
+NS = 'f2b-attacker'
+SERVER = '198.18.0.1'
+def sh(*argv):
+    subprocess.run(argv, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+def setup():
+    if os.path.exists('/run/netns/' + NS):
+        return
+    sh('ip', 'netns', 'add', NS)
+    sh('ip', 'link', 'add', 'f2bhost0', 'type', 'veth', 'peer', 'name', 'f2bpeer0')
+    sh('ip', 'link', 'set', 'f2bpeer0', 'netns', NS)
+    sh('ip', 'address', 'add', SERVER + '/24', 'dev', 'f2bhost0')
+    sh('ip', 'link', 'set', 'f2bhost0', 'up')
+    for host in (2, 3, 4):
+        sh('ip', 'netns', 'exec', NS, 'ip', 'address', 'add', '198.18.0.%d/24' % host, 'dev', 'f2bpeer0')
+    sh('ip', 'netns', 'exec', NS, 'ip', 'link', 'set', 'f2bpeer0', 'up')
+    sh('ip', 'netns', 'exec', NS, 'ip', 'link', 'set', 'lo', 'up')
+    with open('/root/f2b-askpass', 'w') as stream:
+        stream.write('#!/bin/sh\necho not-the-password\n')
+    os.chmod('/root/f2b-askpass', 0o700)
+PROBE = """import socket, sys
+s = socket.socket(); s.settimeout(4); s.bind((sys.argv[1], 0))
+try:
+    s.connect((sys.argv[2], int(sys.argv[3]))); print('open')
+except ConnectionRefusedError:
+    print('refused')
+except OSError:
+    print('timeout')
+"""
+def probe(source, port):
+    setup()
+    result = subprocess.run(['ip', 'netns', 'exec', NS, 'python3', '-c', PROBE, source, SERVER, str(port)],
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=20)
+    return result.stdout.decode().strip()
+def fail(source, port, count):
+    """count connections with one wrong password each: one 'Failed password'."""
+    setup()
+    env = dict(os.environ, SSH_ASKPASS='/root/f2b-askpass', SSH_ASKPASS_REQUIRE='force', DISPLAY=':0')
+    results = []
+    for _ in range(count):
+        result = subprocess.run(['ip', 'netns', 'exec', NS, 'setsid', '-w', 'ssh', '-b', source, '-p', str(port),
+                                 '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null',
+                                 '-o', 'PreferredAuthentications=password', '-o', 'PubkeyAuthentication=no',
+                                 '-o', 'NumberOfPasswordPrompts=1', '-o', 'ConnectTimeout=5',
+                                 'antirkn@' + SERVER, 'true'],
+                                env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.PIPE, timeout=30)
+        error = result.stderr.decode(errors='replace')
+        results.append('denied' if 'Permission denied' in error else 'refused' if 'refused' in error
+                       else 'other:%d' % result.returncode)
+    return results
+'''
+LISTENER = b'''import socket
+s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.bind(('0.0.0.0', 8443)); s.listen(16)
+while True:
+    c, _ = s.accept(); c.close()
+'''
+HOLD_LOCK = b'''import fcntl, time
+stream = open('/var/lib/dpkg/lock-frontend', 'r+')
+fcntl.lockf(stream, fcntl.LOCK_EX)
+time.sleep(1800)
+'''
+
+
+def _run(command, data=b''):
+    return remote(command, data=data, timeout=600)
+
+
+def _guard_prefix(ctx):
+    """The runner's name prefix on the server (<prefix>-runner), not a literal."""
+    return Path(ctx.rpc.runner_dir).parent.name.rsplit('-', 1)[0]
+
+
+def _guard_jail(ctx):
+    return '/etc/fail2ban/jail.d/99-%s-sshd.local' % _guard_prefix(ctx)
+
+
+def _guard(ctx):
+    response = ctx.rpc(dict(version=1, action='ssh_guard_state'))
+    return response.get('sshGuard') if response.get('code') == 'ok' else dict(state='rpc:%s' % response.get('code'))
+
+
+def _stored_guard():
+    result = remote('cat ' + STATE_DIR + 'ssh-guard.json', check=False)
+    try:
+        return json.loads(result.stdout)
+    except ValueError:
+        return {}
+
+
+def _until(condition, timeout, interval=1.0):
+    """condition()'s first truthy value, or its last value after timeout."""
+    deadline = time.monotonic() + timeout
+    while True:
+        value = condition()
+        if value or time.monotonic() > deadline:
+            return value
+        time.sleep(interval)
+
+
+def _await_guard(ctx, states, timeout=300):
+    """The reply once its state is one of states (or the last one seen)."""
+    last = {}
+
+    def reached():
+        last.update(_guard(ctx))
+        return last.get('state') in states
+    _until(reached, timeout, 2)
+    return dict(last)
+
+
+def _package(name='fail2ban'):
+    result = remote("dpkg-query --show --showformat='${Status}' " + name, check=False)
+    return result.stdout.decode().split()[-1] if result.returncode == 0 and result.stdout.split() else 'absent'
+
+
+def _jail_values(path):
+    """key = value of the [sshd] section of one jail file."""
+    values, section = {}, None
+    for line in remote('cat ' + path, check=False).stdout.decode().splitlines():
+        line = line.strip()
+        if line.startswith('[') and line.endswith(']'):
+            section = line[1:-1]
+        elif section == 'sshd' and '=' in line and not line.startswith('#'):
+            key, value = line.split('=', 1)
+            values[key.strip()] = value.strip()
+    return values
+
+
+def _f2b_get(*args):
+    result = remote('fail2ban-client get sshd ' + ' '.join(args), check=False)
+    return result.stdout.decode().strip() if result.returncode == 0 else None
+
+
+def _jail_port():
+    return _f2b_get('action', 'nftables-multiport', 'port')
+
+
+def _guard_units(ctx):
+    """apt-get units the guard started, from the journal: (update, install)."""
+    prefix = _guard_prefix(ctx) + '-ssh-guard-'
+    out = remote("journalctl -o json --no-pager -u '%s*'" % prefix, check=False).stdout
+    units = set()
+    for line in out.splitlines():
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        for key in ('UNIT', '_SYSTEMD_UNIT'):
+            value = entry.get(key)
+            if isinstance(value, str) and value.startswith(prefix):
+                units.add(value)
+    return (sorted(u for u in units if u.startswith(prefix + 'update-')),
+            sorted(u for u in units if u.startswith(prefix + 'install-')))
+
+
+def _guard_unit_running(ctx):
+    unit = _stored_guard().get('unit')
+    return bool(unit) and remote('systemctl is-active --quiet ' + unit, check=False).returncode == 0
+
+
+def _attacker(call):
+    return json.loads(python(ATTACKER + '\nprint(json.dumps(' + call + '))', timeout=400).stdout)
+
+
+def _probe(source, port):
+    return _attacker('probe(%r, %d)' % (source, port))
+
+
+def _attack(ctx, source='198.18.0.2', port=22):
+    """Five wrong passwords from source: banned on the SSH port."""
+    ctx.check(_probe(source, port) == 'open', 'attacker_reaches_ssh_before_attack')
+    ctx.check(_attacker('fail(%r, %d, 5)' % (source, port)) == ['denied'] * 5, 'five_wrong_passwords_denied')
+    ctx.check(_until(lambda: _probe(source, port) == 'refused', 30), 'attacker_banned')
+
+
+def _start_listener():
+    upload(LISTENER, '/root/regression-listener.py')
+    remote('systemd-run --collect --unit=regression-listener /usr/bin/python3 /root/regression-listener.py')
+    _until(lambda: remote('ss -Hltn sport = :8443', check=False).stdout.strip(), 15)
+
+
+def _hold_dpkg_lock():
+    upload(HOLD_LOCK, '/root/regression-hold-lock.py')
+    remote('systemd-run --collect --unit=%s /usr/bin/python3 /root/regression-hold-lock.py' % GUARD_LOCK_UNIT)
+    _until(lambda: remote('systemctl is-active --quiet ' + GUARD_LOCK_UNIT, check=False).returncode == 0, 15)
+    time.sleep(1)
+
+
+def _override_jail(text):
+    """A later .local the runner does not own: overrides our values."""
+    upload(('[sshd]\n' + text + '\n').encode(), GUARD_MUTATION_JAIL, mode='644')
+    remote('fail2ban-client reload --restart sshd')
+
+
+def _dpkg_consistent():
+    return (remote('dpkg --audit', check=False).stdout.strip() == b''
+            and remote('ls /var/lib/dpkg/updates', check=False).stdout.strip() == b'')
+
+
+def _guard_vm(ctx, vm, name, slow=False, hold_lock=False, bundle=None):
+    """Golden with the local fail2ban repository, then the runner."""
+    vm.start(lib.new_overlay(name, lib.BASE / 'golden.qcow2'))
+    lib.fail2ban_repo(_run)
+    if slow:
+        upload(GUARD_SLOW_APT, '/etc/apt/apt.conf.d/99regression-slow', mode='644')
+    if hold_lock:
+        _hold_dpkg_lock()
+    result = lib.install_runner(bundle or ctx.bundle)
+    ctx.check(result and result['active'] and active(), 'runner_installed')
+
+
+def _guard_active(ctx, label='guard_active', timeout=300):
+    guard = _await_guard(ctx, ('active', 'failed', 'foreign', 'unsupported'), timeout)
+    ctx.check(guard.get('state') == 'active' and guard.get('code') is None, label)
+    return guard
+
+
+def _ssh_port(present):
+    """Add or remove a second sshd port as an administrator would (drop-in,
+    then the socket units on socket activation, else a reload)."""
+    path = '/etc/ssh/sshd_config.d/60-regression-port.conf'
+    if present:
+        upload(b'Port 22\nPort 2222\n', path, mode='644')
+    else:
+        remote('rm -f ' + path)
+    # Detached: restarting ssh.socket may end this very session.
+    remote("systemd-run --collect --unit=regression-ssh-%d sh -c 'systemctl daemon-reload && "
+           "if systemctl is-active --quiet ssh.socket; then systemctl restart ssh.socket; "
+           "else systemctl reload ssh; fi'" % int(present))
+
+    def listening():
+        try:
+            out = remote('ss -Hltn sport = :2222', check=False, timeout=20).stdout.strip()
+        except subprocess.TimeoutExpired:
+            return False
+        return bool(out) == present
+    return _until(listening, 40)
+
+
+def ssh_guard_fresh(ctx, vm, mutation=None):
+    """A new server: the runner installs fail2ban by itself, and five wrong
+    passwords ban the address on the SSH port only."""
+    _guard_vm(ctx, vm, 'ssh-guard-fresh')
+    guard = _guard_active(ctx)
+    ctx.check(guard['ports'] == [22] and (guard['maxRetry'], guard['findTime'], guard['banTime']) == (5, 600, 1800)
+              and guard['banned'] == 0 and guard['attempts'] == 0, 'reply_values')
+    ctx.check(_package() == 'installed', 'fail2ban_installed')
+    ctx.check(active('fail2ban') and enabled('fail2ban'), 'fail2ban_enabled_and_active')
+    ctx.check(_jail_values(_guard_jail(ctx)) == GUARD_JAIL, 'jail_file_values')
+    ctx.check(remote('ls /etc/fail2ban/jail.local', check=False).returncode != 0, 'no_jail_local')
+    ctx.check((_f2b_get('maxretry'), _f2b_get('findtime'), _f2b_get('bantime'), _jail_port())
+              == ('5', '600', '1800', '22'), 'jail_live_values')
+    ctx.check(ctx.rpc(dict(version=1, action='list')).get('jobs') == [], 'no_jobs_created')
+    updates, installs = _guard_units(ctx)
+    ctx.check(len(updates) == 1 and len(installs) == 1, 'each_apt_step_started_once')
+    _start_listener()
+    ctx.check(_probe('198.18.0.2', 8443) == 'open', 'other_port_reachable_before_attack')
+    if mutation == 'wrong_journalmatch':
+        _override_jail('journalmatch = _SYSTEMD_UNIT=regression-nothing.service')
+    elif mutation == 'ban_all_ports':
+        _override_jail('banaction = nftables-allports')
+    _attack(ctx)
+    ctx.check(_probe('198.18.0.2', 8443) == 'open', 'other_port_open')
+    ctx.check(_probe('198.18.0.3', 22) == 'open', 'other_address_reaches_ssh')
+    ctx.check(remote('true', check=False).returncode == 0, 'harness_ssh_works')
+    ctx.check(_guard(ctx).get('banned') == 1, 'reply_counts_banned')
+
+
+def ssh_guard_upgrade(ctx, vm, mutation=None):
+    """A server of the previous runner gets fail2ban after the update, its
+    job history intact and no job of the guard in it."""
+    vm.start(lib.new_overlay('ssh-guard-upgrade', lib.BASE / 'golden.qcow2'))
+    lib.fail2ban_repo(_run)
+    old = lib.previous_bundle(ctx.bundle, OPTIONS.get('previous_commit'))
+    ctx.check(lib.install_runner(old)['active'], 'previous_release_installed')
+    request, before = diagnostic(lib.Rpc(old['version']))
+    ctx.check(before['status'] == 'succeeded', 'old_release_job_ran')
+    time.sleep(10)
+    ctx.check(_package() == 'absent', 'previous_release_leaves_fail2ban_alone')
+    installer = ctx.bundle['runnerInstaller'] + (DROP_JOBS if mutation == 'installer_drops_jobs_db' else '')
+    result = lib.install_runner(ctx.bundle, installer=installer)
+    ctx.check(result and result['active'] and active(), 'upgraded_daemon_active')
+    _guard_active(ctx, 'guard_active_after_upgrade')
+    ctx.check(_jail_port() == '22' and _jail_values(_guard_jail(ctx)) == GUARD_JAIL, 'jail_after_upgrade')
+    jobs = ctx.rpc.status(request['id']).get('jobs') or []
+    ctx.check(jobs and jobs[0]['status'] == 'succeeded' and lib.codes(jobs[0]) == lib.codes(before),
+              'job_history_intact')
+    listed = ctx.rpc(dict(version=1, action='list')).get('jobs') or []
+    ctx.check([job['id'] for job in listed] == [request['id']], 'no_jobs_created')
+
+
+def _fail2ban_snapshot():
+    source = ("import hashlib, json, os, subprocess\n"
+              "files = {}\n"
+              "for root, _, names in os.walk('/etc/fail2ban'):\n"
+              "    for name in names:\n"
+              "        path = os.path.join(root, name)\n"
+              "        files[path] = hashlib.sha256(open(path, 'rb').read()).hexdigest()\n"
+              "pid = subprocess.run(['systemctl', 'show', '-p', 'MainPID', '--value', 'fail2ban'],\n"
+              "                     stdout=subprocess.PIPE).stdout.decode().strip()\n"
+              "print(json.dumps(dict(files=files, pid=pid)))\n")
+    return json.loads(python(source).stdout)
+
+
+def ssh_guard_foreign(ctx, vm, mutation=None):
+    """fail2ban set up before the runner is not ours: neither its files nor
+    its service are touched, and a retry is refused."""
+    vm.start(lib.new_overlay('ssh-guard-foreign', lib.BASE / 'golden.qcow2'))
+    lib.fail2ban_repo(_run)
+    remote('apt-get -o APT::Update::Error-Mode=any update -q && '
+           'DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends fail2ban', timeout=600)
+    upload(b'[sshd]\nenabled = true\nmaxretry = 3\nbantime = 600\n', '/etc/fail2ban/jail.local', mode='644')
+    remote('systemctl restart fail2ban')
+    ctx.check(_until(lambda: remote('fail2ban-client status sshd', check=False).returncode == 0, 30),
+              'foreign_fail2ban_running')
+    before = _fail2ban_snapshot()
+    ctx.check(lib.install_runner(ctx.bundle)['active'], 'runner_installed')
+    guard = _await_guard(ctx, ('foreign',), 60)
+    ctx.check(guard.get('state') == 'foreign' and guard.get('code') is None, 'guard_reports_foreign')
+    time.sleep(20)  # Several looks of the daemon.
+    if mutation == 'restart_foreign_service':
+        remote('systemctl restart fail2ban')
+    after = _fail2ban_snapshot()
+    ctx.check(after['files'] == before['files'], 'foreign_files_unchanged')
+    ctx.check(after['pid'] == before['pid'] and after['pid'] not in ('', '0'), 'foreign_service_not_restarted')
+    ctx.check(_f2b_get('maxretry') == '3', 'foreign_jail_values_kept')
+    ctx.check(_guard_units(ctx) == ([], []), 'no_apt_run')
+    ctx.check(ctx.rpc(dict(version=1, action='ssh_guard_retry')).get('code') == 'ssh_guard_foreign',
+              'retry_refused_for_foreign')
+    ctx.check(_stored_guard().get('state') == 'foreign', 'still_foreign')
+
+
+def ssh_guard_removed(ctx, vm, mutation=None):
+    """fail2ban the user purged stays removed, a runner restart included,
+    until an explicit retry installs it again."""
+    _guard_vm(ctx, vm, 'ssh-guard-removed')
+    _guard_active(ctx)
+    units = _guard_units(ctx)
+    remote('DEBIAN_FRONTEND=noninteractive apt-get purge -y -q fail2ban', timeout=600)
+    ctx.check(_guard(ctx).get('state') == 'removed', 'reply_says_removed')
+    ctx.check(_until(lambda: _stored_guard().get('state') == 'removed', 120), 'daemon_records_removed')
+    remote('systemctl restart antirkn-runner.service')
+    if mutation == 'reinstall_without_retry':
+        # As if the runner retried on its own.
+        remote('echo 1 > %sssh-guard.retry' % STATE_DIR)
+        _await_guard(ctx, ('active',), 120)
+    time.sleep(20)
+    ctx.check(_package() == 'absent' and _guard(ctx).get('state') == 'removed' and _guard_units(ctx) == units,
+              'not_reinstalled_after_restart')
+    response = ctx.rpc(dict(version=1, action='ssh_guard_retry'))
+    ctx.check(response.get('code') == 'ok' and response['sshGuard']['retryRequested'], 'retry_accepted')
+    _guard_active(ctx, 'retry_reinstalls')
+    ctx.check(_package() == 'installed' and _jail_port() == '22', 'reinstalled_jail_bans_ssh')
+
+
+def ssh_guard_ports(ctx, vm, mutation=None):
+    """The jail follows the SSH ports: a second port is banned too, a removed
+    one is dropped, bans survive the change."""
+    _guard_vm(ctx, vm, 'ssh-guard-ports')
+    _guard_active(ctx)
+    ctx.check(_jail_port() == '22', 'jail_on_port_22')
+    if mutation == 'runner_stopped':
+        remote('systemctl stop antirkn-runner.service')
+    ctx.check(_ssh_port(True), 'second_port_listens')
+    ctx.check(_until(lambda: _jail_port() == '22,2222', 120, 3), 'jail_follows_second_port')
+    ctx.check(_guard(ctx).get('ports') == [22, 2222] and _guard(ctx).get('state') == 'active', 'reply_lists_both_ports')
+    ctx.check(_probe('198.18.0.2', 2222) == 'open', 'attacker_reaches_second_port_before_attack')
+    _attack(ctx)
+    ctx.check(_until(lambda: _probe('198.18.0.2', 2222) == 'refused', 10), 'attacker_banned_on_second_port')
+    ctx.check(_probe('198.18.0.3', 2222) == 'open', 'other_address_reaches_second_port')
+    ctx.check(_ssh_port(False), 'second_port_closed')
+    ctx.check(_until(lambda: _jail_port() == '22', 120, 3), 'jail_drops_removed_port')
+    ctx.check(_guard(ctx).get('ports') == [22], 'reply_lists_one_port')
+    ctx.check(_probe('198.18.0.2', 22) == 'refused', 'ban_kept_after_port_change')
+    ctx.check(remote('true', check=False).returncode == 0, 'harness_ssh_works')
+
+
+def ssh_guard_interrupt(ctx, vm, mutation=None):
+    """A held dpkg lock postpones the install; an apt job waits for the
+    guard's apt-get and then runs; a killed worker and a reboot during the
+    install do not stop it or break dpkg."""
+    _guard_vm(ctx, vm, 'ssh-guard-interrupt', slow=True, hold_lock=True)
+    time.sleep(15)
+    ctx.check(_guard(ctx).get('state') == 'pending' and _guard_units(ctx) == ([], []), 'held_lock_keeps_pending')
+    if mutation != 'keep_lock_held':
+        remote('systemctl stop ' + GUARD_LOCK_UNIT)
+
+    def launched(step):
+        stored = _stored_guard()
+        return stored.get('state') == 'installing' and stored.get('step') == step and stored.get('launched')
+    ctx.check(_until(lambda: launched('update'), 60), 'installs_after_lock_released')
+    request = dict(version=1, action='submit', id=secrets.token_hex(16), kind='apt_update', count=2, interval=1)
+    ctx.check(ctx.rpc(request).get('code') == 'ok', 'apt_update_submitted')
+    time.sleep(5)
+    job = (ctx.rpc.status(request['id']).get('jobs') or [{}])[0]
+    ctx.check(job.get('status') == 'planned' and _guard_unit_running(ctx), 'apt_job_waits_for_guard')
+    pid = lib.main_pid()
+    remote('systemctl kill --kill-who=main --signal=KILL antirkn-runner.service')
+    ctx.check(_until(lambda: active() and lib.main_pid() not in ('', '0', pid), 30), 'worker_restarted_after_kill')
+    _guard_active(ctx, 'install_survives_worker_kill', timeout=400)
+    job = ctx.rpc.wait_job(request['id'], timeout=300)
+    ctx.check(job['status'] == 'succeeded', 'apt_job_succeeds_after_guard')
+    updates, installs = _guard_units(ctx)
+    ctx.check(len(updates) == 1 and len(installs) == 1, 'each_apt_step_started_once')
+    ctx.check(_dpkg_consistent(), 'dpkg_consistent_after_kill')
+
+    remote('DEBIAN_FRONTEND=noninteractive apt-get purge -y -q fail2ban', timeout=600)
+    ctx.check(_until(lambda: _stored_guard().get('state') == 'removed', 120), 'daemon_records_removed')
+    ctx.check(ctx.rpc(dict(version=1, action='ssh_guard_retry')).get('code') == 'ok', 'retry_accepted')
+    ctx.check(_until(lambda: launched('install'), 240), 'install_step_running')
+    previous = lib.boot_id()
+    try:
+        remote('systemctl reboot', check=False, timeout=20)
+    except subprocess.TimeoutExpired:
+        pass
+    vm.wait_boot(previous)
+    _guard_active(ctx, 'reboot_during_install_completes', timeout=400)
+    ctx.check(_package() == 'installed' and _dpkg_consistent(), 'dpkg_consistent_after_reboot')
+    ctx.check(_jail_port() == '22', 'jail_after_reboot')
+
+
+def ssh_guard_queue(ctx, vm, mutation=None):
+    """The install waits for the queue to empty; a job submitted during the
+    guard's apt-get does not wait for it."""
+    _guard_vm(ctx, vm, 'ssh-guard-queue', slow=True, hold_lock=True)
+    long_job = dict(version=1, action='submit', id=secrets.token_hex(16), kind='diagnostic', count=30, interval=1)
+    if mutation != 'no_queued_job':
+        ctx.check(ctx.rpc(long_job).get('code') == 'ok', 'long_job_submitted')
+    remote('systemctl stop ' + GUARD_LOCK_UNIT)
+    time.sleep(12)
+    ctx.check(_stored_guard().get('state') == 'pending' and _guard_units(ctx) == ([], []), 'install_waits_for_queue')
+    if mutation != 'no_queued_job':
+        ctx.check(ctx.rpc.wait_job(long_job['id'], timeout=120)['status'] == 'succeeded', 'long_job_succeeds')
+    ctx.check(_until(lambda: _stored_guard().get('state') == 'installing' and _guard_unit_running(ctx), 60),
+              'install_starts_after_queue')
+    started = time.monotonic()
+    _, job = diagnostic(ctx.rpc, 3)
+    ctx.check(job['status'] == 'succeeded' and time.monotonic() - started < 15
+              and _stored_guard().get('state') == 'installing', 'job_runs_during_guard_apt')
+    _guard_active(ctx)
+
+
 SCENARIOS = {
     'runner_upgrade': dict(run=runner_upgrade, timeout=900,
                            mutations={'installer_drops_jobs_db': 'upgrade_preserves_old_job'}),
@@ -2073,10 +2536,25 @@ SCENARIOS = {
                                          'stop_window_timer': 'timer_rolls_back_without_runner'}),
     'tt_certificate_takeover': dict(run=tt_certificate_takeover, timeout=600,
                                     mutations={'foreign_certificate_unit': 'certificate_job_takes_over_older_runner_unit'}),
+    'ssh_guard_fresh': dict(run=ssh_guard_fresh, timeout=600,
+                            mutations={'wrong_journalmatch': 'attacker_banned', 'ban_all_ports': 'other_port_open'}),
+    'ssh_guard_upgrade': dict(run=ssh_guard_upgrade, timeout=600,
+                              mutations={'installer_drops_jobs_db': 'job_history_intact'}),
+    'ssh_guard_foreign': dict(run=ssh_guard_foreign, timeout=600,
+                              mutations={'restart_foreign_service': 'foreign_service_not_restarted'}),
+    'ssh_guard_removed': dict(run=ssh_guard_removed, timeout=900,
+                              mutations={'reinstall_without_retry': 'not_reinstalled_after_restart'}),
+    'ssh_guard_ports': dict(run=ssh_guard_ports, timeout=900,
+                            mutations={'runner_stopped': 'jail_follows_second_port'}),
+    'ssh_guard_interrupt': dict(run=ssh_guard_interrupt, timeout=1500,
+                                mutations={'keep_lock_held': 'installs_after_lock_released'}),
+    'ssh_guard_queue': dict(run=ssh_guard_queue, timeout=900,
+                            mutations={'no_queued_job': 'install_waits_for_queue'}),
     # Measurement only (--only xray_cold_start), not part of the default order.
     'xray_cold_start': dict(run=xray_cold_start, timeout=1500, mutations={}),
 }
-ORDER = ['runner_upgrade', 'runner_incidents', 'protocols', 'inbound_isolation', 'tt_metrics_upgrade', 'tt_certificate_takeover', 'reality_target',
+ORDER = ['runner_upgrade', 'runner_incidents', 'ssh_guard_fresh', 'ssh_guard_upgrade', 'ssh_guard_foreign',
+         'ssh_guard_removed', 'ssh_guard_ports', 'ssh_guard_interrupt', 'ssh_guard_queue', 'protocols', 'inbound_isolation', 'tt_metrics_upgrade', 'tt_certificate_takeover', 'reality_target',
          'vless_hot_clients', 'tt_component_update', 'tt_update_rollback', 'awg_update_rollback',
          'tt_update_window', 'awg_update_window',
          'upgrade_rollback', 'reboot']

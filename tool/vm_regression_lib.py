@@ -518,6 +518,34 @@ def fixture(name, fetch=False):
     raise KeyError(name)
 
 
+FAIL2BAN_REPO = '/var/local/regression-fail2ban'
+_FAIL2BAN_SOURCES = r'''set -e
+cd %(repo)s
+apt-ftparchive packages . > Packages
+mkdir -p /etc/apt/sources.disabled
+for f in /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list; do
+  [ -e "$f" ] && mv "$f" /etc/apt/sources.disabled/
+done
+[ -s /etc/apt/sources.list ] && mv /etc/apt/sources.list /etc/apt/sources.disabled/sources.list
+: > /etc/apt/sources.list
+echo 'deb [trusted=yes] file:%(repo)s ./' > /etc/apt/sources.list.d/regression-fail2ban.list
+find /var/lib/apt/lists -maxdepth 1 -type f ! -name lock -delete
+'''
+
+
+def fail2ban_repo(run):
+    """Make the pinned fail2ban packages the guest's only apt source.
+
+    The VM is offline: with the Ubuntu sources left in place `apt-get update`
+    fails and the runner's background install cannot find the package.
+    ``run(command, data=b'')`` executes one root shell command in the guest."""
+    debs = fixture('fail2ban-debs')
+    run('mkdir -p -m 755 ' + FAIL2BAN_REPO)
+    for filename, _, _ in FAIL2BAN_DEBS:
+        run('umask 022; cat > ' + shlex.quote(FAIL2BAN_REPO + '/' + filename), (debs / filename).read_bytes())
+    run(_FAIL2BAN_SOURCES % dict(repo=FAIL2BAN_REPO))
+
+
 def fetch_all():
     """Download and digest-verify the Ubuntu image and every pinned offline fixture."""
     img = ensure_image(fetch=True)

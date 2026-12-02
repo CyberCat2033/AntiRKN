@@ -16,7 +16,7 @@ import tempfile
 import time
 import uuid
 
-from vm_regression_lib import ROOT, Rpc, current_bundle
+from vm_regression_lib import ROOT, Rpc, current_bundle, fail2ban_repo
 
 VM = Path(os.environ['ANTIRKN_VM_DIRECTORY']).resolve()
 if VM.parent != Path('/tmp') or not VM.name.startswith('antirkn-ssh-fix-vm-') or not (VM / 'ready').exists():
@@ -40,7 +40,8 @@ def remote(command, data=b'', user='root', port=OLD_PORT, password_auth=False, c
     public = (VM / 'host.pub').read_text().split()
     known = VM / 'hardening_known_hosts'
     known.write_text(''.join(f'[127.0.0.1]:{p} {public[0]} {public[1]}\n' for p in (OLD_PORT, NEW_PORT)))
-    argv = ['ssh', '-T', '-i', str(VM / 'client'), '-o', 'IdentitiesOnly=yes',
+    # -F /dev/null: every option is explicit (system ssh_config is unreadable inside `unshare -r`).
+    argv = ['ssh', '-F', '/dev/null', '-T', '-i', str(VM / 'client'), '-o', 'IdentitiesOnly=yes',
             '-o', 'StrictHostKeyChecking=yes', '-o', f'UserKnownHostsFile={known}',
             '-o', 'ConnectTimeout=3', '-o', 'NumberOfPasswordPrompts=1',
             '-p', str(port)]
@@ -110,6 +111,17 @@ def start_job(user, deadline=120):
     return job
 
 
+def jail_port(user='root'):
+    """Ports of the fail2ban SSH jail the runner keeps, live from fail2ban."""
+    command = 'fail2ban-client get sshd action nftables-multiport port'
+    if user == 'root':
+        result = remote(command, check=False)
+    else:
+        result = remote('sudo -k -S -p "" -- ' + command, (PASSWORD + '\n').encode(), user=user, port=NEW_PORT,
+                        check=False)
+    return result.stdout.decode().strip() if result.returncode == 0 else None
+
+
 def check_rollback(job, user):
     check(wait_for(lambda: remote('true', check=False).returncode == 0), user + '_old_access')
     check(wait_for(lambda: rpc('ssh_harden_status', id=job).get('sshHardenResult', {}).get('aborted')), user + '_rolled_back')
@@ -123,22 +135,31 @@ def main():
     before = json.loads(python_remote(inspector).stdout)
     expected = json.loads(BUNDLE['runnerBundle'])
     if before.get('release') != expected['release']:
+        # The runner installs fail2ban by itself; the pinned packages make it
+        # independent of the VM's network (see vm_regression_lib.fail2ban_repo).
+        fail2ban_repo(lambda command, data=b'': remote(command, data))
         reply = python_remote(BUNDLE['runnerInstaller'], json.dumps(dict(fingerprint=before['fingerprint'], bundle=expected)).encode())
         check(json.loads(reply.stdout).get('active'), f'runner_{RUNNER.version}_installed')
     # Earlier config and a Match branch must not override the final root policy.
     python_remote("from pathlib import Path\np=Path('/etc/ssh/sshd_config.d/10-audit-existing.conf');p.write_text('Port 22\\nPermitRootLogin yes\\n')\np=Path('/etc/ssh/sshd_config');s=p.read_text();p.write_text(s+'\\nMatch User root\\n PermitRootLogin yes\\n')")
     remote('sshd -t && systemctl reload-or-restart ssh.service')
+    check(wait_for(lambda: rpc('ssh_guard_state').get('sshGuard', {}).get('state') == 'active', seconds=300), 'ssh_guard_active')
+    check(wait_for(lambda: jail_port() == '22', seconds=90), 'jail_on_old_port')
     baseline = python_remote("import hashlib,json\nfrom pathlib import Path\nprint(json.dumps({str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in [Path('/etc/ssh/sshd_config'),*Path('/etc/ssh/sshd_config.d').glob('*.conf')]}))").stdout
 
     job = start_job('auditabort')
     check(remote('id -u', user='auditabort', port=NEW_PORT, password_auth=True).stdout.strip() not in (b'', b'0'), 'new_password_authentication')
     sudo = remote('sudo -k -S -p "" -- id -u', (PASSWORD+'\n').encode(), user='auditabort', port=NEW_PORT)
     check(sudo.stdout.strip() == b'0', 'new_sudo_password')
+    # Both ports listen while the change is provisional: the jail bans both
+    # (guest ports; OLD_PORT and NEW_PORT are their host forwards).
+    check(wait_for(lambda: jail_port() == '22,2222', seconds=75), 'jail_covers_both_ports_while_testing')
     abort = rpc('ssh_harden_abort', id=job)
     check(abort['code'] == 'ok' and abort['sshHardenResult']['phase'] in ('rolled_back', 'rolling_back'), 'manual_abort')
     check_rollback(job, 'auditabort')
     after = python_remote("import hashlib,json\nfrom pathlib import Path\nprint(json.dumps({str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in [Path('/etc/ssh/sshd_config'),*Path('/etc/ssh/sshd_config.d').glob('*.conf')]}))").stdout
     check(json.loads(baseline) == json.loads(after), 'exact_configuration_restored')
+    check(wait_for(lambda: jail_port() == '22', seconds=30), 'jail_back_on_old_port_after_abort')
 
     job = start_job('audittimeout', deadline=30)
     remote('systemctl stop antirkn-runner.service')
@@ -166,6 +187,7 @@ def main():
     check(remote('true', check=False).returncode != 0, 'old_listener_closed')
     # A new SSH connection and sudo context must perform the final commit.
     check(rpc('ssh_harden_commit', id=job, user='auditcommit')['sshHardenResult']['confirmed'], 'new_session_commits')
+    check(wait_for(lambda: jail_port('auditcommit') == '2222', seconds=30), 'jail_follows_committed_port')
     check(rpc('ssh_harden_status', id=job, user='auditcommit')['sshHardenResult']['confirmed'], 'lost_commit_reply_recoverable')
     check(rpc('ssh_harden_commit', id=job, user='auditcommit')['sshHardenResult']['confirmed'], 'commit_idempotent')
     check(rpc('ssh_harden_abort', id=job, user='auditcommit')['code'] == 'ssh_harden_conflict', 'committed_access_cannot_be_aborted')
