@@ -650,6 +650,9 @@ void main() {
         await tester.pumpAndSettle();
         await tap('ssh-save');
         expect(repository.servers[firstId]!.jumpServerId, secondId);
+        // Saved settings lead back to the card.
+        expect(find.byKey(const ValueKey('ssh-jump')), findsNothing);
+        await tap('server-ssh-access');
         await tap('ssh-jump');
         await tester.tap(
           find
@@ -661,6 +664,7 @@ void main() {
         await tester.pumpAndSettle();
         await tap('ssh-save');
         expect(repository.servers[firstId]!.jumpServerId, isNull);
+        await tap('server-ssh-access');
         await tap('show-ssh-password');
         final field = tester.widget<TextField>(
           find.byKey(const ValueKey('ssh-password')),
@@ -691,8 +695,9 @@ void main() {
           findsOneWidget,
         );
         await tap('ssh-save');
+        // Back on the card, which offers Connect itself.
+        expect(find.byKey(const ValueKey('ssh-name')), findsNothing);
         await tap('ssh-connect');
-        await tap('server-list-back');
         await tap('server-list-back');
         expect(find.text('Renamed A'), findsOneWidget);
         expect(repository.servers[firstId]!.host, 'a.example');

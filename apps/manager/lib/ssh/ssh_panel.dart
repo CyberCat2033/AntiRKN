@@ -16,6 +16,7 @@ class SshPanel extends StatefulWidget {
     this.showConnectionActions = true,
     this.editorOnly = false,
     this.onCancel,
+    this.onSaved,
     super.key,
   });
   final SshController controller;
@@ -24,6 +25,10 @@ class SshPanel extends StatefulWidget {
   final bool showConnectionActions;
   final bool editorOnly;
   final VoidCallback? onCancel;
+
+  /// The form's draft is saved: by Save, or by Connect once its connection
+  /// starts (not when the network answers). An invalid draft never calls it.
+  final VoidCallback? onSaved;
   @override
   State<SshPanel> createState() => _SshPanelState();
 }
@@ -265,7 +270,7 @@ class _SshPanelState extends State<SshPanel> {
           onPressed: c.editing
               ? () async {
                   final adding = !c.hasSavedProfile;
-                  await c.connect();
+                  await c.connect(onStarted: widget.onSaved);
                   if (adding && c.hasSavedProfile) AppHaptics.added();
                 }
               : null,
@@ -280,7 +285,9 @@ class _SshPanelState extends State<SshPanel> {
         c.stage != SshStage.connected && widget.showConnectionActions;
     Future<void> save() async {
       final adding = !c.hasSavedProfile;
-      if (await c.save() && adding) AppHaptics.added();
+      if (!await c.save()) return;
+      if (adding) AppHaptics.added();
+      widget.onSaved?.call();
     }
 
     final saveEnabled = c.editing && !c.saved;
