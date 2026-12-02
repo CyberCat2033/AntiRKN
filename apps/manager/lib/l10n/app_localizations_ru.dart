@@ -1592,6 +1592,14 @@ class AppLocalizationsRu extends AppLocalizations {
   String get vpnTarget => 'REALITY target (хост:порт)';
 
   @override
+  String get vpnTargetInvalid =>
+      'Укажите хост и порт латиницей: example.com:443 или [2001:db8::1]:443. Кириллический домен запишите как xn--….';
+
+  @override
+  String get vpnSniInvalid =>
+      'Укажите доменное имя латиницей, без порта. Кириллический домен запишите как xn--….';
+
+  @override
   String get vpnPath => 'Путь XHTTP';
 
   @override
@@ -1729,6 +1737,10 @@ class AppLocalizationsRu extends AppLocalizations {
       'Войдите в 3x-ui на этом сервере, чтобы продолжить.';
 
   @override
+  String get vpnPanelChecking =>
+      'Проверяем 3x-ui на этом сервере. Приложение отправит изменения, когда проверка пройдёт.';
+
+  @override
   String get vpnDeletionOtherDevice =>
       'Клиента удаляет другое устройство. Откройте подробности, чтобы продолжить на этом устройстве.';
 
@@ -1784,7 +1796,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Часть изменений могла примениться. Проверьте сохранённое задание и продолжите его, когда будете готовы.';
 
   @override
-  String get vpnApplying => 'Применение клиентских доступов';
+  String get vpnApplying => 'Применение конфигурации на сервере';
 
   @override
   String get vpnChecking => 'Проверка применённой конфигурации';
@@ -4337,6 +4349,51 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get vpnSendToServer => 'Отправить на сервер';
+
+  @override
+  String get vpnTargetSaveTitle => 'Сохранить с этой целью?';
+
+  @override
+  String get vpnTargetFailedHelp =>
+      'Цель не прошла проверку с сервера (результат — в форме). Клиенты не смогут подключиться через этот inbound, а каждое его изменение будет ждать на сервере до 30 секунд.';
+
+  @override
+  String get vpnTargetUncheckedHelp =>
+      'Цель не удалось проверить с сервера. Если она не отвечает по TLS, клиенты не смогут подключиться через этот inbound.';
+
+  @override
+  String get vpnSaveAnyway => 'Всё равно сохранить';
+
+  @override
+  String vpnMissingNoticeBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'На сервере пока нет $count подключений из приложения, и приложение не может отправить их само.',
+      few:
+          'На сервере пока нет $count подключений из приложения, и приложение не может отправить их само.',
+      one:
+          'На сервере пока нет $count подключения из приложения, и приложение не может отправить его само.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get vpnMissingOnServerBlocked =>
+      'Пока нет на сервере. Приложение не может отправить само.';
+
+  @override
+  String get vpnServerUnknown =>
+      'Этого сервера ещё нет в списке серверов приложения. Откройте список серверов и отправьте снова.';
+
+  @override
+  String get vpnNotPlanned =>
+      'Приложение не смогло подготовить отправку на этот сервер. Отправьте ещё раз.';
+
+  @override
+  String get vpnPaused =>
+      'Отправка на этот сервер остановлена. Отправьте снова кнопкой.';
 
   @override
   String get ttIssueWaiting =>

@@ -79,6 +79,7 @@ String vpnMessage(AppLocalizations l, String code) => switch (code) {
   'vpn_panel_limited' => l.panelLoginLimited,
   'vpn_panel_unreachable' => l.panelUnreachable,
   'vpn_panel_not_ready' => l.panelNotReady,
+  'vpn_panel_checking' => l.vpnPanelChecking,
   'vpn_deletion_other_device' => l.vpnDeletionOtherDevice,
   'vpn_restore_review' => l.vpnRestoreReview,
   'vpn_waiting_removal' => l.vpnWaitingRemoval,
@@ -92,6 +93,9 @@ String vpnMessage(AppLocalizations l, String code) => switch (code) {
   'vless_port_busy' || 'awg_port_busy' => l.vpnPortBusy,
   'vpn_partially_applied' || 'vless_partial' => l.vpnPartial,
   'vpn_busy' => l.vpnBusy,
+  'vpn_server_unknown' => l.vpnServerUnknown,
+  'vpn_not_planned' => l.vpnNotPlanned,
+  'vpn_paused' => l.vpnPaused,
   'vpn_failed' ||
   'vpn_missing' ||
   'awg_failed' ||

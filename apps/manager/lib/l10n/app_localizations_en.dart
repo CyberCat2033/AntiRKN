@@ -1588,6 +1588,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get vpnTarget => 'REALITY target (host:port)';
 
   @override
+  String get vpnTargetInvalid =>
+      'Enter a host and port in Latin letters: example.com:443 or [2001:db8::1]:443. Write a non-Latin domain as xn--….';
+
+  @override
+  String get vpnSniInvalid =>
+      'Enter a domain name in Latin letters, without a port. Write a non-Latin domain as xn--….';
+
+  @override
   String get vpnPath => 'XHTTP path';
 
   @override
@@ -1723,6 +1731,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get vpnPanelLogin => 'Sign in to 3x-ui on this server to continue.';
 
   @override
+  String get vpnPanelChecking =>
+      'Checking 3x-ui on this server. The app sends the changes once the check passes.';
+
+  @override
   String get vpnDeletionOtherDevice =>
       'Another device is removing this client. Open the details to continue on this device.';
 
@@ -1778,7 +1790,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Some changes may already be applied. Review the saved job and resume it when ready.';
 
   @override
-  String get vpnApplying => 'Applying client access';
+  String get vpnApplying => 'Applying the configuration on the server';
 
   @override
   String get vpnChecking => 'Verifying the applied configuration';
@@ -4326,6 +4338,49 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get vpnSendToServer => 'Send to server';
+
+  @override
+  String get vpnTargetSaveTitle => 'Save with this target?';
+
+  @override
+  String get vpnTargetFailedHelp =>
+      'The target did not pass the check from the server (the result is in the form). Clients will not be able to connect through this inbound, and every change to it waits up to 30 seconds on the server.';
+
+  @override
+  String get vpnTargetUncheckedHelp =>
+      'The target could not be checked from the server. If it does not answer over TLS, clients will not be able to connect through this inbound.';
+
+  @override
+  String get vpnSaveAnyway => 'Save anyway';
+
+  @override
+  String vpnMissingNoticeBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count connections from the app are not on this server yet, and the app cannot send them by itself.',
+      one:
+          '1 connection from the app is not on this server yet, and the app cannot send it by itself.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get vpnMissingOnServerBlocked =>
+      'Not on the server yet. The app cannot send it by itself.';
+
+  @override
+  String get vpnServerUnknown =>
+      'This server is not in the app\'s server list yet. Open the server list and send again.';
+
+  @override
+  String get vpnNotPlanned =>
+      'The app could not prepare the send to this server. Send again.';
+
+  @override
+  String get vpnPaused =>
+      'Sending to this server was stopped. Send again with the button.';
 
   @override
   String get ttIssueWaiting =>

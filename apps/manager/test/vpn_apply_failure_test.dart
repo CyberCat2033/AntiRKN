@@ -99,8 +99,10 @@ void main() {
     expect(
       lines,
       containsAll([
-        contains('vpn_prepare target=a no_remote issue=vpn_panel_login'),
-        contains('vpn_prepare target=a panel_missing'),
+        contains(
+          'vpn_prepare target=a skip=vpn_panel_required '
+          'remote=vpn_panel_login',
+        ),
         contains('vpn_run fail code=vpn_panel_required'),
         contains('vpn_apply skip=prepare_issue background=false'),
       ]),

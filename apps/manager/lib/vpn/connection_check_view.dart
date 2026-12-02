@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import 'connection_checks.dart';
 import 'service_test_link_view.dart';
+import 'missing_on_server_notice.dart';
 import 'vpn_controller.dart';
 import 'vpn_strings.dart';
 
@@ -92,7 +93,7 @@ class ConnectionCheckView extends StatelessWidget {
             'vpn_disabled' => l.vpnDisabled,
             'vpn_pending' => l.vpnApplying,
             'vpn_pending_readback' => l.vpnPendingReadback,
-            'vpn_missing' => l.vpnMissingOnServer,
+            'vpn_missing' => missingOnServerText(l, controller, target.target),
             'vpn_not_sent' => l.vpnNotSent,
             'vpn_conflict' ||
             'vless_conflict' ||

@@ -101,5 +101,11 @@ void main() {
       expect(vpnRemoteIssues, contains(code));
       expect(vpnMessage(l, code), text);
     }
+    // A check the runner refused while busy is no login (RU 2026-12-02).
+    for (final issue in ['probe_busy', 'busy', 'xray_check_busy']) {
+      expect(vpnPanelIssue(issue), 'vpn_runner_busy');
+    }
+    expect(vpnRemoteIssues, contains('vpn_panel_checking'));
+    expect(vpnMessage(l, 'vpn_panel_checking'), l.vpnPanelChecking);
   });
 }

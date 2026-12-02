@@ -47,6 +47,7 @@ import 'ssh/ssh_controller.dart';
 import 'ssh/server_catalog.dart';
 import 'ssh/server_catalog_controller.dart';
 import 'vpn/client_traffic_controller.dart';
+import 'vpn/vpn_catalog_wiring.dart';
 import 'vpn/vpn_controller.dart';
 import 'vpn/users_page.dart';
 import 'onboarding/onboarding_controller.dart';
@@ -112,32 +113,6 @@ class ShellPlacement {
   /// The guide's progress: a cloud copy received after signing in reopens
   /// the shell, and the guide continues there.
   GuideProgress? guide;
-}
-
-/// Why VPN work cannot use [target]'s server through [session] right now,
-/// or null when it can. The single source for both the remote and its
-/// blocker; SSH failures keep their own issue as `ssh:<issue>`.
-String? _vpnRemoteIssue(SshController? session, String target) {
-  final runner = session?.runner;
-  if (session == null ||
-      runner == null ||
-      runner.transport() == null ||
-      runner.identity() == null) {
-    if (session?.challenge != null) return 'ssh:hostKeyChanged';
-    if (session?.needsPrivilegeInput == true) {
-      return 'ssh:sudoPasswordRequired';
-    }
-    if (session?.error case final issue?) return 'ssh:${issue.name}';
-    return 'vpn_connection';
-  }
-  if (runner.busy) return 'vpn_runner_busy';
-  if (!runner.installed) return 'vpn_runner_not_ready';
-  if (!isAwgTarget(target) &&
-      !isTtTarget(target) &&
-      (runner.panelAccess == null || runner.panelVerifiedAt == null)) {
-    return vpnPanelIssue(runner.panelIssue);
-  }
-  return null;
 }
 
 /// Connection and runner flags of a server for [syncDiag]; no secrets.
@@ -983,6 +958,7 @@ class _ManagerShellState extends State<ManagerShell>
     );
     if (_controller.source.trim().isNotEmpty) _controller.refresh();
     if (widget.servers is VpnRepository) {
+      final wiring = VpnCatalogWiring(catalog: () => _catalog, vpn: () => _vpn);
       _vpn = VpnController(
         connectionProbe: ConnectionProbeEngine(
           core: MihomoOutboundProbe(),
@@ -995,14 +971,11 @@ class _ManagerShellState extends State<ManagerShell>
         enterConnectionTraffic: _enterConnectionTraffic,
         leaveConnectionTraffic: _leaveConnectionTraffic,
         tlsScanner: MihomoTlsScanner(),
-        connectForAction: (id) async =>
-            await _catalog?.connectForAction(id) == true,
-        ensurePanel: (id) async =>
-            await _catalog?.sessionFor(id)?.runner.ensurePanelReady() == true,
-        waitForRunner: (id) async =>
-            await _catalog?.sessionFor(id)?.runner.waitUntilIdle(),
-        connectForDeletion: (id) async =>
-            _catalog == null ? false : await _catalog!.connectForDeletion(id),
+        connectForAction: wiring.connectForAction,
+        ensurePanel: wiring.ensurePanel,
+        recheckPanel: wiring.recheckPanel,
+        waitForRunner: wiring.waitForRunner,
+        connectForDeletion: wiring.connectForDeletion,
         repository: widget.servers as VpnRepository,
         recovery: widget.servers is WorkspaceRecoveryStore
             ? widget.servers as WorkspaceRecoveryStore
@@ -1011,42 +984,9 @@ class _ManagerShellState extends State<ManagerShell>
         pickTemplate: widget.pickTemplate,
         templateValidator: widget.templateValidator,
         serverName: (id) => _catalog?.serverDisplayName(id) ?? id,
-        serverIds: () =>
-            _catalog?.servers.expand(
-              (s) => [s.id, awgTarget(s.id), ttTarget(s.id)],
-            ) ??
-            const <String>[],
-        remote: (id) {
-          final server = vpnServerId(id);
-          final runner = _catalog?.sessionFor(server)?.runner;
-          if (runner != null && _vpn != null) {
-            _vpn!.bindRunner(
-              server,
-              runner,
-              () =>
-                  !runner.hasUnfinishedJob &&
-                  runner.selected == null &&
-                  runner.pending == null,
-            );
-          }
-          if (_vpnRemoteIssue(_catalog?.sessionFor(server), id) != null) {
-            return null;
-          }
-          final identity = runner!.identity()!;
-          return VpnRemote(
-            transport: runner.transport()!,
-            panelId: (isAwgTarget(id) || isTtTarget(id))
-                ? _vpn!.workspace.id
-                : runner.panelAccess!.id,
-            observationKey:
-                '$identity|${runner.panelVerifiedAt?.toIso8601String()}|${identityHashCode(runner.installation)}',
-            identity: identity,
-            password: runner.password(),
-            onSshFailure: runner.accessFailure,
-          );
-        },
-        remoteIssue: (id) =>
-            _vpnRemoteIssue(_catalog?.sessionFor(vpnServerId(id)), id),
+        serverIds: wiring.serverIds,
+        remote: wiring.remote,
+        remoteIssue: wiring.remoteIssue,
       );
       final vpn = _vpn!;
       _traffic = ClientTrafficController(

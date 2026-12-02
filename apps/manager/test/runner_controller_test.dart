@@ -359,6 +359,25 @@ void main() {
       expect(c.responseCode, 'ok');
     });
 
+    test(
+      'a check refused while the runner was busy asks for no login',
+      () async {
+        for (final code in ['probe_busy', 'busy', 'xray_check_busy']) {
+          remote.panelVerifyCode = code;
+          final checks = remote.panelChecks;
+          expect(await c.ensurePanelReady(), isTrue);
+          expect(remote.panelChecks, checks + 1);
+          expect(c.panelVerifiedAt, isNull);
+          expect(c.panelIssue, code);
+          expect(c.panelLoginRequired, isFalse);
+          expect(c.panelAccess?.id, 'e' * 32);
+        }
+        remote.panelVerifyCode = 'ok';
+        await c.ensurePanelReady();
+        expect(c.panelVerifiedAt, isNotNull);
+      },
+    );
+
     test('a refused login asks for it instead of retrying', () async {
       remote.panelIssue = 'panel_auth_failed';
       await c.ensurePanelReady();

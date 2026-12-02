@@ -28,15 +28,20 @@ class MissingOnServerNotice extends StatelessWidget {
       if (count == 0) return const SizedBox.shrink();
       final l = AppLocalizations.of(context);
       // The app sends missing resources by itself once per change; this shows
-      // why that attempt did not land and lets the person retry.
+      // why that attempt did not land and lets the person retry. The promise
+      // is made only when the automatic pass will keep it.
+      final status = controller.sendStatus(target);
       final issue =
           controller.workspace.servers[target]?['error'] as String? ??
-          controller.sendIssue(target);
+          controller.sendIssue(target) ??
+          status.blocker;
       return AppNotice(
         key: ValueKey('vpn-missing-$target'),
         icon: Icons.cloud_upload_outlined,
         message: [
-          l.vpnMissingNotice(count),
+          status.sendsByItself
+              ? l.vpnMissingNotice(count)
+              : l.vpnMissingNoticeBlocked(count),
           if (issue != null) vpnMessage(l, issue),
         ].join('\n'),
         action: FilledButton.tonal(
@@ -44,7 +49,18 @@ class MissingOnServerNotice extends StatelessWidget {
           onPressed: !controller.canMutate
               ? null
               : () async {
-                  if (authorize != null && !await authorize!()) return;
+                  if (authorize != null && !await authorize!()) {
+                    // Never a silent press (RU 2026-12-02, "no effect"): a
+                    // runner not ready, a failed 3x-ui check or an unknown
+                    // panel stopped it before anything was planned.
+                    final code = controller.noteSendRefused(target);
+                    if (context.mounted) {
+                      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                        SnackBar(content: Text(vpnMessage(l, code))),
+                      );
+                    }
+                    return;
+                  }
                   await controller.prepareAndApply(serverIds: {target});
                 },
           child: Text(l.vpnSendToServer),
@@ -52,4 +68,20 @@ class MissingOnServerNotice extends StatelessWidget {
       );
     },
   );
+}
+
+/// The card's "not on the server yet" for a resource of [target]: it says
+/// the app sends it by itself only when that holds, otherwise why not.
+String missingOnServerText(
+  AppLocalizations l,
+  VpnController controller,
+  String target,
+) {
+  final status = controller.sendStatus(target);
+  if (status.sendsByItself) return l.vpnMissingOnServer;
+  final issue = controller.sendIssue(target) ?? status.blocker;
+  return [
+    l.vpnMissingOnServerBlocked,
+    if (issue != null) vpnMessage(l, issue),
+  ].join('\n');
 }

@@ -2864,6 +2864,18 @@ abstract class AppLocalizations {
   /// **'REALITY target (host:port)'**
   String get vpnTarget;
 
+  /// No description provided for @vpnTargetInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a host and port in Latin letters: example.com:443 or [2001:db8::1]:443. Write a non-Latin domain as xn--….'**
+  String get vpnTargetInvalid;
+
+  /// No description provided for @vpnSniInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a domain name in Latin letters, without a port. Write a non-Latin domain as xn--….'**
+  String get vpnSniInvalid;
+
   /// No description provided for @vpnPath.
   ///
   /// In en, this message translates to:
@@ -3092,6 +3104,12 @@ abstract class AppLocalizations {
   /// **'Sign in to 3x-ui on this server to continue.'**
   String get vpnPanelLogin;
 
+  /// No description provided for @vpnPanelChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking 3x-ui on this server. The app sends the changes once the check passes.'**
+  String get vpnPanelChecking;
+
   /// No description provided for @vpnDeletionOtherDevice.
   ///
   /// In en, this message translates to:
@@ -3179,7 +3197,7 @@ abstract class AppLocalizations {
   /// No description provided for @vpnApplying.
   ///
   /// In en, this message translates to:
-  /// **'Applying client access'**
+  /// **'Applying the configuration on the server'**
   String get vpnApplying;
 
   /// No description provided for @vpnChecking.
@@ -7513,6 +7531,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Send to server'**
   String get vpnSendToServer;
+
+  /// No description provided for @vpnTargetSaveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Save with this target?'**
+  String get vpnTargetSaveTitle;
+
+  /// No description provided for @vpnTargetFailedHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'The target did not pass the check from the server (the result is in the form). Clients will not be able to connect through this inbound, and every change to it waits up to 30 seconds on the server.'**
+  String get vpnTargetFailedHelp;
+
+  /// No description provided for @vpnTargetUncheckedHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'The target could not be checked from the server. If it does not answer over TLS, clients will not be able to connect through this inbound.'**
+  String get vpnTargetUncheckedHelp;
+
+  /// No description provided for @vpnSaveAnyway.
+  ///
+  /// In en, this message translates to:
+  /// **'Save anyway'**
+  String get vpnSaveAnyway;
+
+  /// No description provided for @vpnMissingNoticeBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 connection from the app is not on this server yet, and the app cannot send it by itself.} other{{count} connections from the app are not on this server yet, and the app cannot send them by itself.}}'**
+  String vpnMissingNoticeBlocked(int count);
+
+  /// No description provided for @vpnMissingOnServerBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Not on the server yet. The app cannot send it by itself.'**
+  String get vpnMissingOnServerBlocked;
+
+  /// No description provided for @vpnServerUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'This server is not in the app\'s server list yet. Open the server list and send again.'**
+  String get vpnServerUnknown;
+
+  /// No description provided for @vpnNotPlanned.
+  ///
+  /// In en, this message translates to:
+  /// **'The app could not prepare the send to this server. Send again.'**
+  String get vpnNotPlanned;
+
+  /// No description provided for @vpnPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending to this server was stopped. Send again with the button.'**
+  String get vpnPaused;
 
   /// No description provided for @ttIssueWaiting.
   ///

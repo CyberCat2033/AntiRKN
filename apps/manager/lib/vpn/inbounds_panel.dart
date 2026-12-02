@@ -901,7 +901,11 @@ class InboundsPanelState extends State<InboundsPanel> {
                                             target: serverId,
                                             resource: r.id,
                                           ))) {
-                                        'vpn_missing' => l.vpnMissingOnServer,
+                                        'vpn_missing' => missingOnServerText(
+                                          l,
+                                          c,
+                                          serverId,
+                                        ),
                                         'vpn_not_sent' => l.vpnNotSent,
                                         _ => l.vpnPendingReadback,
                                       }
@@ -1183,6 +1187,9 @@ class _InboundFormState extends State<InboundForm> {
   }
 
   bool invalid = false;
+
+  /// "Save" was pressed: an empty Target or SNI is an error from now on.
+  bool showFieldErrors = false;
   bool regenerated = false;
   bool scanning = false;
   bool scanFailed = false;
@@ -1205,6 +1212,31 @@ class _InboundFormState extends State<InboundForm> {
         isDefaultXhttpPath(fields['path']!.text)) {
       fields['path']!.text = newXhttpPath();
     }
+  }
+
+  bool get _tls => spec['security'] == 'tls';
+
+  /// Target as it will be saved, checked by the domain's own rule, so a
+  /// value the save would refuse is named on its field (RU 2026-12-02: a
+  /// Cyrillic target gave only the general "check names" notice).
+  String? _targetError(AppLocalizations l) {
+    final text = fields['target']!.text.trim();
+    if (_tls || text.isEmpty && !showFieldErrors) return null;
+    return validVlessTarget(normalizeRealityTarget(text))
+        ? null
+        : l.vpnTargetInvalid;
+  }
+
+  String? _sniError(AppLocalizations l) {
+    final text = fields['sni']!.text.trim();
+    if (text.isEmpty && !showFieldErrors) return null;
+    return validVlessSni(text) ? null : l.vpnSniInvalid;
+  }
+
+  bool get _fieldsValid {
+    final target = fields['target']!.text.trim();
+    return (_tls || validVlessTarget(normalizeRealityTarget(target))) &&
+        validVlessSni(fields['sni']!.text.trim());
   }
 
   /// Fills Target and SNI with a verified pair; SNI no longer follows Target.
@@ -1369,7 +1401,9 @@ class _InboundFormState extends State<InboundForm> {
                   child: field(
                     'target',
                     l.vpnTarget,
-                    error: scanFailed ? l.realityScanFailed : null,
+                    error:
+                        _targetError(l) ??
+                        (scanFailed ? l.realityScanFailed : null),
                   ),
                 ),
                 AppFormActionRow(
@@ -1391,7 +1425,8 @@ class _InboundFormState extends State<InboundForm> {
                       busy: scanning,
                       onPressed:
                           widget.scanReality == null ||
-                              fields['target']!.text.trim().isEmpty
+                              fields['target']!.text.trim().isEmpty ||
+                              _targetError(l) != null
                           ? null
                           : scan,
                     ),
@@ -1407,7 +1442,7 @@ class _InboundFormState extends State<InboundForm> {
                     }),
                   ),
               ],
-              field('sni', l.vpnSni),
+              field('sni', l.vpnSni, error: _sniError(l)),
               if (!tls) ...[
                 AppFormAction(
                   buttonKey: const ValueKey('vpn-reality-regenerate'),
@@ -1578,6 +1613,11 @@ class _InboundFormState extends State<InboundForm> {
                       // address picker): saving would close that instead.
                       if (ModalRoute.of(context)?.isCurrent == false) return;
                     }
+                    if (!_fieldsValid) {
+                      setState(() => showFieldErrors = true);
+                      return;
+                    }
+                    if (!await _targetAccepted() || !mounted) return;
                     _save();
                   },
             icon: savePending ? const AppBusyIcon() : null,
@@ -1585,6 +1625,40 @@ class _InboundFormState extends State<InboundForm> {
           ),
         ),
       ],
+    );
+  }
+
+  /// A new or changed REALITY target is checked from the server before it
+  /// is saved. One that does not answer TLS leaves clients unable to connect
+  /// and makes every apply wait out REALITY's start on the server (RU
+  /// 2026-12-02: a made-up domain held the apply for 30 s). Keeping it
+  /// anyway is the person's choice.
+  Future<bool> _targetAccepted() async {
+    final target = normalizeRealityTarget(fields['target']!.text.trim());
+    final sni = fields['sni']!.text.trim();
+    final before = widget.inbound?.spec;
+    if (spec['security'] == 'tls' ||
+        widget.scanReality == null ||
+        target.isEmpty ||
+        before != null && before['target'] == target && before['sni'] == sni) {
+      return true;
+    }
+    if (scanResult == null && !scanFailed) {
+      setState(() => savePending = true);
+      await scan();
+      if (!mounted) return false;
+      setState(() => savePending = false);
+      if (ModalRoute.of(context)?.isCurrent == false) return false;
+    }
+    if (scanResult?['feasible'] == true) return true;
+    final l = AppLocalizations.of(context);
+    return confirmAppAction(
+      context,
+      title: l.vpnTargetSaveTitle,
+      message: scanFailed ? l.vpnTargetUncheckedHelp : l.vpnTargetFailedHelp,
+      confirmLabel: l.vpnSaveAnyway,
+      cancelLabel: l.sshCancel,
+      confirmKey: const ValueKey('vpn-inbound-save-anyway'),
     );
   }
 

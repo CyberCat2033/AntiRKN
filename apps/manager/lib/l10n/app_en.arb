@@ -620,6 +620,8 @@
   "vpnExternalPort": "Inbound port for connections",
   "vpnSni": "Server name (SNI)",
   "vpnTarget": "REALITY target (host:port)",
+  "vpnTargetInvalid": "Enter a host and port in Latin letters: example.com:443 or [2001:db8::1]:443. Write a non-Latin domain as xn--….",
+  "vpnSniInvalid": "Enter a domain name in Latin letters, without a port. Write a non-Latin domain as xn--….",
   "vpnPath": "XHTTP path",
   "vpnHost": "XHTTP Host (optional)",
   "vpnMode": "XHTTP mode",
@@ -658,6 +660,7 @@
   "vpnPanelRequired": "Connect to the server to load the panel and inbounds. Client management requires access to the panel API.",
   "vpnRunnerNotReady": "The server service needs an update. Open this server to update it.",
   "vpnPanelLogin": "Sign in to 3x-ui on this server to continue.",
+  "vpnPanelChecking": "Checking 3x-ui on this server. The app sends the changes once the check passes.",
   "vpnDeletionOtherDevice": "Another device is removing this client. Open the details to continue on this device.",
   "vpnRestoreReview": "Restored from a backup. Open the details to continue.",
   "vpnWaitingRemoval": "Waiting for the client removal to finish on this server.",
@@ -672,7 +675,7 @@
   "vpnPortTaken": "This port is already in use on this address.",
   "vpnPreferredPortsBusy": "Ports 443 and 8443 are in use on this address. Enter a free port.",
   "vpnPartial": "Some changes may already be applied. Review the saved job and resume it when ready.",
-  "vpnApplying": "Applying client access",
+  "vpnApplying": "Applying the configuration on the server",
   "vpnChecking": "Verifying the applied configuration",
   "vpnPrepareStep": "Checking preconditions and saving the backup",
   "vpnEdit": "Edit",
@@ -1599,6 +1602,22 @@
     }
   },
   "vpnSendToServer": "Send to server",
+  "vpnTargetSaveTitle": "Save with this target?",
+  "vpnTargetFailedHelp": "The target did not pass the check from the server (the result is in the form). Clients will not be able to connect through this inbound, and every change to it waits up to 30 seconds on the server.",
+  "vpnTargetUncheckedHelp": "The target could not be checked from the server. If it does not answer over TLS, clients will not be able to connect through this inbound.",
+  "vpnSaveAnyway": "Save anyway",
+  "vpnMissingNoticeBlocked": "{count, plural, =1{1 connection from the app is not on this server yet, and the app cannot send it by itself.} other{{count} connections from the app are not on this server yet, and the app cannot send them by itself.}}",
+  "@vpnMissingNoticeBlocked": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "vpnMissingOnServerBlocked": "Not on the server yet. The app cannot send it by itself.",
+  "vpnServerUnknown": "This server is not in the app's server list yet. Open the server list and send again.",
+  "vpnNotPlanned": "The app could not prepare the send to this server. Send again.",
+  "vpnPaused": "Sending to this server was stopped. Send again with the button.",
   "ttIssueWaiting": "The server is busy with another operation. Issuing becomes available when it finishes.",
   "vpnDelete": "Delete",
   "awgDelete": "Delete AmneziaWG interface",
