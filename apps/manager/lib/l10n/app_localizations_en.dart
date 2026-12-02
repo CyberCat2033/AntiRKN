@@ -3394,23 +3394,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sshHardenBannerAction => 'Secure server';
 
   @override
-  String get sshHardenDialogTitle => 'SSH Hardening Wizard';
+  String get sshHardenDialogTitle => 'SSH protection';
 
   @override
   String get sshHardenDialogDescription =>
-      'Create a user with sudo and choose the SSH port. The app verifies new access before and after applying the final settings. Unfinished changes are automatically rolled back, including after a server restart.';
+      'Changes roll back automatically if anything fails.';
 
   @override
-  String get sshHardenUsername => 'New username';
+  String get sshHardenUsername => 'Username';
 
   @override
-  String get sshHardenPort => 'New SSH port';
+  String get sshHardenPort => 'SSH port';
 
   @override
-  String get sshHardenSudoPassword => 'Password for the new user and sudo';
+  String get sshHardenSudoPassword => 'Password';
 
   @override
-  String get sshHardenSudoPasswordConfirm => 'Confirm sudo password';
+  String get sshHardenSudoPasswordConfirm => 'Confirm password';
 
   @override
   String get sshHardenPasswordMismatch => 'Passwords do not match';
@@ -3420,7 +3420,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String sshHardenFirewallWarning(int port) {
-    return 'Notice: If a Cloud Firewall is enabled in your hosting panel (Hetzner, Timeweb, Selectel, etc.), make sure port $port/TCP is open before confirming.';
+    return 'If your host has a Cloud Firewall, open port $port/TCP in it.';
   }
 
   @override
@@ -3715,7 +3715,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get diagAnycast => 'Anycast, location depends on routing';
 
   @override
-  String get sshHardenDisableRoot => 'Disable direct root login';
+  String get sshHardenDisableRoot => 'Disable root login';
 
   @override
   String get sshHardenRecoveryFailed =>

@@ -1253,15 +1253,15 @@
   "sshHardenBannerTitle": "Root access is not hardened",
   "sshHardenBannerSubtitle": "It is recommended to create a sudo user, change the SSH port to 2222, and disable root login.",
   "sshHardenBannerAction": "Secure server",
-  "sshHardenDialogTitle": "SSH Hardening Wizard",
-  "sshHardenDialogDescription": "Create a user with sudo and choose the SSH port. The app verifies new access before and after applying the final settings. Unfinished changes are automatically rolled back, including after a server restart.",
-  "sshHardenUsername": "New username",
-  "sshHardenPort": "New SSH port",
-  "sshHardenSudoPassword": "Password for the new user and sudo",
-  "sshHardenSudoPasswordConfirm": "Confirm sudo password",
+  "sshHardenDialogTitle": "SSH protection",
+  "sshHardenDialogDescription": "Changes roll back automatically if anything fails.",
+  "sshHardenUsername": "Username",
+  "sshHardenPort": "SSH port",
+  "sshHardenSudoPassword": "Password",
+  "sshHardenSudoPasswordConfirm": "Confirm password",
   "sshHardenPasswordMismatch": "Passwords do not match",
   "sshHardenPasswordRequired": "Please enter a sudo password",
-  "sshHardenFirewallWarning": "Notice: If a Cloud Firewall is enabled in your hosting panel (Hetzner, Timeweb, Selectel, etc.), make sure port {port}/TCP is open before confirming.",
+  "sshHardenFirewallWarning": "If your host has a Cloud Firewall, open port {port}/TCP in it.",
   "@sshHardenFirewallWarning": {
     "placeholders": {
       "port": {
@@ -1404,7 +1404,7 @@
       }
     }
   },
-  "sshHardenDisableRoot": "Disable direct root login",
+  "sshHardenDisableRoot": "Disable root login",
   "sshHardenRecoveryFailed": "Recovery could not be verified. Keep the saved access details and retry rollback.",
   "sshHardenSudoRequired": "The new account must require a password for sudo.",
   "sshHardenStorageFailed": "Could not save the access details. The server transition has not been committed.",

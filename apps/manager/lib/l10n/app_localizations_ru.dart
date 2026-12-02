@@ -3401,23 +3401,23 @@ class AppLocalizationsRu extends AppLocalizations {
   String get sshHardenBannerAction => 'Защитить сервер';
 
   @override
-  String get sshHardenDialogTitle => 'Мастер защиты SSH';
+  String get sshHardenDialogTitle => 'Защита SSH';
 
   @override
   String get sshHardenDialogDescription =>
-      'Создайте пользователя с sudo и выберите порт SSH. Приложение проверит новый доступ до и после применения итоговых настроек. Незавершённые изменения автоматически откатываются, в том числе после перезагрузки сервера.';
+      'При сбое изменения откатятся автоматически.';
 
   @override
-  String get sshHardenUsername => 'Имя нового пользователя';
+  String get sshHardenUsername => 'Пользователь';
 
   @override
-  String get sshHardenPort => 'Новый SSH порт';
+  String get sshHardenPort => 'Порт SSH';
 
   @override
-  String get sshHardenSudoPassword => 'Пароль нового пользователя и sudo';
+  String get sshHardenSudoPassword => 'Пароль';
 
   @override
-  String get sshHardenSudoPasswordConfirm => 'Повторите пароль sudo';
+  String get sshHardenSudoPasswordConfirm => 'Повторите пароль';
 
   @override
   String get sshHardenPasswordMismatch => 'Пароли не совпадают';
@@ -3427,7 +3427,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String sshHardenFirewallWarning(int port) {
-    return 'Внимание: если в панели хостинга (Hetzner, Timeweb, Selectel и др.) включен Cloud Firewall, обязательно откройте порт $port/TCP до подтверждения.';
+    return 'Если у хостинга включён Cloud Firewall, откройте в нём порт $port/TCP.';
   }
 
   @override
@@ -3723,7 +3723,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get diagAnycast => 'Anycast, расположение зависит от маршрута';
 
   @override
-  String get sshHardenDisableRoot => 'Запретить прямой вход root';
+  String get sshHardenDisableRoot => 'Запретить вход root';
 
   @override
   String get sshHardenRecoveryFailed =>

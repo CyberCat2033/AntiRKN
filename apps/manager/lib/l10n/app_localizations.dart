@@ -5969,37 +5969,37 @@ abstract class AppLocalizations {
   /// No description provided for @sshHardenDialogTitle.
   ///
   /// In en, this message translates to:
-  /// **'SSH Hardening Wizard'**
+  /// **'SSH protection'**
   String get sshHardenDialogTitle;
 
   /// No description provided for @sshHardenDialogDescription.
   ///
   /// In en, this message translates to:
-  /// **'Create a user with sudo and choose the SSH port. The app verifies new access before and after applying the final settings. Unfinished changes are automatically rolled back, including after a server restart.'**
+  /// **'Changes roll back automatically if anything fails.'**
   String get sshHardenDialogDescription;
 
   /// No description provided for @sshHardenUsername.
   ///
   /// In en, this message translates to:
-  /// **'New username'**
+  /// **'Username'**
   String get sshHardenUsername;
 
   /// No description provided for @sshHardenPort.
   ///
   /// In en, this message translates to:
-  /// **'New SSH port'**
+  /// **'SSH port'**
   String get sshHardenPort;
 
   /// No description provided for @sshHardenSudoPassword.
   ///
   /// In en, this message translates to:
-  /// **'Password for the new user and sudo'**
+  /// **'Password'**
   String get sshHardenSudoPassword;
 
   /// No description provided for @sshHardenSudoPasswordConfirm.
   ///
   /// In en, this message translates to:
-  /// **'Confirm sudo password'**
+  /// **'Confirm password'**
   String get sshHardenSudoPasswordConfirm;
 
   /// No description provided for @sshHardenPasswordMismatch.
@@ -6017,7 +6017,7 @@ abstract class AppLocalizations {
   /// No description provided for @sshHardenFirewallWarning.
   ///
   /// In en, this message translates to:
-  /// **'Notice: If a Cloud Firewall is enabled in your hosting panel (Hetzner, Timeweb, Selectel, etc.), make sure port {port}/TCP is open before confirming.'**
+  /// **'If your host has a Cloud Firewall, open port {port}/TCP in it.'**
   String sshHardenFirewallWarning(int port);
 
   /// No description provided for @sshHardenStartAction.
@@ -6545,7 +6545,7 @@ abstract class AppLocalizations {
   /// No description provided for @sshHardenDisableRoot.
   ///
   /// In en, this message translates to:
-  /// **'Disable direct root login'**
+  /// **'Disable root login'**
   String get sshHardenDisableRoot;
 
   /// No description provided for @sshHardenRecoveryFailed.

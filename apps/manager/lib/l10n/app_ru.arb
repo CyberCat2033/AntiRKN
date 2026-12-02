@@ -1204,15 +1204,15 @@
   "sshHardenBannerTitle": "Вход от root не защищён",
   "sshHardenBannerSubtitle": "Рекомендуется создать пользователя с sudo, сменить порт SSH на 2222 и отключить вход root.",
   "sshHardenBannerAction": "Защитить сервер",
-  "sshHardenDialogTitle": "Мастер защиты SSH",
-  "sshHardenDialogDescription": "Создайте пользователя с sudo и выберите порт SSH. Приложение проверит новый доступ до и после применения итоговых настроек. Незавершённые изменения автоматически откатываются, в том числе после перезагрузки сервера.",
-  "sshHardenUsername": "Имя нового пользователя",
-  "sshHardenPort": "Новый SSH порт",
-  "sshHardenSudoPassword": "Пароль нового пользователя и sudo",
-  "sshHardenSudoPasswordConfirm": "Повторите пароль sudo",
+  "sshHardenDialogTitle": "Защита SSH",
+  "sshHardenDialogDescription": "При сбое изменения откатятся автоматически.",
+  "sshHardenUsername": "Пользователь",
+  "sshHardenPort": "Порт SSH",
+  "sshHardenSudoPassword": "Пароль",
+  "sshHardenSudoPasswordConfirm": "Повторите пароль",
   "sshHardenPasswordMismatch": "Пароли не совпадают",
   "sshHardenPasswordRequired": "Введите пароль sudo для защиты",
-  "sshHardenFirewallWarning": "Внимание: если в панели хостинга (Hetzner, Timeweb, Selectel и др.) включен Cloud Firewall, обязательно откройте порт {port}/TCP до подтверждения.",
+  "sshHardenFirewallWarning": "Если у хостинга включён Cloud Firewall, откройте в нём порт {port}/TCP.",
   "@sshHardenFirewallWarning": {
     "placeholders": {
       "port": {
@@ -1348,7 +1348,7 @@
       }
     }
   },
-  "sshHardenDisableRoot": "Запретить прямой вход root",
+  "sshHardenDisableRoot": "Запретить вход root",
   "sshHardenRecoveryFailed": "Восстановление доступа не подтверждено. Сохраните реквизиты и повторите откат.",
   "sshHardenSudoRequired": "Новый пользователь должен вводить пароль для sudo.",
   "sshHardenStorageFailed": "Не удалось сохранить реквизиты. Переход на сервере не зафиксирован.",
