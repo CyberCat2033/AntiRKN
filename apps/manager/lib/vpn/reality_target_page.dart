@@ -146,6 +146,10 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
   late _Source source = _neighborsPossible ? _Source.neighbors : _Source.own;
   int prefix = _prefixes.first;
   String own = '';
+
+  /// Gentle unless asked otherwise: a fast search may get this network cut
+  /// off the server for a while (owner, 2026-12-02).
+  RealitySearchPace pace = RealitySearchPace.gentle;
   RealityCandidate? selected;
 
   bool get _neighborsPossible {
@@ -269,7 +273,7 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
 
   Future<void> _editSource() async {
     final l = AppLocalizations.of(context);
-    var nextSource = source, nextPrefix = prefix;
+    var nextSource = source, nextPrefix = prefix, nextPace = pace;
     final text = TextEditingController(text: own);
     final applied = await showDialog<bool>(
       context: context,
@@ -318,6 +322,30 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
                   ),
                 ),
               ],
+              SegmentedButton<RealitySearchPace>(
+                key: const ValueKey('reality-search-pace'),
+                segments: [
+                  ButtonSegment(
+                    value: RealitySearchPace.gentle,
+                    label: Text(l.realitySearchGentle),
+                  ),
+                  ButtonSegment(
+                    value: RealitySearchPace.fast,
+                    label: Text(l.realitySearchFast),
+                  ),
+                ],
+                selected: {nextPace},
+                onSelectionChanged: (s) => setDialog(() => nextPace = s.single),
+              ),
+              AppNotice(
+                margin: EdgeInsets.zero,
+                icon: nextPace == RealitySearchPace.fast
+                    ? Icons.warning_amber_outlined
+                    : Icons.info_outline,
+                message: nextPace == RealitySearchPace.fast
+                    ? l.realitySearchFastHelp
+                    : l.realitySearchGentleHelp,
+              ),
             ],
           ),
           actions: [
@@ -339,6 +367,7 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
     setState(() {
       source = nextSource;
       prefix = nextPrefix;
+      pace = nextPace;
       own = value;
     });
   }
@@ -360,8 +389,13 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
         : [
             if (source == _Source.neighbors) _subnet(p.server!, prefix),
             l.realitySearchAddresses(p.addresses.length),
-            l.realitySearchAbout(
-              realitySearchEstimate(p.addresses.length, c.search).inSeconds,
+            switch (pace) {
+              RealitySearchPace.gentle => l.realitySearchGentle,
+              RealitySearchPace.fast => l.realitySearchFast,
+            },
+            _estimate(
+              l,
+              realitySearchEstimate(p.addresses.length, c.search.pacing(pace)),
             ),
           ].join(' · ');
     return Card.filled(
@@ -384,9 +418,19 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
     );
   }
 
+  /// Seconds up to a minute and a half, whole minutes after it.
+  String _estimate(AppLocalizations l, Duration d) => d.inSeconds < 90
+      ? l.realitySearchAbout(d.inSeconds)
+      : l.realitySearchAboutMinutes((d.inSeconds / 60).round());
+
   List<Widget> _notices(AppLocalizations l) {
     final net = c.state?.network;
     return [
+      if (pace == RealitySearchPace.fast && !c.running)
+        AppNotice(
+          message: l.realitySearchFastHelp,
+          icon: Icons.warning_amber_outlined,
+        ),
       if (!_neighborsPossible)
         AppNotice(message: l.realitySearchNoServerAddress),
       if (net != null && !net.measuresDevice)
@@ -410,7 +454,7 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
       id: ready ? 'reality-search-start' : 'reality-search-start-off',
       child: FilledButton.icon(
         key: const ValueKey('reality-search-start'),
-        onPressed: ready ? () => c.start(plan!) : null,
+        onPressed: ready ? () => c.start(plan!, pace: pace) : null,
         icon: const Icon(Icons.travel_explore),
         label: Text(s == null ? l.realitySearchStart : l.realitySearchRestart),
       ),

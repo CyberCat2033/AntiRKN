@@ -14,6 +14,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- SNI search now runs gently by default: one connection at a time with a 1–2 s pause after each, at RealiTLScanner's pace or slower. Before, it opened four connections at once with short timeouts, and the hoster's network protection could take it for a scan and cut your home network off the server and its neighbours for a while, after which the connection check failed. The old pace is still there as Fast under Where to search → Change, with a warning about this risk. A resumed search keeps the pace it started with. A long search shows its estimate in minutes.
 - Bare full-width progress bars are gone. Running work now shows a small ring next to words saying what is happening ("Waiting to publish", "Saving…", "Checking for updates…"), in a pill as wide as its text. It appears only if the work takes longer than a moment, so short requests no longer flash. In dialogs the ring sits on the button you pressed. Background refreshes of the server list float over it without moving the rows.
 - Settings → About now shows sections in this order: Purpose, Licenses (with disclaimer and source code), Version, and Report a problem in a separate block at the bottom.
 - The SSH protection wizard has less text: shorter server card banner, title, description, Cloud Firewall notice and field labels; the password label no longer gets cut off on phones.

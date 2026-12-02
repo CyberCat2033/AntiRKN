@@ -5421,6 +5421,28 @@ class AppLocalizationsRu extends AppLocalizations {
       'Через пробел, запятую или с новой строки. Только публичные адреса, не больше 256.';
 
   @override
+  String get realitySearchPace => 'Скорость';
+
+  @override
+  String get realitySearchGentle => 'Бережно';
+
+  @override
+  String get realitySearchFast => 'Быстро';
+
+  @override
+  String get realitySearchGentleHelp =>
+      'По одному соединению с паузой после каждого. Дольше, зато защита сети хостера реже принимает поиск за сканирование.';
+
+  @override
+  String get realitySearchFastHelp =>
+      'Быстрее, но защита сети хостера может принять поиск за сканирование и на время отрезать эту сеть от сервера и его соседей. Тогда проверка подключения отсюда не пройдёт, пока блокировка не снимется.';
+
+  @override
+  String realitySearchAboutMinutes(int minutes) {
+    return 'около $minutes мин';
+  }
+
+  @override
   String get realitySearchNoAddresses => 'Нет подходящих адресов';
 
   @override

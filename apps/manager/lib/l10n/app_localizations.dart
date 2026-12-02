@@ -9290,6 +9290,42 @@ abstract class AppLocalizations {
   /// **'Separated by spaces, commas or lines. Public addresses only, up to 256.'**
   String get realitySearchOwnHelp;
 
+  /// No description provided for @realitySearchPace.
+  ///
+  /// In en, this message translates to:
+  /// **'Pace'**
+  String get realitySearchPace;
+
+  /// No description provided for @realitySearchGentle.
+  ///
+  /// In en, this message translates to:
+  /// **'Gently'**
+  String get realitySearchGentle;
+
+  /// No description provided for @realitySearchFast.
+  ///
+  /// In en, this message translates to:
+  /// **'Fast'**
+  String get realitySearchFast;
+
+  /// No description provided for @realitySearchGentleHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'One connection at a time with a pause after each. Slower, but the hoster\'s network protection is less likely to take the search for a scan.'**
+  String get realitySearchGentleHelp;
+
+  /// No description provided for @realitySearchFastHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Faster, but the hoster\'s network protection may take the search for a scan and cut this network off the server and its neighbours for a while. A connection check from here then fails until the block is lifted.'**
+  String get realitySearchFastHelp;
+
+  /// No description provided for @realitySearchAboutMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'about {minutes} min'**
+  String realitySearchAboutMinutes(int minutes);
+
   /// No description provided for @realitySearchNoAddresses.
   ///
   /// In en, this message translates to:

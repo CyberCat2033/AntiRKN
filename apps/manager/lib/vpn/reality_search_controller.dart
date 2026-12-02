@@ -29,13 +29,15 @@ String realityVerifiedAddress(RealityCandidate c) =>
     : '${c.target.ip.canonical}:${c.target.port}';
 
 /// Typical length of a search: most closed addresses answer at once, about
-/// four in ten wait for the connect timeout; batches wait out their pause.
-Duration realitySearchEstimate(int addresses, RealityTargetSearch search) {
-  final limits = search.limits;
+/// four in ten wait for the connect timeout; batches wait out their pause,
+/// in the discovery and in the name check of up to 48 pairs.
+Duration realitySearchEstimate(int addresses, RealitySearchPacing pacing) {
+  final limits = pacing.limits;
   final perAddress =
       limits.connect.inMilliseconds * .4 + 300 * .6; // ms, observed mix
-  final batches = (addresses / limits.batchSize.clamp(1, 1 << 16)).ceil();
-  final pause = (search.pause + search.jitter ~/ 2).inMilliseconds;
+  final size = limits.batchSize.clamp(1, 1 << 16);
+  final batches = (addresses / size).ceil() + (48 / size).ceil();
+  final pause = (pacing.pause + pacing.jitter ~/ 2).inMilliseconds;
   final ms =
       addresses * perAddress / limits.concurrency +
       48 * 300 / limits.concurrency +
@@ -115,6 +117,9 @@ class RealitySearchController extends ChangeNotifier {
   late final Future<void> ready;
 
   RealitySearchState? state;
+
+  /// The pace of the saved or running search; a resume keeps it.
+  RealitySearchPace pace = RealitySearchPace.gentle;
   bool running = false;
 
   /// The device network differs from the one the saved results come from.
@@ -168,7 +173,12 @@ class RealitySearchController extends ChangeNotifier {
         ..code = json['code'] as String;
       // A search interrupted by closing the app is a stopped search.
       if (!restored.finished) restored.phase = RealitySearchPhase.cancelled;
-      state ??= restored;
+      if (state == null) {
+        state = restored;
+        pace =
+            RealitySearchPace.values.asNameMap()[json['pace']] ??
+            RealitySearchPace.gentle;
+      }
       _notify();
     } catch (_) {
       // A damaged or older entry is ignored; a new search replaces it.
@@ -188,7 +198,14 @@ class RealitySearchController extends ChangeNotifier {
     _notify();
   }
 
-  Future<void> start(RealitySearchPlan plan) => _run(plan, null);
+  Future<void> start(
+    RealitySearchPlan plan, {
+    RealitySearchPace pace = RealitySearchPace.gentle,
+  }) async {
+    if (running) return;
+    this.pace = pace;
+    await _run(plan, null);
+  }
 
   Future<void> resume() async {
     final saved = state;
@@ -207,11 +224,17 @@ class RealitySearchController extends ChangeNotifier {
     final token = _token = CancellationToken();
     _notify();
     try {
-      final result = await search.run(plan, token, (s) {
-        state = s;
-        _save(s);
-        _notify();
-      }, checkpoint: checkpoint);
+      final result = await search.run(
+        plan,
+        token,
+        (s) {
+          state = s;
+          _save(s);
+          _notify();
+        },
+        checkpoint: checkpoint,
+        pace: pace,
+      );
       state = result;
       _save(result);
     } catch (_) {
@@ -302,6 +325,7 @@ class RealitySearchController extends ChangeNotifier {
       'version': 1,
       'phase': s.phase.name,
       'code': s.code,
+      'pace': pace.name,
       'checkpoint': s.toJson(),
     });
     _writes = _writes.then((_) async {

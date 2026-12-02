@@ -658,16 +658,56 @@ final class RealitySearchState {
   }
 }
 
+/// How fast a search knocks on the scanned network (owner, 2026-12-02).
+///
+/// [gentle]: one connection at a time with a pause after each, as slow as
+/// XTLS/RealiTLScanner on a sparse range (2 threads, a 10 s timeout) or
+/// slower. The default. [fast]: four at a time with short timeouts; the
+/// hoster's scan protection may answer it by cutting this device's network
+/// off the scanned range, the managed server included, for a while, so a
+/// connection check from here may fail afterwards.
+enum RealitySearchPace { gentle, fast }
+
+/// The concurrency, timeouts and pause of one [RealitySearchPace].
+final class RealitySearchPacing {
+  const RealitySearchPacing({
+    this.limits = const TlsScanLimits(),
+    this.pause = const Duration(milliseconds: 500),
+    this.jitter = const Duration(milliseconds: 500),
+  });
+  final TlsScanLimits limits;
+
+  /// Rate limit between batches: [pause] plus up to [jitter], so batches
+  /// do not leave at a steady beat.
+  final Duration pause, jitter;
+
+  /// One address per worker run (3 s + 4 s fill the 12 s budget once), so
+  /// the pause falls after every connection: under one new connection per
+  /// 1–2 s, and a silent address holds the line for 3 s more.
+  static const gentle = RealitySearchPacing(
+    limits: TlsScanLimits(
+      concurrency: 1,
+      connect: Duration(seconds: 3),
+      handshake: Duration(seconds: 4),
+    ),
+    pause: Duration(seconds: 1),
+    jitter: Duration(seconds: 1),
+  );
+  static const fast = RealitySearchPacing();
+  static const standard = {
+    RealitySearchPace.gentle: gentle,
+    RealitySearchPace.fast: fast,
+  };
+}
+
 class RealityTargetSearch {
   RealityTargetSearch({
     required this.transport,
     required this.network,
-    this.limits = const TlsScanLimits(),
+    this.paces = RealitySearchPacing.standard,
     this.maxPairs = 48,
     this.namesPerAddress = 2,
     this.stabilityTop = 6,
-    this.pause = const Duration(milliseconds: 500),
-    this.jitter = const Duration(milliseconds: 500),
     DateTime Function()? clock,
     Random? random,
   }) : clock = clock ?? DateTime.now,
@@ -676,21 +716,22 @@ class RealityTargetSearch {
 
   /// The device network; checked before every batch.
   final Future<ProbeNetwork> Function() network;
-  final TlsScanLimits limits;
-  final int maxPairs, namesPerAddress, stabilityTop;
 
-  /// Rate limit between batches: [pause] plus up to [jitter], so batches
-  /// do not leave at a steady beat.
-  final Duration pause, jitter;
+  /// The pacing of every pace; a missing pace runs [RealitySearchPacing.gentle].
+  final Map<RealitySearchPace, RealitySearchPacing> paces;
+  final int maxPairs, namesPerAddress, stabilityTop;
   final DateTime Function() clock;
 
   /// Shuffles the discovery order and draws the jitter.
   final Random random;
 
-  Duration _nextPause() => jitter <= Duration.zero
-      ? pause
-      : pause +
-            Duration(microseconds: random.nextInt(jitter.inMicroseconds + 1));
+  RealitySearchPacing pacing(RealitySearchPace pace) =>
+      paces[pace] ?? RealitySearchPacing.gentle;
+
+  Duration _nextPause(RealitySearchPacing p) => p.jitter <= Duration.zero
+      ? p.pause
+      : p.pause +
+            Duration(microseconds: random.nextInt(p.jitter.inMicroseconds + 1));
 
   /// IP + SNI pairs to confirm, derived only from [discoveries], so a resumed
   /// search confirms the same pairs. Faster handshakes go first.
@@ -720,7 +761,9 @@ class RealityTargetSearch {
     CancellationToken token,
     void Function(RealitySearchState) update, {
     Map<String, dynamic>? checkpoint,
+    RealitySearchPace pace = RealitySearchPace.gentle,
   }) async {
+    final pacing = this.pacing(pace), limits = pacing.limits;
     ProbeNetwork net;
     try {
       net = await token.bind(network());
@@ -764,7 +807,9 @@ class RealityTargetSearch {
       final size = limits.batchSize;
       for (var offset = 0; offset < todo.length; offset += size) {
         try {
-          if (!first) await token.bind(Future<void>.delayed(_nextPause()));
+          if (!first) {
+            await token.bind(Future<void>.delayed(_nextPause(pacing)));
+          }
           first = false;
           final now = await token.bind(network());
           if (now.identity != state.networkIdentity) {
