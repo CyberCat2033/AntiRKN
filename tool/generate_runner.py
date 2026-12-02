@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Reproducible Dart/Python contract and bundled, hashed runner sources."""
+import ast
 import base64
 import hashlib
 import json
@@ -161,6 +162,11 @@ if all((ROOT / 'server/runner' / p).exists() for p in paths):
         sys.exit('runner bundle too large for install.py MAX_INPUT (keep 25% headroom)')
     installer = (ROOT / 'server/runner/install.py').read_text()
     probe = (ROOT / 'server/runner/runner_inspect.py').read_text()
+    # The installer accepts exactly PROGRAMS plus the unit; a file shipped in
+    # the bundle but missing there makes every install fail as `bundle`.
+    programs = re.search(r'^PROGRAMS = (\(.*\))$', probe, re.M)
+    if programs is None or set(ast.literal_eval(programs.group(1))) | {'antirkn-runner.service'} != set(payload):
+        sys.exit('runner_inspect.py PROGRAMS must name exactly the bundled runner files')
     import zlib
     # The service unit is the one source of the version: the installer and
     # the inspector name its directory only through RUNNER_VERSION, and every
