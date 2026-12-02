@@ -4,6 +4,7 @@ import 'runner_contract.g.dart';
 import 'runner_incidents.dart';
 import 'ssh.dart';
 import 'ssh_harden.dart';
+import 'ssh_guard.dart';
 export 'runner_contract.g.dart'
     show validateRunnerRequest, verifiedComponentVersions;
 
@@ -31,6 +32,14 @@ final class RunnerRequest {
   }
   factory RunnerRequest.incidentReport() =>
       RunnerRequest.fromJson({'version': 1, 'action': 'incident_report'});
+
+  /// The SSH guard's state; synchronous, never a job.
+  factory RunnerRequest.sshGuardState() =>
+      RunnerRequest.fromJson({'version': 1, 'action': 'ssh_guard_state'});
+
+  /// Asks the runner's daemon to install or repair the SSH guard anew.
+  factory RunnerRequest.sshGuardRetry() =>
+      RunnerRequest.fromJson({'version': 1, 'action': 'ssh_guard_retry'});
 
   factory RunnerRequest.panelUpdatePlan(String panelId) =>
       RunnerRequest.fromJson({
@@ -492,6 +501,11 @@ final class RunnerResponse {
           : RunnerIncidentReport.fromJson(
               Map<String, dynamic>.from(value['incidents'] as Map),
             ),
+      sshGuard = value['sshGuard'] == null
+          ? null
+          : SshGuardState.fromJson(
+              Map<String, dynamic>.from(value['sshGuard'] as Map),
+            ),
       egress = value['egress'] == null
           ? null
           : Map<String, dynamic>.from(value['egress'] as Map),
@@ -603,6 +617,9 @@ final class RunnerResponse {
   final String code;
   final Map<String, dynamic>? egress;
   final RunnerIncidentReport? incidents;
+
+  /// `ssh_guard_state` and `ssh_guard_retry` result.
+  final SshGuardState? sshGuard;
 
   /// `relay_state`, `relay_plan` and `relay_link` results.
   final Map<String, dynamic>? relay;
