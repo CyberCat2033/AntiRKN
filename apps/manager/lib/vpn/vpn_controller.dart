@@ -114,6 +114,24 @@ Set<String>? _changedProfileClients(
   };
 }
 
+/// What deleting a server from the catalogue leaves behind in local VPN
+/// state, from the mildest to the worst. Deletion never changes the VPS.
+enum ServerDeletionImpact {
+  /// Nothing refers to the server.
+  none,
+
+  /// Only past readbacks and sent payloads; nothing works on it from here.
+  tracesOnly,
+
+  /// Its protocols are in client profiles; they leave the local profiles
+  /// and keep working on the VPS.
+  activeResources,
+
+  /// A client revocation, a sent change or a service mode exit did not
+  /// finish: access issued there may stay active.
+  unfinished,
+}
+
 final class VpnRemote {
   const VpnRemote({
     required this.transport,
@@ -910,7 +928,43 @@ class VpnController extends ChangeNotifier {
       workspace.inServiceMode(target) &&
       !_serviceModeExits.containsKey(vpnServerId(target));
 
-  bool hasLocalServerState(String serverId) {
+  /// What deleting the physical servers [serverIds] from the catalogue
+  /// leaves behind locally: the worst level of them. Only reads the
+  /// workspace; the VPS is not asked.
+  ServerDeletionImpact serverDeletionImpact(Iterable<String> serverIds) {
+    var worst = ServerDeletionImpact.none;
+    for (final id in serverIds) {
+      final impact = _serverDeletionImpact(id);
+      if (impact.index > worst.index) worst = impact;
+    }
+    return worst;
+  }
+
+  ServerDeletionImpact _serverDeletionImpact(String serverId) {
+    // An exit from service mode is an operation of its own; the mode alone
+    // only keeps access that the server's resources already stand for.
+    final mode = workspace.serviceMode[serverId];
+    if (hasPendingRevocation(serverId) ||
+        mode?.state == ServerServiceState.returning) {
+      return ServerDeletionImpact.unfinished;
+    }
+    var traces = mode != null;
+    for (final entry in workspace.servers.entries) {
+      if (vpnServerId(entry.key) != serverId) continue;
+      final record = entry.value;
+      // An ended job and its operation stay in the record as history.
+      if (record['pending'] != null ||
+          currentJob(entry.key)?.terminal == false) {
+        return ServerDeletionImpact.unfinished;
+      }
+      traces =
+          traces ||
+          record['job'] != null ||
+          record['operation'] != null ||
+          record['authorizedPayload'] != null ||
+          record['appliedPayload'] != null ||
+          (record['observed'] as List? ?? []).isNotEmpty;
+    }
     if (workspace.inbounds.any(
           (resource) => resource.serverId == serverId && !resource.deleted,
         ) ||
@@ -919,46 +973,30 @@ class VpnController extends ChangeNotifier {
         ) ||
         workspace.ttEndpoints.any(
           (resource) => resource.serverId == serverId && !resource.deleted,
-        ) ||
-        hasPendingRevocation(serverId)) {
-      return true;
+        )) {
+      return ServerDeletionImpact.activeResources;
     }
-    return workspace.servers.entries.any((entry) {
-      if (vpnServerId(entry.key) != serverId) return false;
-      final record = entry.value;
-      return record['pending'] != null ||
-          record['job'] != null ||
-          record['operation'] != null ||
-          record['authorizedPayload'] != null ||
-          record['appliedPayload'] != null ||
-          (record['observed'] as List? ?? []).isNotEmpty;
-    });
+    return traces ? ServerDeletionImpact.tracesOnly : ServerDeletionImpact.none;
   }
 
+  /// Physical servers with local VPN state ([serverDeletionImpact] not
+  /// `none`) that are missing from [availableServerIds].
   Set<String> orphanedPhysicalServerIds(Iterable<String> availableServerIds) {
     final available = availableServerIds.map(vpnServerId).toSet();
-    final referenced = <String>{
-      for (final resource in workspace.inbounds)
-        if (!resource.deleted) resource.serverId,
-      for (final resource in workspace.awgInterfaces)
-        if (!resource.deleted) resource.serverId,
-      for (final resource in workspace.ttEndpoints)
-        if (!resource.deleted) resource.serverId,
+    final known = <String>{
+      for (final resource in workspace.inbounds) resource.serverId,
+      for (final resource in workspace.awgInterfaces) resource.serverId,
+      for (final resource in workspace.ttEndpoints) resource.serverId,
       for (final user in pendingRevocations)
-        for (final entry in (user.deletion!['targets'] as Map).entries)
-          if (!vpnRevocationSettled(entry.value))
-            vpnServerId(entry.key as String),
-      for (final entry in workspace.servers.entries)
-        if (entry.value['pending'] != null ||
-            entry.value['job'] != null ||
-            entry.value['operation'] != null ||
-            entry.value['authorizedPayload'] != null ||
-            entry.value['appliedPayload'] != null ||
-            (entry.value['observed'] as List? ?? []).isNotEmpty)
-          vpnServerId(entry.key),
+        for (final target in (user.deletion!['targets'] as Map).keys)
+          vpnServerId(target as String),
+      for (final target in workspace.servers.keys) vpnServerId(target),
       ...workspace.serviceMode.keys,
     };
-    return referenced.difference(available);
+    return {
+      for (final id in known.difference(available))
+        if (_serverDeletionImpact(id) != ServerDeletionImpact.none) id,
+    };
   }
 
   /// Derived from the immutable [workspace] alone, so it is computed once per

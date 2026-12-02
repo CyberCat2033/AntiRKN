@@ -1,5 +1,6 @@
 import '../runner/xray_upgrade_view.dart';
 import '../drag_select_list.dart';
+import '../busy_reason.dart';
 import '../catalog_selection.dart';
 import '../onboarding/onboarding_route.dart';
 import 'package:antirkn_design_system/antirkn_design_system.dart';
@@ -56,86 +57,85 @@ class ServerCatalog extends StatefulWidget {
         .toList();
     if (chosen.isEmpty || controller.loading) return;
     final l = AppLocalizations.of(context);
+    final ids = chosen.map((server) => server.id).toSet();
+    // One confirmation that says what the deletion leaves behind, read
+    // from local state only: no server is contacted to find out.
+    final impact = vpn?.serverDeletionImpact(ids) ?? ServerDeletionImpact.none;
+    final detachesJumps = controller.hasJumpDependents(ids);
     final accepted = await confirmCatalogDeletion(
       context,
-      explanation: l.sshDeleteHelp,
+      title: impact == ServerDeletionImpact.unfinished
+          ? l.catalogDeleteServerUnfinishedTitle
+          : null,
+      explanation: switch (impact) {
+        ServerDeletionImpact.none ||
+        ServerDeletionImpact.tracesOnly => l.sshDeleteHelp,
+        ServerDeletionImpact.activeResources => l.catalogDeleteServerResources,
+        ServerDeletionImpact.unfinished => l.catalogDeleteServerUnfinished,
+      },
       names: chosen.map((s) => s.profile.displayName).toList(),
+      extra: detachesJumps
+          ? Padding(
+              padding: const EdgeInsets.only(top: AppLayout.gap),
+              child: Text(l.catalogForgetServerJumpWarning),
+            )
+          : null,
+      action: impact == ServerDeletionImpact.unfinished
+          ? l.catalogDeleteServerAnyway
+          : null,
       confirmKey: 'ssh-delete-confirm',
     );
     if (!accepted || !context.mounted) return;
-    await controller.deleteServers(
-      chosen,
-      canDelete: (id) =>
-          !(vpn?.busy ?? false) &&
-          !(vpn?.hasRunning ?? false) &&
-          !(vpn?.hasPendingRevocation(id) ?? false) &&
-          !(vpn?.hasLocalServerState(id) ?? false),
-    );
-    if (controller.error == null) {
-      selection.exit();
-      return;
-    }
+    void notice(String message) => ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+    // The same gate as any VPN change: a background reconcile is awaited
+    // and connection checks, which only read the VPN workspace, never hold
+    // a deletion.
+    await vpn?.waitForBackgroundReconcile();
     if (!context.mounted) return;
-    if (controller.error == VaultIssue.busy) {
-      final forget = await showDialog<bool>(
-        context: context,
-        builder: (context) => AppFormDialog(
-          title: Text(l.catalogForgetServerTitle),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(l.catalogForgetServerWarning),
-              if (controller.servers.any(
-                (server) =>
-                    !chosen.any((s) => s.id == server.id) &&
-                    chosen.any((s) => s.id == server.profile.jumpServerId),
-              )) ...[
-                const SizedBox(height: AppLayout.gap),
-                Text(l.catalogForgetServerJumpWarning),
-              ],
-              const SizedBox(height: AppLayout.gap),
-              for (final server in chosen) Text(server.profile.displayName),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(l.sshCancel),
-            ),
-            AppDangerButton(
-              key: const ValueKey('ssh-forget-local-confirm'),
-              onPressed: () {
-                AppHaptics.deleted();
-                Navigator.pop(context, true);
-              },
-              child: Text(l.catalogForgetServerAction),
-            ),
-          ],
-        ),
-      );
-      if (forget != true || !context.mounted) return;
-      final ids = chosen.map((server) => server.id).toSet();
-      await controller.forgetServersLocally(
-        ids,
-        abandonVpnState: () async =>
-            vpn == null || await vpn.forgetServersLocally(ids),
-      );
-      if (controller.error == null) {
-        selection.exit();
-        return;
+    if (vpn != null) {
+      if (busyReason(l, vpn: vpn) ??
+              (vpn.hasRunning ? l.uiRemoveProtocolBusy : null)
+          case final reason?) {
+        return notice(reason);
+      }
+      // What was not shown in the confirmation is not deleted with it.
+      if (vpn.serverDeletionImpact(ids).index > impact.index) {
+        return notice(l.catalogDeleteServersChanged);
       }
     }
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            controller.error == VaultIssue.busy
-                ? l.catalogServerForgetBlocked
-                : vaultIssueLabel(l, controller.error!),
-          ),
-        ),
+    final ServerDeletionResult result;
+    if (impact == ServerDeletionImpact.none && !detachesJumps) {
+      result = await controller.deleteServers(chosen);
+    } else {
+      result = await controller.forgetServersLocally(
+        ids,
+        abandonVpnState: () async =>
+            vpn == null ||
+            impact == ServerDeletionImpact.none ||
+            await vpn.forgetServersLocally(ids),
       );
+    }
+    if (result is ServerDeletionDeleted) selection.exit();
+    if (!context.mounted) return;
+    String name(String id) => controller.serverDisplayName(id);
+    switch (result) {
+      case ServerDeletionDeleted():
+        return;
+      case ServerDeletionBlocked(
+        reason: ServerDeletionBlock.unsavedEdits,
+        :final serverId?,
+      ):
+        notice(l.catalogDeleteServerUnsaved(name(serverId)));
+      case ServerDeletionBlocked(:final serverId?):
+        notice(l.catalogDeleteServerBusy(name(serverId)));
+      case ServerDeletionBlocked():
+        notice(l.uiBusyChanges);
+      case ServerDeletionChanged():
+        notice(l.catalogDeleteServersChanged);
+      case ServerDeletionFailed(:final issue):
+        notice(vaultIssueLabel(l, issue));
     }
   }
 

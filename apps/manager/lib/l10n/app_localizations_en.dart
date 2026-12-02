@@ -3015,22 +3015,33 @@ class AppLocalizationsEn extends AppLocalizations {
   String get catalogExitEditing => 'Exit editing';
 
   @override
-  String get catalogServerDeleteBlocked =>
-      'Could not delete the selection. Disconnect these servers and finish pending operations. A server used as an SSH jump by an unselected server must be kept. If the list changed, select it again.';
+  String catalogDeleteServerBusy(String name) {
+    return '“$name” is busy with another operation. Wait for it to finish and try again.';
+  }
 
   @override
-  String get catalogForgetServerTitle => 'Forget inaccessible server?';
+  String catalogDeleteServerUnsaved(String name) {
+    return '“$name” has unsaved connection changes. Save or discard them, then delete the server.';
+  }
 
   @override
-  String get catalogForgetServerWarning =>
-      'Forget these servers on this device without connecting to them? Their VPN resources and pending operations will be removed from local profiles. Access already issued on a VPS may remain active because revocation cannot be verified. Nothing on the VPS will be changed.';
+  String get catalogDeleteServersChanged =>
+      'The server list changed meanwhile. Check it and delete again.';
 
   @override
-  String get catalogForgetServerAction => 'Forget locally';
+  String get catalogDeleteServerResources =>
+      'Delete these servers and their connection details from this device? Their VPN resources (protocols and client connections) will be removed from local profiles. On the VPS they keep working: nothing there will be changed.';
 
   @override
-  String get catalogServerForgetBlocked =>
-      'Could not forget the selection. Local changes are in progress or the server list changed. Try again after they finish.';
+  String get catalogDeleteServerUnfinishedTitle =>
+      'Operations on the server are not finished';
+
+  @override
+  String get catalogDeleteServerUnfinished =>
+      'A client access revocation or another operation on these servers has not finished. Access already issued may stay active on the VPS, and this device will no longer revoke it: unfinished revocations stay recorded as unconfirmed. VPN resources of these servers will be removed from local profiles. Nothing on the VPS will be changed.';
+
+  @override
+  String get catalogDeleteServerAnyway => 'Delete anyway';
 
   @override
   String get publicationBindTitle => 'Client configuration file';

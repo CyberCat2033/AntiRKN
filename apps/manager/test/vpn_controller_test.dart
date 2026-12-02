@@ -725,7 +725,16 @@ void main() {
       );
       expect(c.hasPendingRevocation('one'), isTrue);
       expect(c.hasRunning, isTrue);
-      expect(c.hasLocalServerState('one'), isTrue);
+      expect(c.serverDeletionImpact({'one'}), ServerDeletionImpact.unfinished);
+      // The worst level of several servers.
+      expect(
+        c.serverDeletionImpact({'two', 'one'}),
+        ServerDeletionImpact.unfinished,
+      );
+      expect(
+        c.serverDeletionImpact({'two'}),
+        ServerDeletionImpact.activeResources,
+      );
       expect(c.orphanedPhysicalServerIds({'two'}), {'one'});
 
       expect(await c.forgetServersLocally({'one'}), isTrue);
@@ -756,7 +765,7 @@ void main() {
       expect(deleted.deletionComplete, isTrue);
       expect(c.hasPendingRevocation('one'), isFalse);
       expect(c.hasRunning, isFalse);
-      expect(c.hasLocalServerState('one'), isFalse);
+      expect(c.serverDeletionImpact({'one'}), ServerDeletionImpact.none);
       expect(c.orphanedPhysicalServerIds({'two'}), isEmpty);
       expect(c.results[bob]!.hasBlockingErrors, isFalse);
       expect(c.workspace.serverIds, {'two'});
@@ -771,11 +780,41 @@ void main() {
       );
       await c.prepareAndApply();
       expect(c.workspace.serverIds, {'two'});
-      expect(c.hasLocalServerState('one'), isFalse);
+      expect(c.serverDeletionImpact({'one'}), ServerDeletionImpact.none);
       expect(c.workspace.servers['one']?['authorizedPayload'], isNull);
       expect(c.workspace.servers['one']?['paused'], isTrue);
     },
   );
+
+  test('service mode alone is a trace, its exit is unfinished', () async {
+    final store = MemoryVpn();
+    final c = controller(store, {});
+    addTearDown(c.dispose);
+    await setup(c);
+    final since = DateTime.utc(2026, 12, 1);
+    await store.writeVpn(
+      jsonEncode({
+        ...jsonDecode(store.raw!) as Map,
+        'serviceMode': {
+          'kept': ServerServiceMode(
+            state: ServerServiceState.active,
+            since: since,
+          ).toJson(),
+          'back': ServerServiceMode(
+            state: ServerServiceState.returning,
+            since: since,
+            executor: 'c' * 32,
+          ).toJson(),
+        },
+      }),
+      expectedRevision: store.revision,
+    );
+    await c.load();
+    expect(c.serverDeletionImpact({'kept'}), ServerDeletionImpact.tracesOnly);
+    expect(c.serverDeletionImpact({'back'}), ServerDeletionImpact.unfinished);
+    expect(c.serverDeletionImpact({'nothing'}), ServerDeletionImpact.none);
+    expect(c.orphanedPhysicalServerIds({'one', 'two'}), {'kept', 'back'});
+  });
 
   test(
     'orphaned server with offline authorizedPayload is detected and forgotten without resurrecting',
@@ -803,6 +842,10 @@ void main() {
       );
       await c.load();
       expect(c.orphanedPhysicalServerIds({'one', 'two'}), {'ghost'});
+      expect(
+        c.serverDeletionImpact({'ghost'}),
+        ServerDeletionImpact.tracesOnly,
+      );
       expect(await c.forgetServersLocally({'ghost'}), isTrue);
       expect(c.orphanedPhysicalServerIds({'one', 'two'}), isEmpty);
       expect(c.workspace.servers['ghost']?['authorizedPayload'], isNull);

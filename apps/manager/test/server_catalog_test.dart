@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:antirkn_design_system/antirkn_design_system.dart';
 import 'package:antirkn_domain/antirkn_domain.dart';
@@ -63,11 +64,18 @@ class _Repository
   int sequence = 0;
   int revision = 1;
   final deletedRevisions = <int>[];
+
+  /// Thrown by the next deletion, e.g. a revision conflict.
+  Object? deleteFailure;
   @override
   Future<void> deleteServers(
     List<SavedServer> expected, {
     bool detachJumpReferences = false,
   }) async {
+    if (deleteFailure case final failure?) {
+      deleteFailure = null;
+      throw failure;
+    }
     if (detachJumpReferences) {
       final ids = expected.map((server) => server.id).toSet();
       for (final entry in servers.entries.toList()) {
@@ -158,6 +166,94 @@ void main() {
         secrets: const {ServerSecret.sshPassword: 'test-only'},
       );
 
+  /// Starts [ServerCatalog.deleteSelected] and waits for its dialog.
+  Future<void> openDeletion(
+    WidgetTester tester,
+    ServerCatalogController catalog,
+    CatalogSelection selection,
+    VpnController? vpn, {
+    Locale locale = const Locale('en'),
+  }) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: locale,
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              key: const ValueKey('delete'),
+              onPressed: () => ServerCatalog.deleteSelected(
+                context,
+                catalog,
+                selection,
+                vpn,
+              ),
+              child: const Text('Delete'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('delete')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  /// Starts [ServerCatalog.deleteSelected] and accepts its only dialog.
+  Future<void> confirmDeletion(
+    WidgetTester tester,
+    ServerCatalogController catalog,
+    CatalogSelection selection,
+    VpnController? vpn,
+  ) async {
+    await openDeletion(tester, catalog, selection, vpn);
+    await tester.tap(find.byKey(const ValueKey('ssh-delete-confirm')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  /// Lets the real-time storage of the VPN controller finish a deletion.
+  Future<void> waitForDeletion(
+    WidgetTester tester,
+    _Repository repository,
+    String id,
+  ) async {
+    await tester.runAsync(() async {
+      for (
+        var attempt = 0;
+        attempt < 100 && repository.servers.containsKey(id);
+        attempt++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    });
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  /// Cancels the open deletion dialog and checks that nothing changed.
+  Future<void> cancelChangesNothing(
+    WidgetTester tester,
+    ServerCatalogController catalog,
+    _Repository repository,
+    VpnController vpn, {
+    String cancel = 'Cancel',
+  }) async {
+    final servers = repository.servers.keys.toList();
+    final jumps = repository.servers.values.map((p) => p.jumpServerId);
+    final workspace = vpn.workspace.encode();
+    await tester.tap(find.text(cancel));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppFormDialog), findsNothing);
+    expect(catalog.error, isNull);
+    expect(find.byType(AppNotice), findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
+    expect(repository.servers.keys, servers);
+    expect(repository.servers.values.map((p) => p.jumpServerId), jumps);
+    expect(vpn.workspace.encode(), workspace);
+  }
+
   test(
     'a restored server without a pinned key is never trusted in the background',
     () async {
@@ -225,6 +321,9 @@ void main() {
       c
         ..select('a')
         ..select('b');
+      // Sessions that opened their vaults; one still opening holds the
+      // deletion as it holds any other.
+      await pumpEventQueue();
       var abandoned = false;
 
       await c.forgetServersLocally({
@@ -241,7 +340,84 @@ void main() {
     },
   );
 
-  testWidgets('offline deletion explains and detaches a jump', (tester) async {
+  testWidgets('VPN traces alone ask once and are cleared quietly', (
+    tester,
+  ) async {
+    final repository = _Repository()
+      ..servers.addAll({'a': profile('a'), 'b': profile('b')});
+    final connector = FakeConnector();
+    final catalog = ServerCatalogController(
+      repository: repository,
+      connector: connector,
+      picker: FakeKeyPicker(),
+      reader: TestInventoryReader(() async => testInventory()),
+    );
+    final memory = _MemoryVpn();
+    final vpn = _vpnController(memory);
+    final selection = CatalogSelection()
+      ..start()
+      ..toggle('a');
+    addTearDown(() {
+      selection.dispose();
+      catalog.dispose();
+      vpn.dispose();
+    });
+    await catalog.load();
+    await tester.runAsync(() async {
+      await vpn.load();
+      await vpn.saveUser(VpnUser(id: _userId, login: 'alice', name: 'Alice'));
+      // What an earlier readback and send left behind; no resources.
+      final payload = jsonEncode({
+        'version': 1,
+        'resources': <dynamic>[],
+        'users': <dynamic>[],
+      });
+      memory.source = jsonEncode({
+        ...jsonDecode(memory.source!) as Map,
+        'servers': {
+          'a': {
+            'appliedPayload': payload,
+            'authorizedPayload': payload,
+            'paused': false,
+          },
+        },
+      });
+      memory.revision++;
+      await vpn.load();
+    });
+    expect(vpn.serverDeletionImpact({'a'}), ServerDeletionImpact.tracesOnly);
+    final users = jsonEncode(vpn.workspace.users);
+
+    await openDeletion(tester, catalog, selection, vpn);
+    expect(
+      find.text(
+        'Delete this saved server and its credentials from this device? '
+        'Nothing on the VPS will be changed.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('inaccessible'), findsNothing);
+    expect(find.textContaining('SSH jump references'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('ssh-delete-confirm')));
+    await tester.pump();
+    await waitForDeletion(tester, repository, 'a');
+
+    expect(find.byType(AppFormDialog), findsNothing);
+    expect(repository.servers.keys, ['b']);
+    expect(vpn.serverDeletionImpact({'a'}), ServerDeletionImpact.none);
+    expect(vpn.workspace.servers['a']?['appliedPayload'], isNull);
+    expect(vpn.orphanedPhysicalServerIds({'b'}), isEmpty);
+    // No revocation was pending, so nothing is recorded as abandoned.
+    expect(jsonEncode(vpn.workspace.users), users);
+    expect(connector.calls, 0);
+    expect(catalog.error, isNull);
+    expect(find.byType(AppNotice), findsNothing);
+    expect(selection.active, isFalse);
+  });
+
+  testWidgets('active protocols leave local profiles, a jump is detached', (
+    tester,
+  ) async {
     final repository = _Repository()
       ..servers.addAll({'a': profile('a'), 'b': profile('b', jump: 'a')});
     final connector = FakeConnector();
@@ -266,49 +442,314 @@ void main() {
       await vpn.saveUser(VpnUser(id: _userId, login: 'alice', name: 'Alice'));
       await vpn.saveInbound(_inbound('a', '1' * 32));
     });
-    await tester.pumpWidget(
-      MaterialApp(
-        supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        home: Builder(
-          builder: (context) => TextButton(
-            key: const ValueKey('delete'),
-            onPressed: () =>
-                ServerCatalog.deleteSelected(context, catalog, selection, vpn),
-            child: const Text('Delete'),
-          ),
-        ),
-      ),
-    );
-    await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('delete')));
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
-    await tester.tap(find.byKey(const ValueKey('ssh-delete-confirm')));
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
     expect(
-      find.byKey(const ValueKey('ssh-forget-local-confirm')),
-      findsOneWidget,
+      vpn.serverDeletionImpact({'a'}),
+      ServerDeletionImpact.activeResources,
     );
-    expect(find.text('Forget inaccessible server?'), findsOneWidget);
+
+    await openDeletion(tester, catalog, selection, vpn);
+    expect(find.textContaining('removed from local profiles'), findsOneWidget);
+    expect(find.textContaining('On the VPS they keep working'), findsOneWidget);
     expect(find.textContaining('SSH jump references'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('ssh-forget-local-confirm')));
-    await tester.pump();
-    await tester.runAsync(() async {
-      for (
-        var attempt = 0;
-        attempt < 100 && repository.servers.containsKey('a');
-        attempt++
-      ) {
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-      }
-    });
-    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('inaccessible'), findsNothing);
+    await cancelChangesNothing(tester, catalog, repository, vpn);
+
+    await confirmDeletion(tester, catalog, selection, vpn);
+    await waitForDeletion(tester, repository, 'a');
+    // One confirmation only.
+    expect(find.byType(AppFormDialog), findsNothing);
     expect(repository.servers.keys, ['b']);
     expect(repository.servers['b']!.jumpServerId, isNull);
     expect(vpn.workspace.inbounds.single.deleted, isTrue);
     expect(connector.calls, 0);
+    expect(catalog.error, isNull);
+    expect(find.byType(AppNotice), findsNothing);
+    expect(selection.active, isFalse);
+  });
+
+  testWidgets('a jump alone is detached without touching VPN state', (
+    tester,
+  ) async {
+    final repository = _Repository()
+      ..servers.addAll({'a': profile('a'), 'b': profile('b', jump: 'a')});
+    final catalog = ServerCatalogController(
+      repository: repository,
+      connector: FakeConnector(),
+      picker: FakeKeyPicker(),
+      reader: TestInventoryReader(() async => testInventory()),
+    );
+    final vpn = _vpnController(_MemoryVpn());
+    final selection = CatalogSelection()
+      ..start()
+      ..toggle('a');
+    addTearDown(() {
+      selection.dispose();
+      catalog.dispose();
+      vpn.dispose();
+    });
+    await catalog.load();
+    await tester.runAsync(vpn.load);
+    final workspace = vpn.workspace.encode();
+
+    await openDeletion(tester, catalog, selection, vpn);
+    expect(find.textContaining('Nothing on the VPS'), findsOneWidget);
+    expect(find.textContaining('SSH jump references'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('ssh-delete-confirm')));
+    await tester.pump();
+    await waitForDeletion(tester, repository, 'a');
+
+    expect(repository.servers.keys, ['b']);
+    expect(repository.servers['b']!.jumpServerId, isNull);
+    expect(vpn.workspace.encode(), workspace);
+    expect(catalog.error, isNull);
+    expect(selection.active, isFalse);
+  });
+
+  /// A client deleted while server a had a protocol: its revocation there
+  /// waits, as for a server that cannot be reached.
+  Future<VpnController> pendingRevocation(WidgetTester tester) async {
+    final vpn = _vpnController(_MemoryVpn());
+    await tester.runAsync(() async {
+      await vpn.load();
+      await vpn.saveUser(VpnUser(id: _userId, login: 'alice', name: 'Alice'));
+      await vpn.saveInbound(_inbound('a', '1' * 32));
+      await vpn.deleteUser(vpn.workspace.users.single);
+    });
+    expect(vpn.hasPendingRevocation('a'), isTrue);
+    expect(vpn.hasRunning, isFalse);
+    return vpn;
+  }
+
+  testWidgets('an unfinished revocation warns and is recorded as abandoned', (
+    tester,
+  ) async {
+    final repository = _Repository()
+      ..servers.addAll({'a': profile('a'), 'b': profile('b')});
+    final connector = FakeConnector();
+    final catalog = ServerCatalogController(
+      repository: repository,
+      connector: connector,
+      picker: FakeKeyPicker(),
+      reader: TestInventoryReader(() async => testInventory()),
+    );
+    final vpn = await pendingRevocation(tester);
+    final selection = CatalogSelection()
+      ..start()
+      ..toggle('a')
+      ..toggle('b');
+    addTearDown(() {
+      selection.dispose();
+      catalog.dispose();
+      vpn.dispose();
+    });
+    await catalog.load();
+    // The worst level of the selection.
+    expect(
+      vpn.serverDeletionImpact({'a', 'b'}),
+      ServerDeletionImpact.unfinished,
+    );
+
+    await openDeletion(tester, catalog, selection, vpn);
+    expect(find.text('Operations on the server are not finished'), findsOne);
+    expect(find.textContaining('may stay active on the VPS'), findsOneWidget);
+    expect(find.text('VPS a'), findsOneWidget);
+    expect(find.text('VPS b'), findsOneWidget);
+    expect(find.text('Delete anyway'), findsOneWidget);
+    expect(find.textContaining('inaccessible'), findsNothing);
+    await cancelChangesNothing(tester, catalog, repository, vpn);
+    expect(vpn.hasPendingRevocation('a'), isTrue);
+
+    await confirmDeletion(tester, catalog, selection, vpn);
+    await waitForDeletion(tester, repository, 'a');
+    expect(find.byType(AppFormDialog), findsNothing);
+    expect(repository.servers, isEmpty);
+    final deletion = vpn.workspace.users.single.deletion!;
+    expect(deletion['targets']['a']['status'], 'abandoned');
+    expect(vpn.hasPendingRevocation('a'), isFalse);
+    expect(vpn.workspace.inbounds.single.deleted, isTrue);
+    expect(connector.calls, 0);
+    expect(catalog.error, isNull);
+    expect(find.byType(AppNotice), findsNothing);
+    expect(selection.active, isFalse);
+  });
+
+  testWidgets('the deletion warning fits a narrow screen with large text', (
+    tester,
+  ) async {
+    final repository = _Repository()
+      ..servers.addAll({'a': profile('a'), 'b': profile('b', jump: 'a')});
+    final catalog = ServerCatalogController(
+      repository: repository,
+      connector: FakeConnector(),
+      picker: FakeKeyPicker(),
+      reader: TestInventoryReader(() async => testInventory()),
+    );
+    final vpn = await pendingRevocation(tester);
+    final selection = CatalogSelection()
+      ..start()
+      ..toggle('a');
+    addTearDown(() {
+      selection.dispose();
+      catalog.dispose();
+      vpn.dispose();
+    });
+    await catalog.load();
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    addTearDown(tester.view.reset);
+    for (final locale in const [Locale('en'), Locale('ru')]) {
+      for (final width in [390.0, 700.0, 1000.0, 1400.0]) {
+        tester.view
+          ..devicePixelRatio = 1
+          ..physicalSize = Size(width, 800);
+        await openDeletion(tester, catalog, selection, vpn, locale: locale);
+        expect(tester.takeException(), isNull, reason: '$locale $width');
+        final confirm = find.byKey(const ValueKey('ssh-delete-confirm'));
+        await tester.ensureVisible(confirm);
+        expect(confirm.hitTestable(), findsOneWidget, reason: '$width');
+        await cancelChangesNothing(
+          tester,
+          catalog,
+          repository,
+          vpn,
+          cancel: locale.languageCode == 'en' ? 'Cancel' : 'Отмена',
+        );
+      }
+    }
+  });
+
+  testWidgets('running connection checks do not hold a deletion', (
+    tester,
+  ) async {
+    final repository = _Repository()
+      ..servers.addAll({'a': profile('a'), 'b': profile('b')});
+    final catalog = ServerCatalogController(
+      repository: repository,
+      connector: FakeConnector(),
+      picker: FakeKeyPicker(),
+      reader: TestInventoryReader(() async => testInventory()),
+    );
+    final vpn = _vpnController(_MemoryVpn());
+    final selection = CatalogSelection()
+      ..start()
+      ..toggle('a');
+    addTearDown(() {
+      selection.dispose();
+      catalog.dispose();
+      vpn.dispose();
+    });
+    await catalog.load();
+    await tester.runAsync(vpn.load);
+    // A background check of another server's resource.
+    vpn.connections.current = (target: 'b', resource: '2' * 32);
+    expect(vpn.busy, isTrue);
+    await confirmDeletion(tester, catalog, selection, vpn);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AppFormDialog), findsNothing);
+    expect(repository.servers.keys, ['b']);
+    expect(catalog.error, isNull);
+    expect(selection.active, isFalse);
+    vpn.connections.current = null;
+  });
+
+  testWidgets('a revision conflict asks to retry instead of a red notice', (
+    tester,
+  ) async {
+    final repository = _Repository()
+      ..servers.addAll({'a': profile('a'), 'b': profile('b')});
+    final catalog = ServerCatalogController(
+      repository: repository,
+      connector: FakeConnector(),
+      picker: FakeKeyPicker(),
+      reader: TestInventoryReader(() async => testInventory()),
+    );
+    final selection = CatalogSelection()
+      ..start()
+      ..toggle('a');
+    addTearDown(() {
+      selection.dispose();
+      catalog.dispose();
+    });
+    await catalog.load();
+    // Another instance added server c and bumped the revisions meanwhile.
+    repository
+      ..revision = 2
+      ..servers['c'] = profile('c')
+      ..deleteFailure = const VaultFailure(VaultIssue.busy);
+    await confirmDeletion(tester, catalog, selection, null);
+    await tester.pump();
+
+    expect(
+      find.text(
+        'The server list changed meanwhile. Check it and delete again.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byType(AppFormDialog), findsNothing);
+    expect(catalog.error, isNull);
+    expect(find.byType(AppNotice), findsNothing);
+    expect(repository.servers.keys, ['a', 'b', 'c']);
+    // The list was read again: a retry sends the current revisions.
+    expect(catalog.servers.map((s) => s.id), ['a', 'b', 'c']);
+    expect(catalog.servers.map((s) => s.revision), [2, 2, 2]);
+    expect(selection.active, isTrue);
+  });
+
+  group('deleting a server with an open session', () {
+    late _Repository repository;
+    late FakeConnector connector;
+    late ServerCatalogController catalog;
+    final closed = <(String, bool)>[];
+
+    setUp(() async {
+      connector = FakeConnector();
+      repository = _Repository()
+        ..servers['a'] = profile('a', key: connector.key);
+      catalog =
+          ServerCatalogController(
+              repository: repository,
+              connector: connector,
+              picker: FakeKeyPicker(),
+              reader: TestInventoryReader(() async => testInventory()),
+            )
+            ..onSessionClosed = (id, {required deleted}) =>
+                closed.add((id, deleted));
+      closed.clear();
+      await catalog.load();
+      expect(await catalog.connectForDeletion('a'), isTrue);
+    });
+    tearDown(() => catalog.dispose());
+
+    test('a connected idle session is closed with its server', () async {
+      final session = catalog.sessionFor('a')!;
+      expect(session.stage, SshStage.connected);
+
+      final result = await catalog.deleteServers(catalog.servers);
+
+      expect(result, isA<ServerDeletionDeleted>());
+      expect(closed, [('a', true)]);
+      expect(catalog.sessionFor('a'), isNull);
+      expect(repository.servers, isEmpty);
+      expect(catalog.servers, isEmpty);
+      expect(catalog.error, isNull);
+    });
+
+    test('unsaved connection edits hold the deletion', () async {
+      catalog.sessionFor('a')!.serverName.text = 'Edited';
+
+      final result = await catalog.deleteServers(catalog.servers);
+
+      expect(
+        result,
+        isA<ServerDeletionBlocked>()
+            .having((r) => r.reason, 'reason', ServerDeletionBlock.unsavedEdits)
+            .having((r) => r.serverId, 'serverId', 'a'),
+      );
+      expect(repository.servers.keys, ['a']);
+      expect(closed, isEmpty);
+      expect(catalog.error, isNull);
+    });
   });
 
   for (final (width, scale, locale) in [
