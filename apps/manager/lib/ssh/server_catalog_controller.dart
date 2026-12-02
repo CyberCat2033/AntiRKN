@@ -194,53 +194,100 @@ class ServerCatalogController extends ChangeNotifier {
     return await _sessions[id]?.runner.ensureReady() == true;
   }
 
-  Future<void> deleteServers(
+  /// Deletes [expected] from this device; the VPS is never contacted.
+  ///
+  /// An ordinary refusal (a busy or edited session, dependents, a list
+  /// changed meanwhile) is returned, never kept in [error]: that one belongs
+  /// to [load] and storage. A connected session that idles does not hold
+  /// the deletion; it is closed with its server.
+  Future<ServerDeletionResult> deleteServers(
     List<SavedServer> expected, {
-    required bool Function(String) canDelete,
+    bool Function(String id)? hasDependents,
   }) async {
-    if (loading || _disposed) return;
-    loading = true;
-    error = null;
-    notifyListeners();
-    try {
-      for (final server in expected) {
-        final s = _sessions[server.id];
-        if (!canDelete(server.id) ||
-            s != null &&
-                (s.stage != SshStage.idle ||
-                    s.runner.busy ||
-                    s.vaultBusy ||
-                    s.picking ||
-                    !s.saved)) {
-          throw const VaultFailure(VaultIssue.busy);
-        }
+    if (loading || _disposed) return const ServerDeletionBlocked.busy();
+    for (final server in expected) {
+      if (_sessionBlock(server.id) case final reason?) {
+        return ServerDeletionBlocked(reason, server.id);
       }
+    }
+    final ids = expected.map((server) => server.id).toSet();
+    for (final server in expected) {
+      if ((hasDependents?.call(server.id) ?? false) ||
+          servers.any(
+            (other) =>
+                !ids.contains(other.id) &&
+                other.profile.jumpServerId == server.id,
+          )) {
+        return ServerDeletionBlocked(ServerDeletionBlock.dependents, server.id);
+      }
+    }
+    return _deleting(() async {
       await repository.deleteServers(expected);
       for (final server in expected) {
         _close(server.id, deleted: true);
       }
-      servers = await repository.listServers();
-    } on VaultFailure catch (e) {
-      error = e.issue;
-    } catch (_) {
-      error = VaultIssue.writeFailed;
+    });
+  }
+
+  /// Why the open session of [id] must stay, or null when it may be closed.
+  ServerDeletionBlock? _sessionBlock(String id) {
+    final s = _sessions[id];
+    if (s == null) return null;
+    if (s.busy || s.runner.busy || s.vaultBusy || s.picking) {
+      return ServerDeletionBlock.busy;
+    }
+    // A locked session holds no draft: [SshController.saved] needs the vault.
+    if (s.unlocked && !s.saved) return ServerDeletionBlock.unsavedEdits;
+    return null;
+  }
+
+  /// Runs a deletion under [loading] and re-reads the list after it. A
+  /// revision conflict or a server deleted meanwhile is [ServerDeletionChanged].
+  Future<ServerDeletionResult> _deleting(Future<void> Function() delete) async {
+    loading = true;
+    notifyListeners();
+    ServerDeletionResult result = const ServerDeletionDeleted();
+    try {
+      try {
+        await delete();
+      } on VaultFailure catch (e) {
+        result = e.issue == VaultIssue.busy
+            ? const ServerDeletionChanged()
+            : ServerDeletionFailed(e.issue);
+      } catch (_) {
+        result = const ServerDeletionFailed(VaultIssue.writeFailed);
+      }
+      try {
+        final next = await repository.listServers();
+        if (!_disposed) {
+          servers = next;
+          error = null;
+          for (final session in _sessions.values) {
+            session.updateJumpCandidates(next);
+          }
+        }
+      } on VaultFailure catch (e) {
+        error = e.issue;
+      } catch (_) {
+        error = VaultIssue.unavailable;
+      }
     } finally {
       loading = false;
       if (!_disposed) notifyListeners();
     }
+    return result;
   }
 
   /// Deletes refreshed saved records after local VPN state has deliberately
   /// abandoned them. This path never opens an SSH connection.
-  Future<void> forgetServersLocally(
+  Future<ServerDeletionResult> forgetServersLocally(
     Set<String> ids, {
     required Future<bool> Function() abandonVpnState,
   }) async {
-    if (loading || _disposed || ids.isEmpty) return;
-    loading = true;
-    error = null;
-    notifyListeners();
-    try {
+    if (loading || _disposed || ids.isEmpty) {
+      return const ServerDeletionBlocked.busy();
+    }
+    return _deleting(() async {
       final current = await repository.listServers();
       final affected = {
         ...ids,
@@ -260,18 +307,7 @@ class ServerCatalogController extends ChangeNotifier {
         _close(id, deleted: ids.contains(id));
       }
       if (affected.contains(selectedId)) selectedId = null;
-      servers = await repository.listServers();
-      for (final session in _sessions.values) {
-        session.updateJumpCandidates(servers);
-      }
-    } on VaultFailure catch (e) {
-      error = e.issue;
-    } catch (_) {
-      error = VaultIssue.writeFailed;
-    } finally {
-      loading = false;
-      if (!_disposed) notifyListeners();
-    }
+    });
   }
 
   void select(String id) {
@@ -354,4 +390,49 @@ class ServerCatalogController extends ChangeNotifier {
     }
     super.dispose();
   }
+}
+
+/// Why [ServerCatalogController.deleteServers] refused a server.
+enum ServerDeletionBlock {
+  /// A connection, runner job, vault write or key picker of it runs, or the
+  /// catalogue itself is loading.
+  busy,
+
+  /// Its connection settings hold edits not saved yet.
+  unsavedEdits,
+
+  /// Local VPN state or another server's SSH jump refers to it: only a
+  /// deliberate local forget removes it.
+  dependents,
+}
+
+/// The outcome of deleting saved servers from this device.
+sealed class ServerDeletionResult {
+  const ServerDeletionResult();
+}
+
+final class ServerDeletionDeleted extends ServerDeletionResult {
+  const ServerDeletionDeleted();
+}
+
+final class ServerDeletionBlocked extends ServerDeletionResult {
+  const ServerDeletionBlocked(this.reason, this.serverId);
+  const ServerDeletionBlocked.busy()
+    : reason = ServerDeletionBlock.busy,
+      serverId = null;
+  final ServerDeletionBlock reason;
+
+  /// The server that holds the deletion; null when the catalogue does.
+  final String? serverId;
+}
+
+/// Another instance changed or deleted a server meanwhile; the list was
+/// read again and the person decides anew.
+final class ServerDeletionChanged extends ServerDeletionResult {
+  const ServerDeletionChanged();
+}
+
+final class ServerDeletionFailed extends ServerDeletionResult {
+  const ServerDeletionFailed(this.issue);
+  final VaultIssue issue;
 }

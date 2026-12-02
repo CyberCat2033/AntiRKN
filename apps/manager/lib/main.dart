@@ -1575,7 +1575,7 @@ class _ManagerShellState extends State<ManagerShell>
             selection: _serverSelection,
             available: _catalog!.servers.map((s) => s.id),
             prefix: 'server',
-            busy: _catalog!.loading || (_vpn?.busy ?? false),
+            busy: _catalog!.loading || !(_vpn?.canMutate ?? true),
             onAdd: _catalog!.add,
             onDelete: () => ServerCatalog.deleteSelected(
               context,

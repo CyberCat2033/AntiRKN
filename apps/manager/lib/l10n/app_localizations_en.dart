@@ -3029,8 +3029,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get catalogForgetServerAction => 'Forget locally';
 
   @override
-  String get catalogServerForgetBlocked =>
-      'Could not forget the selection. Local changes are in progress or the server list changed. Try again after they finish.';
+  String catalogDeleteServerBusy(String name) {
+    return '“$name” is busy with another operation. Wait for it to finish and try again.';
+  }
+
+  @override
+  String catalogDeleteServerUnsaved(String name) {
+    return '“$name” has unsaved connection changes. Save or discard them, then delete the server.';
+  }
+
+  @override
+  String get catalogDeleteServersChanged =>
+      'The server list changed meanwhile. Check it and delete again.';
 
   @override
   String get publicationBindTitle => 'Client configuration file';

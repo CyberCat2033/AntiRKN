@@ -1099,7 +1099,11 @@
   "catalogForgetServerTitle": "Forget inaccessible server?",
   "catalogForgetServerWarning": "Forget these servers on this device without connecting to them? Their VPN resources and pending operations will be removed from local profiles. Access already issued on a VPS may remain active because revocation cannot be verified. Nothing on the VPS will be changed.",
   "catalogForgetServerAction": "Forget locally",
-  "catalogServerForgetBlocked": "Could not forget the selection. Local changes are in progress or the server list changed. Try again after they finish.",
+  "catalogDeleteServerBusy": "“{name}” is busy with another operation. Wait for it to finish and try again.",
+  "@catalogDeleteServerBusy": {"placeholders": {"name": {"type": "String"}}},
+  "catalogDeleteServerUnsaved": "“{name}” has unsaved connection changes. Save or discard them, then delete the server.",
+  "@catalogDeleteServerUnsaved": {"placeholders": {"name": {"type": "String"}}},
+  "catalogDeleteServersChanged": "The server list changed meanwhile. Check it and delete again.",
   "@catalogSelected": {
     "placeholders": {
       "count": {

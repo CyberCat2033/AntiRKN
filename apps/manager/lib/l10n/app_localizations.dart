@@ -5318,11 +5318,23 @@ abstract class AppLocalizations {
   /// **'Forget locally'**
   String get catalogForgetServerAction;
 
-  /// No description provided for @catalogServerForgetBlocked.
+  /// No description provided for @catalogDeleteServerBusy.
   ///
   /// In en, this message translates to:
-  /// **'Could not forget the selection. Local changes are in progress or the server list changed. Try again after they finish.'**
-  String get catalogServerForgetBlocked;
+  /// **'“{name}” is busy with another operation. Wait for it to finish and try again.'**
+  String catalogDeleteServerBusy(String name);
+
+  /// No description provided for @catalogDeleteServerUnsaved.
+  ///
+  /// In en, this message translates to:
+  /// **'“{name}” has unsaved connection changes. Save or discard them, then delete the server.'**
+  String catalogDeleteServerUnsaved(String name);
+
+  /// No description provided for @catalogDeleteServersChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The server list changed meanwhile. Check it and delete again.'**
+  String get catalogDeleteServersChanged;
 
   /// No description provided for @publicationBindTitle.
   ///

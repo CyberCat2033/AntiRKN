@@ -3036,8 +3036,18 @@ class AppLocalizationsRu extends AppLocalizations {
   String get catalogForgetServerAction => 'Забыть локально';
 
   @override
-  String get catalogServerForgetBlocked =>
-      'Не удалось забыть выбранные серверы. Сейчас сохраняются локальные изменения или список серверов изменился. Дождитесь завершения и повторите попытку.';
+  String catalogDeleteServerBusy(String name) {
+    return 'Сервер «$name» занят другой операцией. Дождитесь её завершения и повторите.';
+  }
+
+  @override
+  String catalogDeleteServerUnsaved(String name) {
+    return 'У сервера «$name» есть несохранённые изменения подключения. Сохраните или отмените их, затем удалите сервер.';
+  }
+
+  @override
+  String get catalogDeleteServersChanged =>
+      'Список серверов успел измениться. Проверьте его и повторите удаление.';
 
   @override
   String get publicationBindTitle => 'Файл конфигурации клиента';

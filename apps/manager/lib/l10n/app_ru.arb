@@ -1051,7 +1051,11 @@
   "catalogForgetServerTitle": "Забыть недоступный сервер?",
   "catalogForgetServerWarning": "Забыть эти серверы на устройстве, не подключаясь к ним? Их VPN-ресурсы и ожидающие операции будут удалены из локальных профилей. Ранее выданный на VPS доступ может остаться активным, поскольку отзыв невозможно проверить. Данные на VPS не изменятся.",
   "catalogForgetServerAction": "Забыть локально",
-  "catalogServerForgetBlocked": "Не удалось забыть выбранные серверы. Сейчас сохраняются локальные изменения или список серверов изменился. Дождитесь завершения и повторите попытку.",
+  "catalogDeleteServerBusy": "Сервер «{name}» занят другой операцией. Дождитесь её завершения и повторите.",
+  "@catalogDeleteServerBusy": {"placeholders": {"name": {"type": "String"}}},
+  "catalogDeleteServerUnsaved": "У сервера «{name}» есть несохранённые изменения подключения. Сохраните или отмените их, затем удалите сервер.",
+  "@catalogDeleteServerUnsaved": {"placeholders": {"name": {"type": "String"}}},
+  "catalogDeleteServersChanged": "Список серверов успел измениться. Проверьте его и повторите удаление.",
   "@catalogSelected": {
     "placeholders": {
       "count": {

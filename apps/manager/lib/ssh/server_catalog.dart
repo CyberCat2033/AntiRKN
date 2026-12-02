@@ -1,5 +1,6 @@
 import '../runner/xray_upgrade_view.dart';
 import '../drag_select_list.dart';
+import '../busy_reason.dart';
 import '../catalog_selection.dart';
 import '../onboarding/onboarding_route.dart';
 import 'package:antirkn_design_system/antirkn_design_system.dart';
@@ -63,20 +64,29 @@ class ServerCatalog extends StatefulWidget {
       confirmKey: 'ssh-delete-confirm',
     );
     if (!accepted || !context.mounted) return;
-    await controller.deleteServers(
-      chosen,
-      canDelete: (id) =>
-          !(vpn?.busy ?? false) &&
-          !(vpn?.hasRunning ?? false) &&
-          !(vpn?.hasPendingRevocation(id) ?? false) &&
-          !(vpn?.hasLocalServerState(id) ?? false),
-    );
-    if (controller.error == null) {
-      selection.exit();
-      return;
-    }
+    void notice(String message) => ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+    // The same gate as any VPN change: a background reconcile is awaited
+    // and connection checks, which only read the VPN workspace, never hold
+    // a deletion.
+    String? vpnBlock() => vpn == null
+        ? null
+        : busyReason(l, vpn: vpn) ??
+              (vpn.hasRunning ? l.uiRemoveProtocolBusy : null);
+    await vpn?.waitForBackgroundReconcile();
     if (!context.mounted) return;
-    if (controller.error == VaultIssue.busy) {
+    if (vpnBlock() case final reason?) return notice(reason);
+    var result = await controller.deleteServers(
+      chosen,
+      hasDependents: (id) =>
+          vpn != null &&
+          (vpn.hasPendingRevocation(id) || vpn.hasLocalServerState(id)),
+    );
+    if (result case ServerDeletionBlocked(
+      reason: ServerDeletionBlock.dependents,
+    )) {
+      if (!context.mounted) return;
       final forget = await showDialog<bool>(
         context: context,
         builder: (context) => AppFormDialog(
@@ -115,27 +125,35 @@ class ServerCatalog extends StatefulWidget {
         ),
       );
       if (forget != true || !context.mounted) return;
+      await vpn?.waitForBackgroundReconcile();
+      if (!context.mounted) return;
+      if (vpnBlock() case final reason?) return notice(reason);
       final ids = chosen.map((server) => server.id).toSet();
-      await controller.forgetServersLocally(
+      result = await controller.forgetServersLocally(
         ids,
         abandonVpnState: () async =>
             vpn == null || await vpn.forgetServersLocally(ids),
       );
-      if (controller.error == null) {
-        selection.exit();
-        return;
-      }
     }
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            controller.error == VaultIssue.busy
-                ? l.catalogServerForgetBlocked
-                : vaultIssueLabel(l, controller.error!),
-          ),
-        ),
-      );
+    if (result is ServerDeletionDeleted) selection.exit();
+    if (!context.mounted) return;
+    String name(String id) => controller.serverDisplayName(id);
+    switch (result) {
+      case ServerDeletionDeleted():
+        return;
+      case ServerDeletionBlocked(
+        reason: ServerDeletionBlock.unsavedEdits,
+        :final serverId?,
+      ):
+        notice(l.catalogDeleteServerUnsaved(name(serverId)));
+      case ServerDeletionBlocked(:final serverId?):
+        notice(l.catalogDeleteServerBusy(name(serverId)));
+      case ServerDeletionBlocked():
+        notice(l.uiBusyChanges);
+      case ServerDeletionChanged():
+        notice(l.catalogDeleteServersChanged);
+      case ServerDeletionFailed(:final issue):
+        notice(vaultIssueLabel(l, issue));
     }
   }
 
