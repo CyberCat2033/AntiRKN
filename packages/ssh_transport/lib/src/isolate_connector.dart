@@ -185,6 +185,7 @@ final class _WorkerConnection implements SshConnection, RunnerTransport {
   Future<bool> Function(SshProfile, TrustedHostKey)? jumpVerifier;
   void Function(SshConnectDiagEvent event)? onDiag;
   ConnectBudget? connectWatchdog;
+  Completer<void>? _keyDecodePause;
   SshConnectStep? lastDiagStep;
   bool sawFailDiag = false;
   Isolate? worker;
@@ -204,6 +205,15 @@ final class _WorkerConnection implements SshConnection, RunnerTransport {
           lastDiagStep = event.failedStep ?? lastDiagStep;
         } else {
           lastDiagStep = event.step;
+        }
+        switch (event.step) {
+          case SshConnectStep.keyDecodeStart:
+            _pauseForKeyDecode();
+          case SshConnectStep.keyDecodeOk ||
+              SshConnectStep.keyDecodeFail ||
+              SshConnectStep.fail:
+            _endKeyDecodePause();
+          default:
         }
         onDiag?.call(event);
       case ('result', final int id, final Object? value):
@@ -226,6 +236,29 @@ final class _WorkerConnection implements SshConnection, RunnerTransport {
         // Includes unexpected worker errors/exits; no raw exception escapes.
         close();
     }
+  }
+
+  /// The worker decodes keys outside its connection budget, so the watchdog
+  /// stops too, up to the worker's own decode limit.
+  void _pauseForKeyDecode() {
+    final watchdog = connectWatchdog;
+    if (watchdog == null || _keyDecodePause != null) return;
+    final pause = Completer<void>();
+    _keyDecodePause = pause;
+    unawaited(
+      watchdog.runPaused(
+        () => pause.future.timeout(
+          keyDecodeLimit + watchdogGrace(keyDecodeLimit),
+          onTimeout: () {},
+        ),
+      ),
+    );
+  }
+
+  void _endKeyDecodePause() {
+    final pause = _keyDecodePause;
+    _keyDecodePause = null;
+    if (pause != null && !pause.isCompleted) pause.complete();
   }
 
   Future<void> _verify(TrustedHostKey key, {SshProfile? jump}) async {
@@ -297,6 +330,7 @@ final class _WorkerConnection implements SshConnection, RunnerTransport {
     jumpVerifier = null;
     onDiag = null;
     connectWatchdog = null;
+    _endKeyDecodePause();
     commands?.send(('close',));
     // A worker doing CPU-heavy crypto must also be interruptible.
     final running = worker;

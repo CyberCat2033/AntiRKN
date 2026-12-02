@@ -22,9 +22,13 @@ final class DirectSshConnector implements SshConnector {
   const DirectSshConnector({
     this.connectTimeout = const Duration(seconds: 60),
     this.commandTimeout = const Duration(seconds: 60),
+    this.keyDecoder = _decodeKeys,
   });
   final Duration connectTimeout;
   final Duration commandTimeout;
+
+  /// Decodes one private key; replaced only by tests.
+  final KeyDecoder keyDecoder;
 
   @override
   Future<SshConnection> connect(
@@ -36,6 +40,7 @@ final class DirectSshConnector implements SshConnector {
     void Function(SshConnectDiagEvent event)? onDiag,
   }) async {
     final budget = ConnectBudget(connectTimeout);
+    final keys = RouteKeys(budget, keyDecoder);
     var currentStep = SshConnectStep.route;
     var currentServerId = profile.id;
     final hopCount = jumpHosts.isEmpty ? null : jumpHosts.length;
@@ -97,6 +102,7 @@ final class DirectSshConnector implements SshConnector {
           cancellation: cancellation,
           forwarded: forwarded,
           budget: budget,
+          keys: keys,
           onPhase: (step) => currentStep = step,
           emit: emit,
         );
@@ -133,6 +139,7 @@ final class DirectSshConnector implements SshConnector {
         cancellation: cancellation,
         forwarded: forwarded,
         budget: budget,
+        keys: keys,
         onPhase: (step) => currentStep = step,
         emit: emit,
       );
@@ -167,6 +174,8 @@ final class DirectSshConnector implements SshConnector {
         reasonCode: causeInfo.reasonCode,
       );
       throw failure;
+    } finally {
+      keys.clear();
     }
   }
 
@@ -175,6 +184,7 @@ final class DirectSshConnector implements SshConnector {
     required Future<bool> Function(TrustedHostKey) verifyHostKey,
     required CancellationToken cancellation,
     required ConnectBudget budget,
+    required RouteKeys keys,
     required void Function(SshConnectStep step) onPhase,
     required void Function(SshConnectStep step, {int? count}) emit,
     SSHSocket? forwarded,
@@ -204,15 +214,10 @@ final class DirectSshConnector implements SshConnector {
       emit(SshConnectStep.keyDecodeStart);
       try {
         budget.check();
-        final remaining = budget.remaining;
-        final keyTimeout = remaining < const Duration(seconds: 30)
-            ? remaining
-            : const Duration(seconds: 30);
-        final decoded = await _decodeKeys(
+        final decoded = await keys.decode(
           profile.secrets[ServerSecret.privateKey]!,
           profile.secrets[ServerSecret.keyPassphrase],
           cancellation,
-          timeout: keyTimeout,
         );
         identities.addAll(decoded);
         emit(SshConnectStep.keyDecodeOk, count: decoded.length);
@@ -371,12 +376,44 @@ final class DirectSshConnector implements SshConnector {
   }
 }
 
+typedef KeyDecoder =
+    Future<List<SSHKeyPair>> Function(
+      String pem,
+      String? passphrase,
+      CancellationToken cancellation,
+    );
+
+/// Private keys of one connection route, each decoded once.
+///
+/// One key often opens every jump host and the target. Decoding is local work
+/// with its own [keyDecodeLimit], so the connection budget stays paused.
+final class RouteKeys {
+  RouteKeys(this._budget, this._decode);
+
+  final ConnectBudget _budget;
+  final KeyDecoder _decode;
+  final _decoded = <(String, String?), Future<List<SSHKeyPair>>>{};
+
+  Future<List<SSHKeyPair>> decode(
+    String pem,
+    String? passphrase,
+    CancellationToken cancellation,
+  ) => cancellation.bind(
+    _decoded.putIfAbsent((
+      pem,
+      passphrase,
+    ), () => _budget.runPaused(() => _decode(pem, passphrase, cancellation))),
+  );
+
+  /// Drops parsed keys once the route is connected or has failed.
+  void clear() => _decoded.clear();
+}
+
 Future<List<SSHKeyPair>> _decodeKeys(
   String pem,
   String? passphrase,
-  CancellationToken cancellation, {
-  Duration timeout = const Duration(seconds: 30),
-}) async {
+  CancellationToken cancellation,
+) async {
   final receiver = ReceivePort();
   Isolate? worker;
   try {
@@ -385,7 +422,9 @@ Future<List<SSHKeyPair>> _decodeKeys(
       pem,
       passphrase,
     ));
-    final result = await cancellation.bind(receiver.first.timeout(timeout));
+    final result = await cancellation.bind(
+      receiver.first.timeout(keyDecodeLimit),
+    );
     if (result is! List<SSHKeyPair> || result.isEmpty) {
       throw const SshFailure(SshIssue.invalidKey);
     }
