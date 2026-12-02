@@ -807,6 +807,11 @@ class _ServerDetailViewState extends State<ServerDetailView> {
                             showDelete: false,
                             editorOnly: true,
                             onCancel: () => open(0),
+                            // Saved settings lead back to the card, which
+                            // shows the connection and any failure of it.
+                            onSaved: () {
+                              if (mounted) open(0);
+                            },
                             showConnectionActions: true,
                           ),
                         ])

@@ -916,7 +916,11 @@ class SshController extends ChangeNotifier {
   }
 
   /// The person's own Connect: the only path that trusts a first key.
-  Future<void> connect() => _connect(trustFirstKey: true);
+  /// [onStarted] runs once the draft is saved and the connection itself
+  /// begins: a form that waits for it may close before the network answers
+  /// (an invalid draft or a failed recovery keeps it open with the error).
+  Future<void> connect({VoidCallback? onStarted}) =>
+      _connect(trustFirstKey: true, onStarted: onStarted);
 
   /// A connection an action or a refresh needs. It never trusts a first
   /// key: a server without a pinned key stays disconnected until the person
@@ -1020,6 +1024,7 @@ class SshController extends ChangeNotifier {
     bool replaceServer = false,
     bool interactive = true,
     bool trustFirstKey = false,
+    VoidCallback? onStarted,
   }) async {
     if (!editing || _connection != null) return;
     _reconnectTimer?.cancel();
@@ -1102,6 +1107,7 @@ class SshController extends ChangeNotifier {
         return;
       }
       cancellation.check();
+      onStarted?.call();
       final profile = _vault!.profile!;
       currentStep = 'route_hops';
       jumpCandidates = await repository?.listServers() ?? [];
