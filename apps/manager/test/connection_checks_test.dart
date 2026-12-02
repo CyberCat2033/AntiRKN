@@ -85,6 +85,13 @@ const _handshakeFailure = CoreTrafficCheck(
   failure: 'reality_auth',
   endpoint: 'reachable',
 );
+const _working = CoreTrafficCheck(
+  status: CoreTrafficStatus.success,
+  code: 'connected',
+  tcp: true,
+  udp: true,
+  udpTested: true,
+);
 const _blockedAddress = CoreTrafficCheck(
   status: CoreTrafficStatus.failed,
   code: 'connection_failed',
@@ -180,8 +187,12 @@ class TargetRemote extends f.Remote {
     super.store, {
     this.begin = 'ok',
     this.cleanup = const {'closed': true, 'stable': true},
+    this.port = 23456,
   });
   final String begin;
+
+  /// The port the server gives the temporary inbound.
+  final int port;
   final Map<String, Object?> cleanup;
   Map? payload;
   @override
@@ -228,14 +239,14 @@ class TargetRemote extends f.Remote {
             'id': key,
             'enabled': true,
             'listen': '',
-            'port': 23456,
+            'port': port,
             'transport': 'raw',
             'security': 'reality',
             'target': 'alpha.example:443',
             'sni': 'alpha.example',
             'fingerprint': 'chrome',
             'endpoint': '',
-            'externalPort': 23456,
+            'externalPort': port,
           },
           'clients': [
             {
@@ -421,14 +432,22 @@ void main() {
       () => ConnectionChecks.postChangeRetry = const Duration(seconds: 20),
     );
 
+    /// [candidatePort]: an SNI search check sent its traffic to this port
+    /// of the server [sinceCandidates] before the change (it takes the
+    /// first entry of [script]).
     Future<(VpnController, ScriptedProbe, ConnectionTarget)> applied(
-      List<CoreTrafficCheck> script,
-    ) async {
+      List<CoreTrafficCheck> script, {
+      int? candidatePort,
+      Duration sinceCandidates = Duration.zero,
+    }) async {
       final store = f.MemoryVpn(), probe = ScriptedProbe(script);
+      final transport = candidatePort == null
+          ? f.Remote(store)
+          : TargetRemote(store, port: candidatePort);
       final c = VpnController(
         repository: store,
         remote: (id) => VpnRemote(
-          transport: f.Remote(store),
+          transport: transport,
           panelId: f.panel,
           identity: 'identity-$id',
         ),
@@ -446,6 +465,18 @@ void main() {
       );
       addTearDown(c.dispose);
       await c.load();
+      if (candidatePort != null) {
+        final check = await c.connections.checkRealityTarget(
+          serverId: 'one',
+          panelId: f.panel,
+          endpoint: '203.0.113.1',
+          target: 'alpha.example:443',
+          sni: 'alpha.example',
+          port: 443,
+        );
+        expect(check.status, ConnectionCheckStatus.working);
+        now = now.add(sinceCandidates);
+      }
       await c.saveUser(VpnUser(id: f.alice, login: 'alice', name: 'Alice'));
       await c.saveInbound(f.inbound('one', '1' * 32));
       await c.prepare();
@@ -506,6 +537,113 @@ void main() {
       c.notifyListeners();
       await settle(c);
       expect(probe.proxied, 2);
+    });
+
+    test('soon after SNI search checks on the port, a silent address is asked '
+        'once more, then named a possible block', () async {
+      final (c, probe, key) = await applied([
+        _working,
+        for (var i = 0; i < 4; i++) _blockedAddress,
+      ], candidatePort: 443);
+      expect(probe.proxied, 3);
+      expect(c.connections.result(key)?.code, 'endpoint_unreachable');
+      expect(c.connections.retrying(key), isTrue);
+      expect(c.connections.viewState(key).maybeBlocked, isFalse);
+      now = now.add(const Duration(seconds: 21));
+      c.notifyListeners();
+      await settle(c);
+      expect(probe.proxied, 5);
+      expect(c.connections.result(key)?.code, 'endpoint_unreachable');
+      expect(c.connections.retrying(key), isFalse);
+      expect(c.connections.viewState(key).maybeBlocked, isTrue);
+      // Still one repeat, not a series.
+      now = now.add(const Duration(minutes: 1));
+      c.notifyListeners();
+      await settle(c);
+      expect(probe.proxied, 5);
+    });
+
+    test(
+      'a handshake failure there is a possible block after the repeat',
+      () async {
+        final (c, probe, key) = await applied([
+          _working,
+          for (var i = 0; i < 4; i++) _handshakeFailure,
+        ], candidatePort: 443);
+        expect(c.connections.retrying(key), isTrue);
+        now = now.add(const Duration(seconds: 21));
+        c.notifyListeners();
+        await settle(c);
+        expect(probe.proxied, 5);
+        expect(c.connections.result(key)?.code, 'connection_failed');
+        expect(c.connections.viewState(key).maybeBlocked, isTrue);
+      },
+    );
+
+    for (final (name, port, since) in [
+      ('on another port', 23456, Duration.zero),
+      ('after the window', 443, const Duration(minutes: 16)),
+    ]) {
+      test('SNI search checks $name change nothing', () async {
+        final (c, probe, key) = await applied(
+          [_working, _blockedAddress, _blockedAddress],
+          candidatePort: port,
+          sinceCandidates: since,
+        );
+        expect(c.connections.result(key)?.code, 'endpoint_unreachable');
+        expect(c.connections.retrying(key), isFalse);
+        expect(c.connections.viewState(key).maybeBlocked, isFalse);
+        now = now.add(const Duration(seconds: 21));
+        c.notifyListeners();
+        await settle(c);
+        expect(probe.proxied, 3);
+      });
+    }
+
+    test('a working repeat is not a possible block', () async {
+      final (c, _, key) = await applied([
+        _working,
+        _blockedAddress,
+        _blockedAddress,
+      ], candidatePort: 443);
+      now = now.add(const Duration(seconds: 21));
+      c.notifyListeners();
+      await settle(c);
+      expect(c.connections.result(key)?.status, ConnectionCheckStatus.working);
+      expect(c.connections.viewState(key).maybeBlocked, isFalse);
+    });
+
+    testWidgets('the tile names a possible block', (tester) async {
+      late VpnController c;
+      late ConnectionTarget key;
+      await tester.runAsync(() async {
+        (c, _, key) = await applied([
+          _working,
+          for (var i = 0; i < 4; i++) _blockedAddress,
+        ], candidatePort: 443);
+        now = now.add(const Duration(seconds: 21));
+        c.notifyListeners();
+        await settle(c);
+        c.connections.setForeground(false);
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ru'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(
+            body: ConnectionCheckView(
+              controller: c,
+              target: key,
+              onEdit: () {},
+            ),
+          ),
+        ),
+      );
+      final l = await AppLocalizations.delegate.load(const Locale('ru'));
+      expect(find.text(l.connectionMaybeBlocked), findsOneWidget);
+      expect(find.text(l.connectionEndpointUnreachable), findsNothing);
+      expect(find.text(l.connectionRetrySoon), findsNothing);
     });
 
     testWidgets('the tile shows the step and the coming repeat', (

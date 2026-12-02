@@ -22,9 +22,12 @@ class InboundReadinessResult {
 }
 
 class _Entry {
-  _Entry(this.signature, this.check);
+  _Entry(this.signature, this.check, {this.maybeBlocked = false});
   final String signature;
   final ConnectionCheck check;
+
+  /// A failure soon after SNI search checks on the same server port.
+  final bool maybeBlocked;
 }
 
 /// Device-local intentions run only after the exact resource has been read back.
@@ -62,13 +65,42 @@ class ConnectionChecks extends ChangeNotifier {
   /// A post-change repeat of [key] is waiting.
   bool retrying(ConnectionTarget key) => _retryAt.containsKey(key);
 
-  /// A failure that a server still starting the inbound can explain. An
-  /// address that does not answer from this network is not asked again soon.
-  static bool _retriesAfterChange(ConnectionCheck check) =>
-      check.status == ConnectionCheckStatus.failed &&
-          check.code != 'endpoint_unreachable' ||
+  /// The check tried the server and the traffic did not go through.
+  static bool _failed(ConnectionCheck check) =>
+      check.status == ConnectionCheckStatus.failed ||
       check.status == ConnectionCheckStatus.notTested &&
           check.code == 'timeout';
+
+  /// A failure that a server still starting the inbound can explain. An
+  /// address that does not answer from this network is not asked again soon
+  /// (unless SNI search checks just used its port, see [_afterCandidates]).
+  static bool _retriesAfterChange(ConnectionCheck check) =>
+      _failed(check) && check.code != 'endpoint_unreachable';
+
+  /// How long after the traffic of an SNI search check the provider may
+  /// still limit that server port for this network: a burst of REALITY
+  /// handshakes with changing SNI and 100 KB transfers is reported to get
+  /// an address blocked for about ten minutes.
+  @visibleForTesting
+  static Duration candidateWindow = const Duration(minutes: 15);
+
+  /// When an SNI search check last sent traffic to a server port.
+  final _candidateTraffic = <({String server, int port}), DateTime>{};
+
+  /// SNI search checks sent traffic to the port [key] is reached on within
+  /// [candidateWindow]: a failure now may be a temporary block.
+  bool _afterCandidates(ConnectionTarget key) {
+    if (isAwgTarget(key.target) || isTtTarget(key.target)) return false;
+    final port = spec(key)?['externalPort'];
+    final at = port is int
+        ? _candidateTraffic[(server: key.target, port: port)]
+        : null;
+    final now = clock();
+    return at != null &&
+        !now.isBefore(at) &&
+        now.difference(at) < candidateWindow;
+  }
+
   final _external =
       <ConnectionTarget, ({Map<String, Object?> spec, String identity})>{};
   final _results = <ConnectionTarget, _Entry>{};
@@ -491,6 +523,8 @@ class ConnectionChecks extends ChangeNotifier {
     }
     final lease = newVpnId();
     var entered = false;
+    // The server port the device sent the check's traffic to.
+    int? trafficPort;
     // No return inside the try below: the lease end must be able to replace
     // the result.
     Future<ConnectionCheck> attempt() async {
@@ -536,6 +570,8 @@ class ConnectionChecks extends ChangeNotifier {
         entered = true;
       }
       onStage?.call(1, probed is int ? probed : null);
+      final dialed = fields['port'];
+      if (dialed is int) trafficPort = dialed;
       return engine!.check(fields, token, udp: false, download: true);
     }
 
@@ -549,6 +585,12 @@ class ConnectionChecks extends ChangeNotifier {
             : ConnectionCheckStatus.notTested,
         token.isCancelled ? 'cancelled' : 'diagnostic_access',
       );
+    }
+    if (trafficPort case final port?) {
+      final now = clock();
+      _candidateTraffic
+        ..removeWhere((_, at) => now.difference(at) >= candidateWindow)
+        ..[(server: serverId, port: port)] = now;
     }
     onStage?.call(2);
     final ended = await _endLease(connection, lease, serverId);
@@ -616,7 +658,13 @@ class ConnectionChecks extends ChangeNotifier {
       _result(key, ready: _ready(key));
 
   /// Everything one check tile shows, with readiness evaluated once.
-  ({bool running, ConnectionCheck? result, bool available, String? reasonCode})
+  ({
+    bool running,
+    ConnectionCheck? result,
+    bool available,
+    String? reasonCode,
+    bool maybeBlocked,
+  })
   viewState(ConnectionTarget key) {
     final readiness = evaluateReadiness(key);
     final available = readiness.state == InboundReadinessState.ready;
@@ -629,6 +677,7 @@ class ConnectionChecks extends ChangeNotifier {
       reasonCode: !running && result == null && !available
           ? readiness.diagnosticReason
           : null,
+      maybeBlocked: result != null && _results[key]!.maybeBlocked,
     );
   }
 
@@ -751,6 +800,7 @@ class ConnectionChecks extends ChangeNotifier {
     _busyBackoff.removeWhere((key, _) => belongs(key));
     _retryAt.removeWhere((key, _) => belongs(key));
     _retried.removeWhere(belongs);
+    _candidateTraffic.removeWhere((key, _) => serverIds.contains(key.server));
     skipped.removeWhere(belongs);
     await _save();
     if (!_disposed) notifyListeners();
@@ -872,6 +922,7 @@ class ConnectionChecks extends ChangeNotifier {
     final signature = _signature(key);
     // The first check of a change; a repeat already ran is the last one.
     final afterChange = _pending.contains(key) && !_retried.contains(key);
+    final afterCandidates = _afterCandidates(key);
     _retryAt.remove(key);
     notifyListeners();
     ConnectionCheck outcome(ConnectionCheckStatus status, String code) =>
@@ -956,7 +1007,17 @@ class ConnectionChecks extends ChangeNotifier {
       }
       if (trafficEntered) await owner.leaveConnectionTraffic?.call();
       if (!_disposed && signature == _signature(key)) {
-        _results[key] = _Entry(signature, result);
+        // Soon after SNI search checks on this port the first failure after
+        // a change is repeated even when the address did not answer; what
+        // fails after that may be the provider's temporary block.
+        final repeat =
+            afterChange &&
+            (_retriesAfterChange(result) || afterCandidates && _failed(result));
+        _results[key] = _Entry(
+          signature,
+          result,
+          maybeBlocked: afterCandidates && !repeat && _failed(result),
+        );
         if (result.code == 'busy') {
           _busyBackoff[key] = DateTime.now();
           // Nothing else may change afterwards; retry once the backoff ends
@@ -965,7 +1026,7 @@ class ConnectionChecks extends ChangeNotifier {
           _busyRetry = Timer(const Duration(seconds: 16), _changed);
         } else {
           _busyBackoff.remove(key);
-          if (afterChange && _retriesAfterChange(result)) {
+          if (repeat) {
             // Stays pending; shown as failed with a repeat on the way.
             _retried.add(key);
             _retryAt[key] = clock().add(postChangeRetry);

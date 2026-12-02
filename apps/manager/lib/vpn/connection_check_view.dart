@@ -109,7 +109,11 @@ class ConnectionCheckView extends StatelessWidget {
               children: [
                 if (running) Text(l.connectionChecking),
                 if (!running && result != null)
-                  Text(connectionCheckMessage(l, result)),
+                  Text(
+                    state.maybeBlocked
+                        ? l.connectionMaybeBlocked
+                        : connectionCheckMessage(l, result),
+                  ),
                 if (detail != null)
                   Text(
                     detail,

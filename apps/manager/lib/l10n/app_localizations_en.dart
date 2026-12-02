@@ -3828,6 +3828,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'The server may still be starting the connection: it is checked once more in about 20 s.';
 
   @override
+  String get connectionMaybeBlocked =>
+      'Possibly a temporary block: SNI search checks have just used this server port, and the provider may limit the address for a while. Check again in 10 minutes or from another network.';
+
+  @override
   String get connectionCancelled => 'Check stopped';
 
   @override

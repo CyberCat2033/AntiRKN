@@ -6734,6 +6734,12 @@ abstract class AppLocalizations {
   /// **'The server may still be starting the connection: it is checked once more in about 20 s.'**
   String get connectionRetrySoon;
 
+  /// No description provided for @connectionMaybeBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Possibly a temporary block: SNI search checks have just used this server port, and the provider may limit the address for a while. Check again in 10 minutes or from another network.'**
+  String get connectionMaybeBlocked;
+
   /// No description provided for @connectionCancelled.
   ///
   /// In en, this message translates to:

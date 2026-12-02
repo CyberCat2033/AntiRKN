@@ -3837,6 +3837,10 @@ class AppLocalizationsRu extends AppLocalizations {
       'Сервер может ещё запускать подключение: проверим ещё раз примерно через 20 с.';
 
   @override
+  String get connectionMaybeBlocked =>
+      'Возможно, временная блокировка: проверки подбора SNI только что шли на этот порт сервера, и провайдер мог на время ограничить доступ к адресу. Проверьте через 10 минут или из другой сети.';
+
+  @override
   String get connectionCancelled => 'Проверка остановлена';
 
   @override

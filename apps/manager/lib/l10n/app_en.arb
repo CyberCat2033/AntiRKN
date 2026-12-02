@@ -1436,6 +1436,7 @@
   "connectionStepTransfer": "Stopped at the 100 KB transfer: the connection opened and was cut.",
   "connectionStepUdp": "Stopped at UDP: TCP works, UDP does not go through.",
   "connectionRetrySoon": "The server may still be starting the connection: it is checked once more in about 20 s.",
+  "connectionMaybeBlocked": "Possibly a temporary block: SNI search checks have just used this server port, and the provider may limit the address for a while. Check again in 10 minutes or from another network.",
   "connectionCancelled": "Check stopped",
   "connectionVpnActive": "Turn off this device’s VPN to check the connection",
   "connectionNetworkChanged": "Network changed. Run the check again.",
