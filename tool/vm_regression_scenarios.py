@@ -2673,6 +2673,331 @@ def rebrand(ctx, vm, mutation=None):
     traffic('rebooted')
     ctx.check(_rebrand_leftovers() == [], 'no_old_name_after_reboot')
 
+
+# ---------------------------------------------------------------- rebrand_v94 (rebrand-legacy)
+
+REBRAND_V94 = lib.BASE / 'rebrand-v94'  # rebrand-legacy
+
+
+def _password_ssh(user, password, command, data=b''):
+    """One SSH command as ``user`` with password authentication only."""
+    secret = REBRAND_V94 / 'askpass-secret'
+    secret.write_text(password + '\n')
+    secret.chmod(0o600)
+    askpass = REBRAND_V94 / 'askpass'
+    askpass.write_text('#!/usr/bin/python3\nprint(open(%r).read(),end="")\n' % str(secret))
+    askpass.chmod(0o700)
+    env = dict(os.environ, SSH_ASKPASS=str(askpass), SSH_ASKPASS_REQUIRE='force', DISPLAY=':fixture')
+    argv = ['ssh', '-F', '/dev/null', '-T', '-o', 'UserKnownHostsFile=%s' % (lib.BASE / 'known_hosts'),
+            '-o', 'ConnectTimeout=5', '-o', 'NumberOfPasswordPrompts=1', '-o', 'PubkeyAuthentication=no',
+            '-o', 'PreferredAuthentications=password', '-p', (lib.BASE / 'port').read_text().strip(),
+            '%s@127.0.0.1' % user, command]
+    return subprocess.run(argv, input=data, capture_output=True, timeout=60, env=env)
+
+
+def rebrand_v94(ctx, vm, mutation=None):
+    """Stage B from the owner's runner v94 with the real features the v107
+    snapshot only imitates: SSH hardening (user, sudoers, port 2222, ufw),
+    the client egress through a separate REALITY exit on the host, and
+    TrustTunnel on a certbot certificate from a local ACME CA (Pebble).
+    The base disk comes from a one-off build with the v94 harness
+    (artifacts/regression-vm/rebrand-v94). Measurement only."""
+    import sys
+    meta = json.loads((REBRAND_V94 / 'rebrand-v94.meta.json').read_text())
+    ssh_user = json.loads((REBRAND_V94 / 'ssh.json').read_text())
+    ctx.check(meta['runner_version'] == 'v94', 'v94_snapshot_present')
+    vm.start(lib.new_overlay('rebrand-v94', REBRAND_V94 / 'rebrand-v94.qcow2'))
+    exit_proc = subprocess.Popen([sys.executable, str(REBRAND_V94 / 'exit_fixture.py'), str(REBRAND_V94),
+                                  str(REBRAND_V94 / 'xray')])
+    o = REBRAND_OLD
+    ca = ctx.run_dir / 'ca.crt'
+    awg_results = {}
+
+    def write_ca():
+        roots = remote('curl -fsS --max-time 10 https://tt.fixture.test:15000/roots/0', check=False).stdout
+        ca.write_bytes(b'\n'.join([(lib.BASE / 'protocols-tls/ca.crt').read_bytes(),
+                                   (REBRAND_V94 / 'pebble-root.pem').read_bytes()]
+                                  + ([roots] if roots else []) + ([ca.read_bytes()] if ca.exists() else [])))
+
+    def traffic(stage):
+        ws, vless_obs, tt_obs, awg_obs = _fetch_live_workspace(ctx, meta)
+        ctx.check(all(r['confirmed'] for r in vless_obs + tt_obs + awg_obs) and len(vless_obs) == 3
+                  and len(tt_obs) == 1 and len(awg_obs) == 1, stage + '_all_confirmed')
+        with lib.EchoFixtures(lib.BASE / 'protocols-tls'):
+            for label, rid in [('vless_raw', VLESS_RAW_ID), ('vless_xhttp_tls', VLESS_XHTTP_TLS_ID),
+                               ('tt', TT_RES_ID), ('awg', AWG_RES_ID)]:
+                tcp, udp = lib.check_proxy_traffic(ws, USERS[0]['id'], rid, ca, lib.fixture('mihomo'),
+                                                   ctx.run_dir / ('%s-%s' % (stage, label)), timeout=10,
+                                                   retries=POSITIVE_RETRIES)
+                print(stage, label, tcp, udp, flush=True)
+                if label == 'awg':
+                    # With the egress on, AWG traffic to a private target is
+                    # dropped by design (mangle FORWARD -i ar* DROP): the
+                    # echo target is 10.0.2.2. It must just stay as on v94.
+                    awg_results.setdefault('v94', (tcp, udp))
+                    ctx.check((tcp, udp) == awg_results['v94'], stage + '_awg_as_before')
+                    continue
+                ctx.check(tcp and udp, stage + '_' + label + '_passes')
+        return vless_obs, tt_obs, awg_obs
+
+    def exit_used(action):
+        before = json.loads((REBRAND_V94 / 'counts.json').read_text())
+        result = action()
+        after = json.loads((REBRAND_V94 / 'counts.json').read_text())
+        return result, after['tcp'] > before['tcp'] and after['udp'] > before['udp']
+
+    def egress(stage):
+        state = ctx.rpc(dict(version=1, action='egress_state')).get('egress', {})
+        ctx.check(state.get('enabled'), stage + '_egress_enabled')
+        if stage != 'v94':
+            # The exit as the move left it, before anything re-applies it.
+            probe = """import sys,json
+sys.path.insert(0,%r)
+import client_egress as c
+print(json.dumps(c.probe.check(c.load()['socksPort'])))""" % ctx.rpc.runner_dir
+            result, used = exit_used(lambda: python(probe, check=False))
+            print(stage, 'egress probe:', result.stdout.decode()[-300:], used, flush=True)
+            ctx.check(result.returncode == 0 and used, stage + '_egress_probe_through_exit')
+        check, used = exit_used(lambda: ctx.rpc(dict(version=1, action='egress_check', id=meta['panel_id'])))
+        print(stage, 'egress check:', check.get('code'), used, flush=True)
+        if stage == 'v94':
+            ctx.check(check.get('code') == 'ok' and used, stage + '_egress_check_through_exit')
+        else:
+            # v95+ wants the egress rule ahead of the harness's direct echo
+            # rule, which v94 left in front of it; the final re-apply settles it.
+            ctx.check(check.get('code') in ('ok', 'egress_conflict'), stage + '_egress_check_answers')
+
+    def reapply_egress():
+        state = ctx.rpc(dict(version=1, action='egress_state')).get('egress', {})
+        payload = dict(panelId=meta['panel_id'], enabled=True, uri=(REBRAND_V94 / 'link').read_text(),
+                       socksPort=state['socksPort'], observedHash=state['observedHash'])
+        plan = ctx.rpc(dict(version=1, action='egress_plan', payload=json.dumps(payload)))
+        ctx.check(plan.get('code') == 'ok', 'moved_egress_replan_ok')
+        job = ctx.rpc.run_job(dict(version=1, action='submit', id=secrets.token_hex(16), kind='egress_apply',
+                                   count=3, interval=1, payload=json.dumps(payload),
+                                   fingerprint=plan['egress']['fingerprint']))
+        ctx.check(job['status'] == 'succeeded', 'moved_egress_reapplied')
+        check, used = exit_used(lambda: ctx.rpc(dict(version=1, action='egress_check', id=meta['panel_id'])))
+        print('egress check after re-apply:', check.get('code'), used, flush=True)
+        ctx.check(check.get('code') == 'ok' and used, 'reapplied_egress_check_through_exit')
+
+    def ssh(stage):
+        listening = remote("ss -Hltn 'sport = :22 or sport = :2222'").stdout.decode()
+        ctx.check(':2222 ' in listening and ':22 ' not in listening, stage + '_sshd_only_on_new_port')
+        login = _password_ssh(ssh_user['user'], ssh_user['password'], 'sudo -k -S -p "" -- id -u',
+                              (ssh_user['password'] + '\n').encode())
+        ctx.check(login.returncode == 0 and login.stdout.strip() == b'0', stage + '_hardened_user_password_and_sudo')
+
+    try:
+        # The harness CA of the snapshot still has the old file name; the
+        # runner of v108 installs fail2ban from the offline repository.
+        remote("set -e; cd /usr/local/share/ca-certificates; mv %s-fixture.crt tunhub-fixture.crt; "
+               "update-ca-certificates --fresh >/dev/null 2>&1" % o)
+        lib.fail2ban_repo(remote)
+        write_ca()
+        ctx.check(len(_rebrand_leftovers()) > 10, 'old_names_present_before')
+        ctx.check(remote('getent passwd %s' % ssh_user['user']).stdout.decode().split(':')[4].startswith('AntiRKN'),  # rebrand-legacy
+                  'real_hardening_user_before')
+        # ufw is inactive on the VM: v94 adds no rule then, and there is none to move.
+        ufw_rule = o + '-ssh-' in remote('ufw show added').stdout.decode()
+        print('ufw rule before:', ufw_rule, flush=True)
+        # As on the owner's NL server: socket-activated sshd with the runner's drop-in.
+        ctx.check(remote('test -f /etc/systemd/system/ssh.socket.d/99-%s-harden.conf' % o, check=False).returncode == 0,
+                  'real_hardening_socket_dropin_before')
+        cert_before = json.loads(python("import json,ssl,socket\n"
+                                        "c=ssl.create_default_context();c.check_hostname=False;c.verify_mode=ssl.CERT_NONE\n"
+                                        "s=c.wrap_socket(socket.create_connection(('127.0.0.1',28443),timeout=10),server_hostname='tt.fixture.test')\n"
+                                        "import hashlib;print(json.dumps(hashlib.sha256(s.getpeercert(True)).hexdigest()))").stdout)
+        new_rpc, ctx.rpc = ctx.rpc, lib.Rpc(meta['runner_version'])
+        ctx.rpc.runner_dir = '/usr/local/lib/%s-runner/%s' % (o, meta['runner_version'])
+        ctx.rpc.command = '/usr/bin/python3 -I ' + ctx.rpc.runner_dir + '/runner.py rpc'
+        try:
+            traffic('v94')
+            egress('v94')
+            ssh('v94')
+        finally:
+            ctx.rpc = new_rpc
+
+        plan = lib.inspect_runner(ctx.bundle)
+        ctx.check(plan['state'] == 'installed' and plan['upgradable'], 'old_runner_upgradable')
+        started = time.monotonic()
+        result = lib.install_runner(ctx.bundle)
+        print('rebrand v94 install took %.0f s' % (time.monotonic() - started), flush=True)
+        ctx.check(result['active'] and active(), 'new_runner_active')
+        state = lib.inspect_runner(ctx.bundle)
+        ctx.check(state['state'] == 'installed' and not state['upgradable'], 'new_runner_installed')
+        report = json.loads(remote('cat /var/lib/tunhub-runner/rebrand.json').stdout)
+        print('rebrand report:', report, flush=True)
+        ctx.check(report['failedUnits'] == [] and [p for p in report['leftovers'] if not p.startswith(
+            ('/var/lib/cloud/', '/etc/%s-test-tls' % o))] == [], 'migration_reports_nothing_left')
+        left = _rebrand_leftovers()
+        print('leftovers:', left[:20], flush=True)
+        ctx.check(left == [], 'no_old_name_on_server')
+
+        # SSH hardening keeps working under the new names.
+        ctx.check(remote('getent passwd %s' % ssh_user['user']).stdout.decode().split(':')[4].startswith('TunHub'),
+                  'hardening_user_marker_renamed')
+        ctx.check(remote('ls /etc/sudoers.d | grep -c tunhub && visudo -c', check=False).returncode == 0,
+                  'hardening_sudoers_renamed_valid')
+        ufw = remote('ufw show added').stdout.decode()
+        if ufw_rule:
+            ctx.check('tunhub-ssh-' in ufw and '2222/tcp' in ufw, 'hardening_ufw_rule_renamed_port_kept')
+        ctx.check(remote('sshd -t', check=False).returncode == 0, 'sshd_config_valid')
+        ctx.check(remote('test -f /etc/systemd/system/ssh.socket.d/99-tunhub-harden.conf', check=False).returncode == 0,
+                  'hardening_socket_dropin_renamed')
+        ssh('moved')
+
+        # The egress keeps its exit; TT on the ACME certificate renews.
+        egress('moved')
+        units = remote('systemctl is-enabled tunhub-tt-certificates.timer; systemctl is-active tunhub-tt-certificates.timer',
+                       check=False).stdout.decode().split()
+        ctx.check(units == ['enabled', 'active'], 'acme_timer_under_new_name')
+        renewal = remote('cat /etc/tunhub-certificates/%s/acme/renewal/endpoint.conf' % meta['tt_spec']['certificateId'],
+                         check=False).stdout.decode()
+        ctx.check('tunhub-certificates' in renewal and o not in renewal.lower(), 'acme_renewal_config_moved')
+        vless_obs, tt_obs, awg_obs = traffic('moved')
+        specs = {s['id']: s for s in meta['vless_specs'] + [meta['tt_spec'], meta['awg_spec']]}
+        changed = {r['id']: sorted(k for k in set(r['spec']) | set(specs[r['id']]) if r['spec'].get(k) != specs[r['id']].get(k))
+                   for r in vless_obs + tt_obs + awg_obs}
+        print('spec keys changed by the move:', changed, flush=True)
+        ctx.check(not any(changed.values()), 'specs_unchanged_by_move')
+        unit = remote("systemctl list-units --plain --no-legend 'tunhub-tt@*'").stdout.decode().split()[0]
+        pid_before = remote('systemctl show %s --property=MainPID --value' % unit).stdout
+        renew = """import sys,json
+sys.path.insert(0,'/usr/local/lib/tunhub-runner/%s')
+import tt_certificates as cert
+from unittest.mock import patch
+r=cert.record(%r);original=cert.run
+def force_due(argv,*args,**kwargs):
+ if argv[0]=='/usr/bin/certbot' and 'renew' in argv:argv=argv+['--force-renewal','--no-random-sleep-on-renew']
+ return original(argv,*args,**kwargs)
+with cert.lock(),patch.object(cert,'run',force_due):
+ cert.issue(r['spec'],renew=True);new=cert.activate(r['spec'],r)
+print(json.dumps(dict(changed=r['fingerprint']!=new['fingerprint'],error=new['error'])))
+""" % (ctx.bundle['version'], meta['tt_spec']['certificateId'])
+        # Pebble keeps ACME accounts in memory only and restarted with the
+        # restored VM: re-register the same account key so the CA knows it
+        # again, as Let's Encrypt would. Paths and files stay as moved.
+        python('''import glob,json
+from acme import client,messages
+import josepy
+for d in glob.glob('/etc/tunhub-certificates/%s/acme/accounts/*/*/*'):
+    key=josepy.JWKRSA.json_loads(open(d+'/private_key.json').read())
+    net=client.ClientNetwork(key,user_agent='vm-fixture')
+    acme=client.ClientV2(client.ClientV2.get_directory('https://tt.fixture.test:14000/dir',net),net)
+    regr=acme.new_account(messages.NewRegistration.from_data(terms_of_service_agreed=True))
+    json.dump(dict(body={},uri=regr.uri),open(d+'/regr.json','w'))
+''' % meta['tt_spec']['certificateId'])
+        remote('systemctl stop tunhub-tt-certificates.timer')
+        try:
+            # The restarted Pebble issues under a new root: trust it too.
+            python('''import urllib.request,subprocess
+from pathlib import Path
+p=Path('/usr/local/share/ca-certificates/tt-pebble-fixture-2.crt')
+p.write_bytes(urllib.request.urlopen('https://tt.fixture.test:15000/roots/0').read())
+subprocess.run(['update-ca-certificates'],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+''')
+            out = python(renew, timeout=700, check=False)
+            if out.returncode:
+                print(out.stderr.decode()[-1500:], flush=True)
+                print(remote('cd /etc/tunhub-certificates/%s; ls -la acme/live/endpoint/; grep -h -i -E "error|detail|account|urn:" logs/letsencrypt.log | tail -15'
+                             % meta['tt_spec']['certificateId'], check=False).stdout.decode()[-3000:], flush=True)
+            renewed = json.loads(out.stdout or b'{"changed": false, "error": "failed"}')
+        finally:
+            remote('systemctl start tunhub-tt-certificates.timer')
+        print('acme renewal:', renewed, flush=True)
+        ctx.check(renewed['changed'] and not renewed['error'], 'acme_renewal_after_move')
+        ctx.check(remote('systemctl show %s --property=MainPID --value' % unit).stdout != pid_before, 'acme_renewal_restarts_tt')
+        write_ca()
+        tt_now = ctx.rpc(dict(version=1, action='tt_state', id=meta['workspace_id']))['tt']['resources'][0]
+        ctx.check(tt_now['confirmed'], 'tt_confirmed_on_renewed_certificate')
+        print('tt certificate before move:', cert_before[:12], flush=True)
+        _, job = diagnostic(ctx.rpc, 1)
+        ctx.check(job['status'] == 'succeeded', 'moved_runner_runs_jobs')
+
+        previous_boot = lib.boot_id()
+        reboot_req = dict(version=1, action='submit', id=secrets.token_hex(16), kind='server_reboot', count=2, interval=1)
+        ctx.check(ctx.rpc(reboot_req).get('code') == 'ok', 'reboot_submitted')
+        vm.wait_boot(previous_boot, timeout=240)
+        for _ in range(30):
+            if active('tunhub-runner'):
+                break
+            time.sleep(1)
+        ctx.check(active('tunhub-runner'), 'runner_active_after_reboot')
+        traffic('rebooted')
+        egress('rebooted')
+        ssh('rebooted')
+        ctx.check(_rebrand_leftovers() == [], 'no_old_name_after_reboot')
+        reapply_egress()
+    finally:
+        exit_proc.terminate()
+
+
+def rebrand_v94_external(ctx, vm, mutation=None):
+    """Stage B from v94 with an ordinary 3x-ui the owner installed and
+    connected with their own login: the move renames the runner's inbound
+    labels through the panel API and keeps the owner's login."""
+    meta = json.loads((REBRAND_V94 / 'rebrand-v94-external.meta.json').read_text())
+    owner = json.loads((REBRAND_V94 / 'external.json').read_text())
+    o = REBRAND_OLD
+    vm.start(lib.new_overlay('rebrand-v94-external', REBRAND_V94 / 'rebrand-v94-external.qcow2'))
+    remote("set -e; cd /usr/local/share/ca-certificates; mv %s-fixture.crt tunhub-fixture.crt; "
+           "update-ca-certificates --fresh >/dev/null 2>&1" % o)
+    lib.fail2ban_repo(remote)
+    panel_db = """import json,sqlite3
+c=sqlite3.connect('file:/etc/x-ui/x-ui.db?mode=ro',uri=True)
+print(json.dumps(dict(remarks=[r[0] for r in c.execute('SELECT remark FROM inbounds')],
+ users=[r[0] for r in c.execute('SELECT username FROM users')],
+ old=sorted(set(m for t in ('inbounds','settings') for r in c.execute('SELECT * FROM '+t)
+   for m in __import__('re').findall(r'.{0,24}%s.{0,24}', json.dumps(r), __import__('re').I))))))""" % o
+    before = json.loads(python(panel_db).stdout)
+    print('panel before:', before, flush=True)
+    ctx.check(before['users'] == [owner['username']] and before['old']
+              and sum(r.lower().startswith(o + ':') for r in before['remarks']) == 3, 'external_panel_with_old_labels')
+    ctx.check(remote('test -f /etc/%s-runner/external-panel.json && test ! -e /etc/x-ui/.%s-owner' % (o, o),
+                     check=False).returncode == 0, 'external_not_managed_before')
+    plan = lib.inspect_runner(ctx.bundle)
+    ctx.check(plan['state'] == 'installed' and plan['upgradable'], 'old_runner_upgradable')
+    result = lib.install_runner(ctx.bundle)
+    ctx.check(result['active'] and active(), 'new_runner_active')
+    report = json.loads(remote('cat /var/lib/tunhub-runner/rebrand.json').stdout)
+    print('rebrand report:', report, flush=True)
+    ctx.check(report['failedUnits'] == [] and [p for p in report['leftovers'] if not p.startswith(
+        ('/var/lib/cloud/', '/etc/%s-test-tls' % o))] == [], 'migration_reports_nothing_left')
+    ctx.check(_rebrand_leftovers() == [], 'no_old_name_on_server')
+    after = json.loads(python(panel_db).stdout)
+    print('panel after:', after, flush=True)
+    ctx.check(after['users'] == [owner['username']], 'owner_login_kept')
+    # Only the user's own values keep the word: the fixture's XHTTP path and
+    # the paths of its own TLS certificate.
+    ctx.check(all('/%s/' % o in m.lower() or '/etc/%s-test-tls/' % o in m.lower() for m in after['old'])
+              and sum(r.startswith('TunHub:') for r in after['remarks']) == 3, 'inbound_labels_renamed')
+    ctx.check(remote('test -f /etc/tunhub-runner/external-panel.json', check=False).returncode == 0, 'external_access_moved')
+    access = ctx.rpc(dict(version=1, action='panel_discover')).get('panelAccess') or {}
+    ctx.check(access.get('id') == meta['panel_id'], 'external_panel_still_discovered')
+
+    def check_all(stage):
+        ws, vless_obs, _, _ = _fetch_live_workspace(ctx, meta)
+        ctx.check(len(vless_obs) == 3 and all(r['confirmed'] for r in vless_obs), stage + '_vless_confirmed')
+        specs = {x['id']: x for x in meta['vless_specs']}
+        ctx.check(all(r['spec'] == specs[r['id']] for r in vless_obs), stage + '_vless_specs_unchanged')
+        with lib.EchoFixtures(lib.BASE / 'protocols-tls'):
+            for label, rid in [('vless_raw', VLESS_RAW_ID), ('vless_xhttp_tls', VLESS_XHTTP_TLS_ID), ('tt', TT_RES_ID)]:
+                tcp, udp = _check_traffic(ctx, ws, rid, stage + '-' + label)
+                ctx.check(tcp and udp, stage + '_' + label + '_passes')
+    check_all('moved')
+    previous_boot = lib.boot_id()
+    reboot_req = dict(version=1, action='submit', id=secrets.token_hex(16), kind='server_reboot', count=2, interval=1)
+    ctx.check(ctx.rpc(reboot_req).get('code') == 'ok', 'reboot_submitted')
+    vm.wait_boot(previous_boot, timeout=240)
+    for _ in range(30):
+        if active('tunhub-runner'):
+            break
+        time.sleep(1)
+    ctx.check(active('tunhub-runner'), 'runner_active_after_reboot')
+    check_all('rebooted')
+    ctx.check(_rebrand_leftovers() == [], 'no_old_name_after_reboot')
+
 SCENARIOS = {
     'runner_upgrade': dict(run=runner_upgrade, timeout=900,
                            mutations={'installer_drops_jobs_db': 'upgrade_preserves_old_job'}),
@@ -2725,6 +3050,8 @@ SCENARIOS = {
                             mutations={'no_queued_job': 'install_waits_for_queue'}),
     # Measurement only (--only xray_cold_start), not part of the default order.
     'rebrand': dict(run=rebrand, timeout=1500, mutations={}),  # rebrand-legacy, stage D removes it
+    'rebrand_v94': dict(run=rebrand_v94, timeout=2400, mutations={}),  # rebrand-legacy, stage D removes it
+    'rebrand_v94_external': dict(run=rebrand_v94_external, timeout=1500, mutations={}),  # rebrand-legacy, stage D removes it
     'xray_cold_start': dict(run=xray_cold_start, timeout=1500, mutations={}),
 }
 ORDER = ['runner_upgrade', 'runner_incidents', 'ssh_guard_fresh', 'ssh_guard_switch', 'ssh_guard_upgrade', 'ssh_guard_foreign',
