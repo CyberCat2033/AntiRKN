@@ -1251,7 +1251,7 @@
   "uiInstallProtocolHelp": "Install the protocol software and its required dependencies? The app will connect to the server and start the installation.",
   "uiInstallProtocolConnect": "Connect to the server over SSH, then tap the protocol again to install it.",
   "sshHardenBannerTitle": "Root access is not hardened",
-  "sshHardenBannerSubtitle": "It is recommended to create a sudo user, change the SSH port to 2222, and disable root login.",
+  "sshHardenBannerSubtitle": "Create a sudo user and disable root login.",
   "sshHardenBannerAction": "Secure server",
   "sshHardenDialogTitle": "SSH protection",
   "sshHardenDialogDescription": "Changes roll back automatically if anything fails.",

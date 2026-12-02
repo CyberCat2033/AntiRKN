@@ -5957,7 +5957,7 @@ abstract class AppLocalizations {
   /// No description provided for @sshHardenBannerSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'It is recommended to create a sudo user, change the SSH port to 2222, and disable root login.'**
+  /// **'Create a sudo user and disable root login.'**
   String get sshHardenBannerSubtitle;
 
   /// No description provided for @sshHardenBannerAction.

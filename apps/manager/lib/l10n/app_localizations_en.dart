@@ -3388,7 +3388,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sshHardenBannerSubtitle =>
-      'It is recommended to create a sudo user, change the SSH port to 2222, and disable root login.';
+      'Create a sudo user and disable root login.';
 
   @override
   String get sshHardenBannerAction => 'Secure server';

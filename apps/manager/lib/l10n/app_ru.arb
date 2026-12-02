@@ -1202,7 +1202,7 @@
   "uiInstallProtocolHelp": "Установить ПО протокола и необходимые зависимости? Приложение подключится к серверу и начнёт установку.",
   "uiInstallProtocolConnect": "Подключитесь к серверу по SSH, затем снова нажмите на протокол для установки.",
   "sshHardenBannerTitle": "Вход от root не защищён",
-  "sshHardenBannerSubtitle": "Рекомендуется создать пользователя с sudo, сменить порт SSH на 2222 и отключить вход root.",
+  "sshHardenBannerSubtitle": "Создайте пользователя с sudo и отключите вход root.",
   "sshHardenBannerAction": "Защитить сервер",
   "sshHardenDialogTitle": "Защита SSH",
   "sshHardenDialogDescription": "При сбое изменения откатятся автоматически.",

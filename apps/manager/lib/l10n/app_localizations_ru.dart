@@ -3395,7 +3395,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get sshHardenBannerSubtitle =>
-      'Рекомендуется создать пользователя с sudo, сменить порт SSH на 2222 и отключить вход root.';
+      'Создайте пользователя с sudo и отключите вход root.';
 
   @override
   String get sshHardenBannerAction => 'Защитить сервер';
