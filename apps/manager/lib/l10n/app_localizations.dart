@@ -7514,6 +7514,36 @@ abstract class AppLocalizations {
   /// **'Send to server'**
   String get vpnSendToServer;
 
+  /// No description provided for @vpnMissingNoticeBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 connection from the app is not on this server yet, and the app cannot send it by itself.} other{{count} connections from the app are not on this server yet, and the app cannot send them by itself.}}'**
+  String vpnMissingNoticeBlocked(int count);
+
+  /// No description provided for @vpnMissingOnServerBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Not on the server yet. The app cannot send it by itself.'**
+  String get vpnMissingOnServerBlocked;
+
+  /// No description provided for @vpnServerUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'This server is not in the app\'s server list yet. Open the server list and send again.'**
+  String get vpnServerUnknown;
+
+  /// No description provided for @vpnNotPlanned.
+  ///
+  /// In en, this message translates to:
+  /// **'The app could not prepare the send to this server. Send again.'**
+  String get vpnNotPlanned;
+
+  /// No description provided for @vpnPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending to this server was stopped. Send again with the button.'**
+  String get vpnPaused;
+
   /// No description provided for @ttIssueWaiting.
   ///
   /// In en, this message translates to:

@@ -4328,6 +4328,35 @@ class AppLocalizationsEn extends AppLocalizations {
   String get vpnSendToServer => 'Send to server';
 
   @override
+  String vpnMissingNoticeBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count connections from the app are not on this server yet, and the app cannot send them by itself.',
+      one:
+          '1 connection from the app is not on this server yet, and the app cannot send it by itself.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get vpnMissingOnServerBlocked =>
+      'Not on the server yet. The app cannot send it by itself.';
+
+  @override
+  String get vpnServerUnknown =>
+      'This server is not in the app\'s server list yet. Open the server list and send again.';
+
+  @override
+  String get vpnNotPlanned =>
+      'The app could not prepare the send to this server. Send again.';
+
+  @override
+  String get vpnPaused =>
+      'Sending to this server was stopped. Send again with the button.';
+
+  @override
   String get ttIssueWaiting =>
       'The server is busy with another operation. Issuing becomes available when it finishes.';
 

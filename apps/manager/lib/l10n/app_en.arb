@@ -1599,6 +1599,18 @@
     }
   },
   "vpnSendToServer": "Send to server",
+  "vpnMissingNoticeBlocked": "{count, plural, =1{1 connection from the app is not on this server yet, and the app cannot send it by itself.} other{{count} connections from the app are not on this server yet, and the app cannot send them by itself.}}",
+  "@vpnMissingNoticeBlocked": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "vpnMissingOnServerBlocked": "Not on the server yet. The app cannot send it by itself.",
+  "vpnServerUnknown": "This server is not in the app's server list yet. Open the server list and send again.",
+  "vpnNotPlanned": "The app could not prepare the send to this server. Send again.",
+  "vpnPaused": "Sending to this server was stopped. Send again with the button.",
   "ttIssueWaiting": "The server is busy with another operation. Issuing becomes available when it finishes.",
   "vpnDelete": "Delete",
   "awgDelete": "Delete AmneziaWG interface",

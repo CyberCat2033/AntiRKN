@@ -156,6 +156,54 @@ final class VpnPlan {
   final Map<String, dynamic>? preview;
 }
 
+/// What the automatic send does with what a target lacks on its server
+/// ([VpnController.sendStatus]). The single decision behind the automatic
+/// pass, the "not on the server yet" notice and the resource card: the app
+/// promises to send by itself only what it will send (RU 2026-12-02, a
+/// server added in the same session was never planned, yet the notice said
+/// "the app sends it by itself").
+sealed class SendStatus {
+  const SendStatus();
+
+  /// Whether it is sent without the person.
+  bool get sendsByItself => switch (this) {
+    SendNothing() || SendReady() || SendOffline() => true,
+    SendBlocked(:final selfHealing) => selfHealing,
+  };
+
+  /// Why it is not sent now, or null.
+  String? get blocker => switch (this) {
+    SendBlocked(:final code) || SendOffline(:final code) => code,
+    _ => null,
+  };
+}
+
+/// The server has everything the app keeps for the target.
+final class SendNothing extends SendStatus {
+  const SendNothing();
+}
+
+/// The next automatic pass sends it over [remote].
+final class SendReady extends SendStatus {
+  const SendReady(this.remote);
+  final VpnRemote remote;
+}
+
+/// An approved change waits for the connection ([code] says why it is not
+/// usable) and is sent once it is.
+final class SendOffline extends SendStatus {
+  const SendOffline(this.code);
+  final String code;
+}
+
+/// Not sent because of [code]. [selfHealing]: the reason passes without the
+/// person (a busy runner), so the send still happens by itself.
+final class SendBlocked extends SendStatus {
+  const SendBlocked(this.code, {this.selfHealing = false});
+  final String code;
+  final bool selfHealing;
+}
+
 final class ServerProfileSyncResult {
   const ServerProfileSyncResult({
     required this.revision,
@@ -1531,14 +1579,44 @@ class VpnController extends ChangeNotifier {
     // A background apply that cannot start now (a reconcile pass or a check
     // runs) is not dropped: the next pass runs it (2026-11-30: a client
     // saved while the previous one was applied never reached the servers).
-    if (background && serverIds == null && busy) {
-      if (!_disposed) {
-        _applyWanted = true;
-        _scheduleReconcile();
+    if (background && busy) {
+      if (serverIds == null) {
+        if (!_disposed) {
+          _applyWanted = true;
+          _scheduleReconcile();
+        }
+      } else {
+        // [_run] would drop it without a word: the targets keep why.
+        for (final id in serverIds) {
+          _prepareErrors[id] = 'vpn_busy';
+        }
+        syncDiag('vpn_apply skip=busy background=true');
       }
       return;
     }
     await prepare(serverIds: serverIds, background: background);
+    // Every target named here is planned or carries why it is not: a
+    // planning branch that leaves one without either breaks the promise of
+    // the notice (see [sendStatus]).
+    final unplanned = [
+      for (final id in serverIds ?? const <String>{})
+        if (!plans.any((p) => p.serverId == id) && _prepareErrors[id] == null)
+          id,
+    ];
+    // A run refused as a whole (busy, storage) already says why.
+    final runIssue = background ? serverSyncIssue : error;
+    for (final id in unplanned) {
+      if (runIssue == null) syncDiag('vpn_apply invariant target=$id');
+      _prepareErrors[id] = runIssue ?? 'vpn_not_planned';
+    }
+    if (unplanned.isNotEmpty && runIssue == null) {
+      if (background) {
+        _setServerSyncIssue('vpn_not_planned', unplanned.toSet());
+      } else {
+        error = 'vpn_not_planned';
+      }
+      _notify();
+    }
     final issue = background ? serverSyncIssue : error;
     // A target whose job still runs refuses a new plan: try again later.
     if (background && serverIds == null) _applyWanted = issue == 'vpn_busy';
@@ -1775,19 +1853,21 @@ class VpnController extends ChangeNotifier {
   }) async {
     plans = [];
     await _adoptIdentities();
-    final availableTargets = serverIds ?? workspace.serverIds;
-    final selected = availableTargets.where((id) {
-      if (serverIds != null && !serverIds.contains(id)) return false;
-      // Nothing is provisioned on a server in service mode: a bulk or
-      // background plan leaves it out (also while it returns: its exit
-      // flow plans it alone), a person's explicit one is refused.
-      if ((serverIds == null || background) && workspace.inServiceMode(id)) {
-        return false;
+    final selected = <String>[];
+    final skipped = <String, String>{};
+    for (final id in serverIds ?? workspace.serverIds) {
+      final skip = _planBlocker(id, bulk: serverIds == null || background);
+      if (skip == null) {
+        selected.add(id);
+        continue;
       }
-      final server = vpnServerId(id);
-      return this.serverIds == null ||
-          this.serverIds!().map(vpnServerId).contains(server);
-    }).toList();
+      // Never silent: a target named here keeps why it was left out.
+      syncDiag('vpn_prepare target=$id skip=$skip');
+      if (serverIds != null) skipped[id] = _prepareErrors[id] = skip;
+    }
+    if (!background && selected.isEmpty && skipped.isNotEmpty) {
+      throw FormatException(skipped.values.first);
+    }
     if (selected.any(_provisioningHeld)) {
       throw const FormatException('vpn_service_mode');
     }
@@ -1840,11 +1920,7 @@ class VpnController extends ChangeNotifier {
           token.check();
           connection = remote(id);
         }
-        if (connection == null) {
-          syncDiag(
-            'vpn_prepare target=$id no_remote issue=${remoteIssue?.call(id)}',
-          );
-        } else {
+        if (connection != null) {
           // The connection is usable now: its old refusal is no reason.
           _remoteSendIssues.remove(id);
         }
@@ -1863,7 +1939,6 @@ class VpnController extends ChangeNotifier {
             ? workspace.resourceWorkspaceId(id)
             : connection?.panelId ?? previous?['panelId'] as String?;
         if (panelId == null) {
-          syncDiag('vpn_prepare target=$id panel_missing');
           // A runner still busy is that, not a missing panel.
           throw FormatException(
             remoteIssue?.call(id) == 'vpn_runner_busy'
@@ -1873,6 +1948,10 @@ class VpnController extends ChangeNotifier {
         }
         final payload = workspace.desired(id, panelId);
         if (connection == null || hasPendingRevocation(vpnServerId(id))) {
+          syncDiag(
+            'vpn_prepare target=$id plan=offline '
+            'issue=${connection == null ? remoteIssue?.call(id) : 'revocation'}',
+          );
           return VpnPlan(
             id,
             payload,
@@ -1892,6 +1971,7 @@ class VpnController extends ChangeNotifier {
         if (_preview(response, id) == null) {
           throw const FormatException('vpn_failed');
         }
+        syncDiag('vpn_prepare target=$id plan=preview');
         return VpnPlan(
           id,
           payload,
@@ -1900,7 +1980,13 @@ class VpnController extends ChangeNotifier {
         );
       } catch (e) {
         if (e is SshFailure && e.issue == SshIssue.cancelled) rethrow;
-        _prepareErrors[id] = _errorCodeOf(e);
+        final code = _prepareErrors[id] = _errorCodeOf(e);
+        final why = remoteIssue?.call(id);
+        syncDiag(
+          'vpn_prepare target=$id skip='
+          '${RegExp(r'^[a-z0-9_:.]{1,64}$').hasMatch(code) ? code : 'other'}'
+          '${why == null ? '' : ' remote=$why'}',
+        );
         rethrow;
       }
     }, cancellation: token);
@@ -1986,20 +2072,16 @@ class VpnController extends ChangeNotifier {
   /// [_hasServerReconcileWork]: that one also schedules a retry every second.
   bool _hasUnsentResources(String serverId) =>
       [serverId, awgTarget(serverId), ttTarget(serverId)].any((id) {
-        if (workspace.inServiceMode(id) ||
-            workspace.servers[id]?['paused'] == true ||
-            !neverSent(id) ||
-            missingOnServer(id) == 0) {
-          return false;
-        }
-        final r = remote(id);
-        if (r == null) {
-          return _remoteSendIssues[id] !=
-              (remoteIssue?.call(id) ?? 'vpn_connection');
-        }
-        return _remoteSendIssues.containsKey(id) ||
-            _readDue(id, r.observationKey) &&
-                _canAutoAttempt(id, 'read|${r.observationKey}');
+        if (!neverSent(id)) return false;
+        return switch (_sendStatus(id, attempts: false)) {
+          SendNothing() => false,
+          SendBlocked(:final code) ||
+          SendOffline(:final code) => _remoteSendIssues[id] != code,
+          SendReady(remote: final r) =>
+            _remoteSendIssues.containsKey(id) ||
+                _readDue(id, r.observationKey) &&
+                    _canAutoAttempt(id, 'read|${r.observationKey}'),
+        };
       });
 
   bool get _hasServerReconcileWork => workspace.servers.entries.any(
@@ -2600,7 +2682,7 @@ class VpnController extends ChangeNotifier {
       <String, ({String key, int attempts, DateTime at, bool retry})>{};
   final _sendIssues = <String, String>{};
 
-  /// Why the automatic send cannot reach [target] right now ([remoteIssue]),
+  /// Why the automatic send cannot reach [target] right now ([sendStatus]),
   /// as of the last pass; dropped once the connection is usable.
   final _remoteSendIssues = <String, String>{};
 
@@ -2615,6 +2697,97 @@ class VpnController extends ChangeNotifier {
       (neverSent(target) ? _prepareErrors[target] : null) ??
       _sendIssues[target];
 
+  /// The person's send of [target] stopped before planning (the 3x-ui
+  /// check or login did not pass): records and returns why, so the notice
+  /// names it instead of the press doing nothing.
+  String noteSendRefused(String target) {
+    final code = remoteIssue?.call(target) ?? 'vpn_panel_required';
+    syncDiag('vpn_send target=$target authorize=$code');
+    _remoteSendIssues[target] = code;
+    _notify();
+    return code;
+  }
+
+  /// Why [target] is left out of a plan before its connection is looked
+  /// at, or null. [bulk]: a plan of the whole workspace or a background one.
+  String? _planBlocker(String target, {required bool bulk}) {
+    // Nothing is provisioned on a server in service mode: a bulk or
+    // background plan leaves it out (also while it returns: its exit flow
+    // plans it alone), a person's explicit one is refused.
+    if (bulk && workspace.inServiceMode(target)) return 'vpn_service_mode';
+    final known = serverIds;
+    if (known != null &&
+        !known().map(vpnServerId).contains(vpnServerId(target))) {
+      return 'vpn_server_unknown';
+    }
+    return null;
+  }
+
+  /// Codes of an unusable connection that pass without the person.
+  static const _selfHealingRemoteIssues = {'vpn_runner_busy'};
+
+  /// What the automatic send does with what [target] lacks on its server:
+  /// the one decision for [_sendMissing], the notice and the resource card.
+  /// Without side effects on the workspace, safe to call while building.
+  SendStatus sendStatus(String target) => _sendStatus(target, attempts: true);
+
+  /// [attempts]: also a send that already failed for a lasting reason
+  /// three times ([_autoAttempt]); the automatic pass checks that itself.
+  SendStatus _sendStatus(String target, {required bool attempts}) {
+    if (workspace.inServiceMode(target) ||
+        missingOnServer(target) == 0 && unappliedDeletions(target) == 0) {
+      return const SendNothing();
+    }
+    if (_planBlocker(target, bulk: true) case final code?) {
+      return SendBlocked(code);
+    }
+    final record = workspace.servers[target];
+    // A send the person stopped is offered again, not repeated.
+    if (record?['paused'] == true && neverSent(target)) {
+      return const SendBlocked('vpn_paused');
+    }
+    final r = remote(target);
+    if (r == null) {
+      final code = remoteIssue?.call(target) ?? 'vpn_connection';
+      // An approved change goes once the connection is usable.
+      if (record?['authorizedPayload'] != null) return SendOffline(code);
+      return SendBlocked(
+        code,
+        selfHealing: _selfHealingRemoteIssues.contains(code),
+      );
+    }
+    if (attempts) {
+      if (_failedReads[target] case final failed?
+          when neverSent(target) && !_readDue(target, r.observationKey)) {
+        return SendBlocked(failed.issue, selfHealing: true);
+      }
+      final last = _autoSent[target];
+      if (last != null &&
+          !last.retry &&
+          last.attempts >= 3 &&
+          last.key == _autoKey(target, r)) {
+        return SendBlocked(_sendIssues[target] ?? 'vpn_failed');
+      }
+    }
+    return SendReady(r);
+  }
+
+  /// Whether the app sends what [target] lacks by itself: the notice and
+  /// the card promise it only then.
+  bool sendsByItself(String target) => sendStatus(target).sendsByItself;
+
+  String _sendPanel(String target, VpnRemote r) =>
+      (isAwgTarget(target) || isTtTarget(target))
+      ? workspace.resourceWorkspaceId(target)
+      : r.panelId;
+
+  /// The [_autoAttempt] key of the next automatic step for [target]: the
+  /// read of a never-sent target, else the send of its desired state.
+  String _autoKey(String target, VpnRemote r) => neverSent(target)
+      ? 'read|${r.observationKey}'
+      : '${canonicalJson(workspace.desired(target, _sendPanel(target, r)))}'
+            '|${r.observationKey}';
+
   /// Sends what the person already saved but the server does not reflect
   /// (resources it lacks, deletions it never received): a never-sent
   /// resource, a lost deletion or a reinstalled server heals without the
@@ -2627,32 +2800,31 @@ class VpnController extends ChangeNotifier {
     // fresh server, saved while it could not be reached) is expected too.
     final targets = {...workspace.servers.keys, ...workspace.serverIds};
     for (final id in targets) {
-      // A server in service mode, even on its way back, gets only its own
-      // flows and never feeds the shared background issue.
-      if (workspace.inServiceMode(id) ||
-          missingOnServer(id) == 0 && unappliedDeletions(id) == 0) {
-        _sendIssues.remove(id);
-        _remoteSendIssues.remove(id);
-        continue;
-      }
-      final r = remote(id);
-      if (r == null) {
-        // Not silent: the notice says why nothing is sent (a busy runner,
-        // the panel login, the SSH connection).
-        final why = remoteIssue?.call(id) ?? 'vpn_connection';
-        if (_remoteSendIssues[id] != why) {
-          _remoteSendIssues[id] = why;
-          _notify();
-        }
-        continue;
+      final VpnRemote r;
+      switch (_sendStatus(id, attempts: false)) {
+        case SendNothing():
+          // A server in service mode, even on its way back, gets only its
+          // own flows and never feeds the shared background issue.
+          _sendIssues.remove(id);
+          _remoteSendIssues.remove(id);
+          continue;
+        case SendBlocked(:final code) || SendOffline(:final code):
+          // Not silent: the notice says why nothing is sent (a busy runner,
+          // the panel login, the SSH connection, a server the list lacks).
+          if (_remoteSendIssues[id] != code) {
+            _remoteSendIssues[id] = code;
+            syncDiag('vpn_send target=$id skip=$code');
+            _notify();
+          }
+          continue;
+        case SendReady(:final remote):
+          r = remote;
       }
       if (_remoteSendIssues.remove(id) != null) _notify();
       if (neverSent(id)) {
         // Nothing is sent blind: the server is read first, and only what
         // that read lacks is sent (a pulled snapshot brings resources the
         // server already has, without their observations).
-        // A send the person stopped is offered again, not repeated.
-        if (workspace.servers[id]?['paused'] == true) continue;
         // The reconnect read of this pass failed or waits out its pause:
         // the same read is not sent a second time, its reason is shown.
         if (_failedReads[id] case final failed?
@@ -2683,15 +2855,7 @@ class VpnController extends ChangeNotifier {
           continue;
         }
       }
-      final panel = (isAwgTarget(id) || isTtTarget(id))
-          ? workspace.resourceWorkspaceId(id)
-          : r.panelId;
-      if (!_autoAttempt(
-        id,
-        '${canonicalJson(workspace.desired(id, panel))}|${r.observationKey}',
-      )) {
-        continue;
-      }
+      if (!_autoAttempt(id, _autoKey(id, r))) continue;
       // The background issue is shared by every server; an old refusal for
       // another target must neither block this send nor be blamed on it.
       final previous = serverSyncIssue,
@@ -2701,9 +2865,12 @@ class VpnController extends ChangeNotifier {
       final paused = workspace.servers[id]?['paused'] == true;
       serverSyncIssue = null;
       await prepareAndApply(serverIds: {id}, background: true);
-      final issue = serverSyncIssue;
-      if (issue != null) {
-        _setServerSyncIssue(issue, {id});
+      // Nothing planned is no success: the target says why
+      // ([prepareAndApply] records a code for every target it names).
+      final syncIssue = serverSyncIssue;
+      final issue = syncIssue ?? _prepareErrors[id];
+      if (syncIssue != null) {
+        _setServerSyncIssue(syncIssue, {id});
       } else {
         _setServerSyncIssue(previous, previousServers);
       }

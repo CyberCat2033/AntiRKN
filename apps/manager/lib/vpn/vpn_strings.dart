@@ -92,6 +92,9 @@ String vpnMessage(AppLocalizations l, String code) => switch (code) {
   'vless_port_busy' || 'awg_port_busy' => l.vpnPortBusy,
   'vpn_partially_applied' || 'vless_partial' => l.vpnPartial,
   'vpn_busy' => l.vpnBusy,
+  'vpn_server_unknown' => l.vpnServerUnknown,
+  'vpn_not_planned' => l.vpnNotPlanned,
+  'vpn_paused' => l.vpnPaused,
   'vpn_failed' ||
   'vpn_missing' ||
   'awg_failed' ||

@@ -4339,6 +4339,37 @@ class AppLocalizationsRu extends AppLocalizations {
   String get vpnSendToServer => 'Отправить на сервер';
 
   @override
+  String vpnMissingNoticeBlocked(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'На сервере пока нет $count подключений из приложения, и приложение не может отправить их само.',
+      few:
+          'На сервере пока нет $count подключений из приложения, и приложение не может отправить их само.',
+      one:
+          'На сервере пока нет $count подключения из приложения, и приложение не может отправить его само.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get vpnMissingOnServerBlocked =>
+      'Пока нет на сервере. Приложение не может отправить само.';
+
+  @override
+  String get vpnServerUnknown =>
+      'Этого сервера ещё нет в списке серверов приложения. Откройте список серверов и отправьте снова.';
+
+  @override
+  String get vpnNotPlanned =>
+      'Приложение не смогло подготовить отправку на этот сервер. Отправьте ещё раз.';
+
+  @override
+  String get vpnPaused =>
+      'Отправка на этот сервер остановлена. Отправьте снова кнопкой.';
+
+  @override
   String get ttIssueWaiting =>
       'Сервер занят другой операцией. Выпуск станет доступен, когда она закончится.';
 

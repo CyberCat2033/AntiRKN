@@ -901,7 +901,11 @@ class InboundsPanelState extends State<InboundsPanel> {
                                             target: serverId,
                                             resource: r.id,
                                           ))) {
-                                        'vpn_missing' => l.vpnMissingOnServer,
+                                        'vpn_missing' => missingOnServerText(
+                                          l,
+                                          c,
+                                          serverId,
+                                        ),
                                         'vpn_not_sent' => l.vpnNotSent,
                                         _ => l.vpnPendingReadback,
                                       }
