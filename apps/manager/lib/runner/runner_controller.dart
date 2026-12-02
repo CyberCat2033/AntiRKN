@@ -645,6 +645,20 @@ class RunnerController extends ChangeNotifier {
     return null;
   }
 
+  /// A saved panel access, or null when this version no longer accepts it
+  /// (a backup of the app before its rename keeps the old managed login).
+  /// It is only a copy of what the runner reports: the next panel discovery
+  /// reads it again, so an old record must not stop every runner action.
+  static PanelAccess? _storedPanelAccess(Map value) {
+    try {
+      return PanelAccess.fromJson(Map<String, dynamic>.from(value));
+    } on FormatException {
+      return null;
+    } on TypeError {
+      return null;
+    }
+  }
+
   void disconnected() {
     if (busy && installPlan != null) error = RunnerIssue.installFailed;
     _token?.cancel();
@@ -744,10 +758,10 @@ class RunnerController extends ChangeNotifier {
           if (aptPlan == null) aptCheckedAt = null;
         }
         if (json['panelAccess'] case final Map access) {
-          panelAccess = PanelAccess.fromJson(Map<String, dynamic>.from(access));
-          panelVerifiedAt = DateTime.tryParse(
-            json['panelVerifiedAt'] as String? ?? '',
-          );
+          panelAccess = _storedPanelAccess(access);
+          panelVerifiedAt = panelAccess == null
+              ? null
+              : DateTime.tryParse(json['panelVerifiedAt'] as String? ?? '');
         }
         if (json['selected'] case final Map job) {
           selected = RunnerJob.fromJson(Map<String, dynamic>.from(job));

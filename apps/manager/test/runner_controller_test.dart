@@ -59,6 +59,47 @@ void main() {
     await c.applyInstall();
   }
 
+  test(
+    'a panel login from before the rename is read again, not fatal',
+    () async {
+      // RU 2026-12-03: a restored backup of the old app kept its managed
+      // login; every runner action then failed as an invalid response
+      // before reaching the server, so runner v108 never moved it.
+      store.value = jsonEncode({
+        'version': 1,
+        'identity': 'fixture|key',
+        'pending': null,
+        'selected': null,
+        'cursor': 0,
+        'panelAccess': {
+          'id': 'e' * 32,
+          'port': 2053,
+          'managed': true,
+          'basePath': '/',
+          'username': 'antirkn', // rebrand-legacy
+          'password': 'A' * 43,
+          'panelVersion': '3.11.0',
+          'xrayVersion': '26.11.9',
+        },
+        'panelVerifiedAt': '2026-12-01T00:00:00.000Z',
+      });
+      remote.recoveredAccess = {
+        'id': 'e' * 32,
+        'port': 2053,
+        'username': 'tunhub',
+        'password': 'A' * 43,
+        'panelVersion': '3.11.0',
+        'xrayVersion': '26.11.9',
+      };
+      await c.refresh(prepare: true);
+      expect(c.error, isNull);
+      expect(c.installed, isTrue);
+      expect(c.panelAccess?.username, 'tunhub');
+      final saved = jsonDecode(store.value!) as Map;
+      expect((saved['panelAccess'] as Map)['username'], 'tunhub');
+    },
+  );
+
   test('TLS certificates are kept for the next open, written on change only, '
       'and a failed read keeps them', () async {
     remote.ttCertificates = inventory;
