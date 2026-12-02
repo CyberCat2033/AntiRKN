@@ -2583,6 +2583,96 @@ def ssh_guard_queue(ctx, vm, mutation=None):
     _guard_active(ctx)
 
 
+
+# ---------------------------------------------------------------- rebrand (rebrand-legacy)
+
+REBRAND_OLD = 'antirkn'  # rebrand-legacy
+
+
+def _rebrand_leftovers():
+    out = remote("systemctl list-units --all --plain --no-legend; iptables-save; ip6tables-save; "
+                 "find /etc /var/lib /usr/local -xdev -path /var/lib/docker -prune -o -print 2>/dev/null",
+                 check=False).stdout.decode(errors='replace')
+    # cloud-init keeps the instance id of the VM seed: not the runner's.
+    # The TLS fixture of that snapshot is the user's own certificate: it keeps its path.
+    return [line for line in out.splitlines() if REBRAND_OLD in line.lower()
+            and not line.startswith(('/var/lib/cloud/', '/etc/%s-test-tls' % REBRAND_OLD))]
+
+
+def rebrand(ctx, vm, mutation=None):
+    """Stage B of docs/rebrand-tunhub.md: a server set up by the last runner
+    under the old name (VLESS, TrustTunnel, AmneziaWG and the traces of SSH
+    hardening and the client egress) moves to the new names when the first
+    TunHub runner is installed, keeps every protocol working and survives a
+    reboot. Measurement only: the base disk is a protocols snapshot of v107."""
+    base = lib.BASE / 'rebrand-base.qcow2'
+    meta = json.loads((lib.BASE / 'rebrand-base.meta.json').read_text())
+    ctx.check(base.exists() and meta['runner_version'] == 'v107', 'old_protocols_snapshot_present')
+    vm.start(lib.new_overlay('rebrand', base))
+    o, O = REBRAND_OLD, REBRAND_OLD.upper()
+    # The harness CA of that snapshot still has the old file name.
+    remote("set -e; cd /usr/local/share/ca-certificates; mv %s-fixture.crt tunhub-fixture.crt; "
+           "update-ca-certificates --fresh >/dev/null 2>&1" % o)
+    remote("set -e; useradd -m -c 'AntiRKN SSH j1' thadmin; "  # rebrand-legacy
+           "printf 'thadmin ALL=(ALL:ALL) PASSWD: ALL\\n' > /etc/sudoers.d/99-%s-thadmin; chmod 440 /etc/sudoers.d/99-%s-thadmin; "
+           "mkdir -p /etc/systemd/system/ssh.socket.d; printf '[Socket]\\n' > /etc/systemd/system/ssh.socket.d/99-%s-harden.conf; "
+           "ufw allow 2222/tcp comment %s-ssh-j1 >/dev/null; "
+           "sed -i '1i # AntiRKN SSH access policy' /etc/ssh/sshd_config; "  # rebrand-legacy
+           "iptables -t mangle -N %s_EGRESS; iptables -t mangle -A %s_EGRESS -j RETURN; "
+           "iptables -t mangle -A PREROUTING -m comment --comment %s-egress -j %s_EGRESS" % (o, o, o, o, O, O, o, O))
+    ctx.check(len(_rebrand_leftovers()) > 10, 'old_names_present_before')
+    plan = lib.inspect_runner(ctx.bundle)
+    ctx.check(plan['state'] == 'installed' and plan['upgradable'], 'old_runner_upgradable')
+    started = time.monotonic()
+    result = lib.install_runner(ctx.bundle)
+    print('rebrand install took %.0f s' % (time.monotonic() - started))
+    ctx.check(result['active'] and active(), 'new_runner_active')
+    state = lib.inspect_runner(ctx.bundle)
+    ctx.check(state['state'] == 'installed' and not state['upgradable'], 'new_runner_installed')
+    report = json.loads(remote('cat /var/lib/tunhub-runner/rebrand.json').stdout)
+    print('rebrand report:', report)
+    ctx.check(report['failedUnits'] == [] and [p for p in report['leftovers']
+                                               if not p.startswith(('/var/lib/cloud/', '/etc/%s-test-tls' % REBRAND_OLD))] == [],
+              'migration_reports_nothing_left')
+    left = _rebrand_leftovers()
+    print('leftovers:', left[:20])
+    ctx.check(left == [], 'no_old_name_on_server')
+    ctx.check('tunhub-ssh-j1' in remote('ufw show added').stdout.decode(), 'ufw_rule_keeps_port_new_comment')
+    ctx.check(remote('getent passwd thadmin').stdout.decode().split(':')[4] == 'TunHub SSH j1', 'ssh_user_marker_renamed')
+    ctx.check(remote('test -f /etc/sudoers.d/99-tunhub-thadmin && visudo -c', check=False).returncode == 0, 'sudoers_renamed_valid')
+    ws, vless_obs, tt_obs, awg_obs = _fetch_live_workspace(ctx, meta)
+    ctx.check(len(vless_obs) == 3 and all(r['confirmed'] for r in vless_obs), 'vless_confirmed_after_move')
+    ctx.check(len(tt_obs) == 1 and tt_obs[0]['confirmed'], 'tt_confirmed_after_move')
+    ctx.check(len(awg_obs) == 1 and awg_obs[0]['confirmed'], 'awg_confirmed_after_move')
+    specs = {s['id']: s for s in meta['vless_specs'] + [meta['tt_spec'], meta['awg_spec']]}
+    changed = {o['id']: sorted(k for k in set(o['spec']) | set(specs[o['id']]) if o['spec'].get(k) != specs[o['id']].get(k))
+               for o in vless_obs + tt_obs + awg_obs}
+    print('spec keys changed by the move:', changed)
+    ctx.check(not any(changed.values()), 'specs_unchanged_by_move')
+
+    def traffic(stage):
+        with lib.EchoFixtures(lib.BASE / 'protocols-tls'):
+            for label, rid in [('vless_raw', VLESS_RAW_ID), ('vless_xhttp_tls', VLESS_XHTTP_TLS_ID),
+                               ('tt', TT_RES_ID), ('awg', AWG_RES_ID)]:
+                tcp, udp = _check_traffic(ctx, ws, rid, stage + '-' + label)
+                ctx.check(tcp and udp, stage + '_' + label + '_passes')
+    traffic('moved')
+    _, job = diagnostic(ctx.rpc, 1)
+    ctx.check(job['status'] == 'succeeded', 'moved_runner_runs_jobs')
+    previous_boot = lib.boot_id()
+    reboot_req = dict(version=1, action='submit', id=secrets.token_hex(16), kind='server_reboot', count=2, interval=1)
+    ctx.check(ctx.rpc(reboot_req).get('code') == 'ok', 'reboot_submitted')
+    vm.wait_boot(previous_boot, timeout=240)
+    for _ in range(30):
+        if active('tunhub-runner'):
+            break
+        time.sleep(1)
+    ctx.check(active('tunhub-runner'), 'runner_active_after_reboot')
+    ws, vless_obs, tt_obs, awg_obs = _fetch_live_workspace(ctx, meta)
+    ctx.check(all(r['confirmed'] for r in vless_obs + tt_obs + awg_obs), 'all_confirmed_after_reboot')
+    traffic('rebooted')
+    ctx.check(_rebrand_leftovers() == [], 'no_old_name_after_reboot')
+
 SCENARIOS = {
     'runner_upgrade': dict(run=runner_upgrade, timeout=900,
                            mutations={'installer_drops_jobs_db': 'upgrade_preserves_old_job'}),
@@ -2634,6 +2724,7 @@ SCENARIOS = {
     'ssh_guard_queue': dict(run=ssh_guard_queue, timeout=900,
                             mutations={'no_queued_job': 'install_waits_for_queue'}),
     # Measurement only (--only xray_cold_start), not part of the default order.
+    'rebrand': dict(run=rebrand, timeout=1500, mutations={}),  # rebrand-legacy, stage D removes it
     'xray_cold_start': dict(run=xray_cold_start, timeout=1500, mutations={}),
 }
 ORDER = ['runner_upgrade', 'runner_incidents', 'ssh_guard_fresh', 'ssh_guard_switch', 'ssh_guard_upgrade', 'ssh_guard_foreign',

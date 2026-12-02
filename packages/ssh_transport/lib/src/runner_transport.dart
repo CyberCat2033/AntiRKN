@@ -80,6 +80,12 @@ final class SshRunnerTransport implements RunnerTransport {
     "candidates = sorted(glob.glob('/usr/local/lib/tunhub-runner/v*/runner.py'), key=_v)\n"
     "if candidates:\n"
     "    os.execv('/usr/bin/python3', ['/usr/bin/python3', '-I', candidates[-1], 'rpc'])\n"
+    // A server not yet moved to the new name answers under its old one; its
+    // runner announces stdin with the old marker. rebrand-legacy
+    "candidates = sorted(glob.glob('/usr/local/lib/antirkn-runner/v*/runner.py'), key=_v)\n" // rebrand-legacy
+    "if candidates:\n"
+    "    print('__TUNHUB_RUNNER_INPUT__', file=sys.stderr, flush=True)\n"
+    "    os.execv('/usr/bin/python3', ['/usr/bin/python3', '-I', candidates[-1], 'rpc'])\n"
     "sys.exit(1)",
   );
 
@@ -131,20 +137,23 @@ final class SshRunnerTransport implements RunnerTransport {
       await _privileged(
         python(
           "import sqlite3, subprocess, sys, json, os, glob\n"
+          // The old name until the server moves to the new one. rebrand-legacy
+          "s = '/var/lib/tunhub-runner' if os.path.isdir('/var/lib/tunhub-runner') else '/var/lib/antirkn-runner'\n" // rebrand-legacy
+          "u = 'tunhub-runner.service' if s.endswith('tunhub-runner') else 'antirkn-runner.service'\n" // rebrand-legacy
           "try:\n"
-          "    db = sqlite3.connect('/var/lib/tunhub-runner/jobs.sqlite')\n"
+          "    db = sqlite3.connect(s + '/jobs.sqlite')\n"
           "    db.execute(\"UPDATE jobs SET status='cancelled', cancel=1 WHERE status IN ('planned','running')\")\n"
           "    db.commit()\n"
           "    db.close()\n"
           "except Exception:\n"
           "    pass\n"
-          "for p in glob.glob('/var/lib/tunhub-runner/connectivity-probes/*.json'):\n"
+          "for p in glob.glob(s + '/connectivity-probes/*.json'):\n"
           "    try: os.unlink(p)\n"
           "    except Exception: pass\n"
-          "for p in glob.glob('/var/lib/tunhub-runner/apt-*.started'):\n"
+          "for p in glob.glob(s + '/apt-*.started'):\n"
           "    try: os.unlink(p)\n"
           "    except Exception: pass\n"
-          "for p in glob.glob('/var/lib/tunhub-runner/xray-upgrades/*/state.json'):\n"
+          "for p in glob.glob(s + '/xray-upgrades/*/state.json'):\n"
           "    try:\n"
           "        data = json.loads(open(p).read())\n"
           "        if data.get('phase') not in ('committed', 'rolled_back', 'not_changed'):\n"
@@ -152,7 +161,7 @@ final class SshRunnerTransport implements RunnerTransport {
           "            data['code'] = 'cancelled'\n"
           "            open(p, 'w').write(json.dumps(data))\n"
           "    except Exception: pass\n"
-          "subprocess.run(['systemctl', 'restart', 'tunhub-runner.service'], check=False)\n"
+          "subprocess.run(['systemctl', 'restart', u], check=False)\n"
           "print('__TUNHUB_RUNNER_INPUT__', file=sys.stderr, flush=True)\n"
           "print(json.dumps({'version': 1, 'code': 'ok', 'alive': True, 'jobs': []}))",
         ),

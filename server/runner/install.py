@@ -51,6 +51,12 @@ def transactions_busy(state, now):
     return False
 
 
+def rebrand(step, timeout):
+    """rebrand-legacy: one step of the move from the old name, in its own process."""
+    subprocess.run(['/usr/bin/python3', '-I', str(BASE / RUNNER_VERSION / 'rebrand_migration.py'), step],
+                   check=True, stdout=subprocess.DEVNULL, timeout=timeout)
+
+
 def install_runner(request):
     if os.geteuid() != 0:
         raise ValueError('permissions')
@@ -72,9 +78,14 @@ def install_runner(request):
         if before['release'] not in (None, release) and not before['upgradable']:
             raise ValueError('incompatible')
         changing = before['release'] != release or before['state'] == 'partial'
+        # rebrand-legacy: a server still on the old name moves once, forward only.
+        legacy = LEGACY_BASE.is_dir()
+        state = Path('/var/lib/tunhub-runner')
+        if legacy and not state.exists():
+            state = Path('/var/lib/antirkn-runner')  # rebrand-legacy
         alive = False
-        if changing and Path('/var/lib/tunhub-runner/jobs.sqlite').exists():
-            db = sqlite3.connect('file:/var/lib/tunhub-runner/jobs.sqlite?mode=ro', uri=True)
+        if changing and (state / 'jobs.sqlite').exists():
+            db = sqlite3.connect('file:' + str(state / 'jobs.sqlite') + '?mode=ro', uri=True)
             try:
                 health_row = db.execute("SELECT heartbeat FROM health WHERE id=1").fetchone()
                 alive = health_row is not None and 0 <= (time.time() - health_row[0]) < 30
@@ -82,7 +93,7 @@ def install_runner(request):
                     raise ValueError('busy')
             finally:
                 db.close()
-            rw_db = sqlite3.connect('/var/lib/tunhub-runner/jobs.sqlite')
+            rw_db = sqlite3.connect(str(state / 'jobs.sqlite'))
             rw_db.row_factory = sqlite3.Row  # Rows are read by column name below.
             try:
                 with rw_db:
@@ -95,7 +106,7 @@ def install_runner(request):
                             rw_db.execute("UPDATE jobs SET status='cancelled' WHERE id=?", (row['id'],))
             finally:
                 rw_db.close()
-        if changing and alive and transactions_busy(Path('/var/lib/tunhub-runner'), time.time()):
+        if changing and alive and transactions_busy(state, time.time()):
             raise ValueError('busy')
         if not (BASE / RUNNER_VERSION).exists():
             temp = Path(tempfile.mkdtemp(prefix='.tunhub-', dir='/usr/local/lib'))
@@ -134,7 +145,10 @@ def install_runner(request):
                 # A known predecessor can be replaced only through this explicit plan.
                 # Its source directory and job DB are retained. RPC registration takes
                 # the same directory lock, so no job can race the stop/update.
-                subprocess.run(['/usr/bin/systemctl', 'stop', 'tunhub-runner.service'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=180)
+                for name in (SERVICE, LEGACY_SERVICE) if legacy else (SERVICE,):
+                    subprocess.run(['/usr/bin/systemctl', 'stop', name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=180)
+                if legacy:
+                    rebrand('migrate', 210)
                 temp_unit = UNIT.with_name('.tunhub-runner.service.tmp')
                 fd = os.open(str(temp_unit), os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644)
                 with os.fdopen(fd, 'wb') as stream:
@@ -154,6 +168,8 @@ def install_runner(request):
                     finally:
                         db.close()
                     if row and row[0] >= starting_at and 0 <= time.time() - row[0] < 5:
+                        if legacy:
+                            rebrand('finish', 60)
                         after = inspect_runner()
                         if after['release'] == release and after['active']:
                             return after
