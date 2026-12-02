@@ -393,11 +393,97 @@ void main() {
         .getRect(find.byKey(const ValueKey('i1')))
         .expandToInclude(tester.getRect(find.text('Section 1')));
     expect(card.overlaps(hole), isFalse);
+    // The rounded opening leaves the label's square corners uncut.
+    final label = tester.getRect(find.text('Section 1')).deflate(1);
+    final text = tester.renderObject(find.text('Section 1'));
+    for (final corner in [
+      label.topLeft,
+      label.topRight,
+      label.bottomLeft,
+      label.bottomRight,
+    ]) {
+      expect(
+        tester.hitTestOnBinding(corner).path.any((e) => e.target == text),
+        isTrue,
+        reason: '$corner',
+      );
+    }
     // Focus is on the destination itself: the keyboard opens it.
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(selected, [1]);
     await tester.tap(find.text('Section 1'));
     expect(selected, [1, 1]);
+  });
+
+  testWidgets('a control the guide focused loses focus when the step ends', (
+    tester,
+  ) async {
+    final spotlight = AppSpotlightController();
+    addTearDown(spotlight.dispose);
+    Object? target = 'button';
+    spotlight.source = (_) => target == null
+        ? null
+        : AppSpotlightRequest(
+            target: target,
+            focus: AppSpotlightFocus.target,
+            card: const AppCoachCard(
+              title: 'Title',
+              message: 'Message',
+              actions: [],
+            ),
+          );
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) =>
+            AppSpotlight(controller: spotlight, child: child!),
+        home: Scaffold(
+          body: Column(
+            children: [
+              AppSpotlightTarget(
+                id: 'button',
+                child: OutlinedButton(
+                  key: const ValueKey('button'),
+                  onPressed: () {},
+                  child: const Text('Button'),
+                ),
+              ),
+              const AppSpotlightTarget(id: 'field', child: TextField()),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // Whether keyboard focus is on [finder]'s widget or inside it.
+    bool focused(Finder finder) {
+      final focus = FocusManager.instance.primaryFocus?.context;
+      final widget = tester.element(finder);
+      if (focus == null) return false;
+      var inside = focus == widget;
+      focus.visitAncestorElements((element) {
+        if (element == widget) inside = true;
+        return !inside;
+      });
+      return inside;
+    }
+
+    final button = find.byKey(const ValueKey('button'));
+    expect(focused(button), isTrue);
+    // The guide closes: the button keeps no focus highlight.
+    target = null;
+    spotlight.refresh();
+    await tester.pumpAndSettle();
+    expect(focused(button), isFalse);
+    // A text field the user may be typing in keeps its focus.
+    target = 'field';
+    spotlight.refresh();
+    await tester.pumpAndSettle();
+    final field = find.byType(TextField);
+    expect(focused(field), isTrue);
+    target = null;
+    spotlight.refresh();
+    await tester.pumpAndSettle();
+    expect(focused(field), isTrue);
   });
 }

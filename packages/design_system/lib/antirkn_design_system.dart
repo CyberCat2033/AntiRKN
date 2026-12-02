@@ -5030,7 +5030,7 @@ class _AppSpotlightState extends State<AppSpotlight> {
   List<Rect> _open = const [];
   bool _scheduled = false, _targetsChanged = false;
   Object? _revealed, _lost, _focusedFor;
-  FocusNode? _returnFocus;
+  FocusNode? _returnFocus, _placed;
 
   bool get _active => _request != null;
 
@@ -5073,6 +5073,7 @@ class _AppSpotlightState extends State<AppSpotlight> {
       _lost = null;
       _revealed = null;
       _focusedFor = null;
+      _releasePlaced();
     }
     if (next == null) {
       _hole = null;
@@ -5084,6 +5085,20 @@ class _AppSpotlightState extends State<AppSpotlight> {
       _returnFocus = focus is FocusScopeNode ? null : focus;
     }
     _schedule();
+  }
+
+  /// Takes focus off the control the spotlight focused for the step that
+  /// ends, if it still holds it: a button or a navigation destination would
+  /// otherwise keep its focus highlight after the guide moves on or closes.
+  /// A text field keeps it: the user may be typing there.
+  void _releasePlaced() {
+    final placed = _placed;
+    _placed = null;
+    if (placed == null || !placed.hasPrimaryFocus) return;
+    if (placed.context?.findAncestorWidgetOfExactType<EditableText>() != null) {
+      return;
+    }
+    placed.unfocus();
   }
 
   /// Back to the control focused before the card, unless the card's end
@@ -5141,6 +5156,7 @@ class _AppSpotlightState extends State<AppSpotlight> {
         (target != null && target.widget.part ? _control(target._focus) : null);
     if (node == null) return false;
     node.requestFocus();
+    _placed = node;
     return true;
   }
 
@@ -5205,6 +5221,9 @@ class _AppSpotlightState extends State<AppSpotlight> {
             hole = hole?.expandToInclude(rect) ?? rect;
           }
         }
+        // Parts are bare icons and text with square corners: without the
+        // extra room the rounded opening cuts the corners of the label.
+        if (target.widget.part) hole = hole?.inflate(_SpotlightVeil.partInset);
       }
       if (_revealed != id) {
         _revealed = id;
@@ -5481,6 +5500,11 @@ class _SpotlightVeil extends CustomPainter {
   final Color veil, outline;
 
   static const _inset = 4.0;
+
+  /// Extra room around a target made of parts ([AppSpotlightTarget.part]).
+  /// A square corner stays inside an opening of radius r when the opening
+  /// is at least r·(1 − 1/√2) larger: 6.5 for the 22 here, so 4 + 4.
+  static const partInset = 4.0;
 
   RRect? get _opening {
     final rect = hole?.inflate(_inset);
