@@ -2072,7 +2072,7 @@ def setup():
     sh('ip', 'link', 'set', 'f2bpeer0', 'netns', NS)
     sh('ip', 'address', 'add', SERVER + '/24', 'dev', 'f2bhost0')
     sh('ip', 'link', 'set', 'f2bhost0', 'up')
-    for host in (2, 3, 4):
+    for host in (2, 3, 4, 5):
         sh('ip', 'netns', 'exec', NS, 'ip', 'address', 'add', '198.18.0.%d/24' % host, 'dev', 'f2bpeer0')
     sh('ip', 'netns', 'exec', NS, 'ip', 'link', 'set', 'f2bpeer0', 'up')
     sh('ip', 'netns', 'exec', NS, 'ip', 'link', 'set', 'lo', 'up')
@@ -2329,6 +2329,54 @@ def ssh_guard_fresh(ctx, vm, mutation=None):
     ctx.check(_guard(ctx).get('banned') == 1, 'reply_counts_banned')
 
 
+def ssh_guard_switch(ctx, vm, mutation=None):
+    """Unblock one address from the app; turn the guard off (bans lifted, no
+    new ones, kept across a runner restart) and on again."""
+    _guard_vm(ctx, vm, 'ssh-guard-switch')
+    _guard_active(ctx)
+    _attack(ctx)
+    bans = _guard(ctx).get('bans') or []
+    ctx.check([ban.get('address') for ban in bans] == ['198.18.0.2']
+              and 1700 <= (bans[0].get('left') or 0) <= 1800, 'reply_lists_ban_with_time_left')
+    reply = ctx.rpc(dict(version=1, action='ssh_guard_unban', address='198.18.0.2'))
+    ctx.check(reply.get('code') == 'ok' and reply['sshGuard']['bans'] == [], 'unban_accepted')
+    if mutation == 'ban_again':
+        remote('fail2ban-client set sshd banip 198.18.0.2')
+    ctx.check(_until(lambda: _probe('198.18.0.2', 22) == 'open', 15), 'unbanned_address_reaches_ssh')
+    ctx.check(ctx.rpc(dict(version=1, action='ssh_guard_unban', address='1.2.3'))['code'] == 'invalid',
+              'unban_refuses_non_address')
+
+    _attack(ctx, '198.18.0.3')
+    reply = ctx.rpc(dict(version=1, action='ssh_guard_disable'))
+    ctx.check(reply.get('code') == 'ok' and reply['sshGuard']['enabled'] is False, 'disable_accepted')
+    guard = _await_guard(ctx, ('disabled',), 60)
+    ctx.check(guard.get('state') == 'disabled' and guard.get('bans') is None, 'guard_disabled')
+    ctx.check(_jail_values(_guard_jail(ctx)).get('enabled') == 'false', 'jail_file_disabled')
+    ctx.check(remote('fail2ban-client status sshd', check=False).returncode != 0, 'jail_not_running')
+    ctx.check(_package() == 'installed' and active('fail2ban'), 'package_and_service_kept')
+    ctx.check(_until(lambda: _probe('198.18.0.3', 22) == 'open', 15), 'bans_lifted_when_off')
+    if mutation == 'jail_left_enabled':
+        upload(b'[sshd]\nenabled = true\n', GUARD_MUTATION_JAIL, mode='644')
+        remote('fail2ban-client reload')
+    ctx.check(_attacker("fail('198.18.0.4', 22, 6)") == ['denied'] * 6, 'wrong_passwords_while_off')
+    time.sleep(10)
+    ctx.check(_probe('198.18.0.4', 22) == 'open', 'not_banned_while_off')
+    remote('rm -f ' + GUARD_MUTATION_JAIL)
+
+    remote('systemctl restart antirkn-runner.service')
+    time.sleep(20)
+    ctx.check(_guard(ctx).get('state') == 'disabled'
+              and _jail_values(_guard_jail(ctx)).get('enabled') == 'false', 'stays_off_after_runner_restart')
+    ctx.check(ctx.rpc(dict(version=1, action='ssh_guard_retry'))['code'] == 'conflict', 'retry_refused_while_off')
+
+    reply = ctx.rpc(dict(version=1, action='ssh_guard_enable'))
+    ctx.check(reply.get('code') == 'ok' and reply['sshGuard']['enabled'] is True, 'enable_accepted')
+    _guard_active(ctx, 'active_again', timeout=120)
+    ctx.check(_jail_values(_guard_jail(ctx)) == GUARD_JAIL, 'jail_file_enabled_again')
+    _attack(ctx, '198.18.0.5')
+    ctx.check(remote('true', check=False).returncode == 0, 'harness_ssh_works')
+
+
 def ssh_guard_upgrade(ctx, vm, mutation=None):
     """A server of the previous runner gets fail2ban after the update, its
     job history intact and no job of the guard in it."""
@@ -2538,6 +2586,9 @@ SCENARIOS = {
                                     mutations={'foreign_certificate_unit': 'certificate_job_takes_over_older_runner_unit'}),
     'ssh_guard_fresh': dict(run=ssh_guard_fresh, timeout=600,
                             mutations={'wrong_journalmatch': 'attacker_banned', 'ban_all_ports': 'other_port_open'}),
+    'ssh_guard_switch': dict(run=ssh_guard_switch, timeout=900,
+                             mutations={'ban_again': 'unbanned_address_reaches_ssh',
+                                        'jail_left_enabled': 'not_banned_while_off'}),
     'ssh_guard_upgrade': dict(run=ssh_guard_upgrade, timeout=600,
                               mutations={'installer_drops_jobs_db': 'job_history_intact'}),
     'ssh_guard_foreign': dict(run=ssh_guard_foreign, timeout=600,
@@ -2553,7 +2604,7 @@ SCENARIOS = {
     # Measurement only (--only xray_cold_start), not part of the default order.
     'xray_cold_start': dict(run=xray_cold_start, timeout=1500, mutations={}),
 }
-ORDER = ['runner_upgrade', 'runner_incidents', 'ssh_guard_fresh', 'ssh_guard_upgrade', 'ssh_guard_foreign',
+ORDER = ['runner_upgrade', 'runner_incidents', 'ssh_guard_fresh', 'ssh_guard_switch', 'ssh_guard_upgrade', 'ssh_guard_foreign',
          'ssh_guard_removed', 'ssh_guard_ports', 'ssh_guard_interrupt', 'ssh_guard_queue', 'protocols', 'inbound_isolation', 'tt_metrics_upgrade', 'tt_certificate_takeover', 'reality_target',
          'vless_hot_clients', 'tt_component_update', 'tt_update_rollback', 'awg_update_rollback',
          'tt_update_window', 'awg_update_window',

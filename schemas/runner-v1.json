@@ -87,7 +87,10 @@
           "component_upgrade_abort",
           "traffic_read",
           "ssh_guard_state",
-          "ssh_guard_retry"
+          "ssh_guard_retry",
+          "ssh_guard_unban",
+          "ssh_guard_enable",
+          "ssh_guard_disable"
         ]
       },
       "id": {
@@ -171,6 +174,11 @@
       "panelId": {
         "type": "string",
         "pattern": "^[a-f0-9]{32}$"
+      },
+      "address": {
+        "type": "string",
+        "maxLength": 45,
+        "pattern": "^[0-9A-Fa-f.:]+$"
       },
       "protocol": {
         "type": "string",
@@ -505,6 +513,19 @@
         "action"
       ],
       "ssh_guard_retry": [
+        "version",
+        "action"
+      ],
+      "ssh_guard_unban": [
+        "version",
+        "action",
+        "address"
+      ],
+      "ssh_guard_enable": [
+        "version",
+        "action"
+      ],
+      "ssh_guard_disable": [
         "version",
         "action"
       ]

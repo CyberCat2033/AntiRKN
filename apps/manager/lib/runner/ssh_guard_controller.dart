@@ -4,8 +4,8 @@ import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:flutter/foundation.dart';
 
 /// The server's guard against SSH password guessing, kept by the runner's
-/// daemon in the background. Reading and retrying it are synchronous RPCs,
-/// never jobs: they do not block the person's actions or the job queue.
+/// daemon in the background. Reading, retrying and unbanning are synchronous
+/// RPCs, never jobs: they do not block the person's actions or the job queue.
 class SshGuardController extends ChangeNotifier {
   SshGuardController({
     required this.transport,
@@ -52,10 +52,21 @@ class SshGuardController extends ChangeNotifier {
   /// connection): [state] is the last known one.
   bool readFailed = false;
 
-  /// Why the last retry was refused (`conflict`, `ssh_guard_foreign`…, an
-  /// SSH or runner failure as `ssh:<issue>` / `runner:<issue>`).
+  /// Why the last retry or switch on/off was refused (`conflict`,
+  /// `ssh_guard_foreign`…, an SSH or runner failure as `ssh:<issue>` /
+  /// `runner:<issue>`).
   String? retryIssue;
   bool retrying = false;
+
+  /// The guard is being turned on or off now.
+  bool toggling = false;
+
+  /// The address whose ban is being lifted now.
+  String? unbanning;
+
+  /// A retry or an unban is on its way: one at a time, and no read in
+  /// between (an older answer must not replace the action's own).
+  bool get acting => retrying || toggling || unbanning != null;
   bool get reading => _read != null;
 
   CancellationToken? _read;
@@ -120,6 +131,7 @@ class SshGuardController extends ChangeNotifier {
     final current = identity();
     if (_disposed ||
         _read != null ||
+        acting ||
         remote == null ||
         current == null ||
         !ready()) {
@@ -180,23 +192,40 @@ class SshGuardController extends ChangeNotifier {
 
   /// Install or repair the guard anew (Retry / Install). Not a job.
   Future<void> retry() async {
-    final remote = transport();
-    final current = identity();
-    if (_disposed ||
-        retrying ||
-        remote == null ||
-        current == null ||
-        !ready() ||
-        state?.retryable != true) {
+    if (state?.retryable != true) return;
+    await _ask(RunnerRequest.sshGuardRetry(), (busy) => retrying = busy);
+  }
+
+  /// Turn the guard on (the default) or off; the runner's daemon applies it
+  /// at its next look. Not a job.
+  Future<void> setEnabled(bool enabled) async {
+    final current = state;
+    if (current == null || !current.switchable || current.enabled == enabled) {
       return;
     }
-    retrying = true;
+    await _ask(
+      RunnerRequest.sshGuardEnabled(enabled),
+      (busy) => toggling = busy,
+    );
+  }
+
+  Future<void> _ask(
+    RunnerRequest request,
+    void Function(bool busy) mark,
+  ) async {
+    final remote = transport();
+    final current = identity();
+    if (_disposed || acting || remote == null || current == null || !ready()) {
+      return;
+    }
+    mark(true);
     retryIssue = null;
+    _dropRead();
     _notify();
     final token = CancellationToken();
     try {
       final response = await remote.request(
-        RunnerRequest.sshGuardRetry(),
+        request,
         token,
         sudoPassword: password(),
       );
@@ -207,8 +236,6 @@ class SshGuardController extends ChangeNotifier {
         readFailed = false;
       } else {
         retryIssue = response.code == 'ok' ? 'ssh_guard_failed' : response.code;
-        // The refusal may say the guard changed (foreign, unsupported).
-        unawaited(refresh());
       }
     } on SshFailure catch (failure) {
       if (!_disposed) {
@@ -220,17 +247,75 @@ class SshGuardController extends ChangeNotifier {
     } catch (_) {
       if (!_disposed) retryIssue = 'ssh_guard_failed';
     } finally {
-      retrying = false;
+      mark(false);
+      // A refusal may say the guard changed (foreign, unsupported).
+      if (retryIssue != null) unawaited(refresh());
       _schedule();
       _notify();
     }
   }
 
+  /// Lifts the ban of [address] now. Returns null when the runner lifted it
+  /// (the state then lists the bans left), else why not: a runner code, or
+  /// an SSH or runner failure as `ssh:<issue>` / `runner:<issue>`.
+  Future<String?> unban(String address) async {
+    final remote = transport();
+    final current = identity();
+    final phase = state?.phase;
+    if (_disposed ||
+        acting ||
+        remote == null ||
+        current == null ||
+        !ready() ||
+        phase != SshGuardPhase.active && phase != SshGuardPhase.degraded) {
+      return 'conflict';
+    }
+    unbanning = address;
+    _dropRead();
+    _notify();
+    String? issue;
+    try {
+      final response = await remote.request(
+        RunnerRequest.sshGuardUnban(address),
+        CancellationToken(),
+        sudoPassword: password(),
+      );
+      if (_disposed) return 'ssh_guard_failed';
+      if (response.code == 'ok' && response.sshGuard != null) {
+        _state = response.sshGuard;
+        _stateIdentity = current;
+        readFailed = false;
+      } else {
+        issue = response.code == 'ok' ? 'ssh_guard_failed' : response.code;
+      }
+    } on SshFailure catch (failure) {
+      if (!_disposed) accessFailure?.call(failure.issue);
+      issue = 'ssh:${failure.issue.name}';
+    } on RunnerFailure catch (failure) {
+      issue = 'runner:${failure.issue.name}';
+    } on FormatException {
+      issue = 'invalid';
+    } catch (_) {
+      issue = 'ssh_guard_failed';
+    } finally {
+      unbanning = null;
+      // A refused unban: the list may have changed meanwhile.
+      if (issue != null) unawaited(refresh());
+      _schedule();
+      _notify();
+    }
+    return issue;
+  }
+
+  void _dropRead() {
+    _read?.cancel();
+    _read = null;
+  }
+
   /// The session ended: a read in flight is dropped, the last state stays
   /// known (it still tells whether a refused connection may be a ban).
   void disconnected() {
-    _read?.cancel();
-    _read = null;
+    _dropRead();
     _schedule();
   }
 

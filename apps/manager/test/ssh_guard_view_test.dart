@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:antirkn_design_system/antirkn_design_system.dart';
 import 'package:antirkn_manager/l10n/app_localizations.dart';
 import 'package:antirkn_manager/ssh/ssh_controller.dart';
@@ -84,6 +86,7 @@ void main() {
     'removed': l.sshGuardRemoved,
     'foreign': l.sshGuardForeign,
     'unsupported': l.sshGuardUnsupported,
+    'disabled': l.sshGuardDisabled,
   };
   const retryable = {'failed', 'degraded', 'removed'};
 
@@ -135,15 +138,18 @@ void main() {
     });
   }
 
-  testWidgets('an active guard shows how many addresses it blocks', (
-    tester,
-  ) async {
+  testWidgets('an active guard lists the addresses it blocks', (tester) async {
     final c = await showRow(tester, GuardTransport());
     await tester.tap(find.text(l.sshGuardTitle));
     await tester.pumpAndSettle();
     expect(inDetails(find.text(l.sshGuardActive)), findsOneWidget);
-    expect(inDetails(find.byKey(const ValueKey('ssh-guard-banned'))), findsOne);
+    expect(inDetails(find.text(l.sshGuardBansTitle)), findsOneWidget);
     expect(inDetails(find.text('2')), findsOneWidget);
+    expect(inDetails(find.text('203.0.113.7')), findsOneWidget);
+    expect(inDetails(find.text(l.sshGuardBanLeft(27))), findsOneWidget);
+    expect(inDetails(find.text('2001:db8::42')), findsOneWidget);
+    expect(inDetails(find.text(l.sshGuardBanEnding)), findsOneWidget);
+    expect(inDetails(find.text(l.sshGuardUnban)), findsNWidgets(2));
     expect(
       inDetails(find.byKey(const ValueKey('ssh-guard-attempts'))),
       findsNothing,
@@ -312,5 +318,226 @@ void main() {
     expect(c.runner.sshGuard.watched, isTrue);
     await close(tester, c);
     expect(c.runner.sshGuard.watched, isFalse);
+  });
+
+  Future<void> openDetails(WidgetTester tester) async {
+    await tester.tap(find.text(l.sshGuardTitle));
+    await tester.pumpAndSettle();
+  }
+
+  for (final width in [390.0, 700.0, 1000.0, 1400.0]) {
+    testWidgets('Unblock lifts one ban at width $width and text ×2', (
+      tester,
+    ) async {
+      final remote = GuardTransport();
+      final c = await showRow(tester, remote, width: width);
+      await openDetails(tester);
+      final unban = find.byKey(const ValueKey('ssh-guard-unban-203.0.113.7'));
+      await tester.ensureVisible(inDetails(unban));
+      await tester.tap(inDetails(unban));
+      await tester.pumpAndSettle();
+      expect(remote.unbans, ['203.0.113.7']);
+      expect(remote.submissions, 0);
+      expect(inDetails(find.text('203.0.113.7')), findsNothing);
+      expect(inDetails(find.text('2001:db8::42')), findsOneWidget);
+      expect(inDetails(find.text('1')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await close(tester, c);
+    });
+  }
+
+  testWidgets('Unblock shows its ring, then a refusal in the sheet', (
+    tester,
+  ) async {
+    final remote = GuardTransport()
+      ..unbanCode = 'ssh_guard_service_failed'
+      ..unbanGate = Completer<void>();
+    final c = await showRow(tester, remote);
+    await openDetails(tester);
+    final unban = find.byKey(const ValueKey('ssh-guard-unban-203.0.113.7'));
+    await tester.ensureVisible(inDetails(unban));
+    await tester.tap(inDetails(unban));
+    await tester.pump();
+    expect(inDetails(find.byType(AppBusyIcon)), findsOneWidget);
+    // One action at a time: the other row waits.
+    final other = tester.widget<TextButton>(
+      inDetails(find.byKey(const ValueKey('ssh-guard-unban-2001:db8::42'))),
+    );
+    expect(other.onPressed, isNull);
+    remote.unbanGate!.complete();
+    await tester.pumpAndSettle();
+    expect(
+      inDetails(find.byKey(const ValueKey('ssh-guard-unban-failed'))),
+      findsOneWidget,
+    );
+    expect(
+      inDetails(
+        find.text(
+          l.sshGuardUnbanFailed('203.0.113.7', l.sshGuardServiceFailedCode),
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(inDetails(find.text('203.0.113.7')), findsOneWidget);
+    await close(tester, c);
+  });
+
+  testWidgets('no ban, a long list and bans beyond the listed ones', (
+    tester,
+  ) async {
+    final remote = GuardTransport()
+      ..guard = {...guardFixture(), 'banned': 0, 'bans': <Object?>[]};
+    final c = await showRow(tester, remote);
+    await openDetails(tester);
+    expect(inDetails(find.text(l.sshGuardBansNone)), findsOneWidget);
+    expect(inDetails(find.text(l.sshGuardUnban)), findsNothing);
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
+
+    remote.guard = {
+      ...guardFixture(),
+      'banned': 130,
+      'bans': [
+        for (var i = 0; i < 100; i++) {'address': '10.0.0.$i', 'left': 600},
+      ],
+    };
+    await c.runner.sshGuard.refresh();
+    await tester.pump();
+    await openDetails(tester);
+    expect(inDetails(find.text('130')), findsOneWidget);
+    expect(inDetails(find.text(l.sshGuardBansMore(30))), findsOneWidget);
+    final all = inDetails(find.byKey(const ValueKey('ssh-guard-bans-all')));
+    expect(all, findsOneWidget);
+    expect(inDetails(find.text(l.sshGuardBansShowAll(100))), findsOneWidget);
+    expect(
+      inDetails(find.byKey(const ValueKey('ssh-guard-ban-10.0.0.25'))),
+      findsNothing,
+    );
+    await tester.ensureVisible(all);
+    await tester.tap(all);
+    await tester.pumpAndSettle();
+    expect(
+      inDetails(find.byKey(const ValueKey('ssh-guard-ban-10.0.0.25'))),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+    await close(tester, c);
+  });
+
+  testWidgets('Unblock waits for a busy runner, with the reason', (
+    tester,
+  ) async {
+    final c = await showRow(
+      tester,
+      GuardTransport(),
+      before: (c) => c.runner.busy = true,
+    );
+    await openDetails(tester);
+    final unban = tester.widget<TextButton>(
+      inDetails(find.byKey(const ValueKey('ssh-guard-unban-203.0.113.7'))),
+    );
+    expect(unban.onPressed, isNull);
+    expect(
+      inDetails(
+        find.byWidgetPredicate(
+          (w) => w is Tooltip && w.message == l.uiBusyServerOperation,
+        ),
+      ),
+      findsWidgets,
+    );
+    c.runner.busy = false;
+    await close(tester, c);
+  });
+
+  for (final width in [390.0, 1000.0]) {
+    testWidgets('the switch turns the guard off after asking, width $width', (
+      tester,
+    ) async {
+      final remote = GuardTransport();
+      final c = await showRow(tester, remote, width: width);
+      await openDetails(tester);
+      final toggle = inDetails(
+        find.descendant(
+          of: find.byKey(const ValueKey('ssh-guard-switch')),
+          matching: find.byType(Switch),
+        ),
+      );
+      expect(tester.widget<Switch>(toggle).value, isTrue);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(find.text(l.sshGuardOffTitle), findsOneWidget);
+      expect(find.text(l.sshGuardOffMessage), findsOneWidget);
+      // Cancel: nothing asked.
+      await tester.tap(find.text(l.sshCancel));
+      await tester.pumpAndSettle();
+      expect(remote.switches, isEmpty);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('ssh-guard-off-confirm')));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(remote.switches, [false]);
+      expect(remote.submissions, 0);
+      expect(tester.widget<Switch>(toggle).value, isFalse);
+      expect(inDetails(find.text(l.sshGuardTurningOff)), findsOneWidget);
+      expect(find.text(l.sshGuardTurningOff), findsNWidgets(2));
+      // The daemon turned it off: the row says so, without an error colour.
+      remote.guard = guardFixture('disabled');
+      await c.runner.sshGuard.refresh();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(inDetails(find.text(l.sshGuardDisabled)), findsOneWidget);
+      expect(inDetails(find.text(l.sshGuardDisabledHint)), findsOneWidget);
+      expect(inDetails(find.text(l.sshGuardBansTitle)), findsNothing);
+      expect(
+        inDetails(find.byKey(const ValueKey('ssh-guard-retry'))),
+        findsNothing,
+      );
+      // On again: no question.
+      await tester.ensureVisible(toggle);
+      await tester.pumpAndSettle();
+      await tester.tap(toggle);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text(l.sshGuardOffTitle), findsNothing);
+      expect(remote.switches, [false, true]);
+      expect(inDetails(find.text(l.sshGuardTurningOn)), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await close(tester, c);
+    });
+  }
+
+  testWidgets('a foreign fail2ban has no switch; a busy runner holds it', (
+    tester,
+  ) async {
+    final remote = GuardTransport()..guard = guardFixture('foreign');
+    final c = await showRow(tester, remote);
+    await openDetails(tester);
+    expect(
+      inDetails(find.byKey(const ValueKey('ssh-guard-switch'))),
+      findsNothing,
+    );
+    await close(tester, c);
+    final busy = await showRow(
+      tester,
+      GuardTransport(),
+      before: (c) => c.runner.busy = true,
+    );
+    await openDetails(tester);
+    expect(
+      tester
+          .widget<Switch>(
+            inDetails(
+              find.descendant(
+                of: find.byKey(const ValueKey('ssh-guard-switch')),
+                matching: find.byType(Switch),
+              ),
+            ),
+          )
+          .onChanged,
+      isNull,
+    );
+    busy.runner.busy = false;
+    await close(tester, busy);
   });
 }

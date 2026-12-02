@@ -476,6 +476,10 @@ def worker_running(directory):
     return False
 
 
+# Synchronous RPCs of the SSH guard (ssh_guard.py), never jobs.
+SSH_GUARD_ACTIONS = ('ssh_guard_state', 'ssh_guard_retry', 'ssh_guard_unban', 'ssh_guard_enable',
+                     'ssh_guard_disable')
+
 class Store:
     def __init__(self, directory):
         self.directory = Path(directory)
@@ -529,8 +533,8 @@ class Store:
         # Job observation and cancellation only touch jobs.sqlite. They must
         # remain available while a probe or Xray watchdog owns the filesystem
         # lease during a slow panel call or service restart.
-        # The SSH guard's state and retry touch only its own files.
-        if request.get('action') in ('status', 'list', 'cancel', 'ssh_guard_state', 'ssh_guard_retry'):
+        # The SSH guard's actions touch only its own files and jail.
+        if request.get('action') in ('status', 'list', 'cancel') + SSH_GUARD_ACTIONS:
             return self._request(request)
         import connectivity_probe as probes
         import xray_transaction as upgrade
@@ -562,12 +566,19 @@ class Store:
     def _request(self, request):
         req = validate_request(request)
         action = req['action']
-        if action not in ('status', 'list', 'cancel', 'ssh_guard_state', 'ssh_guard_retry'):
+        if action not in ('status', 'list', 'cancel') + SSH_GUARD_ACTIONS:
             _load_errors()
-        if action in ('ssh_guard_state', 'ssh_guard_retry'):
+        if action in SSH_GUARD_ACTIONS:
             import ssh_guard
             try:
-                value = ssh_guard.public(self) if action == 'ssh_guard_state' else ssh_guard.request_retry(self)
+                if action == 'ssh_guard_state':
+                    value = ssh_guard.public(self)
+                elif action == 'ssh_guard_retry':
+                    value = ssh_guard.request_retry(self)
+                elif action == 'ssh_guard_unban':
+                    value = ssh_guard.unban(self, req['address'])
+                else:
+                    value = ssh_guard.set_enabled(self, action == 'ssh_guard_enable')
                 return {**self.response('ok'), 'sshGuard': value}
             except ssh_guard.GuardError as error:
                 return self.response(error.code)

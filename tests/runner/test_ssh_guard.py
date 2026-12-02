@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import time
@@ -58,7 +59,10 @@ class FakeHost:
         self.crash = None  # (argv prefix) raising Crash after its effect
         self.calls = []
         self.banned = ['198.18.0.2']
+        self.ban_ends = {}  # address -> epoch of the ban's end, for `banip --with-time`
         self.systemd_silent = False
+        self.unbans = []
+        self.reload_status = 0
 
     def maybe_crash(self, key):
         if self.crash == key:
@@ -98,12 +102,30 @@ class FakeHost:
                 return self.test_status, ''
             if not self.running:
                 return 255, ''
+            if argv[1:] == ['reload']:
+                self.reloads += 1
+                if self.reload_status:
+                    return self.reload_status, ''
+                self.loaded = self.jail()
+                return 0, ''
+            if self.loaded.get('enabled') == 'false':
+                return 255, ''  # Sorry but the jail 'sshd' does not exist
             if argv[1:] == ['status', 'sshd']:
                 return 0, STATUS % (len(self.banned), ' '.join(self.banned))
             if argv[1:] == ['reload', '--restart', 'sshd']:
                 self.reloads += 1
                 self.loaded = self.jail()
                 return 0, ''
+            if argv[1:] == ['get', 'sshd', 'banip', '--with-time']:
+                return 0, ''.join('%s \t%s + 1800 = %s\n' % (
+                    address, time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(self.ban_ends[address] - 1800)),
+                    time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(self.ban_ends[address])))
+                    for address in self.banned if address in self.ban_ends)
+            if argv[1:4] == ['set', 'sshd', 'unbanip']:
+                self.unbans.append(argv[4])
+                found = argv[4] in self.banned
+                self.banned = [a for a in self.banned if a != argv[4]]
+                return 0, '%d\n' % found
             if argv[1:3] == ['get', 'sshd']:
                 key = 'port' if argv[3] == 'action' else argv[3]
                 return 0, self.loaded.get(key, '') + '\n'
@@ -122,9 +144,17 @@ class FakeHost:
                     self.packages[name] = 'installed'
         self.maybe_crash('start-' + step)
 
+    def postinst(self):
+        """The package as Ubuntu 24.04 installs it: started, the stock [sshd] on."""
+        self.packages['fail2ban'] = 'installed'
+        self.running = True
+        self.loaded = {'enabled': 'true'}
+
     def unit_properties(self, unit):
         if self.systemd_silent:
             return {}
+        if unit == g.SERVICE:
+            return dict(LoadState='loaded', ActiveState='active' if self.running else 'inactive')
         return dict(LoadState='loaded' if unit in self.units else 'not-found',
                     ActiveState='active' if self.units.get(unit) else 'inactive')
 
@@ -173,8 +203,8 @@ class SshGuardTests(unittest.TestCase):
                 return
         self.fail('never %s: %s' % (phase, g.load(self.root)))
 
-    def rpc(self, action):
-        return self.store.request(dict(version=1, action=action))
+    def rpc(self, action, **fields):
+        return self.store.request(dict(version=1, action=action, **fields))
 
     def install_args(self, *names):
         return ['--assume-yes', '--no-install-recommends', 'install', *names]
@@ -192,7 +222,8 @@ class SshGuardTests(unittest.TestCase):
         self.assertEqual(reply['code'], 'ok')
         self.assertEqual(reply['sshGuard'], dict(state='active', code=None, ports=[22], maxRetry=5, findTime=600,
                                                  banTime=1800, banned=1, attempts=0, maxAttempts=4,
-                                                 nextAttempt=None, retryRequested=False))
+                                                 nextAttempt=None, retryRequested=False,
+                                                 bans=[dict(address='198.18.0.2', left=None)], enabled=True))
         self.assertEqual(reply['jobs'], [])
         self.assertIsNone(self.store.db.execute('SELECT 1 FROM jobs').fetchone())
         # Nothing more happens while all is well.
@@ -652,6 +683,318 @@ class SshGuardTests(unittest.TestCase):
         self.assertFalse(g.apt_running(self.store))
         with patch('ssh_guard.load', side_effect=RuntimeError()):
             self.assertFalse(g.apt_running(self.store))
+
+    # --- Review of the whole branch (stage 6) and the list of bans.
+
+    def test_removed_with_its_configuration_kept_is_not_foreign(self):
+        # `apt-get remove` long before us: dpkg still lists config-files.
+        self.host.packages['fail2ban'] = 'config-files'
+        self.config.mkdir()
+        self.assertEqual(self.look(), 'removed')
+        self.assertEqual(self.host.starts, [])
+        self.assertEqual(self.rpc('ssh_guard_retry')['code'], 'ok')
+        self.until('active')
+        # Removed this way without anything left in /etc/fail2ban: ours.
+        self.setUp()
+        self.host.packages['fail2ban'] = 'config-files'
+        self.until('active')
+
+    def test_foreign_fail2ban_removed_later_can_be_installed_on_request(self):
+        self.host.packages['fail2ban'] = 'installed'
+        self.assertEqual(self.look(), 'foreign')
+        self.host.packages['fail2ban'] = 'config-files'
+        self.assertEqual(self.look(g.RECHECK_INTERVAL), 'removed')
+        self.assertEqual(self.host.starts, [])
+
+    def test_fail2ban_removed_with_its_configuration_during_a_pause_is_not_foreign(self):
+        self.host.apt_exit['install'] = 100
+        self.until('pending')
+        self.host.packages['fail2ban'] = 'config-files'
+        self.host.apt_exit['install'] = 0
+        self.look(g.RETRY_DELAYS[0])
+        self.until('active')
+
+    def test_failed_install_that_left_fail2ban_installed_stays_ours(self):
+        original = self.host.start
+
+        def start(args, unit, record, runtime):
+            original(args, unit, record, runtime)
+            if args != ['update']:
+                self.host.packages['fail2ban'] = 'installed'  # A helper failed after it.
+                record.write_text('exit 100')
+        with patch('apt.start', start):
+            self.until('pending')
+        self.assertEqual(g.load(self.root)['code'], 'apt_failed')
+        self.assertTrue(g.load(self.root)['installed'])
+        self.look(g.RETRY_DELAYS[0])
+        self.until('active')
+        self.assertTrue(self.host.enabled)
+
+    def test_interrupted_install_that_left_fail2ban_installed_stays_ours(self):
+        original = self.host.start
+
+        def start(args, unit, record, runtime):
+            if args == ['update']:
+                return original(args, unit, record, runtime)
+            # Each run installs it but is cut off before recording its exit.
+            self.host.packages['fail2ban'] = 'installed'
+            record.write_text('running')
+        with patch('apt.start', start):
+            self.until('pending')
+        self.assertEqual(g.load(self.root)['code'], 'apt_interrupted')
+        self.assertTrue(g.load(self.root)['installed'])
+        self.look(g.RETRY_DELAYS[0])
+        self.until('active')
+
+    def test_failing_systemd_run_keeps_the_unit_awaited(self):
+        original, calls = self.host.start, []
+
+        def start(args, unit, record, runtime):
+            calls.append(unit)
+            if len(calls) == 1:
+                # systemd-run timed out, yet the unit runs.
+                self.host.units[unit] = True
+                record.write_text('running')
+                raise subprocess.TimeoutExpired(['systemd-run'], 60)
+            original(args, unit, record, runtime)
+        with patch('apt.start', start):
+            self.assertEqual(self.look(), 'installing')
+            state = g.load(self.root)
+            self.assertTrue(state['launched'])
+            self.assertTrue(g.apt_running(self.store))
+            for _ in range(3):
+                self.assertEqual(self.look(), 'installing')
+            self.assertEqual(len(calls), 1)  # Never a second apt-get beside it.
+            self.host.finish_unit()
+            (self.root / g.MARKER).write_text('exit 0')
+            self.until('active')
+
+    def test_interrupted_dpkg_does_not_stop_a_retry_that_needs_no_apt(self):
+        self.until('active')
+        (self.config / 'jail.d' / g.JAIL_NAME).unlink()
+        self.assertEqual(self.look(g.SYNC_INTERVAL), 'removed')
+        self.host.dpkg_broken = True  # Some other package, half-configured.
+        self.assertEqual(self.rpc('ssh_guard_retry')['code'], 'ok')
+        self.until('active')
+        self.assertEqual(len(self.host.starts), 2)
+
+    def test_lost_state_with_our_jail_but_no_package_is_removed(self):
+        self.until('active')
+        self.host.packages['fail2ban'] = 'absent'
+        self.host.running = False
+        (self.root / g.STATE_FILE).unlink()
+        for _ in range(3):
+            self.assertEqual(self.look(30000), 'removed')
+        self.assertTrue(g.load(self.root)['owned'])
+        self.assertEqual(len(self.host.starts), 2)
+
+    def test_state_lists_bans_with_the_time_left(self):
+        self.until('active')
+        now = time.time()
+        self.host.banned = ['203.0.113.7', '2001:0db8::42', 'garbage', '203.0.113.7']
+        self.host.ban_ends = {'203.0.113.7': now + 1500.4, '2001:0db8::42': now - 10}
+        bans = self.rpc('ssh_guard_state')['sshGuard']['bans']
+        self.assertEqual([ban['address'] for ban in bans], ['203.0.113.7', '2001:db8::42'])
+        self.assertIn(bans[0]['left'], range(1495, 1501))
+        self.assertEqual(bans[1]['left'], 0)
+        # An old fail2ban without times: the addresses still come.
+        self.host.ban_ends = {}
+        self.assertEqual(self.rpc('ssh_guard_state')['sshGuard']['bans'],
+                         [dict(address='203.0.113.7', left=None), dict(address='2001:db8::42', left=None)])
+        self.host.banned = ['10.0.%d.%d' % (i // 250, i % 250) for i in range(g.MAX_BANS + 20)]
+        reply = self.rpc('ssh_guard_state')['sshGuard']
+        self.assertEqual(reply['banned'], g.MAX_BANS + 20)
+        self.assertEqual(len(reply['bans']), g.MAX_BANS)
+        self.host.banned = []
+        self.assertEqual(self.rpc('ssh_guard_state')['sshGuard']['bans'], [])
+        self.assertFalse(any('--with-time' in argv for argv in self.host.calls[-2:]))
+
+    def test_unban_lifts_one_ban_of_our_jail(self):
+        self.until('active')
+        self.host.banned = ['203.0.113.7', '2001:db8::42']
+        reply = self.rpc('ssh_guard_unban', address='2001:0DB8:0::42')
+        self.assertEqual(reply['code'], 'ok')
+        self.assertEqual(self.host.unbans, ['2001:db8::42'])
+        self.assertEqual([ban['address'] for ban in reply['sshGuard']['bans']], ['203.0.113.7'])
+        self.assertEqual(reply['sshGuard']['banned'], 1)
+        for bad in ('203.0.113', '1.2.3.4:22', '1.2.3.4.5'):
+            self.assertEqual(self.rpc('ssh_guard_unban', address=bad)['code'], 'invalid', bad)
+        for bad in ('zz', '', '1' * 46, '1.2.3.4 ', None):
+            with self.assertRaises(ValueError):
+                self.rpc('ssh_guard_unban', address=bad)
+        with self.assertRaises(ValueError):
+            self.rpc('ssh_guard_unban')
+        self.assertEqual(self.host.unbans, ['2001:db8::42'])
+
+    def test_unban_is_refused_unless_our_jail_runs(self):
+        self.host.packages['fail2ban'] = 'installed'
+        self.assertEqual(self.look(), 'foreign')
+        self.assertEqual(self.rpc('ssh_guard_unban', address='203.0.113.7')['code'], 'ssh_guard_foreign')
+        self.setUp()
+        self.host.lock_busy = True
+        self.look()
+        self.assertEqual(self.rpc('ssh_guard_unban', address='203.0.113.7')['code'], 'conflict')
+        self.host.lock_busy = False
+        self.until('active')
+        self.host.running = False  # The service died: degraded, the jail cannot answer.
+        self.assertEqual(self.rpc('ssh_guard_unban', address='203.0.113.7')['code'], 'ssh_guard_service_failed')
+        self.assertEqual(self.host.unbans, [])
+        self.setUp()
+        with patch('ssh_guard.supported', lambda: False):
+            self.assertEqual(self.look(), 'unsupported')
+            self.assertEqual(self.rpc('ssh_guard_unban', address='203.0.113.7')['code'], 'ssh_guard_unsupported')
+
+    # --- Turned off by the person (owner decision 2026-12-02).
+
+    def test_turned_off_the_jail_is_disabled_and_stays_off(self):
+        self.until('active')
+        restarts, reloads = self.host.restarts, self.host.reloads
+        reply = self.rpc('ssh_guard_disable')
+        self.assertEqual(reply['code'], 'ok')
+        self.assertFalse(reply['sshGuard']['enabled'])
+        self.assertEqual(self.look(), 'disabled')
+        self.assertEqual(self.host.jail()['enabled'], 'false')
+        self.assertEqual(self.host.reloads, reloads + 1)
+        self.assertEqual(self.host.packages['fail2ban'], 'installed')
+        # Nothing repairs it: syncs, health checks and a restarted worker.
+        g._timers.clear()
+        for _ in range(5):
+            self.assertEqual(self.look(30000), 'disabled')
+        self.assertEqual(self.host.restarts, restarts)
+        self.assertEqual(self.host.reloads, reloads + 1)
+        state = self.rpc('ssh_guard_state')['sshGuard']
+        self.assertEqual((state['state'], state['enabled'], state['banned'], state['bans']),
+                         ('disabled', False, None, None))
+        self.assertEqual(self.rpc('ssh_guard_retry')['code'], 'conflict')
+        self.assertEqual(self.rpc('ssh_guard_unban', address='198.18.0.2')['code'], 'conflict')
+        self.assertEqual(self.rpc('ssh_guard_disable')['code'], 'ok')  # Idempotent.
+        # On again: enabled in the file, restarted and checked.
+        self.assertTrue(self.rpc('ssh_guard_enable')['sshGuard']['enabled'])
+        self.until('active')
+        self.assertEqual(self.host.jail()['enabled'], 'true')
+        self.assertEqual(self.host.restarts, restarts + 1)
+        self.assertEqual(len(self.host.starts), 2)  # No apt for an installed package.
+
+    def test_retry_is_refused_once_turned_off_before_the_daemon_looks(self):
+        self.host.apt_exit['install'] = 100
+        for _ in range(40):
+            if self.look(30000) == 'failed':
+                break
+        self.assertEqual(self.state(), 'failed')
+        self.rpc('ssh_guard_disable')
+        self.assertEqual(self.rpc('ssh_guard_retry')['code'], 'conflict')
+        self.assertFalse((self.root / g.RETRY_FLAG).exists())
+        self.assertEqual(self.look(), 'disabled')
+
+    def test_turned_off_before_the_install_installs_nothing(self):
+        self.assertEqual(self.rpc('ssh_guard_disable')['code'], 'ok')
+        for _ in range(3):
+            self.assertEqual(self.look(30000), 'disabled')
+        self.assertEqual(self.host.starts, [])
+        self.assertFalse((self.config / 'jail.d' / g.JAIL_NAME).exists())
+        self.rpc('ssh_guard_enable')
+        self.until('active')
+
+    def test_turned_off_during_apt_waits_for_it_and_never_starts_the_jail(self):
+        self.host.hold_unit = True
+        self.until('installing')
+        self.rpc('ssh_guard_disable')
+        for _ in range(3):
+            self.assertEqual(self.look(), 'installing')  # dpkg is never cut off.
+        self.host.finish_unit()
+        (self.root / g.MARKER).write_text('exit 0')
+        self.assertEqual(self.look(), 'disabled')
+        self.assertFalse((self.root / g.MARKER).exists())
+        self.assertEqual(self.host.restarts, 0)
+        self.assertFalse(self.host.enabled)
+        self.assertEqual(len(self.host.starts), 1)
+
+    def test_turned_off_during_apt_overrides_the_stock_jail_its_postinst_started(self):
+        self.host.hold_unit = True
+        self.until('installing')
+        self.rpc('ssh_guard_disable')
+        self.host.finish_unit()
+        self.host.postinst()
+        (self.root / g.MARKER).write_text('exit 0')
+        self.assertEqual(self.look(), 'disabled')
+        self.assertEqual(self.host.jail()['enabled'], 'false')
+        self.assertEqual(self.host.loaded.get('enabled'), 'false')
+        self.assertEqual(self.host.restarts, 0)
+
+    def test_turned_off_after_a_failed_install_that_left_fail2ban_running(self):
+        self.host.apt_exit['install'] = 100
+        self.until('installing')
+        self.look()
+        self.host.postinst()
+        self.rpc('ssh_guard_disable')
+        self.assertEqual(self.look(), 'disabled')
+        self.assertEqual(self.host.loaded.get('enabled'), 'false')
+
+    def test_failed_reload_keeps_turning_off_while_fail2ban_runs(self):
+        self.until('active')
+        self.host.reload_status = 1
+        self.rpc('ssh_guard_disable')
+        for _ in range(3):
+            self.assertEqual(self.look(), 'active')
+        state = self.rpc('ssh_guard_state')['sshGuard']
+        self.assertEqual((state['state'], state['enabled']), ('active', False))
+        self.host.reload_status = 0
+        self.assertEqual(self.look(), 'disabled')
+        self.assertEqual(self.host.loaded.get('enabled'), 'false')
+        # A stopped service reads the file when it starts: off at once.
+        self.rpc('ssh_guard_enable')
+        self.until('active')
+        self.host.running = False
+        self.rpc('ssh_guard_disable')
+        self.assertEqual(self.look(), 'disabled')
+
+    def test_off_asked_before_a_foreign_fail2ban_was_found_is_dropped(self):
+        self.host.packages['fail2ban'] = 'installed'
+        self.assertEqual(self.rpc('ssh_guard_disable')['code'], 'ok')
+        self.assertEqual(self.look(), 'foreign')
+        self.assertFalse((self.root / g.OFF_FLAG).exists())
+        self.assertTrue(self.rpc('ssh_guard_state')['sshGuard']['enabled'])
+        self.assertFalse((self.config / 'jail.d' / g.JAIL_NAME).exists())
+
+    def test_off_keeps_a_jail_file_the_person_removed_removed(self):
+        self.until('active')
+        (self.config / 'jail.d' / g.JAIL_NAME).unlink()
+        self.assertEqual(self.look(30000), 'removed')
+        self.rpc('ssh_guard_disable')
+        self.assertEqual(self.look(), 'disabled')
+        self.assertFalse((self.config / 'jail.d' / g.JAIL_NAME).exists())
+
+    def test_turned_off_guard_that_lost_its_state_stays_off(self):
+        self.until('active')
+        self.rpc('ssh_guard_disable')
+        self.assertEqual(self.look(), 'disabled')
+        (self.root / g.STATE_FILE).unlink()
+        restarts = self.host.restarts
+        for _ in range(3):
+            self.assertEqual(self.look(1000), 'disabled')
+        self.assertEqual(self.host.restarts, restarts)
+
+    def test_foreign_or_unsupported_cannot_be_turned_off(self):
+        self.host.packages['fail2ban'] = 'installed'
+        self.assertEqual(self.look(), 'foreign')
+        for action in ('ssh_guard_disable', 'ssh_guard_enable'):
+            self.assertEqual(self.rpc(action)['code'], 'ssh_guard_foreign')
+        self.assertFalse((self.root / g.OFF_FLAG).exists())
+        self.setUp()
+        with patch('ssh_guard.supported', lambda: False):
+            self.assertEqual(self.look(), 'unsupported')
+            self.assertEqual(self.rpc('ssh_guard_disable')['code'], 'ssh_guard_unsupported')
+
+    def test_removed_while_off_is_installed_when_turned_on(self):
+        self.until('active')
+        self.rpc('ssh_guard_disable')
+        self.look()
+        self.host.packages['fail2ban'] = 'absent'
+        self.host.running = False
+        self.assertEqual(self.look(30000), 'disabled')
+        self.rpc('ssh_guard_enable')
+        self.until('active')
+        self.assertEqual(len(self.host.starts), 4)
 
 
 class AptStartTests(unittest.TestCase):

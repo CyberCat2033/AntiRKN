@@ -6385,10 +6385,65 @@ class AppLocalizationsRu extends AppLocalizations {
       'Защита устанавливается на Ubuntu с systemd и APT.';
 
   @override
+  String get sshGuardDisabled => 'Выключена';
+
+  @override
+  String get sshGuardTurningOff => 'Выключается…';
+
+  @override
+  String get sshGuardTurningOn => 'Включается…';
+
+  @override
+  String get sshGuardSwitch => 'Защита включена';
+
+  @override
+  String get sshGuardDisabledHint =>
+      'Подбор пароля не блокируется. Включите защиту снова переключателем.';
+
+  @override
+  String get sshGuardOffTitle => 'Выключить защиту SSH?';
+
+  @override
+  String get sshGuardOffMessage =>
+      'Подбор пароля к серверу больше не будет блокироваться, заблокированные адреса снова смогут подключаться. fail2ban останется установленным: защиту можно включить здесь же.';
+
+  @override
+  String get sshGuardOffConfirm => 'Выключить';
+
+  @override
   String get sshGuardPorts => 'Порты SSH';
 
   @override
-  String get sshGuardBanned => 'Адресов заблокировано сейчас';
+  String get sshGuardBansTitle => 'Заблокированы сейчас';
+
+  @override
+  String get sshGuardBansNone => 'Сейчас ни один адрес не заблокирован.';
+
+  @override
+  String sshGuardBanLeft(int minutes) {
+    return 'Ещё $minutes мин';
+  }
+
+  @override
+  String get sshGuardBanEnding => 'Снимается';
+
+  @override
+  String get sshGuardUnban => 'Разблокировать';
+
+  @override
+  String sshGuardBansShowAll(int count) {
+    return 'Показать все ($count)';
+  }
+
+  @override
+  String sshGuardBansMore(int count) {
+    return 'Ещё $count не показаны.';
+  }
+
+  @override
+  String sshGuardUnbanFailed(String address, String reason) {
+    return 'Не удалось разблокировать $address: $reason';
+  }
 
   @override
   String get sshGuardAttempts => 'Попытки установки';

@@ -140,6 +140,72 @@ void main() {
       );
     });
 
+    test('reads the banned addresses strictly', () {
+      final state = SshGuardState.fromJson(guardFixture());
+      expect(
+        [for (final b in state.bans!) b.address],
+        ['203.0.113.7', '2001:db8::42'],
+      );
+      expect(state.bans!.first.left, const Duration(minutes: 27));
+      final unknown = SshGuardState.fromJson({
+        ...guardFixture(),
+        'bans': [
+          {'address': '203.0.113.7', 'left': null},
+        ],
+      });
+      expect(unknown.bans!.single.left, isNull);
+      expect(SshGuardState.fromJson(guardFixture('failed')).bans, isNull);
+      for (final bans in [
+        'x',
+        [
+          {'address': '203.0.113.7'},
+        ],
+        [
+          {'address': '203.0.113.7', 'left': -1},
+        ],
+        [
+          {'address': 'host.example', 'left': 1},
+        ],
+        [
+          {'address': '203.0.113.7 ; reboot', 'left': 1},
+        ],
+        [
+          {'address': '203.0.113.7', 'left': 1, 'extra': 1},
+        ],
+        [
+          {'address': '203.0.113.7', 'left': 1},
+          {'address': '203.0.113.7', 'left': 2},
+        ],
+        List.generate(101, (i) => {'address': '10.0.0.$i', 'left': 1}),
+      ]) {
+        expect(
+          () => SshGuardState.fromJson({...guardFixture(), 'bans': bans}),
+          throwsFormatException,
+          reason: '$bans',
+        );
+      }
+    });
+
+    test('the on/off flag is required', () {
+      for (final value in [null, 'true', 1]) {
+        expect(
+          () => SshGuardState.fromJson({...guardFixture(), 'enabled': value}),
+          throwsFormatException,
+          reason: '$value',
+        );
+      }
+      final off = SshGuardState.fromJson(guardFixture('disabled'));
+      expect(
+        (off.phase, off.enabled, off.switching),
+        (SshGuardPhase.disabled, false, false),
+      );
+      final foreign = SshGuardState.fromJson({
+        ...guardFixture('foreign'),
+        'enabled': false,
+      });
+      expect(foreign.switching, isFalse, reason: 'never ours to switch');
+    });
+
     test('requests match the runner contract', () {
       expect(RunnerRequest.sshGuardState().json, {
         'version': 1,
@@ -149,10 +215,119 @@ void main() {
         'version': 1,
         'action': 'ssh_guard_retry',
       });
+      expect(RunnerRequest.sshGuardEnabled(false).json, {
+        'version': 1,
+        'action': 'ssh_guard_disable',
+      });
+      expect(RunnerRequest.sshGuardEnabled(true).json, {
+        'version': 1,
+        'action': 'ssh_guard_enable',
+      });
+      expect(RunnerRequest.sshGuardUnban('2001:db8::42').json, {
+        'version': 1,
+        'action': 'ssh_guard_unban',
+        'address': '2001:db8::42',
+      });
+      expect(
+        () => RunnerRequest.sshGuardUnban('203.0.113.7; reboot'),
+        throwsA(anything),
+      );
     });
   });
 
   group('SshGuardController', () {
+    test('turning off and on asks the runner and watches it apply', () async {
+      final remote = GuardTransport();
+      final c = guardController(remote);
+      await c.refresh();
+      expect(c.state!.switchable, isTrue);
+      await c.setEnabled(false);
+      expect(remote.switches, [false]);
+      expect(remote.submissions, 0);
+      expect(c.state!.enabled, isFalse);
+      expect(c.state!.switching, isTrue);
+      expect(c.state!.settling, isTrue);
+      expect(c.state!.retryable, isFalse);
+      // The daemon got there.
+      remote.guard = guardFixture('disabled');
+      await c.refresh();
+      expect(c.state!.switching, isFalse);
+      expect(c.state!.settling, isFalse);
+      await c.setEnabled(false); // Already off: nothing asked.
+      expect(remote.switches, [false]);
+      await c.setEnabled(true);
+      expect(remote.switches, [false, true]);
+      expect(c.state!.switching, isTrue);
+      // A refusal is told, as for Retry.
+      remote.guard = guardFixture();
+      await c.refresh();
+      remote.switchCode = 'ssh_guard_foreign';
+      await c.setEnabled(false);
+      expect(c.retryIssue, 'ssh_guard_foreign');
+      // Foreign and unsupported have no switch.
+      remote.guard = guardFixture('foreign');
+      await c.refresh();
+      await c.setEnabled(false);
+      expect(remote.switches.length, 3);
+    });
+
+    test('unban lifts one ban and takes the answer', () async {
+      final remote = GuardTransport();
+      final c = guardController(remote);
+      await c.refresh();
+      final pending = c.unban('203.0.113.7');
+      expect(c.unbanning, '203.0.113.7');
+      expect(c.acting, isTrue);
+      expect(
+        await c.unban('2001:db8::42'),
+        'conflict',
+        reason: 'one at a time',
+      );
+      expect(await pending, isNull);
+      expect(remote.unbans, ['203.0.113.7']);
+      expect(c.unbanning, isNull);
+      expect([for (final b in c.state!.bans!) b.address], ['2001:db8::42']);
+      expect(c.state!.banned, 1);
+      expect(remote.submissions, 0);
+    });
+
+    test('a refused unban says why and reads the guard again', () async {
+      final remote = GuardTransport()..unbanCode = 'ssh_guard_service_failed';
+      final c = guardController(remote);
+      await c.refresh();
+      final reads = remote.reads;
+      expect(await c.unban('203.0.113.7'), 'ssh_guard_service_failed');
+      await settle();
+      expect(remote.reads, reads + 1);
+      remote.guardThrows = const SshFailure(SshIssue.network);
+      expect(await c.unban('203.0.113.7'), 'ssh:network');
+      remote.guardThrows = null;
+      // Only an active or degraded guard has bans to lift.
+      remote.guard = guardFixture('failed');
+      await c.refresh();
+      expect(await c.unban('203.0.113.7'), 'conflict');
+      expect(remote.unbans, ['203.0.113.7', '203.0.113.7']);
+    });
+
+    test('an older read never replaces a retry the runner took', () async {
+      final remote = GuardTransport()..guard = guardFixture('failed');
+      final c = guardController(remote);
+      await c.refresh();
+      // A read is under way when the person taps Retry; its answer, the
+      // state before the retry, comes last.
+      remote.readGate = Completer<void>();
+      final read = c.refresh();
+      await settle();
+      await c.retry();
+      expect(c.state!.retryRequested, isTrue);
+      remote.guard = guardFixture('failed');
+      remote.readGate!.complete();
+      remote.readGate = null;
+      await read;
+      expect(c.state!.retryRequested, isTrue);
+      expect(c.state!.retryable, isFalse);
+    });
+
     test('a watching page polls only while the guard settles', () async {
       final remote = GuardTransport()..guard = guardFixture('installing');
       final c = guardController(remote);
@@ -475,6 +650,19 @@ void main() {
       c.disconnect();
       connector.failWith = (_) => const SshFailure(SshIssue.network);
       await c.connect();
+      expect(c.possiblyBanned, isFalse);
+    });
+
+    test('a guard turned off never hints at a ban', () async {
+      final remote = GuardTransport()..guard = guardFixture('disabled');
+      final (c, _, connector) = await connected(remote);
+      expect(c.runner.sshGuard.state!.phase, SshGuardPhase.disabled);
+      c.disconnect();
+      connector.failWith = (_) => const SshFailure(SshIssue.authentication);
+      await c.connect();
+      connector.failWith = (_) => const SshFailure(SshIssue.network);
+      await c.connect();
+      expect(c.error, SshIssue.network);
       expect(c.possiblyBanned, isFalse);
     });
 

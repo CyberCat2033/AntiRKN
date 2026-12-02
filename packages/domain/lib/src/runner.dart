@@ -41,6 +41,18 @@ final class RunnerRequest {
   factory RunnerRequest.sshGuardRetry() =>
       RunnerRequest.fromJson({'version': 1, 'action': 'ssh_guard_retry'});
 
+  /// Turns the SSH guard on (the default) or off; the daemon applies it.
+  factory RunnerRequest.sshGuardEnabled(bool enabled) =>
+      RunnerRequest.fromJson({
+        'version': 1,
+        'action': enabled ? 'ssh_guard_enable' : 'ssh_guard_disable',
+      });
+
+  /// Lifts the SSH guard's ban of one [address] now.
+  factory RunnerRequest.sshGuardUnban(String address) => RunnerRequest.fromJson(
+    {'version': 1, 'action': 'ssh_guard_unban', 'address': address},
+  );
+
   factory RunnerRequest.panelUpdatePlan(String panelId) =>
       RunnerRequest.fromJson({
         'version': 1,

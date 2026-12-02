@@ -10964,17 +10964,107 @@ abstract class AppLocalizations {
   /// **'The protection can only be installed on Ubuntu with systemd and APT.'**
   String get sshGuardUnsupportedHint;
 
+  /// No description provided for @sshGuardDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get sshGuardDisabled;
+
+  /// No description provided for @sshGuardTurningOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Turning off…'**
+  String get sshGuardTurningOff;
+
+  /// No description provided for @sshGuardTurningOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Turning on…'**
+  String get sshGuardTurningOn;
+
+  /// No description provided for @sshGuardSwitch.
+  ///
+  /// In en, this message translates to:
+  /// **'Protection on'**
+  String get sshGuardSwitch;
+
+  /// No description provided for @sshGuardDisabledHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Password guessing is not blocked. Turn the protection back on with the switch.'**
+  String get sshGuardDisabledHint;
+
+  /// No description provided for @sshGuardOffTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off SSH protection?'**
+  String get sshGuardOffTitle;
+
+  /// No description provided for @sshGuardOffMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Password guessing on the server will no longer be blocked, and blocked addresses can connect again. fail2ban stays installed: you can turn the protection back on here.'**
+  String get sshGuardOffMessage;
+
+  /// No description provided for @sshGuardOffConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off'**
+  String get sshGuardOffConfirm;
+
   /// No description provided for @sshGuardPorts.
   ///
   /// In en, this message translates to:
   /// **'SSH ports'**
   String get sshGuardPorts;
 
-  /// No description provided for @sshGuardBanned.
+  /// No description provided for @sshGuardBansTitle.
   ///
   /// In en, this message translates to:
-  /// **'Addresses blocked now'**
-  String get sshGuardBanned;
+  /// **'Blocked now'**
+  String get sshGuardBansTitle;
+
+  /// No description provided for @sshGuardBansNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No address is blocked now.'**
+  String get sshGuardBansNone;
+
+  /// No description provided for @sshGuardBanLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min left'**
+  String sshGuardBanLeft(int minutes);
+
+  /// No description provided for @sshGuardBanEnding.
+  ///
+  /// In en, this message translates to:
+  /// **'Lifting now'**
+  String get sshGuardBanEnding;
+
+  /// No description provided for @sshGuardUnban.
+  ///
+  /// In en, this message translates to:
+  /// **'Unblock'**
+  String get sshGuardUnban;
+
+  /// No description provided for @sshGuardBansShowAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all ({count})'**
+  String sshGuardBansShowAll(int count);
+
+  /// No description provided for @sshGuardBansMore.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} more are not listed.'**
+  String sshGuardBansMore(int count);
+
+  /// No description provided for @sshGuardUnbanFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not unblock {address}: {reason}'**
+  String sshGuardUnbanFailed(String address, String reason);
 
   /// No description provided for @sshGuardAttempts.
   ///

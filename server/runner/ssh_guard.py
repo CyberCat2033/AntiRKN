@@ -13,7 +13,9 @@ and free dpkg locks; queue jobs that use apt themselves wait while our unit
 runs (apt_running).
 
 fail2ban that was there before us is never touched (foreign). One the user
-removed is not reinstalled until an explicit retry (removed). The jail bans
+removed is not reinstalled until an explicit retry (removed). The person may
+turn ours off (owner decision 2026-12-02: on by default, off from the app):
+the jail is disabled in our file, the package stays, nothing repairs it. The jail bans
 the SSH ports only: one .local file overrides the [sshd] jail of Ubuntu's
 defaults-debian.conf, its ports follow sshd (sync on a timer and after an SSH
 change).
@@ -51,6 +53,7 @@ PACKAGE = 'fail2ban'
 HELPERS = ('python3-systemd', 'nftables')
 STATE_FILE = 'ssh-guard.json'
 RETRY_FLAG = 'ssh-guard.retry'
+OFF_FLAG = 'ssh-guard.off'  # The person turned the guard off; absent: on.
 SYNC_FLAG = 'ssh-guard.sync'
 MARKER = 'ssh-guard-apt.started'
 ENV = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LC_ALL': 'C'}
@@ -64,7 +67,7 @@ BANACTION = 'nftables-multiport'
 JOURNAL_MATCH = '_SYSTEMD_UNIT=ssh.service + _SYSTEMD_UNIT=sshd.service + _COMM=sshd + _COMM=sshd-session'
 
 STATES = ('unsupported', 'foreign', 'pending', 'installing', 'configuring', 'active', 'degraded', 'failed',
-          'removed')
+          'removed', 'disabled')
 RETRYABLE = ('pending', 'failed', 'degraded', 'removed')
 # The reply judges an active guard live: it may already say degraded or
 # removed while the stored state, checked on a timer, still says active.
@@ -79,6 +82,10 @@ RECHECK_INTERVAL = 900  # foreign and unsupported.
 VERIFY_WINDOW = 60  # After a restart, for the jail to answer.
 MAX_LAUNCHES = 3  # Starts of one apt step whose end stays unknown.
 RUNTIMES = {'update': 900, 'install': 1800}
+# dpkg states without a working fail2ban: never installed, or removed with
+# its configuration kept (`apt-get remove`).
+NOT_INSTALLED = ('absent', 'config-files')
+MAX_BANS = 100  # Addresses listed in one reply; `banned` counts them all.
 
 
 class GuardError(Exception):
@@ -141,10 +148,10 @@ def ssh_ports():
     return ports or None
 
 
-def render(ports):
+def render(ports, enabled=True):
     return ('# Kept by the server runner: ports follow sshd, the other values are fixed.\n'
             '[sshd]\n'
-            'enabled = true\n'
+            'enabled = ' + ('true' if enabled else 'false') + '\n'
             'port = %s\n'
             'maxretry = %d\n'
             'findtime = %d\n'
@@ -163,9 +170,9 @@ def read_jail():
         return None
 
 
-def write_jail(ports):
+def write_jail(ports, enabled=True):
     """Write our jail file if it differs; never through a link."""
-    data = render(ports)
+    data = render(ports, enabled)
     if read_jail() == data:
         return
     for directory in (CONFIG, jail().parent):
@@ -267,11 +274,24 @@ class Guard:
     def run(self):
         retry = (self.directory / RETRY_FLAG).exists()
         sync = (self.directory / SYNC_FLAG).exists()
+        off = (self.directory / OFF_FLAG).exists()
         if sync:
             # Taken before the look: a request written during it stays.
             (self.directory / SYNC_FLAG).unlink(missing_ok=True)
         if self.state is None:
             self.discover()
+        if off and self.state['state'] in ('foreign', 'unsupported'):
+            # Not ours to turn off (asked before the first look found it).
+            (self.directory / OFF_FLAG).unlink(missing_ok=True)
+            off = False
+        if off:
+            (self.directory / RETRY_FLAG).unlink(missing_ok=True)
+            if self.state['state'] != 'disabled':
+                self.turn_off()
+            return
+        if self.state['state'] == 'disabled':
+            # Turned on again: as a retry, installed if it is missing.
+            self.become('pending', owned=True, attempts=0, requested=True)
         if retry:
             if self.state['state'] in ACCEPTS_RETRY:
                 self.become('pending', owned=True, attempts=0, requested=True)
@@ -288,13 +308,38 @@ class Guard:
         elif phase in ('foreign', 'unsupported') and self.due('recheck', RECHECK_INTERVAL):
             self.recheck()
 
+    def turn_off(self):
+        state = self.state
+        if (state['state'] == 'installing' and state.get('launched') and state.get('unit')
+                and unit_running(state['unit']) is not False):
+            return  # apt runs: dpkg is never cut off, the guard goes off after it.
+        installed = package_status() == 'installed'
+        # Before our file exists the package's own [sshd] runs once it is
+        # installed (its postinst starts the service): ours overrides it. A
+        # file the person removed stays removed.
+        if jail().is_file() or installed and state['state'] != 'removed':
+            write_jail(state.get('ports') or ssh_ports() or [22], enabled=False)
+            if installed:
+                # Drops the jail and its firewall rules; other jails stay. A
+                # stopped service reads the file when it starts.
+                status, _ = call([CLIENT, 'reload'], 60)
+                if status != 0 and unit_running(SERVICE) is not False:
+                    return  # Still banning: tried again at the next look.
+        (self.directory / MARKER).unlink(missing_ok=True)
+        self.become('disabled', owned=True)
+
     def discover(self):
         self.state = None
         if not supported():
             self.become('unsupported')
         elif jail().is_file():
-            self.become('pending', owned=True)  # Our file of an earlier install.
-        elif package_status() != 'absent':
+            # Our file of an earlier install. Without its package the user
+            # removed ours: it is not brought back without a retry.
+            if package_status() in NOT_INSTALLED:
+                self.become('removed', owned=True)
+            else:
+                self.become('pending', owned=True)
+        elif package_status() not in NOT_INSTALLED:
             self.become('foreign', owned=False)
         elif os.path.lexists(str(CONFIG)):
             self.become('removed', owned=False)  # Removed before us, its configuration left.
@@ -305,7 +350,7 @@ class Guard:
         if self.state['state'] == 'unsupported':
             if supported():
                 self.discover()
-        elif package_status() == 'absent':
+        elif package_status() in NOT_INSTALLED:
             # The foreign fail2ban is gone: ours may be installed on request.
             self.become('removed', owned=False)
 
@@ -324,9 +369,6 @@ class Guard:
         import apt
         if apt_busy():
             return
-        if apt.dpkg_interrupted():
-            # Only `dpkg --configure -a` completes it, an administrator's call.
-            return self.fail('apt_dpkg_interrupted', final=True)
         if not self.state.get('requested'):
             # Between attempts the user may have removed ours or installed
             # their own: neither is overridden without an explicit retry.
@@ -335,15 +377,18 @@ class Guard:
                 return
             if self.state.get('installed') and status != 'installed':
                 return self.become('removed', owned=True)
-            if not self.state.get('installed') and status != 'absent' and not jail().is_file():
+            if not self.state.get('installed') and status not in NOT_INSTALLED and not jail().is_file():
                 return self.become('foreign', owned=False)
         self.state.update(attempts=self.state.get('attempts', 0) + 1, owned=True)
-        try:
-            apt.check_disk_and_memory()
-        except apt.AptError as error:
-            return self.fail(error.code)
         missing = [name for name in (PACKAGE,) + HELPERS if package_status(name) != 'installed']
         if missing:
+            if apt.dpkg_interrupted():
+                # Only `dpkg --configure -a` completes it, an administrator's call.
+                return self.fail('apt_dpkg_interrupted', final=True)
+            try:
+                apt.check_disk_and_memory()
+            except apt.AptError as error:
+                return self.fail(error.code)
             self.become('installing', step='update', packages=missing, launched=False, launches=0, unit=None)
             return self.installing()
         self.become('configuring', step='write', installed=True)
@@ -364,6 +409,7 @@ class Guard:
                     status = 'relaunch'
                 elif state['step'] == 'install':
                     marker.unlink(missing_ok=True)
+                    self.note_installed()
                     return self.fail('apt_interrupted')
             if status != 'relaunch':
                 marker.unlink(missing_ok=True)
@@ -373,6 +419,7 @@ class Guard:
                                 launches=0, unit=None)
                     return self.installing()
                 if status != 0:
+                    self.note_installed()
                     return self.fail('apt_failed')
                 self.become('configuring', step='write', installed=True)
                 return self.configuring()
@@ -392,8 +439,19 @@ class Guard:
         try:
             apt.start(args, unit, marker, RUNTIMES[step])
         except (apt.AptError, OSError, subprocess.SubprocessError):
-            # The unit may still have started: pending waits for the dpkg lock.
-            return self.fail('apt_failed')
+            # The unit may still have started (systemd-run timed out): stay
+            # launched, so queue jobs keep waiting for it and the next look
+            # judges it by the unit and its recorded exit, as after a restart.
+            return
+
+    def note_installed(self):
+        """An apt run that failed may still have installed fail2ban (a helper
+        or a postinst failed): ours, not a foreign one, at the next attempt."""
+        try:
+            if package_status() == 'installed':
+                self.state['installed'] = True
+        except GuardError:
+            pass
 
     def configuring(self):
         state = self.state
@@ -506,9 +564,10 @@ def public(store):
     result = dict(state=state['state'], code=state.get('code'), ports=list(state.get('ports') or []),
                   maxRetry=MAX_RETRY, findTime=FIND_TIME, banTime=BAN_TIME, banned=None,
                   attempts=state.get('attempts', 0), maxAttempts=1 + len(RETRY_DELAYS),
-                  nextAttempt=state.get('nextAttempt'), retryRequested=retry)
+                  nextAttempt=state.get('nextAttempt'), retryRequested=retry, bans=None,
+                  enabled=not (directory / OFF_FLAG).exists())
     if state['state'] in ('active', 'degraded') and not retry:
-        if package_status() in ('absent', 'config-files') or not jail().is_file():
+        if package_status() in NOT_INSTALLED or not jail().is_file():
             result.update(state='removed', code=None)
             return result
         status, out = call([CLIENT, 'status', 'sshd'], 30)
@@ -517,7 +576,63 @@ def public(store):
             result.update(state='degraded', code='ssh_guard_service_failed')
         else:
             result['banned'] = int(match.group(1))
+            result['bans'] = bans(out)
     return result
+
+
+def bans(status_out):
+    """The banned addresses of `status sshd`, each with the seconds its ban
+    has left when fail2ban tells (`left` None otherwise)."""
+    listed = re.search(r'Banned IP list:[ \t]*([^\n]*)', status_out)
+    addresses = []
+    for word in (listed.group(1).split() if listed else []):
+        address = canonical(word)
+        if address and address not in addresses:
+            addresses.append(address)
+    addresses = addresses[:MAX_BANS]
+    ends = {}
+    if addresses:
+        status, out = call([CLIENT, 'get', 'sshd', 'banip', '--with-time'], 30)
+        for line in out.splitlines() if status == 0 else ():
+            # "203.0.113.7 \t2026-12-02 15:50:52 + 1800 = 2026-12-02 16:20:52",
+            # the server's local time (fail2ban 0.11 and later).
+            found = re.match(r'\s*(\S+)\s.*=\s*(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\s*$', line)
+            if found and canonical(found.group(1)):
+                try:
+                    ends[canonical(found.group(1))] = time.mktime(time.strptime(found.group(2), '%Y-%m-%d %H:%M:%S'))
+                except (ValueError, OverflowError):
+                    pass
+    now = time.time()
+    return [dict(address=address, left=max(0, int(ends[address] - now)) if address in ends else None)
+            for address in addresses]
+
+
+def canonical(text):
+    """The address in its canonical form, or None when it is not one."""
+    import ipaddress
+    try:
+        return str(ipaddress.ip_address(text))
+    except ValueError:
+        return None
+
+
+def unban(store, address):
+    """ssh_guard_unban: lifts one ban of our jail now. A foreign fail2ban is
+    never touched."""
+    target = canonical(address)
+    if target is None:
+        raise GuardError('invalid')
+    phase = public(store)['state']
+    if phase == 'foreign':
+        raise GuardError('ssh_guard_foreign')
+    if phase == 'unsupported':
+        raise GuardError('ssh_guard_unsupported')
+    if phase not in ('active', 'degraded'):
+        raise GuardError('conflict')
+    status, _ = call([CLIENT, 'set', 'sshd', 'unbanip', target], 30)
+    if status != 0:
+        raise GuardError('ssh_guard_service_failed')
+    return public(store)
 
 
 def request_retry(store):
@@ -527,10 +642,27 @@ def request_retry(store):
         raise GuardError('ssh_guard_foreign')
     if phase == 'unsupported':
         raise GuardError('ssh_guard_unsupported')
-    if phase not in RETRYABLE:
+    if phase not in RETRYABLE or (Path(store.directory) / OFF_FLAG).exists():
         raise GuardError('conflict')
     from panel import atomic_file
     atomic_file(Path(store.directory) / RETRY_FLAG, b'1')
+    return public(store)
+
+
+def set_enabled(store, enabled):
+    """ssh_guard_enable / ssh_guard_disable: the daemon turns the guard on or
+    off at its next look. A foreign or unsupported one is never touched."""
+    phase = public(store)['state']
+    if phase == 'foreign':
+        raise GuardError('ssh_guard_foreign')
+    if phase == 'unsupported':
+        raise GuardError('ssh_guard_unsupported')
+    flag = Path(store.directory) / OFF_FLAG
+    if enabled:
+        flag.unlink(missing_ok=True)
+    else:
+        from panel import atomic_file
+        atomic_file(flag, b'1')
     return public(store)
 
 

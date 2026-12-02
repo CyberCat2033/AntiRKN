@@ -354,6 +354,8 @@ class SshController extends ChangeNotifier {
     final issue = error;
     if (issue != SshIssue.network && issue != SshIssue.timeout) return null;
     final guard = runner.sshGuard.state;
+    // Turned off: no jail of the app's own bans anyone.
+    if (guard?.phase == SshGuardPhase.disabled) return null;
     final banTime = guard?.banTime ?? const Duration(minutes: 30);
     final refused = _loginRefused;
     if (refused != null && refused.address == _address) {

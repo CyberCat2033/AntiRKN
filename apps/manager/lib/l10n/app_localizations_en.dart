@@ -6361,10 +6361,65 @@ class AppLocalizationsEn extends AppLocalizations {
       'The protection can only be installed on Ubuntu with systemd and APT.';
 
   @override
+  String get sshGuardDisabled => 'Off';
+
+  @override
+  String get sshGuardTurningOff => 'Turning off…';
+
+  @override
+  String get sshGuardTurningOn => 'Turning on…';
+
+  @override
+  String get sshGuardSwitch => 'Protection on';
+
+  @override
+  String get sshGuardDisabledHint =>
+      'Password guessing is not blocked. Turn the protection back on with the switch.';
+
+  @override
+  String get sshGuardOffTitle => 'Turn off SSH protection?';
+
+  @override
+  String get sshGuardOffMessage =>
+      'Password guessing on the server will no longer be blocked, and blocked addresses can connect again. fail2ban stays installed: you can turn the protection back on here.';
+
+  @override
+  String get sshGuardOffConfirm => 'Turn off';
+
+  @override
   String get sshGuardPorts => 'SSH ports';
 
   @override
-  String get sshGuardBanned => 'Addresses blocked now';
+  String get sshGuardBansTitle => 'Blocked now';
+
+  @override
+  String get sshGuardBansNone => 'No address is blocked now.';
+
+  @override
+  String sshGuardBanLeft(int minutes) {
+    return '$minutes min left';
+  }
+
+  @override
+  String get sshGuardBanEnding => 'Lifting now';
+
+  @override
+  String get sshGuardUnban => 'Unblock';
+
+  @override
+  String sshGuardBansShowAll(int count) {
+    return 'Show all ($count)';
+  }
+
+  @override
+  String sshGuardBansMore(int count) {
+    return '$count more are not listed.';
+  }
+
+  @override
+  String sshGuardUnbanFailed(String address, String reason) {
+    return 'Could not unblock $address: $reason';
+  }
 
   @override
   String get sshGuardAttempts => 'Install attempts';
