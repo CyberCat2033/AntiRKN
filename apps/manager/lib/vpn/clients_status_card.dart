@@ -101,17 +101,21 @@ class ClientsStatusCard extends StatelessWidget {
               onPressed: onShowFailed,
               child: Text(l.clientsShowFailed),
             ),
-          TextButton(
-            key: const ValueKey('publication-failures-retry'),
-            onPressed: pub!.busy || pub.hasActiveSync
-                ? null
-                : () {
-                    for (final id in failed) {
-                      pub.request(force: true, targetUserId: id);
-                    }
-                  },
-            child: Text(l.publicationRetry),
-          ),
+          // Retrying cannot change the account: publication is moved here.
+          if (pub!.accountMismatch)
+            PublicationAdoptButton(controller: pub)
+          else
+            TextButton(
+              key: const ValueKey('publication-failures-retry'),
+              onPressed: pub.busy || pub.hasActiveSync
+                  ? null
+                  : () {
+                      for (final id in failed) {
+                        pub.request(force: true, targetUserId: id);
+                      }
+                    },
+              child: Text(l.publicationRetry),
+            ),
         ],
       );
     } else {

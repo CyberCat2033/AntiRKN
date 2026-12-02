@@ -72,6 +72,36 @@ void main() {
     },
   );
   test(
+    'a suggested file ID narrows the view; a malformed one is refused',
+    () async {
+      final http = HttpClient();
+      addTearDown(() => http.close(force: true));
+      String? page;
+      final picker = GoogleDrivePicker(
+        tokens: f.Tokens(),
+        openBrowser: (uri) async {
+          page = await utf8.decoder
+              .bind(await (await http.getUrl(uri)).close())
+              .join();
+          await post(http, uri, {'action': 'cancel'});
+          return true;
+        },
+      );
+      expect(
+        await picker.pick(apiKey: key, appId: appId, fileId: 'previous_File-1'),
+        isNull,
+      );
+      expect(page, contains('const fileId="previous_File-1"'));
+      expect(page, contains('view.setFileIds(fileId)'));
+      await picker.pick(apiKey: key, appId: appId);
+      expect(page, contains('const fileId=""'));
+      await expectLater(
+        picker.pick(apiKey: key, appId: appId, fileId: '"</script>'),
+        throwsA(isA<PublicationFailure>()),
+      );
+    },
+  );
+  test(
     'cancel, browser failure and account change end without a selected file',
     () async {
       final tokens = f.Tokens();

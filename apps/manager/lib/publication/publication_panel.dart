@@ -2,6 +2,7 @@ import 'package:tunhub_design_system/tunhub_design_system.dart';
 import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
+import 'publication_binding_dialog.dart';
 import 'publication_controller.dart';
 
 String publicationMessage(AppLocalizations l, String? issue) => switch (issue) {
@@ -9,6 +10,7 @@ String publicationMessage(AppLocalizations l, String? issue) => switch (issue) {
   'missing' => l.publicationMissing,
   'conflict' || 'readback' => l.publicationConflict,
   'accountChanged' => l.publicationAccountChanged,
+  'relink' => l.publicationRelink,
   'linkUnavailable' => l.publicationLinkUnavailable,
   'network' || 'unavailable' || 'rateLimited' => l.publicationNetwork,
   'changed' => l.publicationWaiting,
@@ -25,6 +27,40 @@ bool publicationIssueShared(String? issue) => const {
   'unavailable',
   'rateLimited',
 }.contains(issue);
+
+/// Asks, then moves publication to the signed-in Google account
+/// ([PublicationController.adoptAccount]).
+Future<void> adoptPublicationAccount(
+  BuildContext context,
+  PublicationController controller,
+) async {
+  final l = AppLocalizations.of(context);
+  if (await confirmAppAction(
+    context,
+    title: l.publicationAdoptTitle,
+    message: l.publicationAdoptMessage,
+    confirmLabel: l.publicationAdopt,
+    cancelLabel: l.sshCancel,
+    confirmKey: const ValueKey('publication-adopt-confirm'),
+  )) {
+    await controller.adoptAccount();
+  }
+}
+
+/// The action that moves publication to the signed-in account, shown
+/// while it is set up for another one.
+class PublicationAdoptButton extends StatelessWidget {
+  const PublicationAdoptButton({required this.controller, super.key});
+  final PublicationController controller;
+  @override
+  Widget build(BuildContext context) => FilledButton.tonal(
+    key: const ValueKey('publication-adopt'),
+    onPressed: controller.editing
+        ? null
+        : () => adoptPublicationAccount(context, controller),
+    child: Text(AppLocalizations.of(context).publicationAdopt),
+  );
+}
 
 class PublicationSettingsPanel extends StatefulWidget {
   const PublicationSettingsPanel({
@@ -135,6 +171,13 @@ class _PublicationSettingsState extends State<PublicationSettingsPanel> {
             if (c.error != null) publicationMessage(l, c.error!.name),
           })
             AppNotice(message: message, error: true),
+          if (c.accountMismatch && !needsAuthorization)
+            AppNotice(
+              key: const ValueKey('publication-account-mismatch'),
+              message: l.publicationAccountChanged,
+              error: true,
+              action: PublicationAdoptButton(controller: c),
+            ),
           if (settings == null && c.authorized) ...[
             Text(l.publicationLinkHelp),
             if (folders != null) ...[
@@ -345,6 +388,8 @@ class UserPublicationView extends StatelessWidget {
       final isConflict =
           queue?['status'] == 'error' &&
           (issue == 'conflict' || issue == 'readback');
+      final relink = queue?['status'] == 'error' && issue == 'relink';
+      final user = controller.vpn.workspace.userById(userId);
       final content = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -383,16 +428,53 @@ class UserPublicationView extends StatelessWidget {
               spacing: 8,
               runSpacing: 8,
               children: [
-                TextButton(
-                  key: ValueKey('publication-retry-$userId'),
-                  onPressed: isUserBusy
-                      ? null
-                      : () => controller.request(
-                          force: true,
-                          targetUserId: userId,
-                        ),
-                  child: Text(l.runnerRetry),
-                ),
+                // Retrying cannot fix a missing binding: the person
+                // rebinds the previous file or chooses a new link.
+                if (relink && user != null) ...[
+                  FilledButton.tonal(
+                    key: ValueKey('publication-relink-$userId'),
+                    onPressed: isUserBusy || controller.editing
+                        ? null
+                        : () => showDialog<void>(
+                            context: context,
+                            builder: (_) => PublicationBindingDialog(
+                              controller: controller,
+                              user: user,
+                            ),
+                          ),
+                    child: Text(l.publicationRelinkAction),
+                  ),
+                  TextButton(
+                    key: ValueKey('publication-new-link-$userId'),
+                    onPressed: isUserBusy || controller.editing
+                        ? null
+                        : () async {
+                            if (await confirmAppDanger(
+                              context,
+                              title: l.publicationNewLinkTitle,
+                              message: l.publicationNewLinkMessage,
+                              confirmLabel: l.publicationNewLink,
+                              cancelLabel: l.sshCancel,
+                              confirmKey: ValueKey(
+                                'publication-new-link-confirm-$userId',
+                              ),
+                            )) {
+                              await controller.createNewLink(userId);
+                            }
+                          },
+                    child: Text(l.publicationNewLink),
+                  ),
+                ] else
+                  TextButton(
+                    key: ValueKey('publication-retry-$userId'),
+                    onPressed: isUserBusy
+                        ? null
+                        : () => controller.request(
+                            force: true,
+                            targetUserId: userId,
+                          ),
+                    child: Text(l.runnerRetry),
+                  ),
                 if (isConflict)
                   FilledButton.tonal(
                     key: ValueKey('publication-force-overwrite-$userId'),

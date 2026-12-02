@@ -6,6 +6,7 @@ import 'package:tunhub/l10n/app_localizations.dart';
 import 'package:tunhub/publication/publication_controller.dart';
 import 'package:tunhub/publication/publication_panel.dart';
 import 'package:tunhub/sync/auto_sync_controller.dart';
+import 'package:tunhub/vpn/vpn_controller.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -2552,6 +2553,173 @@ void main() {
     expect(find.text('Family profiles'), findsOneWidget);
   });
 
+  test('publication set up under another account is moved here only on '
+      'request: a new folder, the same access, no old picker keys', () async {
+    final vpn = fixtures.controller(fixtures.MemoryVpn(), {});
+    final remote = Remote();
+    final repository = Repository();
+    // As restored from a backup made under the previous Cloud project.
+    repository.docs['settings'] = canonicalJson(
+      const PublicationSettings(
+        accountKey: 'previous-project',
+        folderId: 'old-folder',
+        folderName: 'Old profiles',
+        access: PublicationAccess.link,
+        pickerApiKey: 'previous-picker-key-0000000',
+        pickerAppId: '42',
+      ).toJson(),
+    );
+    final c = PublicationController(
+      repository: repository,
+      account: Account()..publicationAuthorized = true,
+      remote: () => remote,
+      vpn: vpn,
+    )..foreground(false);
+    addTearDown(() {
+      c.dispose();
+      vpn.dispose();
+    });
+    await c.ready;
+    expect(c.accountMismatch, isTrue);
+    await c.adoptAccount();
+    expect(c.error, isNull);
+    final settings = c.settings!;
+    expect(c.accountMismatch, isFalse);
+    expect(settings.accountKey, 'account');
+    expect(settings.folderId, isNot('old-folder'));
+    expect(remote.folders[settings.folderId]!.name, 'TunHub profiles');
+    expect(settings.folderReady && settings.enabled, isTrue);
+    expect(settings.access, PublicationAccess.link);
+    expect(settings.pickerApiKey, isNull);
+    expect(settings.pickerAppId, isNull);
+    expect(repository.docs['settings'], canonicalJson(settings.toJson()));
+    // Already the current account: nothing changes.
+    await c.adoptAccount();
+    expect(c.settings!.folderId, settings.folderId);
+    expect(remote.creates, 1);
+  });
+
+  testWidgets('the settings offer moving publication to the signed-in '
+      'account after a confirmation', (tester) async {
+    final vpn = fixtures.controller(fixtures.MemoryVpn(), {});
+    final remote = Remote();
+    final repository = Repository();
+    repository.docs['settings'] = canonicalJson(
+      const PublicationSettings(
+        accountKey: 'previous-project',
+        folderId: 'old-folder',
+        folderName: 'Old profiles',
+        access: PublicationAccess.link,
+      ).toJson(),
+    );
+    final c = PublicationController(
+      repository: repository,
+      account: Account()..publicationAuthorized = true,
+      remote: () => remote,
+      vpn: vpn,
+    )..foreground(false);
+    addTearDown(() {
+      c.dispose();
+      vpn.dispose();
+    });
+    await tester.runAsync(() => c.ready);
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(
+          body: ListView(
+            children: [
+              PublicationSettingsPanel(controller: c, showTitle: false),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('publication-account-mismatch')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('publication-adopt')));
+    await tester.pumpAndSettle();
+    expect(find.text('Move publication?'), findsOneWidget);
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const ValueKey('publication-adopt-confirm')));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pumpAndSettle();
+    expect(c.settings!.accountKey, 'account');
+    expect(find.byKey(const ValueKey('publication-adopt')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a client waiting for a relink offers rebinding and an '
+      'explicit new link instead of a retry', (tester) async {
+    final vpn = fixtures.controller(fixtures.MemoryVpn(), {});
+    final c = _NewLinkController(vpn);
+    await c.ready;
+    await tester.runAsync(() async {
+      await vpn.load();
+      await vpn.saveUser(
+        VpnUser(id: fixtures.alice, login: 'alice', name: 'Alice'),
+      );
+    });
+    c.settings = const PublicationSettings(
+      accountKey: 'account',
+      folderId: 'folder',
+      folderName: 'Profiles',
+      access: PublicationAccess.link,
+    );
+    c.queues[fixtures.alice] = {'status': 'error', 'issue': 'relink'};
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(
+          body: UserPublicationView(controller: c, userId: fixtures.alice),
+        ),
+      ),
+    );
+    expect(
+      find.textContaining('Rebind the previous file to keep'),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('publication-retry-${fixtures.alice}')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('publication-relink-${fixtures.alice}')),
+      findsOneWidget,
+    );
+    // A new link changes the subscription: only after a confirmation.
+    await tester.tap(
+      find.byKey(const ValueKey('publication-new-link-${fixtures.alice}')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Create a new link?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(c.newLinks, isEmpty);
+    await tester.tap(
+      find.byKey(const ValueKey('publication-new-link-${fixtures.alice}')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(
+        const ValueKey('publication-new-link-confirm-${fixtures.alice}'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(c.newLinks, [fixtures.alice]);
+    await tester.pumpWidget(const SizedBox.shrink());
+    c.dispose();
+    vpn.dispose();
+  });
+
   test('a folder not created yet only gets the new name', () async {
     final vpn = fixtures.controller(fixtures.MemoryVpn(), {});
     final remote = Remote()..lost = true;
@@ -2578,6 +2746,21 @@ void main() {
     expect(remote.folders[id]!.name, 'Later');
     expect(c.settings!.folderReady, isTrue);
   });
+}
+
+class _NewLinkController extends PublicationController {
+  _NewLinkController(VpnController vpn)
+    : super(
+        repository: Repository(),
+        account: Account()..publicationAuthorized = true,
+        remote: Remote.new,
+        vpn: vpn,
+      ) {
+    foreground(false);
+  }
+  final newLinks = <String>[];
+  @override
+  Future<void> createNewLink(String userId) async => newLinks.add(userId);
 }
 
 class _TestAutoSyncSession implements AutoSyncSession {

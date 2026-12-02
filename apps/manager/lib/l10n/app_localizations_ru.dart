@@ -2892,7 +2892,34 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get publicationAccountChanged =>
-      'Для этой публикации нужен Google-аккаунт, с которым выбрана папка.';
+      'Публикация настроена для другого Google-аккаунта или проекта. Войдите в прежний аккаунт или перенесите публикацию в текущий.';
+
+  @override
+  String get publicationRelink =>
+      'Ссылка клиента опубликована из другого Google-проекта, или её файл недоступен. Перепривяжите прежний файл, чтобы ссылка подписки не изменилась, или создайте новую ссылку.';
+
+  @override
+  String get publicationRelinkAction => 'Перепривязать файл';
+
+  @override
+  String get publicationNewLink => 'Новая ссылка';
+
+  @override
+  String get publicationNewLinkTitle => 'Создать новую ссылку?';
+
+  @override
+  String get publicationNewLinkMessage =>
+      'Профиль будет опубликован в новый файл с другой ссылкой. Подписка по прежней ссылке перестанет обновляться: новую ссылку нужно будет заново передать клиенту.';
+
+  @override
+  String get publicationAdopt => 'Перенести в этот аккаунт';
+
+  @override
+  String get publicationAdoptTitle => 'Перенести публикацию?';
+
+  @override
+  String get publicationAdoptMessage =>
+      'В текущем Google-аккаунте будет создана новая папка для профилей. Прежние ссылки продолжат работать, но обновляться не будут, пока вы не перепривяжете файл каждого клиента через выбор Google.';
 
   @override
   String get publicationLinkUnavailable =>
@@ -3064,7 +3091,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get publicationBindHelp =>
-      'Вставьте прежнюю ссылку Google Drive или выберите файл. Для чужих приложению файлов сначала разрешите доступ через выбор Google.';
+      'Вставьте прежнюю ссылку Google Drive или выберите файл. Для чужих приложению файлов сначала разрешите доступ через выбор Google: если поле заполнено, он покажет только этот файл.';
 
   @override
   String get publicationFileLink => 'Ссылка Google Drive или ID файла';

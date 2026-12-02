@@ -58,7 +58,7 @@ class _PublicationBindingDialogState extends State<PublicationBindingDialog> {
     });
     try {
       final target = pick
-          ? await widget.controller.pickFile()
+          ? await widget.controller.pickFile(suggested: _linkedFileId())
           : PublicationTarget.parse(link.text);
       if (target == null || !mounted) return null;
       // The picker is closed: Cancel and Back now stop the inspection.
@@ -116,6 +116,18 @@ class _PublicationBindingDialogState extends State<PublicationBindingDialog> {
       }
     } finally {
       if (mounted) setState(() => busy = binding = false);
+    }
+  }
+
+  /// The file in the link field (the client's previous file when the
+  /// dialog opens): the picker shows only it, so access to it is granted
+  /// with one choice. An empty field shows every file.
+  String? _linkedFileId() {
+    if (link.text.trim().isEmpty) return null;
+    try {
+      return PublicationTarget.parse(link.text).fileId;
+    } on PublicationFailure {
+      return null;
     }
   }
 

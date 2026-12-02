@@ -16,6 +16,12 @@ enum PublicationIssue {
   readback,
   linkUnavailable,
   accountChanged,
+
+  /// The client already has a published link, but its file cannot be
+  /// reached from this registry (another Google project or folder, or the
+  /// file is gone). Writing a new file would change the subscription link,
+  /// so only a rebinding or an explicit new link continues.
+  relink,
 }
 
 final class PublicationFailure implements Exception {
@@ -351,9 +357,12 @@ abstract interface class PublicationResourceKeys {
 }
 
 abstract interface class PublicationFilePicker {
+  /// [fileId] narrows the view to that file, e.g. the client's previous
+  /// link, so granting access to it is a single choice.
   Future<PublicationTarget?> pick({
     required String apiKey,
     required String appId,
+    String? fileId,
   });
   void cancel();
 }

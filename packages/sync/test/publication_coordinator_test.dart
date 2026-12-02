@@ -170,7 +170,7 @@ class Remote implements PublicationRemoteStore {
 
   void _call(String method, String id) => calls.add('$method:${_kind(id)}');
   @override
-  String get accountKey => 'account';
+  String accountKey = 'account';
   @override
   Future<String> generateFileId() async {
     calls.add('generateFileId');
@@ -547,7 +547,8 @@ void main() {
     },
   );
   test(
-    'external edit blocks update with readback error; external deletion is recovered by recreation (Audit #37)',
+    'external edit blocks update with readback error; an externally deleted '
+    'file asks for a relink and only an explicit new link recreates it',
     () async {
       final repo = Repository(await draft('head-1')), remote = Remote();
       await publish(repo, remote);
@@ -560,10 +561,17 @@ void main() {
       expect((await publish(repo, remote))['issue'], 'readback');
       expect(repo.documents['result/$user'], prior);
       expect(remote.updatedProfiles, 0);
-      // Simulate manual deletion of the Drive file after a successful publication.
+      // Deleted in Drive, or invisible to another Google project: Drive
+      // answers both with 404, and a new file would change the link.
       remote.blobs.remove(oldProfileId);
-      // Fix #37: coordinator must recover by creating a new file with a fresh fileId.
-      final result = await publish(repo, remote);
+      final blocked = await publish(repo, remote);
+      expect(blocked['issue'], 'relink');
+      expect(remote.createdProfiles, 1);
+      expect(repo.documents['result/$user'], prior);
+      final result = (await coordinator(
+        repo,
+        remote,
+      ).publish(user, retryNow: true, allowNewFile: true))!;
       expect(result['status'], 'published');
       expect(remote.createdProfiles, 2);
       final newDoc = jsonDecode(repo.documents['result/$user']!) as Map;
@@ -571,6 +579,97 @@ void main() {
       expect(remote.blobs.containsKey(newDoc['fileId']), isTrue);
     },
   );
+  group('another Google project', () {
+    // The state after a backup import under a new Cloud project: the old
+    // folder, registry and files are not visible, the settings were moved to
+    // the new account and a new folder.
+    Future<(Repository, Remote, String)> moved() async {
+      final repo = Repository(await draft('head-1')), old = Remote();
+      await publish(repo, old);
+      final oldFile = old.profileId;
+      repo.documents['binding/$user'] = canonicalJson({
+        'version': 1,
+        'id': 'e' * 32,
+        'workspaceId': workspace,
+        'userId': user,
+        'accountKey': 'account',
+        'fileId': oldFile,
+        'etag': '"1"',
+        'hash': 'h',
+        'access': 'link',
+      });
+      repo.documents['settings'] = canonicalJson(
+        const PublicationSettings(
+          accountKey: 'new-account',
+          folderId: 'folder',
+          folderName: 'TunHub profiles',
+          access: PublicationAccess.link,
+        ).toJson(),
+      );
+      return (
+        repo,
+        Remote()
+          ..accountKey = 'new-account'
+          ..ids = 100,
+        oldFile,
+      );
+    }
+
+    test('a client with a published link is not given a new file', () async {
+      final (repo, remote, oldFile) = await moved();
+      final prior = repo.documents['result/$user'];
+      // The consent of the old account is not carried out (it would only
+      // conflict forever); the missing registry entry asks for a relink.
+      final queue = await publish(repo, remote);
+      expect(queue['issue'], 'relink');
+      expect(remote.createdProfiles, 0);
+      expect(repo.documents['result/$user'], prior);
+      expect(
+        await coordinator(repo, remote).findPublished(user, workspace),
+        isNull,
+      );
+      // An explicit new link: a new file and a new ID.
+      final created = (await coordinator(
+        repo,
+        remote,
+      ).publish(user, retryNow: true, allowNewFile: true))!;
+      expect(created['status'], 'published');
+      expect(remote.createdProfiles, 1);
+      expect(
+        jsonDecode(repo.documents['result/$user']!)['fileId'],
+        isNot(oldFile),
+      );
+    });
+
+    test('a client without a published link gets its first file', () async {
+      final (repo, remote, _) = await moved();
+      repo.documents.remove('result/$user');
+      expect((await publish(repo, remote))['status'], 'published');
+      expect(remote.createdProfiles, 1);
+    });
+
+    test('rebinding the previous file keeps its ID and link', () async {
+      final (repo, remote, oldFile) = await moved();
+      final priorUrl = jsonDecode(repo.documents['result/$user']!)['url'];
+      // The person granted access to the old file through the picker: it
+      // has none of this project's properties.
+      remote.blobs[oldFile] = Blob(bytes('proxies: []\n# old'), {});
+      final coord = coordinator(repo, remote);
+      await coord.acceptBinding(
+        await coord.inspectBinding(user, PublicationTarget(oldFile)),
+      );
+      final queue = (await coordinator(
+        repo,
+        remote,
+      ).publish(user, retryNow: true))!;
+      expect(queue['status'], 'published');
+      expect(remote.createdProfiles, 0);
+      final result = jsonDecode(repo.documents['result/$user']!) as Map;
+      expect(result['fileId'], oldFile);
+      expect(result['url'], priorUrl);
+      expect(remote.blobs[oldFile]!.content, repo.current!.bytes);
+    });
+  });
   test(
     'forceUpload overrides external edit and forcibly overwrites remote file',
     () async {

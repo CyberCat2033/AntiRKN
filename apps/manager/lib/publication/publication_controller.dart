@@ -298,6 +298,7 @@ class PublicationController extends ChangeNotifier {
       'readback',
       'linkUnavailable',
       'accountChanged',
+      'relink',
     };
     // Global errors that affect ALL clients and must block every link.
     const globalInvalidIssues = {'accountChanged', 'unauthorized', 'forbidden'};
@@ -584,6 +585,7 @@ class PublicationController extends ChangeNotifier {
     Set<String>? targetUserIds,
     bool ignoreForeground = false,
     bool forceUpload = false,
+    bool allowNewFile = false,
   }) {
     if (_disposed ||
         _suspended ||
@@ -598,6 +600,8 @@ class PublicationController extends ChangeNotifier {
       force,
       targetUserIds: targets,
       forceUpload: forceUpload,
+      // Only for the one client the person chose it for.
+      allowNewFile: allowNewFile && targets?.length == 1,
     );
     _running = future;
     _runningTargetIds = targets;
@@ -625,6 +629,7 @@ class PublicationController extends ChangeNotifier {
     String userId, {
     bool force = false,
     bool forceUpload = false,
+    bool allowNewFile = false,
   }) async {
     if (_disposed) return;
     // Another client's binding edit only pauses publishing: queue this one
@@ -674,6 +679,7 @@ class PublicationController extends ChangeNotifier {
         targetUserId: userId,
         ignoreForeground: true,
         forceUpload: forceUpload,
+        allowNewFile: allowNewFile,
       );
       await future;
     } finally {
@@ -685,6 +691,14 @@ class PublicationController extends ChangeNotifier {
   Future<void> forceOverwrite(String userId) =>
       publishUser(userId, force: true, forceUpload: true);
 
+  /// The person's choice of a new file, and so a new link, for a client
+  /// whose previous file cannot be rebound ([PublicationIssue.relink]).
+  /// Subscriptions with the old link stop getting updates.
+  Future<void> createNewLink(String userId) async {
+    if (editing) return;
+    await publishUser(userId, force: true, allowNewFile: true);
+  }
+
   /// Only revoked consent needs the user; other account failures pass.
   static bool _lostAuthorization(GoogleAccountIssue issue) =>
       issue == GoogleAccountIssue.reauthorize ||
@@ -694,6 +708,7 @@ class PublicationController extends ChangeNotifier {
     bool force, {
     Set<String>? targetUserIds,
     bool forceUpload = false,
+    bool allowNewFile = false,
   }) async {
     _resetSyncProgress(notify: false);
     if (!authorized || needsAuthorization) {
@@ -783,6 +798,7 @@ class PublicationController extends ChangeNotifier {
                   user.id,
                   retryNow: force || forceUpload,
                   forceUpload: forceUpload,
+                  allowNewFile: allowNewFile,
                   cancellation: _cancel,
                 );
                 if (publishQueue?['issue'] == 'unauthorized') {
@@ -1164,13 +1180,18 @@ class PublicationController extends ChangeNotifier {
       });
 
   /// Choosing a file writes nothing, so it neither suspends publishing nor
-  /// blocks other clients while the picker is open.
-  Future<PublicationTarget?> pickFile() async {
+  /// blocks other clients while the picker is open. [suggested] (e.g. the
+  /// client's previous file) is the only file shown when given.
+  Future<PublicationTarget?> pickFile({String? suggested}) async {
     if (_disposed) throw const PublicationFailure(PublicationIssue.conflict);
     if (!authorized || !pickerReady) {
       throw const PublicationFailure(PublicationIssue.unauthorized);
     }
-    return picker!.pick(apiKey: pickerApiKey, appId: pickerAppId);
+    return picker!.pick(
+      apiKey: pickerApiKey,
+      appId: pickerAppId,
+      fileId: suggested,
+    );
   }
 
   Future<PublicationBindingPreview> inspectFile(
@@ -1240,10 +1261,60 @@ class PublicationController extends ChangeNotifier {
     return settings?.enabled == true && error == null;
   }
 
+  static const defaultFolderName = 'TunHub profiles';
+
+  /// Publication is set up for another Google account or Cloud project
+  /// than the one signed in (e.g. after restoring a backup): nothing is
+  /// published until the person moves it here ([adoptAccount]).
+  bool get accountMismatch {
+    final current = settings;
+    if (current == null || !authorized) return false;
+    try {
+      return current.accountKey != account.accountKey;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Moves publication to the signed-in account: a new folder there, the
+  /// same access. Files of the previous account are not visible here, so
+  /// every client that had a link waits for a rebinding of its previous
+  /// file ([PublicationIssue.relink]) or the person's choice of a new link.
+  /// The picker keys of the previous project are dropped.
+  Future<void> adoptAccount() async {
+    final current = settings;
+    if (current == null || editing || !accountMismatch) return;
+    await suspend();
+    settingsEditing = true;
+    error = null;
+    _notify();
+    try {
+      final target = remote();
+      final next = PublicationSettings(
+        accountKey: target.accountKey,
+        folderId: await target.generateFileId(),
+        folderName: defaultFolderName,
+        access: current.access,
+        enabled: false,
+        folderReady: false,
+      );
+      await _saveSettings(next);
+      await _completeFolder(target, next);
+    } on PublicationFailure catch (e) {
+      error = e.issue;
+    } catch (_) {
+      error = PublicationIssue.invalid;
+    } finally {
+      settingsEditing = false;
+      resume();
+    }
+    if (error == null) request(force: true);
+  }
+
   Future<void> configure(
     PublicationAccess access, {
     PublicationFile? folder,
-    String name = 'TunHub profiles',
+    String name = defaultFolderName,
   }) async {
     if (settings != null || editing) return;
     await suspend();

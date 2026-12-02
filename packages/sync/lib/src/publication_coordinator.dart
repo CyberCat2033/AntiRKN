@@ -149,10 +149,16 @@ final class PublicationCoordinator {
   /// A newer remote profile is told by its sync version (`tunhubBase`), not
   /// by its journal head: heads are per device and start anew after a pull
   /// or restore, so they say nothing across devices.
+  ///
+  /// A client with a published link never gets a new file silently: when
+  /// its file is not in the registry or is gone, the publication fails with
+  /// [PublicationIssue.relink]. [allowNewFile] is the person's explicit
+  /// choice of a new link.
   Future<Map<String, dynamic>?> publish(
     String userId, {
     bool retryNow = false,
     bool forceUpload = false,
+    bool allowNewFile = false,
     SyncCancellation? cancellation,
   }) async {
     final cancel = cancellation ?? SyncCancellation();
@@ -234,15 +240,24 @@ final class PublicationCoordinator {
       });
       await guard();
       final registryId = await _registry(settings, draft, guard);
-      if (intentSource != null) {
-        await _startBinding(
-          registryId,
-          draft,
-          jsonDecode(intentSource) as Map<String, dynamic>,
-          guard,
-        );
+      if (_currentIntent(intentSource, settings) case final intent?) {
+        await _startBinding(registryId, draft, intent, guard);
       }
-      final entry = await _reserve(registryId, draft, guard);
+      final beforeSource = await repository.readPublicationDocument(
+        'result/$userId',
+      );
+      final previous = beforeSource == null
+          ? <String, dynamic>{}
+          : jsonDecode(beforeSource) as Map<String, dynamic>;
+      // A link published before (from this registry or another one) must
+      // not be replaced by a new file without the person's choice.
+      final keepLink = !allowNewFile && previous['fileId'] is String;
+      final entry = await _reserve(
+        registryId,
+        draft,
+        guard,
+        keepLink: keepLink,
+      );
       // Uncreated automatic entries change in _markCreated; bound entries are
       // already final and can be fenced for the whole publication.
       if (entry['binding'] != null) {
@@ -251,12 +266,6 @@ final class PublicationCoordinator {
       _resourceKey(entry);
       var fileId = entry['fileId'] as String;
       await saveQueue({...queue, 'fileId': fileId, 'registryId': registryId});
-      final beforeSource = await repository.readPublicationDocument(
-        'result/$userId',
-      );
-      final previous = beforeSource == null
-          ? <String, dynamic>{}
-          : jsonDecode(beforeSource) as Map<String, dynamic>;
       final previousEtag = previous['fileId'] == fileId
           ? previous['etag'] as String?
           : null;
@@ -292,8 +301,13 @@ final class PublicationCoordinator {
             // Checked again for the file created below.
             privacy = null;
             if (entry['created'] == true) {
-              // Drive file was deleted externally after a successful publication.
-              // Reset the registry entry to allow recreation with a fresh fileId.
+              // The published file is gone or not visible to this Google
+              // project (Drive answers both with 404). A new file would
+              // change the link: only the person's explicit choice resets
+              // the entry to a fresh fileId.
+              if (!allowNewFile) {
+                throw const PublicationFailure(PublicationIssue.relink);
+              }
               await guard();
               fileId = await _resetEntry(
                 registryId,
@@ -546,10 +560,11 @@ final class PublicationCoordinator {
       throw const PublicationFailure(PublicationIssue.accountChanged);
     }
     String? fileId, owner;
-    final binding = await repository.readPublicationDocument('binding/$userId');
-    if (binding != null) {
-      final value = jsonDecode(binding) as Map<String, dynamic>;
-      validatePublicationBinding(value);
+    final binding = _currentIntent(
+      await repository.readPublicationDocument('binding/$userId'),
+      settings,
+    );
+    if (binding case final value?) {
       fileId = value['fileId'] as String;
       if (remote case final PublicationResourceKeys keys) {
         keys.useResourceKey(
@@ -671,11 +686,16 @@ final class PublicationCoordinator {
   /// parallel publications share one registry read, and once per
   /// coordinator (one publication batch). Changes run under the
   /// lock and are written with If-Match.
+  ///
+  /// With [keepLink] the client already has a published link that this
+  /// registry does not know: a new entry would mean a new file and a new
+  /// link, so it fails with [PublicationIssue.relink] instead.
   Future<Map<String, dynamic>> _reserve(
     String registryId,
     PublicationDraft draft,
-    Future<void> Function() guard,
-  ) async {
+    Future<void> Function() guard, {
+    bool keepLink = false,
+  }) async {
     // A final entry already read by this coordinator is not read again: its
     // file is checked by its own properties, and a registry change for this
     // client (a reset or a binding) is found by the next batch.
@@ -718,6 +738,7 @@ final class PublicationCoordinator {
           }
           return Map<String, dynamic>.from(existing);
         }
+        if (keepLink) throw const PublicationFailure(PublicationIssue.relink);
         candidate ??= await remote.generateFileId();
         final next = {
           ...value,
@@ -810,6 +831,21 @@ final class PublicationCoordinator {
     }
     throw const PublicationFailure(PublicationIssue.conflict);
   });
+
+  /// The stored binding consent of a client, or null when there is none or
+  /// it was given under another Google account or project: the settings
+  /// were moved to the current one since ([PublicationSettings.accountKey]),
+  /// and that consent can no longer be carried out. A new binding replaces
+  /// it.
+  static Map<String, dynamic>? _currentIntent(
+    String? source,
+    PublicationSettings settings,
+  ) {
+    if (source == null) return null;
+    final value = jsonDecode(source) as Map<String, dynamic>;
+    validatePublicationBinding(value);
+    return value['accountKey'] == settings.accountKey ? value : null;
+  }
 
   Map<String, dynamic> _decodeRegistry(Uint8List bytes, String workspaceId) {
     try {

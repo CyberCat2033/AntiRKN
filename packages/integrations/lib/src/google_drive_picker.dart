@@ -27,6 +27,7 @@ final class GoogleDrivePicker implements PublicationFilePicker {
   Future<PublicationTarget?> pick({
     required String apiKey,
     required String appId,
+    String? fileId,
   }) async {
     if (_pending != null) {
       throw const GoogleAccountFailure(GoogleAccountIssue.busy);
@@ -35,6 +36,8 @@ final class GoogleDrivePicker implements PublicationFilePicker {
         !RegExp(r'^[0-9]{1,30}$').hasMatch(appId)) {
       throw const GoogleAccountFailure(GoogleAccountIssue.configuration);
     }
+    // Validated as a Drive ID: it goes into the page script.
+    if (fileId != null) PublicationTarget(fileId);
     final pending = Completer<PublicationTarget?>();
     _pending = pending;
     HttpServer? server;
@@ -79,6 +82,7 @@ final class GoogleDrivePicker implements PublicationFilePicker {
         token: token,
         apiKey: apiKey,
         appId: appId,
+        fileId: fileId,
         callback: '$path/result',
       );
       accountTimer = Timer.periodic(const Duration(milliseconds: 500), (_) {
@@ -170,6 +174,7 @@ final class GoogleDrivePicker implements PublicationFilePicker {
     required String apiKey,
     required String appId,
     required String callback,
+    String? fileId,
   }) {
     String js(String value) => jsonEncode(value).replaceAll('<', r'\u003c');
     return '''<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TunHub · Google Drive</title></head>
@@ -182,6 +187,7 @@ async function finish(data){if(completed)return;completed=true;
 document.getElementById('cancel').onclick=()=>finish({action:'cancel'});
 function ready(){gapi.load('picker',{callback:()=>{try{
 const view=new google.picker.DocsView().setIncludeFolders(false).setSelectFolderEnabled(false);
+const fileId=${js(fileId ?? '')};if(fileId)view.setFileIds(fileId);
 const picker=new google.picker.PickerBuilder().setDeveloperKey(${js(apiKey)}).setAppId(${js(appId)}).setOAuthToken(${js(token)})
 .setOrigin(location.origin).setTitle('TunHub · Google Drive').addView(view).setCallback(data=>{
  if(data.action===google.picker.Action.CANCEL)finish({action:'cancel'});

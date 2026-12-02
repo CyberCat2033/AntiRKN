@@ -2886,7 +2886,34 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get publicationAccountChanged =>
-      'This publication requires the Google account used to select its folder.';
+      'Publication is set up for another Google account or project. Sign in to that account or move publication to the current one.';
+
+  @override
+  String get publicationRelink =>
+      'This client\'s link was published from another Google project, or its file is unavailable. Rebind the previous file to keep the subscription link, or create a new link.';
+
+  @override
+  String get publicationRelinkAction => 'Rebind file';
+
+  @override
+  String get publicationNewLink => 'New link';
+
+  @override
+  String get publicationNewLinkTitle => 'Create a new link?';
+
+  @override
+  String get publicationNewLinkMessage =>
+      'The profile will be published to a new file with a different link. The subscription with the previous link stops updating: the new link has to be given to the client again.';
+
+  @override
+  String get publicationAdopt => 'Move to this account';
+
+  @override
+  String get publicationAdoptTitle => 'Move publication?';
+
+  @override
+  String get publicationAdoptMessage =>
+      'A new folder for profiles is created in the current Google account. Previous links keep working but are not updated until you rebind each client\'s file through Google’s picker.';
 
   @override
   String get publicationLinkUnavailable =>
@@ -3057,7 +3084,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get publicationBindHelp =>
-      'Paste the existing Google Drive link or choose a file. Grant access through Google’s picker for files this app cannot access yet.';
+      'Paste the existing Google Drive link or choose a file. Grant access through Google’s picker for files this app cannot access yet: with the field filled in, it shows only that file.';
 
   @override
   String get publicationFileLink => 'Google Drive link or file ID';

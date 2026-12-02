@@ -21,12 +21,14 @@ class Controller extends PublicationController {
     foreground(false);
   }
   int inspected = 0, accepted = 0, picked = 0;
+  String? suggested;
   final bool mockPickerReady;
   @override
   bool get pickerReady => mockPickerReady ? true : super.pickerReady;
   @override
-  Future<PublicationTarget?> pickFile() async {
+  Future<PublicationTarget?> pickFile({String? suggested}) async {
     picked++;
+    this.suggested = suggested;
     return PublicationTarget('existing-file');
   }
 
@@ -102,6 +104,13 @@ void main() {
       expect(c.verifiedLinkFor(user.id), 'https://drive.google.com/uc?id=old');
       c.results[user.id]!['binding'] = 'new-operation';
       expect(c.verifiedLinkFor(user.id), isNull);
+      // A link that waits for a rebinding is not updated: not shown.
+      c.bindings.remove(user.id);
+      c.results[user.id]!.remove('binding');
+      c.queues[user.id] = {'status': 'published'};
+      expect(c.verifiedLinkFor(user.id), isNotNull);
+      c.queues[user.id] = {'status': 'error', 'issue': 'relink'};
+      expect(c.verifiedLinkFor(user.id), isNull);
     },
   );
 
@@ -161,6 +170,8 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('publication-pick-file')));
         await tester.pumpAndSettle();
         expect(c.picked, 1);
+        // The picker shows only the file in the field.
+        expect(c.suggested, 'existing-file');
         expect(c.inspected, 1);
         expect(c.accepted, 0);
         expect(find.text('legacy.yml'), findsOneWidget);
