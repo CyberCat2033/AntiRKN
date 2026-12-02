@@ -130,6 +130,7 @@ class GuideWorld {
     this.publicationReady = false,
     this.clients = 0,
     this.filled = _unknown,
+    this.countsLoaded = true,
   });
 
   static bool? _unknown(String id) => null;
@@ -155,6 +156,10 @@ class GuideWorld {
 
   /// Whether a field target on screen holds a value; null when unknown.
   final bool? Function(String id) filled;
+
+  /// Whether [servers], [protocols] and [clients] are read: a list still
+  /// loading (a launch, a workspace reopened after signing in) shows none.
+  final bool countsLoaded;
 
   GuideCounts get counts =>
       (servers: servers, protocols: protocols, clients: clients);

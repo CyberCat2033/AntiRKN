@@ -1183,6 +1183,9 @@ class _ManagerShellState extends State<ManagerShell>
       publicationAvailable: _publications != null,
       publicationReady: _publications?.settings != null,
       clients: workspace?.users.where((user) => !user.deleted).length ?? 0,
+      countsLoaded:
+          (catalog == null || (!catalog.blocking && catalog.error == null)) &&
+          (vpn == null || vpn.loaded),
       filled: (id) => spotlight?.filled(id),
     );
   }
