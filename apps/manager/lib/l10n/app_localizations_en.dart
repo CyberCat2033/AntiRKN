@@ -3852,7 +3852,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get connectionMaybeBlocked =>
-      'Possibly a temporary block: SNI search checks have just used this server port, and the provider may limit the address for a while. Check again in 10 minutes or from another network.';
+      'Probably the provider\'s temporary limit, not a setup error: an SNI search for this server ran from here just now, and after it the provider may limit VPN to the server from this network for about 15 minutes. SSH and the rest of the internet keep working. Check again later or from another network.';
 
   @override
   String get connectionCancelled => 'Check stopped';
@@ -5410,11 +5410,34 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get realitySearchGentleHelp =>
-      'One connection at a time with a pause. The hoster\'s network is less likely to take it for a scan.';
+      'One connection at a time with a pause: slower, but fewer connections a minute.';
 
   @override
   String get realitySearchFastHelp =>
       'Several connections at once, with hardly a pause.';
+
+  @override
+  String realityConnectSnackBlocked(String sni) {
+    return '$sni: the check was probably stopped by the provider\'s temporary limit';
+  }
+
+  @override
+  String realityConnectBlockedHelp(String time) {
+    return 'The check failed soon after the search, so the SNI is not rejected. Check again after $time or from another network.';
+  }
+
+  @override
+  String get realityConnectBlocked =>
+      'Probably the provider\'s temporary limit';
+
+  @override
+  String get realitySearchCooldownBody =>
+      'The search checked the server\'s neighbours, and the provider may limit connections to them and to the server from this network for a while. SSH and the rest of the internet keep working, and the limit lifts by itself. A connection check may fail until then; that does not make the SNI bad.';
+
+  @override
+  String realitySearchCooldownTitle(String time) {
+    return 'VPN to the server from this network may not work until $time';
+  }
 
   @override
   String get realitySearchRememberHelp =>
@@ -5428,11 +5451,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get realitySearchPaceHelp =>
-      'Addresses are checked from this device, over its network.';
+      'Addresses are checked from this device. After a search the provider may limit VPN to this server from this network for about 15 minutes; SSH and the rest of the internet keep working, and the limit lifts by itself. If you need the VPN right now, search from another network, such as mobile data.';
 
   @override
   String get realitySearchFastCaution =>
-      'The hoster may take this for a scan and close the server to this network for a while. A connection check from here then fails.';
+      'More connections a minute: the provider\'s limit after a search is more likely.';
 
   @override
   String realitySearchAboutMinutes(int minutes) {

@@ -4,6 +4,7 @@ import 'package:antirkn_domain/antirkn_domain.dart';
 import 'package:antirkn_profile_compiler/antirkn_profile_compiler.dart';
 import 'package:flutter/foundation.dart';
 import '../runner/idempotent_retry.dart';
+import 'reality_search_controller.dart';
 import 'vpn_controller.dart';
 
 typedef ConnectionTarget = ({String target, String resource});
@@ -82,23 +83,36 @@ class ConnectionChecks extends ChangeNotifier {
   /// handshakes with changing SNI and 100 KB transfers is reported to get
   /// an address blocked for about ten minutes.
   @visibleForTesting
-  static Duration candidateWindow = const Duration(minutes: 15);
+  static Duration candidateWindow = realitySearchCooldown;
 
   /// When an SNI search check last sent traffic to a server port.
   final _candidateTraffic = <({String server, int port}), DateTime>{};
 
-  /// SNI search checks sent traffic to the port [key] is reached on within
-  /// [candidateWindow]: a failure now may be a temporary block.
+  /// When an SNI search last probed a server's neighbours from here.
+  final _searchTraffic = <String, DateTime>{};
+
+  /// An SNI search just probed the neighbours of [serverId] from this
+  /// device: the provider may limit TLS to its range for a while (owner's
+  /// report, 2026-12-02: VPN fails, SSH works).
+  void noteSearch(String serverId) {
+    final now = clock();
+    _searchTraffic
+      ..removeWhere((_, at) => now.difference(at) >= candidateWindow)
+      ..[serverId] = now;
+  }
+
+  /// SNI search checks sent traffic to the port [key] is reached on, or a
+  /// search probed the server's neighbours, within [candidateWindow]: a
+  /// failure now may be a temporary block.
   bool _afterCandidates(ConnectionTarget key) {
     if (isAwgTarget(key.target) || isTtTarget(key.target)) return false;
     final port = spec(key)?['externalPort'];
-    final at = port is int
-        ? _candidateTraffic[(server: key.target, port: port)]
-        : null;
     final now = clock();
-    return at != null &&
-        !now.isBefore(at) &&
-        now.difference(at) < candidateWindow;
+    bool recent(DateTime? at) =>
+        at != null && !now.isBefore(at) && now.difference(at) < candidateWindow;
+    return recent(_searchTraffic[key.target]) ||
+        port is int &&
+            recent(_candidateTraffic[(server: key.target, port: port)]);
   }
 
   final _external =
@@ -801,6 +815,7 @@ class ConnectionChecks extends ChangeNotifier {
     _retryAt.removeWhere((key, _) => belongs(key));
     _retried.removeWhere(belongs);
     _candidateTraffic.removeWhere((key, _) => serverIds.contains(key.server));
+    _searchTraffic.removeWhere((key, _) => serverIds.contains(key));
     skipped.removeWhere(belongs);
     await _save();
     if (!_disposed) notifyListeners();

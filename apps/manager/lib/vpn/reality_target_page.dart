@@ -185,6 +185,7 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
 
   @override
   void dispose() {
+    _cooldownTimer?.cancel();
     c.removeListener(_finished);
     super.dispose();
   }
@@ -209,6 +210,9 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
         content: Text(switch (done.outcome) {
           RealityConnectOutcome.works => l.realityConnectSnackWorks(done.sni),
           RealityConnectOutcome.fails => l.realityConnectSnackFails(done.sni),
+          RealityConnectOutcome.blocked => l.realityConnectSnackBlocked(
+            done.sni,
+          ),
           RealityConnectOutcome.cleanupPending => l.realityConnectCleanup,
           _ => l.realityConnectSnackUnknown(done.sni),
         }),
@@ -509,9 +513,37 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
       ? l.realitySearchAbout(d.inSeconds)
       : l.realitySearchAboutMinutes((d.inSeconds / 60).round());
 
+  /// A local time of day, as the platform writes it.
+  String _clock(DateTime at) => MaterialLocalizations.of(
+    context,
+  ).formatTimeOfDay(TimeOfDay.fromDateTime(at.toLocal()));
+
+  /// Rebuilds once the cooldown ends, so its notice does not outlive it.
+  Timer? _cooldownTimer;
+  DateTime? _cooldownFor;
+  void _watchCooldown(DateTime? until) {
+    if (until == _cooldownFor) return;
+    _cooldownFor = until;
+    _cooldownTimer?.cancel();
+    final left = until?.difference(c.clock());
+    if (left == null || left <= Duration.zero) return;
+    _cooldownTimer = Timer(left, () {
+      if (mounted) setState(() {});
+    });
+  }
+
   List<Widget> _notices(AppLocalizations l) {
     final net = c.state?.network;
+    final cooldown = c.cooldownUntil;
+    _watchCooldown(cooldown);
     return [
+      if (cooldown != null)
+        AppNotice(
+          key: const ValueKey('reality-search-cooldown'),
+          icon: Icons.schedule,
+          title: l.realitySearchCooldownTitle(_clock(cooldown)),
+          message: l.realitySearchCooldownBody,
+        ),
       if (!_neighborsPossible)
         AppNotice(message: l.realitySearchNoServerAddress),
       if (net != null && !net.measuresDevice)
@@ -918,6 +950,9 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
         switch (candidate.fromMihomo?.status) {
           RealityMihomoStatus.working => RealityConnectOutcome.works,
           RealityMihomoStatus.failed => RealityConnectOutcome.fails,
+          RealityMihomoStatus.inconclusive
+              when candidate.fromMihomo?.code == realityCooldownCode =>
+            RealityConnectOutcome.blocked,
           RealityMihomoStatus.inconclusive => RealityConnectOutcome.unknown,
           null => null,
         };
@@ -979,6 +1014,17 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
           AppOperationTone.failure,
           l.realityConnectFails,
           l.realityConnectFailsHelp,
+        ),
+        RealityConnectOutcome.blocked => (
+          AppOperationTone.neutral,
+          l.realityConnectBlocked,
+          l.realityConnectBlockedHelp(
+            _clock(
+              (candidate.fromMihomo?.at ?? DateTime.now()).add(
+                realitySearchCooldown,
+              ),
+            ),
+          ),
         ),
         RealityConnectOutcome.unknown => (
           AppOperationTone.neutral,

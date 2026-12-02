@@ -147,6 +147,7 @@ class InboundsPanelState extends State<InboundsPanel> {
             onStage: onStage,
           );
         },
+        onProbes: () => controller.connections.noteSearch(serverId),
         search: RealityTargetSearch(
           transport: scanner,
           network: network.network,

@@ -171,7 +171,10 @@ class ConnectionCheckView extends StatelessWidget {
                       controller: controller,
                       target: target,
                     ),
+                    // A likely temporary block is no reason to change
+                    // the settings.
                     if (!running &&
+                        !state.maybeBlocked &&
                         result?.status == ConnectionCheckStatus.failed)
                       TextButton.icon(
                         onPressed: controller.busy ? null : onEdit,
