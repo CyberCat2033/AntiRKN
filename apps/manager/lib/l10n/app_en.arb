@@ -672,7 +672,7 @@
   "vpnPortTaken": "This port is already in use on this address.",
   "vpnPreferredPortsBusy": "Ports 443 and 8443 are in use on this address. Enter a free port.",
   "vpnPartial": "Some changes may already be applied. Review the saved job and resume it when ready.",
-  "vpnApplying": "Applying client access",
+  "vpnApplying": "Applying the configuration on the server",
   "vpnChecking": "Verifying the applied configuration",
   "vpnPrepareStep": "Checking preconditions and saving the backup",
   "vpnEdit": "Edit",
@@ -1599,6 +1599,10 @@
     }
   },
   "vpnSendToServer": "Send to server",
+  "vpnTargetSaveTitle": "Save with this target?",
+  "vpnTargetFailedHelp": "The target did not pass the check from the server (the result is in the form). Clients will not be able to connect through this inbound, and every change to it waits up to 30 seconds on the server.",
+  "vpnTargetUncheckedHelp": "The target could not be checked from the server. If it does not answer over TLS, clients will not be able to connect through this inbound.",
+  "vpnSaveAnyway": "Save anyway",
   "vpnMissingNoticeBlocked": "{count, plural, =1{1 connection from the app is not on this server yet, and the app cannot send it by itself.} other{{count} connections from the app are not on this server yet, and the app cannot send them by itself.}}",
   "@vpnMissingNoticeBlocked": {
     "placeholders": {

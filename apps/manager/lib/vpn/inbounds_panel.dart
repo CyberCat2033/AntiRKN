@@ -1582,6 +1582,7 @@ class _InboundFormState extends State<InboundForm> {
                       // address picker): saving would close that instead.
                       if (ModalRoute.of(context)?.isCurrent == false) return;
                     }
+                    if (!await _targetAccepted() || !mounted) return;
                     _save();
                   },
             icon: savePending ? const AppBusyIcon() : null,
@@ -1589,6 +1590,40 @@ class _InboundFormState extends State<InboundForm> {
           ),
         ),
       ],
+    );
+  }
+
+  /// A new or changed REALITY target is checked from the server before it
+  /// is saved. One that does not answer TLS leaves clients unable to connect
+  /// and makes every apply wait out REALITY's start on the server (RU
+  /// 2026-12-02: a made-up domain held the apply for 30 s). Keeping it
+  /// anyway is the person's choice.
+  Future<bool> _targetAccepted() async {
+    final target = normalizeRealityTarget(fields['target']!.text.trim());
+    final sni = fields['sni']!.text.trim();
+    final before = widget.inbound?.spec;
+    if (spec['security'] == 'tls' ||
+        widget.scanReality == null ||
+        target.isEmpty ||
+        before != null && before['target'] == target && before['sni'] == sni) {
+      return true;
+    }
+    if (scanResult == null && !scanFailed) {
+      setState(() => savePending = true);
+      await scan();
+      if (!mounted) return false;
+      setState(() => savePending = false);
+      if (ModalRoute.of(context)?.isCurrent == false) return false;
+    }
+    if (scanResult?['feasible'] == true) return true;
+    final l = AppLocalizations.of(context);
+    return confirmAppAction(
+      context,
+      title: l.vpnTargetSaveTitle,
+      message: scanFailed ? l.vpnTargetUncheckedHelp : l.vpnTargetFailedHelp,
+      confirmLabel: l.vpnSaveAnyway,
+      cancelLabel: l.sshCancel,
+      confirmKey: const ValueKey('vpn-inbound-save-anyway'),
     );
   }
 

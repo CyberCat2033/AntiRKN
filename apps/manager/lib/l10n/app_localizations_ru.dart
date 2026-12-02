@@ -1784,7 +1784,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Часть изменений могла примениться. Проверьте сохранённое задание и продолжите его, когда будете готовы.';
 
   @override
-  String get vpnApplying => 'Применение клиентских доступов';
+  String get vpnApplying => 'Применение конфигурации на сервере';
 
   @override
   String get vpnChecking => 'Проверка применённой конфигурации';
@@ -4337,6 +4337,20 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get vpnSendToServer => 'Отправить на сервер';
+
+  @override
+  String get vpnTargetSaveTitle => 'Сохранить с этой целью?';
+
+  @override
+  String get vpnTargetFailedHelp =>
+      'Цель не прошла проверку с сервера (результат — в форме). Клиенты не смогут подключиться через этот inbound, а каждое его изменение будет ждать на сервере до 30 секунд.';
+
+  @override
+  String get vpnTargetUncheckedHelp =>
+      'Цель не удалось проверить с сервера. Если она не отвечает по TLS, клиенты не смогут подключиться через этот inbound.';
+
+  @override
+  String get vpnSaveAnyway => 'Всё равно сохранить';
 
   @override
   String vpnMissingNoticeBlocked(int count) {

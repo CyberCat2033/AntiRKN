@@ -3179,7 +3179,7 @@ abstract class AppLocalizations {
   /// No description provided for @vpnApplying.
   ///
   /// In en, this message translates to:
-  /// **'Applying client access'**
+  /// **'Applying the configuration on the server'**
   String get vpnApplying;
 
   /// No description provided for @vpnChecking.
@@ -7513,6 +7513,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Send to server'**
   String get vpnSendToServer;
+
+  /// No description provided for @vpnTargetSaveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Save with this target?'**
+  String get vpnTargetSaveTitle;
+
+  /// No description provided for @vpnTargetFailedHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'The target did not pass the check from the server (the result is in the form). Clients will not be able to connect through this inbound, and every change to it waits up to 30 seconds on the server.'**
+  String get vpnTargetFailedHelp;
+
+  /// No description provided for @vpnTargetUncheckedHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'The target could not be checked from the server. If it does not answer over TLS, clients will not be able to connect through this inbound.'**
+  String get vpnTargetUncheckedHelp;
+
+  /// No description provided for @vpnSaveAnyway.
+  ///
+  /// In en, this message translates to:
+  /// **'Save anyway'**
+  String get vpnSaveAnyway;
 
   /// No description provided for @vpnMissingNoticeBlocked.
   ///
