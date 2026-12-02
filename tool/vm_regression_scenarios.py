@@ -17,6 +17,7 @@ OPTIONS = {}
 # Positive traffic checks wait up to ~(retries+1)*timeout for convergence after a
 # state change (restart, rollback, new probe credentials); each wait is logged as SLOW.
 POSITIVE_RETRIES = 1
+STATE_DIR = '/var/lib/antirkn-runner/'
 
 WORKSPACE = 'b' * 32
 PANEL_ID = '10000000000000000000000000000001'
@@ -173,11 +174,12 @@ def _component_plan(version, component, choice=''):
     return json.loads(out)
 
 
-def _stage_awg_build(job_id, source):
+def _stage_awg_build(job_id, source, prefix='component-'):
     """Everything an AmneziaWG install job would download, already in its
     work directory (the runner reuses an archive whose digest matches), plus
-    the Go module cache, so the job builds offline."""
-    directory = '/var/lib/antirkn-runner/component-' + job_id
+    the Go module cache, so the job builds offline. `component-prepare-`
+    stages a component_prepare job instead."""
+    directory = '/var/lib/antirkn-runner/' + prefix + job_id
     remote('mkdir -m 700 -p ' + directory + '/go-path/pkg')
     upload(source, directory + '/source.archive', mode='600')
     upload(lib.fixture('awg-tools'), directory + '/tools.archive', mode='600')
@@ -1497,11 +1499,33 @@ def awg_update_rollback(ctx, vm, mutation=None):
         ctx.check(_component_plan(ctx.bundle['version'], 'amneziawg', choice)['state'] == 'update',
                   'update_still_offered_after_rollback')
 
-        # (b) Working release: updated, same clients, real traffic.
+        # (b) Working release: updated, same clients, real traffic. As the
+        # app does it: component_prepare builds the release before the
+        # leases open, and the checked install takes the prepared programs.
         choice, data = _awg_release('3.1.20260902', '2' * 40, broken=False)
-        update = _checked_install(ctx, meta, 'amneziawg', choice, stage_with(data), 'good', timeout=900)
+
+        def prepare(stage):
+            job_id = secrets.token_hex(16)
+            stage(job_id)
+            return ctx.rpc.run_job(dict(version=1, action='submit', id=job_id, kind='component_prepare',
+                                        component='amneziawg', payload=choice, count=3, interval=1), timeout=1500)
+
+        prepared = prepare(lambda job_id: _stage_awg_build(job_id, data, 'component-prepare-'))
+        ctx.check(prepared['status'] == 'succeeded' and 'component_built' in lib.codes(prepared), 'release_prepared')
+        cache = STATE_DIR + 'component-cache/amneziawg/'
+        ctx.check(remote('ls %s' % cache, check=False).stdout.split() != [], 'prepared_release_cached')
+        ctx.check(_installed_record('amneziawg') == pinned and active(unit), 'prepare_changes_nothing')
+        again = prepare(lambda job_id: None)
+        ctx.check(again['status'] == 'succeeded' and 'component_downloaded' not in lib.codes(again),
+                  'prepared_release_reused')
+        # Nothing staged: the VM has no route to the release hosts, so only
+        # the prepared copy lets the install pass, and it builds nothing.
+        update = _checked_install(ctx, meta, 'amneziawg', choice, lambda job_id: None, 'good', timeout=900)
         ctx.check(update['job']['status'] == 'succeeded' and 'upgrade_awaiting_checks' in lib.codes(update['job']),
                   'good_update_awaits_device_checks')
+        ctx.check(remote('test ! -e %scomponent-%s/go-path' % (STATE_DIR, update['id']), check=False).returncode == 0,
+                  'install_built_nothing')
+        ctx.check(remote('ls %s' % cache, check=False).stdout.split() != [], 'prepared_release_kept_while_window_open')
         ctx.check(_device_commit(ctx, update, 'good').get('code') == 'ok', 'device_commit_accepted')
         ctx.check('upgrade_confirmed' in lib.codes(ctx.rpc.status(update['id'])['jobs'][0]), 'update_confirmed')
         ctx.check(_end_lease(ctx, update), 'device_lease_ended_after_update')
@@ -1520,11 +1544,19 @@ def awg_update_rollback(ctx, vm, mutation=None):
                            retries=0 if mutation else POSITIVE_RETRIES), 'awg_passes_after_update')
         ctx.check(_component_plan(ctx.bundle['version'], 'amneziawg', choice)['state'] == 'current',
                   'chosen_version_current_after_update')
+        # The runner sweeps at start (then every 15 minutes): the installed
+        # release, with no window left open, no longer needs its copy.
+        remote('systemctl restart antirkn-runner')
+        swept = False
+        for _ in range(30):
+            swept = remote('ls %s' % cache, check=False).stdout.split() == []
+            if swept:
+                break
+            time.sleep(1)
+        ctx.check(swept, 'prepared_release_swept_after_update')
 
 
 # ------------------------------------------------- tt/awg_update_window
-
-STATE_DIR = '/var/lib/antirkn-runner/'
 
 
 def _pointer(component):
