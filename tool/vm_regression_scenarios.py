@@ -2998,6 +2998,130 @@ print(json.dumps(dict(remarks=[r[0] for r in c.execute('SELECT remark FROM inbou
     check_all('rebooted')
     ctx.check(_rebrand_leftovers() == [], 'no_old_name_after_reboot')
 
+
+HARNESS_USER = 'vmharness'  # rebrand-legacy
+
+
+def rebrand_v94_sudo(ctx, vm, mutation=None):
+    """Stage B from v94 the way the app reaches the owner's servers: root
+    may not log in, the hardened user logs in by password, the app inspects
+    without privileges and installs v108 through `sudo -S` (the real Dart SSH
+    transport, apps/manager/test_vm/rebrand_sudo_vm_test.dart). The harness
+    itself becomes root through a key-only user whose login shell runs every
+    command under `sudo -n`."""
+    import sys
+    meta = json.loads((REBRAND_V94 / 'rebrand-v94.meta.json').read_text())
+    ssh_user = json.loads((REBRAND_V94 / 'ssh.json').read_text())
+    o = REBRAND_OLD
+    vm.start(lib.new_overlay('rebrand-v94-sudo', REBRAND_V94 / 'rebrand-v94.qcow2'))
+    exit_proc = subprocess.Popen([sys.executable, str(REBRAND_V94 / 'exit_fixture.py'), str(REBRAND_V94),
+                                  str(REBRAND_V94 / 'xray')])
+    root_ssh = lib.ssh_command
+    shell = '/usr/local/sbin/vm-harness-shell'
+    try:
+        remote("set -e; cd /usr/local/share/ca-certificates; mv %s-fixture.crt tunhub-fixture.crt; "
+               "update-ca-certificates --fresh >/dev/null 2>&1" % o)
+        lib.fail2ban_repo(remote)
+        upload(b'#!/bin/sh\n[ "$1" = -c ] && exec sudo -n -- /bin/bash -c "$2"\nexec sudo -n -- /bin/bash -l\n',
+               shell, mode='755')
+        remote("set -e; useradd -m -s %s %s; install -d -m 700 -o %s -g %s /home/%s/.ssh; "
+               "install -m 600 -o %s -g %s /root/.ssh/authorized_keys /home/%s/.ssh/authorized_keys; "
+               "echo '%s ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/90-vm-harness; "
+               "chmod 440 /etc/sudoers.d/90-vm-harness; visudo -c >/dev/null"
+               % ((shell,) + (HARNESS_USER,) * 8))
+        lib.ssh_command = lambda user='root': root_ssh(HARNESS_USER)
+        ctx.check(remote('id -u').stdout.strip() == b'0', 'harness_root_through_sudo')
+        print('sshd before:', remote("sshd -T | grep -Ei '^(permitrootlogin|passwordauthentication|port|allowusers"
+                                     "|allowgroups|allowtcpforwarding) '", check=False).stdout.decode().split('\n'),
+              flush=True)
+        remote("set -e; sed -i '1i PermitRootLogin no' /etc/ssh/sshd_config; sshd -t; "
+               "systemctl try-reload-or-restart ssh.service")
+        ctx.check(remote("sshd -T | grep -i '^permitrootlogin '").stdout.split()[-1] == b'no', 'root_login_off_before')
+        # A root key login from inside the guest: fail2ban, which v108 brings,
+        # ignores loopback, while refusals from the host would ban the harness.
+        upload(lib.BASE / 'client', '/root/.vm-harness-key')
+
+        def root_refused():
+            return remote('ssh -F /dev/null -i /root/.vm-harness-key -o IdentitiesOnly=yes -o BatchMode=yes '
+                          '-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p 2222 root@127.0.0.1 true',
+                          check=False).returncode == 255
+        ctx.check(root_refused(), 'root_refused_before')
+        ctx.check(len(_rebrand_leftovers()) > 10, 'old_names_present_before')
+        ctx.check(lib.inspect_runner(ctx.bundle)['state'] == 'installed', 'v94_installed_before')
+
+        # The app: inspect as the user, install and RPC through sudo -S.
+        report_file = ctx.run_dir / 'sudo-report.json'
+        env = dict(os.environ, TUNHUB_VM_DIRECTORY=str(lib.BASE), TUNHUB_VM_USER=ssh_user['user'],
+                   TUNHUB_VM_PASSWORD=ssh_user['password'], TUNHUB_VM_REPORT=str(report_file))
+        started = time.monotonic()
+        app = subprocess.run(['flutter', 'test', '--no-pub', '-r', 'failures-only',
+                              'test_vm/rebrand_sudo_vm_test.dart'], cwd=str(lib.ROOT / 'apps/manager'),
+                             env=env, capture_output=True, timeout=900)
+        print('app install through sudo took %.0f s, exit %d' % (time.monotonic() - started, app.returncode),
+              flush=True)
+        print(app.stdout.decode(errors='replace')[-3000:], app.stderr.decode(errors='replace')[-1500:], flush=True)
+        report = json.loads(report_file.read_text()) if report_file.exists() else {}
+        print('app report:', report, flush=True)
+        ctx.check(app.returncode == 0, 'app_upgrade_through_sudo')
+        ctx.check(report.get('privilegesBefore') == 'sudoWithPassword'
+                  and report.get('planBefore', {}).get('upgradable'), 'app_saw_v94_as_user')
+        ctx.check(report.get('panelVerified') is True, 'app_panel_verified_through_user_forward')
+        ctx.check(report.get('planAfter', {}).get('current') and report.get('listReconnected') == 'ok'
+                  and report.get('privilegesAfter') == 'sudoWithPassword', 'app_reconnects_after_move')
+
+        state = lib.inspect_runner(ctx.bundle)
+        ctx.check(state['state'] == 'installed' and not state['upgradable'] and active(), 'new_runner_active')
+        moved = json.loads(remote('cat /var/lib/tunhub-runner/rebrand.json').stdout)
+        print('rebrand report:', moved, flush=True)
+        ctx.check(moved['failedUnits'] == [] and [p for p in moved['leftovers'] if not p.startswith(
+            ('/var/lib/cloud/', '/etc/%s-test-tls' % o))] == [], 'migration_reports_nothing_left')
+        left = _rebrand_leftovers()
+        print('leftovers:', left[:20], flush=True)
+        ctx.check(left == [], 'no_old_name_on_server')
+
+        # SSH stays as the owner left it: root off, the user by password and sudo.
+        ctx.check(remote('sshd -t', check=False).returncode == 0, 'sshd_config_valid')
+        ctx.check(remote("sshd -T | grep -i '^permitrootlogin '").stdout.split()[-1] == b'no', 'root_login_still_off')
+        ctx.check(root_refused(), 'root_still_refused')
+        listening = remote("ss -Hltn 'sport = :22 or sport = :2222'").stdout.decode()
+        ctx.check(':2222 ' in listening and ':22 ' not in listening, 'sshd_only_on_new_port')
+        login = _password_ssh(ssh_user['user'], ssh_user['password'], 'sudo -k -S -p "" -- id -u',
+                              (ssh_user['password'] + '\n').encode())
+        ctx.check(login.returncode == 0 and login.stdout.strip() == b'0', 'hardened_user_password_and_sudo')
+        ctx.check(remote('getent passwd %s' % ssh_user['user']).stdout.decode().split(':')[4].startswith('TunHub'),
+                  'hardening_user_marker_renamed')
+
+        # fail2ban arrives with v108 and guards the hardened port only.
+        guard = _await_guard(ctx, ('active', 'failed', 'foreign', 'unsupported'))
+        print('guard:', {k: guard.get(k) for k in ('state', 'code', 'ports', 'banned', 'attempts')}, flush=True)
+        ctx.check(guard.get('state') == 'active' and guard.get('code') is None, 'guard_active')
+        ctx.check(guard.get('ports') == [2222] and guard.get('banned') == 0, 'guard_on_hardened_port')
+
+        # Protocols still carry traffic after a move made through sudo.
+        ca = ctx.run_dir / 'ca.crt'
+        roots = remote('curl -fsS --max-time 10 https://tt.fixture.test:15000/roots/0', check=False).stdout
+        ca.write_bytes(b'\n'.join([(lib.BASE / 'protocols-tls/ca.crt').read_bytes(),
+                                   (REBRAND_V94 / 'pebble-root.pem').read_bytes()] + ([roots] if roots else [])))
+        ws, vless_obs, tt_obs, _ = _fetch_live_workspace(ctx, meta)
+        ctx.check(all(r['confirmed'] for r in vless_obs + tt_obs), 'moved_confirmed')
+        with lib.EchoFixtures(lib.BASE / 'protocols-tls'):
+            for label, rid in [('vless_raw', VLESS_RAW_ID), ('tt', TT_RES_ID)]:
+                tcp, udp = lib.check_proxy_traffic(ws, USERS[0]['id'], rid, ca, lib.fixture('mihomo'),
+                                                   ctx.run_dir / ('moved-' + label), timeout=10,
+                                                   retries=POSITIVE_RETRIES)
+                print('moved', label, tcp, udp, flush=True)
+                ctx.check(tcp and udp, 'moved_' + label + '_passes')
+    finally:
+        # Root back for the harness's poweroff and diagnostics.
+        try:
+            remote("rm -f /root/.vm-harness-key; sed -i '1{/^PermitRootLogin no$/d}' /etc/ssh/sshd_config; "
+                   "systemctl try-reload-or-restart ssh.service", check=False, timeout=30)
+        except Exception:
+            pass
+        lib.ssh_command = root_ssh
+        exit_proc.terminate()
+        exit_proc.wait(10)
+
 SCENARIOS = {
     'runner_upgrade': dict(run=runner_upgrade, timeout=900,
                            mutations={'installer_drops_jobs_db': 'upgrade_preserves_old_job'}),
@@ -3052,6 +3176,7 @@ SCENARIOS = {
     'rebrand': dict(run=rebrand, timeout=1500, mutations={}),  # rebrand-legacy, stage D removes it
     'rebrand_v94': dict(run=rebrand_v94, timeout=2400, mutations={}),  # rebrand-legacy, stage D removes it
     'rebrand_v94_external': dict(run=rebrand_v94_external, timeout=1500, mutations={}),  # rebrand-legacy, stage D removes it
+    'rebrand_v94_sudo': dict(run=rebrand_v94_sudo, timeout=1800, mutations={}),  # rebrand-legacy, stage D removes it
     'xray_cold_start': dict(run=xray_cold_start, timeout=1500, mutations={}),
 }
 ORDER = ['runner_upgrade', 'runner_incidents', 'ssh_guard_fresh', 'ssh_guard_switch', 'ssh_guard_upgrade', 'ssh_guard_foreign',
