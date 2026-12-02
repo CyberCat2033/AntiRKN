@@ -539,8 +539,15 @@ void main() {
           await tester.scrollUntilVisible(start, 100, scrollable: list);
           await tester.ensureVisible(start);
           await tester.pumpAndSettle();
+          await tester.tap(start);
+          await tester.pumpAndSettle();
+          final gently = find.byKey(
+            ValueKey('app-choice-${RealitySearchPace.gentle}'),
+          );
+          await tester.ensureVisible(gently);
+          await tester.pumpAndSettle();
           await tester.runAsync(() async {
-            await tester.tap(start);
+            await tester.tap(gently);
             await tester.pump();
             while (c.running) {
               await Future<void>.delayed(const Duration(milliseconds: 5));
@@ -589,32 +596,44 @@ void main() {
       expect(find.textContaining('253 addresses'), findsOneWidget);
     });
 
-    testWidgets(
-      'a search is gentle by default; fast is offered with a warning',
-      (tester) async {
-        final c = controller(World(), Settings());
-        await open(tester, c, server: '8.8.8.100');
-        final fastHelp = AppLocalizationsEn().realitySearchFastHelp;
-        expect(find.textContaining('Gently'), findsOneWidget);
-        expect(find.text(fastHelp), findsNothing);
-        await tester.tap(find.text('Change'));
-        await tester.pumpAndSettle();
-        expect(
-          find.text(AppLocalizationsEn().realitySearchGentleHelp),
-          findsOneWidget,
-        );
-        await tester.tap(find.text('Fast'));
-        await tester.pumpAndSettle();
-        expect(find.text(fastHelp), findsOneWidget);
-        await tester.tap(find.text('Apply'));
-        await tester.pumpAndSettle();
-        expect(find.textContaining(' · Fast · '), findsOneWidget);
-        expect(find.text(fastHelp), findsOneWidget);
-        await tester.tap(find.byKey(const ValueKey('reality-search-start')));
-        await tester.pumpAndSettle();
-        expect(c.pace, RealitySearchPace.fast);
-      },
-    );
+    testWidgets('the search starts only after its pace is chosen', (
+      tester,
+    ) async {
+      final c = controller(World(), Settings());
+      await open(tester, c, server: '8.8.8.100');
+      final en = AppLocalizationsEn();
+      final start = find.byKey(const ValueKey('reality-search-start'));
+      await tester.tap(start);
+      await tester.pumpAndSettle();
+      expect(find.text(en.realitySearchPace), findsOneWidget);
+      expect(find.text(en.realitySearchGentleHelp), findsOneWidget);
+      expect(find.text(en.realitySearchFastHelp), findsOneWidget);
+      // Each pace shows its own time: minutes gently, seconds fast.
+      expect(
+        find.textContaining(RegExp(r'^Gently · about \d+ min$')),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(RegExp(r'^Fast · about \d+ s$')),
+        findsOneWidget,
+      );
+      // Dismissed, the sheet starts nothing.
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(c.state, isNull);
+      await tester.tap(start);
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(find.text(en.realitySearchFastHelp));
+        await tester.pump();
+        while (c.running) {
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        }
+      });
+      await tester.pumpAndSettle();
+      expect(c.pace, RealitySearchPace.fast);
+      expect(c.state!.phase, RealitySearchPhase.done);
+    });
 
     testWidgets('closing the page ends the finalist checks', (tester) async {
       final calls = <String>[];

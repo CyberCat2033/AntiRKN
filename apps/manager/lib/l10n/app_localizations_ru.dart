@@ -5421,7 +5421,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Через пробел, запятую или с новой строки. Только публичные адреса, не больше 256.';
 
   @override
-  String get realitySearchPace => 'Скорость';
+  String get realitySearchPace => 'Скорость поиска';
 
   @override
   String get realitySearchGentle => 'Бережно';
@@ -6051,7 +6051,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get onboardingRealityStartBody =>
-      'Нажмите «Начать подбор»: приложение проверит сайты рядом с сервером.';
+      'Нажмите «Начать подбор» и выберите скорость: «Бережно» дольше, зато после него проверка подключения пройдёт надёжнее. Приложение проверит сайты рядом с сервером.';
 
   @override
   String get onboardingRealitySearchingTitle => 'Подбираем сайт…';

@@ -5400,7 +5400,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Separated by spaces, commas or lines. Public addresses only, up to 256.';
 
   @override
-  String get realitySearchPace => 'Pace';
+  String get realitySearchPace => 'Search pace';
 
   @override
   String get realitySearchGentle => 'Gently';
@@ -6026,7 +6026,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingRealityStartBody =>
-      'Press “Start search”: the app checks sites near the server.';
+      'Press “Start search” and choose a pace: “Gently” takes longer, but the connection check afterwards is more reliable. The app checks sites near the server.';
 
   @override
   String get onboardingRealitySearchingTitle => 'Looking for a site…';

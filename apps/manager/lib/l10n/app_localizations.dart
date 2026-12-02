@@ -9293,7 +9293,7 @@ abstract class AppLocalizations {
   /// No description provided for @realitySearchPace.
   ///
   /// In en, this message translates to:
-  /// **'Pace'**
+  /// **'Search pace'**
   String get realitySearchPace;
 
   /// No description provided for @realitySearchGentle.
@@ -10349,7 +10349,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingRealityStartBody.
   ///
   /// In en, this message translates to:
-  /// **'Press “Start search”: the app checks sites near the server.'**
+  /// **'Press “Start search” and choose a pace: “Gently” takes longer, but the connection check afterwards is more reliable. The app checks sites near the server.'**
   String get onboardingRealityStartBody;
 
   /// No description provided for @onboardingRealitySearchingTitle.
