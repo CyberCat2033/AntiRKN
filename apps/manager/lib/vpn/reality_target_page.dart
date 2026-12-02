@@ -148,6 +148,18 @@ enum _Pace {
       values.firstWhere((v) => v.pace == pace);
 }
 
+/// The site setting of "Where to search": a remembered site or none.
+enum _Site {
+  ask(null),
+  server(RealitySearchSite.server),
+  device(RealitySearchSite.device);
+
+  const _Site(this.site);
+  final RealitySearchSite? site;
+  static _Site of(RealitySearchSite? site) =>
+      values.firstWhere((v) => v.site == site);
+}
+
 /// The IPv4 network of [server] in /[prefix], as `a.b.c.d/prefix`.
 String _subnet(IpAddress server, int prefix) {
   final mask = ~((1 << (32 - prefix)) - 1) & 0xffffffff;
@@ -289,6 +301,7 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
     final l = AppLocalizations.of(context);
     var nextSource = source, nextPrefix = prefix;
     var nextPace = c.rememberedPace;
+    var nextSite = c.rememberedSite;
     final text = TextEditingController(text: own);
     final applied = await showDialog<bool>(
       context: context,
@@ -337,6 +350,18 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
                   ),
                 ),
               ],
+              if (c.serverSearch != null)
+                AppSelectField<_Site>(
+                  key: const ValueKey('reality-search-site'),
+                  value: _Site.of(nextSite),
+                  label: l.realitySearchSite,
+                  options: [
+                    (_Site.ask, l.realitySearchPaceAsk),
+                    (_Site.server, l.realitySearchOnServer),
+                    (_Site.device, l.realitySearchOnDevice),
+                  ],
+                  onChanged: (v) => setDialog(() => nextSite = v.site),
+                ),
               AppSelectField<_Pace>(
                 key: const ValueKey('reality-search-pace'),
                 value: _Pace.of(nextPace),
@@ -372,6 +397,7 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
       own = value;
     });
     if (nextPace != c.rememberedPace) unawaited(c.rememberPace(nextPace));
+    if (nextSite != c.rememberedSite) unawaited(c.rememberSite(nextSite));
   }
 
   String _phase(AppLocalizations l, RealitySearchState s) => switch (s.phase) {
@@ -391,12 +417,14 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
         : [
             if (source == _Source.neighbors) _subnet(p.server!, prefix),
             l.realitySearchAddresses(p.addresses.length),
+            if (c.serverSearch != null)
+              if (c.rememberedSite case final site?) _siteName(l, site),
             if (c.rememberedPace case final pace?) ...[
               switch (pace) {
                 RealitySearchPace.gentle => l.realitySearchGentle,
                 RealitySearchPace.fast => l.realitySearchFast,
               },
-              _paceTime(l, p, pace),
+              _paceTime(l, p, pace, c.rememberedSite ?? _defaultSite),
             ],
           ].join(' · ');
     return Card.filled(
@@ -419,50 +447,105 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
     );
   }
 
-  /// A new search runs at the remembered pace, or asks for one first;
+  /// Without a server engine only this device can search.
+  RealitySearchSite get _defaultSite => c.serverSearch == null
+      ? RealitySearchSite.device
+      : RealitySearchSite.server;
+
+  String _siteName(AppLocalizations l, RealitySearchSite site) =>
+      switch (site) {
+        RealitySearchSite.server => l.realitySearchOnServer,
+        RealitySearchSite.device => l.realitySearchOnDevice,
+      };
+
+  /// A new search runs where and at the pace remembered, or asks first;
   /// dismissing the question starts nothing (owner, 2026-12-02).
   Future<void> _start(AppLocalizations l, RealitySearchPlan plan) async {
     var pace = c.rememberedPace;
-    if (pace == null) {
-      final picked = await _askPace(l, plan);
+    var site = c.serverSearch == null ? _defaultSite : c.rememberedSite;
+    if (pace == null || site == null) {
+      final picked = await _askHow(
+        l,
+        plan,
+        pace: pace ?? RealitySearchPace.gentle,
+        site: site ?? _defaultSite,
+      );
       if (picked == null || !mounted) return;
       pace = picked.pace;
-      if (picked.remember) unawaited(c.rememberPace(pace));
+      site = picked.site;
+      if (picked.remember) {
+        unawaited(c.rememberPace(pace));
+        if (c.serverSearch != null) unawaited(c.rememberSite(site));
+      }
     }
     if (c.running) return;
-    await c.start(plan, pace: pace);
+    await c.start(plan, pace: pace, site: site);
   }
 
   String _paceTime(
     AppLocalizations l,
     RealitySearchPlan plan,
     RealitySearchPace pace,
+    RealitySearchSite site,
   ) => _estimate(
     l,
-    realitySearchEstimate(plan.addresses.length, c.search.pacing(pace)),
+    realitySearchEstimate(
+      plan.addresses.length,
+      c.search.pacing(pace),
+      site: site,
+    ),
   );
 
-  Future<({RealitySearchPace pace, bool remember})?> _askPace(
+  Future<({RealitySearchPace pace, RealitySearchSite site, bool remember})?>
+  _askHow(
     AppLocalizations l,
-    RealitySearchPlan plan,
-  ) {
-    var pace = RealitySearchPace.gentle, remember = false;
-    return showDialog<({RealitySearchPace pace, bool remember})>(
+    RealitySearchPlan plan, {
+    required RealitySearchPace pace,
+    required RealitySearchSite site,
+  }) {
+    var remember = false;
+    return showDialog<
+      ({RealitySearchPace pace, RealitySearchSite site, bool remember})
+    >(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialog) => AppFormDialog(
-          icon: Icons.speed,
-          title: Text(l.realitySearchPace),
-          subtitle: l.realitySearchPaceHelp,
+          icon: Icons.travel_explore,
+          title: Text(l.realitySearchHow),
+          subtitle: l.realitySearchHowHelp,
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (c.serverSearch != null) ...[
+                AppSectionHeading(title: l.realitySearchSite, subheader: true),
+                AppOptionCard(
+                  key: const ValueKey('reality-site-server'),
+                  icon: Icons.dns_outlined,
+                  title: l.realitySearchOnServer,
+                  badge: l.realitySearchRecommended,
+                  description: l.realitySearchOnServerHelp,
+                  selected: site == RealitySearchSite.server,
+                  onTap: () => setDialog(() => site = RealitySearchSite.server),
+                ),
+                const SizedBox(height: 12),
+                AppOptionCard(
+                  key: const ValueKey('reality-site-device'),
+                  icon: Icons.smartphone_outlined,
+                  title: l.realitySearchOnDevice,
+                  description: l.realitySearchOnDeviceHelp,
+                  caution: l.realitySearchOnDeviceCaution,
+                  selected: site == RealitySearchSite.device,
+                  onTap: () => setDialog(() => site = RealitySearchSite.device),
+                ),
+                const SizedBox(height: 8),
+              ],
+              AppSectionHeading(title: l.realitySearchPace, subheader: true),
               AppOptionCard(
                 key: const ValueKey('reality-pace-gentle'),
                 icon: Icons.hourglass_bottom,
                 title: l.realitySearchGentle,
-                badge: _paceTime(l, plan, RealitySearchPace.gentle),
+                badge: _paceTime(l, plan, RealitySearchPace.gentle, site),
                 description: l.realitySearchGentleHelp,
                 selected: pace == RealitySearchPace.gentle,
                 onTap: () => setDialog(() => pace = RealitySearchPace.gentle),
@@ -472,7 +555,7 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
                 key: const ValueKey('reality-pace-fast'),
                 icon: Icons.bolt,
                 title: l.realitySearchFast,
-                badge: _paceTime(l, plan, RealitySearchPace.fast),
+                badge: _paceTime(l, plan, RealitySearchPace.fast, site),
                 description: l.realitySearchFastHelp,
                 caution: l.realitySearchFastCaution,
                 selected: pace == RealitySearchPace.fast,
@@ -497,8 +580,11 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
             ),
             FilledButton.icon(
               key: const ValueKey('reality-pace-start'),
-              onPressed: () =>
-                  Navigator.pop(context, (pace: pace, remember: remember)),
+              onPressed: () => Navigator.pop(context, (
+                pace: pace,
+                site: site,
+                remember: remember,
+              )),
               icon: const Icon(Icons.travel_explore),
               label: Text(l.realitySearchStart),
             ),
@@ -536,7 +622,18 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
     final net = c.state?.network;
     final cooldown = c.cooldownUntil;
     _watchCooldown(cooldown);
+    final onServer = c.running && c.site == RealitySearchSite.server;
     return [
+      if (onServer)
+        AppNotice(
+          key: const ValueKey('reality-search-on-server'),
+          icon: c.waitingForServer
+              ? Icons.cloud_off_outlined
+              : Icons.cloud_done_outlined,
+          message: c.waitingForServer
+              ? l.realitySearchServerWaiting
+              : l.realitySearchServerRunning,
+        ),
       if (cooldown != null)
         AppNotice(
           key: const ValueKey('reality-search-cooldown'),
@@ -610,6 +707,12 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
             children: [
               Text(_phase(l, s), style: theme.textTheme.titleMedium),
               Text(status, style: theme.textTheme.bodyMedium),
+              if (s.phase == RealitySearchPhase.failed &&
+                  c.site == RealitySearchSite.server)
+                Text(
+                  l.realitySearchServerFailed,
+                  style: theme.textTheme.bodyMedium,
+                ),
               if (s.phase == RealitySearchPhase.failed)
                 Text(
                   l.realitySearchFailedCode(s.code),

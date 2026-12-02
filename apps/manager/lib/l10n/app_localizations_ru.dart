@@ -5470,12 +5470,48 @@ class AppLocalizationsRu extends AppLocalizations {
   String get realitySearchPaceAsk => 'Спрашивать при запуске';
 
   @override
-  String get realitySearchPaceHelp =>
-      'Адреса проверяются с этого устройства. После подбора провайдер может минут на 15 ограничить VPN к этому серверу из этой сети; SSH и остальной интернет работают, ограничение снимается само. Если VPN нужен прямо сейчас, подбирайте из другой сети, например мобильной.';
+  String get realitySearchFastCaution =>
+      'Больше соединений в минуту: соседи сервера и провайдер скорее примут это за сканирование.';
 
   @override
-  String get realitySearchFastCaution =>
-      'Больше соединений в минуту: ограничение провайдера после подбора вероятнее.';
+  String get realitySearchServerFailed =>
+      'Сервер не смог продолжить этот поиск. Запустите новый; если не помогает, переподключитесь к серверу, чтобы обновилась служба приложения.';
+
+  @override
+  String get realitySearchServerWaiting =>
+      'Нет связи с сервером. Поиск продолжается там, результаты появятся, когда связь вернётся.';
+
+  @override
+  String get realitySearchServerRunning =>
+      'Поиск идёт на сервере. Приложение можно закрыть: результаты появятся при следующем подключении к серверу.';
+
+  @override
+  String get realitySearchOnDeviceCaution =>
+      'После подбора провайдер может минут на 15 ограничить VPN к серверу из этой сети. SSH и остальной интернет при этом работают.';
+
+  @override
+  String get realitySearchOnDeviceHelp =>
+      'Адреса проверяются из вашей сети, приложение должно оставаться открытым.';
+
+  @override
+  String get realitySearchOnDevice => 'С этого устройства';
+
+  @override
+  String get realitySearchOnServerHelp =>
+      'Соседей проверяет сам сервер, ваша сеть в этом не участвует. Приложение можно закрыть: поиск продолжится, а результаты появятся при следующем подключении к серверу.';
+
+  @override
+  String get realitySearchOnServer => 'На сервере';
+
+  @override
+  String get realitySearchSite => 'Где проверять адреса';
+
+  @override
+  String get realitySearchHowHelp =>
+      'Выбор можно запомнить и потом поменять в «Где искать → Изменить».';
+
+  @override
+  String get realitySearchHow => 'Как искать';
 
   @override
   String realitySearchAboutMinutes(int minutes) {
@@ -6091,7 +6127,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get onboardingRealityStartBody =>
-      'Нажмите «Начать подбор» и выберите скорость: «Бережно» дольше, зато после него проверка подключения пройдёт надёжнее. Приложение проверит сайты рядом с сервером.';
+      'Нажмите «Начать подбор» и выберите, где искать и с какой скоростью. «На сервере» проверяет сам сервер: ваша сеть не участвует, а приложение можно закрыть. Приложение проверит сайты рядом с сервером.';
 
   @override
   String get onboardingRealitySearchingTitle => 'Подбираем сайт…';

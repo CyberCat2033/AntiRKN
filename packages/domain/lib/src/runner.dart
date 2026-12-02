@@ -618,6 +618,9 @@ final class RunnerResponse {
       realityScan = value['realityScan'] == null
           ? null
           : Map<String, dynamic>.from(value['realityScan'] as Map),
+      tlsSearch = value['tlsSearch'] == null
+          ? null
+          : Map<String, dynamic>.from(value['tlsSearch'] as Map),
       panelVerified = value['panelVerified'] == true,
       panelIssue = value['panelIssue'] as String?,
       vlessPlan = value['vlessPlan'] == null
@@ -677,6 +680,9 @@ final class RunnerResponse {
   final PanelAccess? panelAccess;
   final Map<String, dynamic>? panelDiscovery;
   final Map<String, dynamic>? realityScan;
+
+  /// `tls_search_*` result: a server-side REALITY target search.
+  final Map<String, dynamic>? tlsSearch;
   final bool panelVerified;
 
   /// Why this device could not confirm the panel of a `panel_verify`

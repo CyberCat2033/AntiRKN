@@ -370,7 +370,11 @@ final class RealityCandidate {
     if (p.handshake == TlsHandshake.ok && p.alpn != 'h2') {
       reasons.add(RealityReason.noH2);
     }
-    if (p.handshake == TlsHandshake.ok && !_groups.contains(p.group)) {
+    // An empty group is unmeasured: a server whose OpenSSL cannot restrict
+    // the key exchange does not know it (tls_search.py).
+    if (p.handshake == TlsHandshake.ok &&
+        p.group.isNotEmpty &&
+        !_groups.contains(p.group)) {
       reasons.add(RealityReason.unsupportedGroup);
     }
     if (p.handshake == TlsHandshake.ok && !valid) {
@@ -920,6 +924,155 @@ class RealityTargetSearch {
     }
     state.code = 'done';
     begin(RealitySearchPhase.done, state.processed, state.total);
+    return state;
+  }
+}
+
+/// Where a search knocks on the candidates from (owner, 2026-12-02).
+///
+/// [server]: the managed server itself, as XTLS/RealiTLScanner is usually
+/// run. The home network takes no part, so the provider has no reason to
+/// limit VPN from it, and the search goes on while the app is closed: its
+/// results are read at the next connection. [device]: this device, as
+/// before; after it the provider may limit VPN from this network to the
+/// server's range for a while (owner's report, Aeza).
+enum RealitySearchSite { server, device }
+
+/// The network identity of a search run by the server.
+const realityServerNetwork = 'server';
+
+/// The runner's side of a [RealitySearchSite.server] search. A null answer
+/// means the runner cannot be reached now; a refusal is answered as a
+/// failed search (`phase: failed` with its code).
+abstract interface class RealitySearchServer {
+  /// Starts search `id` of [request]; a repeated start returns it.
+  Future<Map<String, dynamic>?> start(
+    Map<String, Object?> request,
+    CancellationToken token,
+  );
+  Future<Map<String, dynamic>?> read(String id, CancellationToken token);
+  Future<void> cancel(String id);
+}
+
+/// Follows a search the server runs; its state is the device checkpoint
+/// format, so results look the same wherever they were observed.
+final class ServerRealitySearch {
+  ServerRealitySearch({
+    required this.server,
+    this.paces = RealitySearchPacing.standard,
+    this.poll = const Duration(seconds: 2),
+    this.maxPairs = 48,
+    this.namesPerAddress = 2,
+    DateTime Function()? clock,
+    Random? random,
+  }) : clock = clock ?? DateTime.now,
+       random = random ?? Random.secure();
+  final RealitySearchServer server;
+  final Map<RealitySearchPace, RealitySearchPacing> paces;
+  final Duration poll;
+  final int maxPairs, namesPerAddress;
+  final DateTime Function() clock;
+  final Random random;
+
+  /// A new search id: 16 random bytes in hex.
+  String newId() => [
+    for (var i = 0; i < 16; i++)
+      random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ].join();
+
+  Map<String, Object?> request(
+    String id,
+    RealitySearchPlan plan,
+    RealitySearchPace pace,
+  ) {
+    final p = paces[pace] ?? RealitySearchPacing.gentle;
+    return {
+      'id': id,
+      'plan': plan.toJson(),
+      'concurrency': p.limits.concurrency,
+      'connectMs': p.limits.connect.inMilliseconds,
+      'handshakeMs': p.limits.handshake.inMilliseconds,
+      'pauseMs': p.pause.inMilliseconds,
+      'jitterMs': p.jitter.inMilliseconds,
+      'maxPairs': maxPairs,
+      'namesPerAddress': namesPerAddress,
+    };
+  }
+
+  /// The server's answer as a search state of [plan]; a malformed one is
+  /// a failed search.
+  RealitySearchState parse(Map<String, dynamic> json, RealitySearchPlan plan) {
+    RealitySearchState failed(String code) =>
+        RealitySearchState(plan, realityServerNetwork, clock())
+          ..phase = RealitySearchPhase.failed
+          ..code = code;
+    final phase = RealitySearchPhase.values.asNameMap()[json['phase']];
+    final code = json['code'];
+    if (phase == null || code is! String) return failed('server_result');
+    if (phase == RealitySearchPhase.failed && json['plan'] == null) {
+      return failed(code);
+    }
+    try {
+      final processed = json['processed'], total = json['total'];
+      if (processed is! int || total is! int) {
+        throw const FormatException('server_result');
+      }
+      return RealitySearchState.fromJson(json, plan)
+        ..phase = phase
+        ..code = code
+        ..processed = processed
+        ..total = total
+        ..network = const ProbeNetwork(realityServerNetwork, 'server');
+    } on FormatException {
+      return failed('server_result');
+    }
+  }
+
+  /// Follows search [id] until it ends. A cancelled [token] stops only the
+  /// following, and the last state is returned: the server goes on, and
+  /// [attach] later reads the search instead of starting it. While the
+  /// runner cannot be reached the state keeps its phase with the code
+  /// `server_waiting`, and reading goes on.
+  Future<RealitySearchState> run(
+    String id,
+    RealitySearchPlan plan,
+    CancellationToken token,
+    void Function(RealitySearchState) update, {
+    bool attach = false,
+    RealitySearchPace pace = RealitySearchPace.gentle,
+    RealitySearchState? last,
+  }) async {
+    var state =
+        last ??
+        (RealitySearchState(plan, realityServerNetwork, clock())
+          ..total = plan.addresses.length);
+    var started = attach;
+    while (!token.isCancelled) {
+      Map<String, dynamic>? json;
+      try {
+        json = await token.bind(
+          started
+              ? server.read(id, token)
+              : server.start(request(id, plan, pace), token),
+        );
+      } catch (_) {
+        if (token.isCancelled) break;
+      }
+      if (json != null) {
+        started = true;
+        state = parse(json, plan);
+        update(state);
+        if (state.finished) return state;
+      } else if (state.code != 'server_waiting') {
+        state.code = 'server_waiting';
+        update(state);
+      }
+      try {
+        await token.bind(Future<void>.delayed(poll));
+      } catch (_) {
+        break;
+      }
+    }
     return state;
   }
 }

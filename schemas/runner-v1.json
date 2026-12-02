@@ -38,6 +38,9 @@
           "panel_discover",
           "panel_cli",
           "reality_scan",
+          "tls_search_start",
+          "tls_search_read",
+          "tls_search_cancel",
           "apt_plan",
           "inbound_read",
           "inbound_plan",
@@ -266,6 +269,21 @@
         "id",
         "target",
         "sni"
+      ],
+      "tls_search_start": [
+        "version",
+        "action",
+        "payload"
+      ],
+      "tls_search_read": [
+        "version",
+        "action",
+        "id"
+      ],
+      "tls_search_cancel": [
+        "version",
+        "action",
+        "id"
       ],
       "apt_plan": [
         "version",

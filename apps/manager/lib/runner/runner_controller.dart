@@ -1043,6 +1043,38 @@ class RunnerController extends ChangeNotifier {
     }
   }
 
+  /// A `tls_search_*` call of a server-side REALITY target search. It is a
+  /// short read of the search's own files, so like [readJobHistory] it does
+  /// not take the operation slot: the server page stays usable while the
+  /// search is followed. Null when offline, the runner is not this release
+  /// yet or the call failed; a refusal is answered as a failed search.
+  Future<Map<String, dynamic>?> tlsSearch(
+    String action,
+    CancellationToken token, {
+    String? id,
+    Map<String, Object?>? payload,
+  }) async {
+    final remote = transport();
+    if (remote == null || _disposed || !installed) return null;
+    try {
+      final response = await remote.request(
+        RunnerRequest.fromJson({
+          'version': 1,
+          'action': action,
+          'id': ?id,
+          if (payload != null) 'payload': jsonEncode(payload),
+        }),
+        token,
+        sudoPassword: password(),
+      );
+      return response.code == 'ok'
+          ? response.tlsSearch
+          : {'phase': 'failed', 'code': 'server_refused'};
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<bool> connectPanel(int port, String username, String password) async {
     var success = false;
     await _run((remote, token) async {
