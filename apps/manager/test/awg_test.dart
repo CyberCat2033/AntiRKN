@@ -141,7 +141,10 @@ void main() {
   ) async {
     final network = NetworkController(reader: SampleInventoryReader());
     addTearDown(network.dispose);
-    Future<TextEditingController> open(bool existing) async {
+    Future<TextEditingController> open(
+      bool existing, {
+      String serverHost = '',
+    }) async {
       await tester.pumpWidget(
         MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -155,6 +158,7 @@ void main() {
               network: network,
               motion: MotionPreference.off,
               existing: existing,
+              serverHost: serverHost,
             ),
           ),
         ),
@@ -165,9 +169,11 @@ void main() {
           .controller!;
     }
 
-    // The inventory may arrive after the form opened.
-    final endpoint = await open(false);
-    expect(endpoint.text, '');
+    // A private SSH address is no endpoint for clients.
+    expect((await open(false, serverHost: '10.0.0.5')).text, '');
+    // A public SSH address stands in until the inventory brings its IPv4.
+    final endpoint = await open(false, serverHost: 'vpn.example.com');
+    expect(endpoint.text, 'vpn.example.com');
     await tester.runAsync(network.load);
     await tester.pump();
     expect(endpoint.text, '93.184.215.14');

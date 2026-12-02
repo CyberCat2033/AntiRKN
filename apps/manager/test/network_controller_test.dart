@@ -131,4 +131,49 @@ void main() {
       expect(controller.selected(AddressRole.endpoint), isNull);
     },
   );
+
+  test(
+    'clients connect to a public IPv4, else to a public SSH address',
+    () async {
+      final controller = NetworkController(
+        reader: TestInventoryReader(() async => testInventory()),
+      );
+      addTearDown(controller.dispose);
+      // Without an inventory only a domain or a public IP of SSH qualifies.
+      expect(
+        controller.connectHost('sample-vps', 'vpn.example.com'),
+        'vpn.example.com',
+      );
+      expect(controller.connectHost('sample-vps', '8.8.8.8'), '8.8.8.8');
+      expect(
+        controller.connectHost('sample-vps', '2a00:1450:4001::1'),
+        '2a00:1450:4001::1',
+      );
+      for (final host in [
+        '10.0.0.5',
+        '100.64.1.2',
+        '192.168.1.1',
+        'myvps',
+        '',
+      ]) {
+        expect(
+          controller.connectHost('sample-vps', host),
+          isNull,
+          reason: host,
+        );
+      }
+      await controller.load();
+      expect(
+        controller.connectHost('sample-vps', 'vpn.example.com'),
+        '93.184.215.14',
+      );
+      expect(controller.connectHost('sample-vps', '10.0.0.5'), '93.184.215.14');
+      // Another server's inventory never answers for this one.
+      expect(
+        controller.connectHost('other', 'vpn.example.com'),
+        'vpn.example.com',
+      );
+      expect(controller.connectHost('other', '10.0.0.5'), isNull);
+    },
+  );
 }

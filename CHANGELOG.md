@@ -9,7 +9,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 
 - A new VLESS inbound or TrustTunnel endpoint gets port 443 if it is free on the chosen listen address, otherwise 8443; when both are taken the port is left empty for you to choose. The port is picked again whenever the address changes, until you type a port yourself. The app knows what the server listens on (from the last server inventory) and what is saved for it here but not applied yet. A port already taken on the address is shown under the field before Check; the server still verifies it when applying.
-- A new AmneziaWG interface now starts with the server's first public IPv4 in "Connection IP or domain" (filled as soon as the server overview arrives if it is not ready yet). You can still type another address or pick one from the list; the app leaves a field you edited alone.
+- The address clients connect to is now chosen the same way everywhere: the server's first public IPv4, or, if it has none (for example a VPS behind the provider's NAT), the SSH address when that is a domain or a public IP. A new AmneziaWG interface starts with it in "Connection IP or domain" (and switches to the public IPv4 once the server overview arrives), and new or adopted VLESS inbounds and existing AmneziaWG interfaces use it too, so connecting over SSH through a private or tunnel address no longer hands clients that address. You can still type another address or pick one from the list; the app leaves a field you edited alone.
 
 ### Changed
 

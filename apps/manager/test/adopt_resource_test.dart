@@ -419,6 +419,8 @@ void main() {
       c.workspace.inbounds.single.spec['adoption'],
       containsPair('panelId', f.panel),
     );
+    // Without a public IPv4 of this server clients get the SSH domain.
+    expect(c.workspace.inbounds.single.spec['endpoint'], 'vpn.example.com');
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     runner.dispose();

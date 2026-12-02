@@ -75,6 +75,7 @@ class AwgPanel extends StatelessWidget {
         network: network,
         motion: motion,
         existing: current != null,
+        serverHost: serverHost,
       ),
       animationStyle: AnimationStyle(
         duration: AppMotion.duration(context, motion),
@@ -131,7 +132,8 @@ class AwgPanel extends StatelessWidget {
                     controller: c,
                     runner: r,
                     serverId: serverId,
-                    host: serverHost,
+                    host:
+                        network.connectHost(serverId, serverHost) ?? serverHost,
                     external: external,
                   ),
           ),
@@ -209,12 +211,16 @@ class AwgForm extends StatefulWidget {
     required this.network,
     required this.motion,
     this.existing = false,
+    this.serverHost = '',
     super.key,
   });
   final String serverId;
   final Map<String, Object?> spec;
   final NetworkController network;
   final MotionPreference motion;
+
+  /// The SSH address, the endpoint fallback without a public IPv4.
+  final String serverHost;
 
   /// Deletion is offered only for an interface that already exists.
   final bool existing;
@@ -243,9 +249,11 @@ class _AwgFormState extends State<AwgForm> {
   bool invalid = false;
   late bool automaticPort = spec['port'] == spec['externalPort'];
 
-  /// A new interface starts with the server's first public IPv4, also when
-  /// the inventory arrives after the form opened, until the owner edits it.
+  /// A new interface starts with [NetworkController.connectHost]: the first
+  /// public IPv4, or the SSH address until the inventory brings one. The
+  /// suggestion follows the inventory until the owner edits the field.
   bool endpointEdited = false;
+  String suggested = '';
   @override
   void initState() {
     super.initState();
@@ -256,9 +264,11 @@ class _AwgFormState extends State<AwgForm> {
 
   void suggestEndpoint() {
     final endpoint = fields['endpoint']!;
-    if (endpointEdited || endpoint.text.trim().isNotEmpty) return;
-    final host = widget.network.publicIpv4(widget.serverId);
-    if (host != null) endpoint.text = host;
+    final text = endpoint.text.trim();
+    if (endpointEdited || (text.isNotEmpty && text != suggested)) return;
+    final host = widget.network.connectHost(widget.serverId, widget.serverHost);
+    if (host == null || host == text) return;
+    endpoint.text = suggested = host;
   }
 
   @override
