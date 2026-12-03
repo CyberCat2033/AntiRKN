@@ -55,6 +55,7 @@ import 'legal/disclaimer.dart';
 import 'onboarding/onboarding_controller.dart';
 import 'onboarding/onboarding_guide.dart';
 import 'onboarding/onboarding_route.dart';
+import 'primary_selection.dart';
 import 'update/app_update_controller.dart';
 import 'update/app_update_platform.dart';
 import 'update/app_update_view.dart';
@@ -749,7 +750,7 @@ class _TunHubAppState extends State<TunHubApp> {
                 _navigatorKey.currentState?.maybePop();
               }
             },
-            child: child ?? const SizedBox.shrink(),
+            child: PrimarySelection(child: child ?? const SizedBox.shrink()),
           ),
         ),
         title: 'TunHub',

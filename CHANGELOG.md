@@ -6,6 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Linux: the primary selection works. Text selected in a field or in selectable text can be pasted into another app with the middle mouse button, and a middle click on a text field pastes the text selected elsewhere at the click point. Password fields never share their text. Ctrl+C/V is unchanged.
+
 ### Changed
 
 - A connection check that fails the way a provider's temporary limit does (the server address answers, but the VPN handshake times out) is named a likely limit instead of a setup error and is checked once more about five minutes later, not again and again. A series of checks of one server from one network (three within three minutes, on any port, SNI search candidates included) also makes a failure in the next 15 minutes a likely limit, and an SNI search candidate that fails then is not rejected, unless the server answered as it does to wrong settings (a REALITY authentication or certificate error): such a failure keeps Reconfigure; a single check, or one that worked, no longer does. Connection checks of SNI search candidates are at least a minute apart (the button counts down). A manual check stays available while such a window is open, with the time after which it is better. The repeat after a likely limit keeps its time when the app restarts and runs at once when the device moves to another network. The check itself no longer adds to such a limit: a working check opens one connection through the server for TCP (the 100 KB transfer, when it runs, is that check) and one for UDP, the test destinations are tried one after another instead of all at once, and a failed check is not repeated through the server at once; a slow mobile network gets more time for each step. When TCP works and only the UDP DNS check through the server does not answer, the check says so with the likely causes (the server's network does not let UDP to port 53 out, or a slow new connection on a mobile network) as a warning: it is not named a limit, not repeated, offers no Reconfigure, and an SNI search candidate with it counts as working.

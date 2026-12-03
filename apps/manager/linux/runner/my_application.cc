@@ -1,14 +1,54 @@
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
+
+#include <cstring>
 #include "flutter/generated_plugin_registrant.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  FlMethodChannel* primary_selection;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
+
+// Answers a pending "getText" with the PRIMARY selection, or null.
+static void primary_selection_text_cb(GtkClipboard* clipboard,
+                                      const gchar* text,
+                                      gpointer user_data) {
+  g_autoptr(FlMethodCall) call = FL_METHOD_CALL(user_data);
+  g_autoptr(FlValue) result =
+      text == nullptr ? fl_value_new_null() : fl_value_new_string(text);
+  fl_method_call_respond_success(call, result, nullptr);
+}
+
+// The X11/Wayland PRIMARY selection: what the user selected last, pasted
+// elsewhere with the middle mouse button. Flutter's GTK embedder only
+// handles CLIPBOARD (Ctrl+C/V).
+static void primary_selection_method_cb(FlMethodChannel* channel,
+                                        FlMethodCall* call,
+                                        gpointer user_data) {
+  GtkClipboard* primary = gtk_clipboard_get(GDK_SELECTION_PRIMARY);
+  const gchar* method = fl_method_call_get_name(call);
+  if (strcmp(method, "getText") == 0) {
+    gtk_clipboard_request_text(primary, primary_selection_text_cb,
+                               g_object_ref(call));
+    return;
+  }
+  if (strcmp(method, "setText") == 0) {
+    FlValue* args = fl_method_call_get_args(call);
+    if (args == nullptr || fl_value_get_type(args) != FL_VALUE_TYPE_STRING) {
+      fl_method_call_respond_error(call, "bad_args", nullptr, nullptr,
+                                   nullptr);
+      return;
+    }
+    gtk_clipboard_set_text(primary, fl_value_get_string(args), -1);
+    fl_method_call_respond_success(call, nullptr, nullptr);
+    return;
+  }
+  fl_method_call_respond_not_implemented(call, nullptr);
+}
 
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
@@ -56,6 +96,14 @@ static void my_application_activate(GApplication* application) {
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
 
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  g_clear_object(&self->primary_selection);
+  self->primary_selection = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+      "org.tunhub/primary_selection", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(
+      self->primary_selection, primary_selection_method_cb, nullptr, nullptr);
+
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
 
@@ -102,6 +150,7 @@ static void my_application_shutdown(GApplication* application) {
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
+  g_clear_object(&self->primary_selection);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 

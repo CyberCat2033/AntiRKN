@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'l10n/app_localizations.dart';
+import 'primary_selection.dart';
 
 /// The licenses of one component, as [LicenseRegistry] groups them.
 class LicensedComponent {
@@ -323,6 +324,8 @@ class LicenseText extends StatelessWidget {
     final head = showName ? 1 : 0;
     final licenses = component.licenses;
     return SelectionArea(
+      onSelectionChanged: (content) =>
+          PrimarySelection.offer(context, content?.plainText),
       child: ListView.builder(
         padding: AppLayout.screenPadding(context),
         itemCount: head + licenses.length,
