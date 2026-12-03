@@ -10232,6 +10232,54 @@ abstract class AppLocalizations {
   /// **'Checked on port {port}, the port of this inbound.'**
   String realityConnectFormPort(int port);
 
+  /// No description provided for @realityConnectHighPort.
+  ///
+  /// In en, this message translates to:
+  /// **'Checked on high port {port}.'**
+  String realityConnectHighPort(int port);
+
+  /// No description provided for @realityConnectWhereTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Where to check the connection'**
+  String get realityConnectWhereTitle;
+
+  /// No description provided for @realityConnectWhereMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'A provider may treat the inbound\'s port and high ports differently.'**
+  String get realityConnectWhereMessage;
+
+  /// No description provided for @realityConnectOnInbound.
+  ///
+  /// In en, this message translates to:
+  /// **'On the inbound\'s port ({port})'**
+  String realityConnectOnInbound(int port);
+
+  /// No description provided for @realityConnectOnInboundHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'As clients will connect. For the check the server opens a temporary inbound on this port.'**
+  String get realityConnectOnInboundHelp;
+
+  /// No description provided for @realityConnectOnInboundLendHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'This inbound holds the port: for the check it takes this target, SNI and transport itself, then gets its settings back. Its connections, this device\'s VPN through it included, drop for about half a minute.'**
+  String get realityConnectOnInboundLendHelp;
+
+  /// No description provided for @realityConnectOnHigh.
+  ///
+  /// In en, this message translates to:
+  /// **'On a high port'**
+  String get realityConnectOnHigh;
+
+  /// No description provided for @realityConnectOnHighHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'A temporary inbound on a free port 20000–61000. Current connections are not touched.'**
+  String get realityConnectOnHighHelp;
+
   /// No description provided for @realityConnectSnackWorks.
   ///
   /// In en, this message translates to:

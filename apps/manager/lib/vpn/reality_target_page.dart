@@ -18,8 +18,8 @@ Future<RealityTargetChoice?> showRealityTargetSearch(
   required String serverAddress,
   required MotionPreference motion,
 
-  /// Port of the inbound being edited; its connection checks run there.
-  int? port,
+  /// The inbound being edited; its connection checks may run on its port.
+  RealityCheckInbound? inbound,
 }) async {
   // A search still running when the page opens checks its finalists again.
   controller.allowFinalists();
@@ -30,7 +30,7 @@ Future<RealityTargetChoice?> showRealityTargetSearch(
       builder: (_) => RealityTargetPage(
         controller: controller,
         serverAddress: serverAddress,
-        port: port,
+        inbound: inbound,
       ),
     );
   } finally {
@@ -117,7 +117,7 @@ class RealityTargetPage extends StatefulWidget {
   const RealityTargetPage({
     required this.controller,
     required this.serverAddress,
-    this.port,
+    this.inbound,
     super.key,
   });
   final RealitySearchController controller;
@@ -125,9 +125,9 @@ class RealityTargetPage extends StatefulWidget {
   /// Public IPv4 of the server whose neighbours are searched; '' if unknown.
   final String serverAddress;
 
-  /// Port of the inbound being edited, where connection checks run when
-  /// the server has it free; null = any free port.
-  final int? port;
+  /// The inbound being edited: a connection check runs on its port or on
+  /// a high one, as chosen; null = a high port only.
+  final RealityCheckInbound? inbound;
   @override
   State<RealityTargetPage> createState() => _RealityTargetPageState();
 }
@@ -1046,6 +1046,35 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
     );
   }
 
+  /// Asks where to check when the inbound has a port: there (as clients
+  /// connect; a saved inbound on it is lent) or on a high port.
+  Future<void> _check(RealityCandidate candidate) async {
+    final inbound = widget.inbound, port = inbound?.port;
+    var place = RealityCheckPort.high;
+    if (inbound != null && port != null) {
+      final l = AppLocalizations.of(context);
+      final chosen = await showAppChoice<RealityCheckPort>(
+        context,
+        title: l.realityConnectWhereTitle,
+        message: l.realityConnectWhereMessage,
+        value: c.place,
+        options: [
+          (RealityCheckPort.inbound, l.realityConnectOnInbound(port)),
+          (RealityCheckPort.high, l.realityConnectOnHigh),
+        ],
+        descriptions: {
+          RealityCheckPort.inbound: inbound.lends
+              ? l.realityConnectOnInboundLendHelp
+              : l.realityConnectOnInboundHelp,
+          RealityCheckPort.high: l.realityConnectOnHighHelp,
+        },
+      );
+      if (chosen == null || !mounted) return;
+      place = c.place = chosen;
+    }
+    await c.checkWithMihomo(candidate, inbound: inbound?.at(place));
+  }
+
   /// The connection check in place of its button: steps while it runs,
   /// then its result and "Check again".
   Widget _connection(AppLocalizations l, RealityCandidate candidate) {
@@ -1055,7 +1084,7 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
       key: ValueKey('reality-connect-$key'),
       onPressed: c.running || c.connecting.isNotEmpty
           ? null
-          : () => c.checkWithMihomo(candidate, port: widget.port),
+          : () => _check(candidate),
       icon: const Icon(Icons.network_check),
       label: Text(label),
     );
@@ -1187,11 +1216,13 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
                 style: small,
               ),
             ),
-          if (port != null && formPort != null)
+          if (port != null)
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
-                port == formPort
+                formPort == null
+                    ? l.realityConnectHighPort(port)
+                    : port == formPort
                     ? l.realityConnectFormPort(port)
                     : l.realityConnectOtherPort(port, formPort),
                 key: ValueKey('reality-connect-port-$key'),

@@ -5952,6 +5952,38 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String realityConnectHighPort(int port) {
+    return 'Checked on high port $port.';
+  }
+
+  @override
+  String get realityConnectWhereTitle => 'Where to check the connection';
+
+  @override
+  String get realityConnectWhereMessage =>
+      'A provider may treat the inbound\'s port and high ports differently.';
+
+  @override
+  String realityConnectOnInbound(int port) {
+    return 'On the inbound\'s port ($port)';
+  }
+
+  @override
+  String get realityConnectOnInboundHelp =>
+      'As clients will connect. For the check the server opens a temporary inbound on this port.';
+
+  @override
+  String get realityConnectOnInboundLendHelp =>
+      'This inbound holds the port: for the check it takes this target, SNI and transport itself, then gets its settings back. Its connections, this device\'s VPN through it included, drop for about half a minute.';
+
+  @override
+  String get realityConnectOnHigh => 'On a high port';
+
+  @override
+  String get realityConnectOnHighHelp =>
+      'A temporary inbound on a free port 20000–61000. Current connections are not touched.';
+
+  @override
   String realityConnectSnackWorks(String sni) {
     return '$sni: the connection works';
   }

@@ -92,7 +92,7 @@ RealitySearchController controller(
     RealityTargetChoice,
     CancellationToken,
     void Function(int, [int?]),
-    int?,
+    RealityCheckInbound?,
   )?
   connect,
 }) => RealitySearchController(
@@ -449,13 +449,32 @@ void main() {
       );
     }
 
+    test('a high port keeps the transport and names no port or inbound', () {
+      const stream = {'transport': 'xhttp', 'path': '/p'};
+      const inbound = RealityCheckInbound(
+        port: 443,
+        stream: stream,
+        resource: 'r',
+        lends: true,
+      );
+      final high = inbound.at(RealityCheckPort.high);
+      expect(
+        (high.port, high.resource, high.lends, high.stream),
+        (null, '', false, stream),
+      );
+      expect(identical(inbound.at(RealityCheckPort.inbound), inbound), isTrue);
+      // Without a port the inbound's place is a high one too.
+      const portless = RealityCheckInbound(stream: stream, resource: 'r');
+      expect(portless.at(RealityCheckPort.inbound).resource, '');
+    });
+
     test('the form port goes to the check; ports and step are saved', () async {
       final settings = Settings(), ports = <int?>[];
       final c = controller(
         World(),
         settings,
-        connect: (_, _, onStage, port) async {
-          ports.add(port);
+        connect: (_, _, onStage, inbound) async {
+          ports.add(inbound?.port);
           onStage(0);
           onStage(1, 34567);
           onStage(2);
@@ -475,7 +494,10 @@ void main() {
       await c.start(RealitySearchPlan.neighbors('8.8.8.37'));
       controllerNow = now.add(realitySearchCooldown);
       final key = c.best!.target.key;
-      await c.checkWithMihomo(c.best!, port: 443);
+      await c.checkWithMihomo(
+        c.best!,
+        inbound: const RealityCheckInbound(port: 443),
+      );
       expect(ports, [443]);
       await Future<void>.delayed(Duration.zero);
       final again = controller(World(), settings);
@@ -540,7 +562,7 @@ void main() {
       RealitySearchController c, {
       String server = '8.8.8.37',
       Locale locale = const Locale('en'),
-      int? port,
+      RealityCheckInbound? inbound,
       AppSpotlightController? spotlight,
     }) async {
       chosen = null;
@@ -554,7 +576,7 @@ void main() {
                   controller: c,
                   serverAddress: server,
                   motion: MotionPreference.off,
-                  port: port,
+                  inbound: inbound,
                 ),
                 child: const Text('open'),
               ),
@@ -926,11 +948,20 @@ void main() {
       expect(find.text('Connection works'), findsOneWidget);
     });
 
-    for (final (probed, text) in [
-      (34567, 'Checked on port 34567: port 443 is taken'),
-      (443, 'Checked on port 443, the port of this inbound.'),
+    for (final (probed, place, text) in [
+      (
+        34567,
+        RealityCheckPort.inbound,
+        'Checked on port 34567: port 443 is taken',
+      ),
+      (
+        443,
+        RealityCheckPort.inbound,
+        'Checked on port 443, the port of this inbound.',
+      ),
+      (34567, RealityCheckPort.high, 'Checked on high port 34567.'),
     ]) {
-      testWidgets('the details say where the check ran: $probed', (
+      testWidgets('the details say where the check ran: $probed $place', (
         tester,
       ) async {
         tester.view.physicalSize = const Size(390, 900);
@@ -939,7 +970,7 @@ void main() {
         final c = controller(
           World(),
           Settings(),
-          connect: (_, _, onStage, port) async {
+          connect: (_, _, onStage, _) async {
             onStage(1, probed);
             onStage(2);
             return ConnectionCheck(
@@ -959,7 +990,7 @@ void main() {
           () => c.start(RealitySearchPlan.neighbors('8.8.8.37')),
         );
         controllerNow = now.add(realitySearchCooldown);
-        await open(tester, c, port: 443);
+        await open(tester, c, inbound: const RealityCheckInbound(port: 443));
         await tester.tap(find.text('alpha.example').first);
         await tester.pumpAndSettle();
         final connect = find.byKey(
@@ -968,11 +999,85 @@ void main() {
         await tester.ensureVisible(connect);
         await tester.tap(connect);
         await tester.pumpAndSettle();
+        await tester.tap(find.byKey(ValueKey('app-choice-$place')));
+        await tester.pumpAndSettle();
         expect(find.textContaining(text), findsOneWidget);
         expect(
           find.textContaining('Stopped at the server address'),
           findsOneWidget,
         );
+      });
+    }
+
+    for (final lends in [false, true]) {
+      testWidgets('the person chooses where to check, lends: $lends', (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(390, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final asked = <RealityCheckInbound?>[];
+        final c = controller(
+          World(),
+          Settings(),
+          connect: (_, _, onStage, inbound) async {
+            asked.add(inbound);
+            return ConnectionCheck(
+              status: ConnectionCheckStatus.working,
+              code: 'connected',
+              at: now,
+            );
+          },
+        );
+        await tester.runAsync(
+          () => c.start(RealitySearchPlan.neighbors('8.8.8.37')),
+        );
+        controllerNow = now.add(realitySearchCooldown);
+        const stream = {
+          'transport': 'xhttp',
+          'path': '/p',
+          'host': '',
+          'mode': 'auto',
+        };
+        await open(
+          tester,
+          c,
+          inbound: RealityCheckInbound(
+            port: 443,
+            stream: stream,
+            resource: 'a' * 32,
+            lends: lends,
+          ),
+        );
+        await tester.tap(find.text('alpha.example').first);
+        await tester.pumpAndSettle();
+        final connect = find.byKey(
+          const ValueKey('reality-connect-8.8.8.10|443|alpha.example'),
+        );
+        await tester.ensureVisible(connect);
+        await tester.tap(connect);
+        await tester.pumpAndSettle();
+        expect(find.text('Where to check the connection'), findsOneWidget);
+        expect(find.text("On the inbound's port (443)"), findsOneWidget);
+        expect(
+          find.textContaining('drop for about half a minute'),
+          lends ? findsOneWidget : findsNothing,
+        );
+        // Dismissed: nothing runs.
+        await tester.tapAt(const Offset(10, 10));
+        await tester.pumpAndSettle();
+        expect(asked, isEmpty);
+        await tester.tap(connect);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('app-choice-RealityCheckPort.inbound')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          (asked.last?.port, asked.last?.resource, asked.last?.stream),
+          (443, 'a' * 32, stream),
+        );
+        expect(c.place, RealityCheckPort.inbound);
       });
     }
 

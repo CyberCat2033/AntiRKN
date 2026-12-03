@@ -5971,6 +5971,38 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String realityConnectHighPort(int port) {
+    return 'Проверка шла на высоком порту $port.';
+  }
+
+  @override
+  String get realityConnectWhereTitle => 'Где проверить подключение';
+
+  @override
+  String get realityConnectWhereMessage =>
+      'Провайдер может пропускать порт inbound и высокие порты по-разному.';
+
+  @override
+  String realityConnectOnInbound(int port) {
+    return 'На порту inbound ($port)';
+  }
+
+  @override
+  String get realityConnectOnInboundHelp =>
+      'Так будут подключаться клиенты. Сервер на время проверки откроет на этом порту временный inbound.';
+
+  @override
+  String get realityConnectOnInboundLendHelp =>
+      'Порт занят этим inbound: на время проверки он сам примет этот target, SNI и транспорт, затем настройки вернутся. Его подключения, в том числе VPN этого устройства через него, прервутся примерно на полминуты.';
+
+  @override
+  String get realityConnectOnHigh => 'На высоком порту';
+
+  @override
+  String get realityConnectOnHighHelp =>
+      'Временный inbound на свободном порту 20000–61000. Текущие подключения не затрагиваются.';
+
+  @override
   String realityConnectSnackWorks(String sni) {
     return '$sni: подключение работает';
   }

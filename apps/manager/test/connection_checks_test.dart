@@ -394,6 +394,38 @@ void main() {
       },
     );
 
+    test('the transport always goes, the inbound only with its port', () async {
+      const stream = {
+        'transport': 'xhttp',
+        'path': '/p',
+        'host': '',
+        'mode': 'auto',
+      };
+      for (final port in [443, null]) {
+        final store = f.MemoryVpn(), r = TargetRemote(store);
+        final c = create(store, r, Probe(), 'one');
+        addTearDown(c.dispose);
+        await c.load();
+        await c.connections.checkRealityTarget(
+          serverId: 'one',
+          panelId: f.panel,
+          endpoint: '203.0.113.10',
+          target: 'alpha.example:443',
+          sni: 'alpha.example',
+          port: port,
+          stream: stream,
+          resource: 'a' * 32,
+          workspace: 'b' * 32,
+        );
+        expect(r.payload?['stream'], stream);
+        expect((
+          r.payload?['port'],
+          r.payload?['resource'],
+          r.payload?['workspace'],
+        ), port == null ? (null, null, null) : (443, 'a' * 32, 'b' * 32));
+      }
+    });
+
     test('an invalid form port is not sent', () async {
       final store = f.MemoryVpn(), r = TargetRemote(store);
       final c = create(store, r, Probe(), 'one');

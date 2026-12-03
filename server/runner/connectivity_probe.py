@@ -36,6 +36,12 @@ TARGET_MARK = 'TunHub:probe:'
 TARGET_PORTS = (20000, 61000)
 # Seconds a temporary REALITY inbound has to complete its first handshake.
 TARGET_READY = 15
+# Transport fields of the edited inbound a target check takes (v111).
+STREAM_KEYS = ('transport', 'path', 'host', 'mode', 'xhttp')
+# A check on the port its own inbound holds lends that inbound for the check
+# (owner, 2026-12-03): its clients lose the connection meanwhile, so a lost
+# device gives it back after this many seconds, not after TTL.
+SWAP_TTL = 180
 _HOST = re.compile(r'[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+')
 # A closed record (no credentials left) answers repeated probe_end calls for a
 # while, then goes: every RPC scans this directory.
@@ -226,8 +232,11 @@ def record(store, payload):
 
 def target_request(payload):
     """{protocol, panel, target, sni} and optionally the port of the future
-    inbound (v104+); Target is the SNI with a port."""
-    if (type(payload) is not dict or set(payload) - {'port'} != {'protocol', 'panel', 'target', 'sni'}
+    inbound (v104+); Target is the SNI with a port. Since v111 also the
+    transport of the edited inbound (stream) and, for a saved one, its
+    resource and workspace: the check may then lend that inbound its port."""
+    if (type(payload) is not dict
+            or set(payload) - {'port', 'stream', 'resource', 'workspace'} != {'protocol', 'panel', 'target', 'sni'}
             or payload['protocol'] != 'reality_target'):
         raise ProbeError('probe_invalid')
     if 'port' in payload and (type(payload['port']) is not int or not 1 <= payload['port'] <= 65535):
@@ -239,7 +248,30 @@ def target_request(payload):
     if host != sni or not port.isdigit() or port != str(int(port)) or not 1 <= int(port) <= 65535:
         raise ProbeError('probe_invalid')
     identifier(payload['panel'])
+    if ('resource' in payload) != ('workspace' in payload) or 'resource' in payload and 'port' not in payload:
+        raise ProbeError('probe_invalid')
+    if 'resource' in payload:
+        identifier(payload['resource'])
+        identifier(payload['workspace'])
+    stream = payload.get('stream', {'transport': 'raw'})
+    if type(stream) is not dict or 'transport' not in stream or set(stream) - set(STREAM_KEYS):
+        raise ProbeError('probe_invalid')
+    target_spec(payload, '0' * 32, 443)
     return payload
+
+
+def target_spec(payload, key, port):
+    """The REALITY resource a check opens, validated as a VLESS apply would."""
+    spec = dict(id=key, name='probe', enabled=True, deleted=False, listen='0.0.0.0', port=port,
+                endpoint=payload['sni'], externalPort=port, transport='raw', security='reality',
+                sni=payload['sni'], target=payload['target'], path='/', host='', mode='auto',
+                certificate='', certificateKey='', region='', fingerprint='chrome')
+    spec.update(copy.deepcopy(payload.get('stream', {})))
+    try:
+        vless.parse_payload(json.dumps(dict(version=1, workspaceId='0' * 32, panelId='0' * 32, users=[], resources=[spec])))
+    except (vless.VlessError, ValueError, TypeError, KeyError):
+        raise ProbeError('probe_invalid') from None
+    return spec
 
 
 def target_port(rows, wanted):
@@ -266,6 +298,60 @@ def free_port(rows):
     raise ProbeError('probe_busy')
 
 
+def swap_source(store, api, rows, payload):
+    """(saved record, panel row) of the managed inbound the check names when
+    that inbound itself holds the wanted port; None when it does not."""
+    if 'resource' not in payload:
+        return None
+    saved = vless.owned_rows(store).get(payload['resource'])
+    if (not saved or saved['workspaceId'] != payload['workspace'] or saved.get('panelId') != payload['panel']
+            or saved['spec'].get('deleted') or not saved['spec'].get('enabled') or saved['spec'].get('internal')
+            or saved['spec'].get('security') != 'reality' or 'adoption' in saved['spec']):
+        return None
+    row = vless.locate(rows, saved['workspaceId'], saved['spec']['id'])
+    if row is None or not row.get('enable') or row.get('port') != payload['port']:
+        return None
+    # One lent inbound at a time, and none under another check of the same
+    # one; checked first, as a lent row no longer matches its observation.
+    for path in directory(store).glob('*.json'):
+        other = load(store, path.stem)
+        if (other and other.get('status') != 'closed'
+                and (other.get('backend') == 'reality_swap'
+                     or other.get('saved', {}).get('spec', {}).get('id') == saved['spec']['id'])):
+            raise ProbeError('probe_busy')
+    if not vless.matches_observation(api, row, saved['workspaceId'], saved['spec']['id'], saved.get('observedHash')):
+        raise ProbeError('probe_changed')
+    return saved, row
+
+
+def prepare_swap(store, payload, key, api, saved, row):
+    """The managed inbound itself takes the checked target, SNI and transport
+    and one temporary client; cleanup gives back its settings and stream."""
+    import panel_clients
+    expires = time.time() + SWAP_TTL
+    spec = dict(saved['spec'], target=payload['target'], sni=payload['sni'])
+    spec.update(copy.deepcopy(payload.get('stream', {})))
+    if spec['transport'] != 'xhttp':
+        spec.pop('xhttp', None)
+    target_spec(dict(payload, stream={k: spec[k] for k in STREAM_KEYS if k in spec}), key, row['port'])
+    before = panel_clients.read(api, row['id'])
+    stream = json.loads(vless.wanted_inbound(dict(workspaceId=saved['workspaceId'], users=[]), spec, before)['streamSettings'])
+    settings = panel_clients.settings_of(before)
+    client = dict(id=str(uuid.uuid4()), email=vless.PROBE_EMAIL + key, enable=True,
+                  flow='xtls-rprx-vision' if spec['transport'] == 'raw' else '',
+                  totalGB=0, expiryTime=int(expires * 1000), limitIp=0, tgId=0, subId='', reset=0)
+    settings['clients'] = settings.get('clients', []) + [client]
+    after = dict(copy.deepcopy(before), settings=vless.canonical(settings), streamSettings=vless.canonical(stream))
+    observed = dict(spec, externalPort=row['port'])
+    observation = dict(id=key, workspaceId=saved['workspaceId'], confirmed=True, spec=observed,
+                       revision=vless.digest(after), publicKey=saved['publicKey'], shortId=saved['shortId'],
+                       clients=[dict(id=key, uuid=client['id'], enabled=True)])
+    return dict(id=key, status='prepared', requestHash=vless.digest(payload), protocol='reality_target',
+                backend='reality_swap', panelId=payload['panel'], rowId=row['id'], port=row['port'],
+                listen=row.get('listen') or '', before=before, after=after, email=client['email'],
+                clientId=client['id'], expires=expires, observation=observation)
+
+
 def prepare_target(store, request):
     payload = target_request(json.loads(request['payload']))
     key = identifier(request['id'])
@@ -273,9 +359,14 @@ def prepare_target(store, request):
     rows = api.call('/panel/api/inbounds/list')
     if not isinstance(rows, list):
         raise ProbeError()
+    port = target_port(rows, payload.get('port'))
+    if port != payload.get('port'):
+        source = swap_source(store, api, rows, payload)
+        if source is not None:
+            return prepare_swap(store, payload, key, api, *source)
     expires = time.time() + TTL
-    spec = dict(id=key, enabled=True, listen='', port=target_port(rows, payload.get('port')), transport='raw', security='reality',
-                target=payload['target'], sni=payload['sni'], fingerprint='chrome')
+    spec = target_spec(payload, key, port)
+    spec['listen'] = ''
     # The same inbound a managed REALITY resource gets, with probe identity.
     wanted = vless.wanted_inbound(dict(workspaceId='probe', users=[dict(id=key, enabled=True)]), spec)
     settings = json.loads(wanted['settings'])
@@ -299,14 +390,15 @@ def target_rows(api, info):
     return [row for row in rows if row.get('remark') == info['wanted']['remark']]
 
 
-def reality_ready(port, sni, timeout=TARGET_READY):
+def reality_ready(port, sni, timeout=TARGET_READY, listen=''):
     """3x-ui adds an enabled inbound to the running Xray without a restart;
     the probe never restarts Xray, so other clients stay connected. A TLS
     handshake, not a bare connect: a fresh REALITY inbound holds handshakes
     until its own probe of the target ended, and only then can the device's
     check pass."""
     import upgrade_probe
-    if upgrade_probe.tls_ready('127.0.0.1', port, sni, time.monotonic() + timeout) is None:
+    host = '127.0.0.1' if listen in ('', '0.0.0.0') else '::1' if listen == '::' else listen
+    if upgrade_probe.tls_ready(host, port, sni, time.monotonic() + timeout) is None:
         raise ProbeError('probe_failed')
 
 
@@ -411,7 +503,25 @@ def sync_awg(rid, data):
     command([awg.AWG, 'syncconf', awg.name_for(rid), '/dev/stdin'], input_data=awg.core(data.encode()))
 
 
+def swap_row(store, info):
+    """The lent inbound as /get/:id reads it (as its snapshot was taken: a
+    newer panel's list adds fields), or None when it is gone."""
+    import panel_clients
+    api = vless.panel_for(store, info['panelId'])
+    rows = api.call('/panel/api/inbounds/list')
+    if not isinstance(rows, list):
+        raise ProbeError()
+    if not any(r.get('id') == info['rowId'] for r in rows):
+        return api, None
+    return api, panel_clients.read(api, info['rowId'])
+
+
 def fingerprint(store, info):
+    if info['backend'] == 'reality_swap':
+        _, row = swap_row(store, info)
+        if row is None:
+            raise ProbeError('probe_changed')
+        return vless.digest(vless.normal(row))
     if info['backend'] == 'reality_target':
         rows = target_rows(vless.panel_for(store, info['panelId']), info)
         if len(rows) != 1:
@@ -435,7 +545,31 @@ def fingerprint(store, info):
     return vless.digest(tt.current_hashes(rid))
 
 
+def swapped(row, info):
+    """The row carries the check's stream and its temporary client."""
+    have, want = vless.normal(row), vless.normal(info['after'])
+    return (have.get('streamSettings') == want.get('streamSettings')
+            and any(c.get('id') == info['clientId'] for c in have.get('settings', {}).get('clients', [])))
+
+
 def apply(store, info):
+    if info['backend'] == 'reality_swap':
+        import panel_clients
+        api, row = swap_row(store, info)
+        if row is None:
+            raise ProbeError('probe_changed')
+        if not swapped(row, info):
+            if not restored(row, info) and not panel_clients.in_transition(info['before'], info['after'], row):
+                raise ProbeError('probe_changed')
+            panel_clients.converge(api, info['rowId'], info['after'], before=info['before'])
+            _, row = swap_row(store, info)
+            if row is None or not swapped(row, info):
+                raise ProbeError()
+        reality_ready(info['port'], info['observation']['spec']['sni'], listen=info['listen'])
+        info['afterHash'] = vless.digest(vless.normal(row))
+        info['status'] = 'active'
+        save(store, info)
+        return
     if info['backend'] == 'reality_target':
         api = vless.panel_for(store, info['panelId'])
         rows = target_rows(api, info)
@@ -531,7 +665,26 @@ def remove_user(raw, client):
     return toml_bytes(config).decode()
 
 
+def restored(row, info):
+    have, want = vless.normal(row), vless.normal(info['before'])
+    return all(have.get(k) == want.get(k) for k in ('settings', 'streamSettings'))
+
+
 def cleanup(store, info):
+    if info['backend'] == 'reality_swap':
+        # The inbound gets back its own settings and stream; its other fields
+        # (counters, a switch flipped meanwhile) stay as they are now.
+        import panel_clients
+        api, row = swap_row(store, info)
+        if row is not None and not restored(row, info):
+            current = row
+            wanted = dict(current, settings=info['before']['settings'], streamSettings=info['before']['streamSettings'])
+            panel_clients.converge(api, info['rowId'], wanted, before=current)
+            api, row = swap_row(store, info)
+            if row is None or not restored(row, info):
+                raise ProbeError('probe_cleanup')
+        drop_client_record(api, info['email'])
+        return
     if info['backend'] == 'reality_target':
         # By remark, not id: a crash between the add and the next save
         # leaves no row id, and the remark is unique to this lease.

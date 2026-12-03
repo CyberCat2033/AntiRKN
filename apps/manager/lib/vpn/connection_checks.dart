@@ -516,6 +516,15 @@ class ConnectionChecks extends ChangeNotifier {
     /// Runner v104 accepts it; [owner.remote] exists only while the installed
     /// runner is the bundled release (an older one is updated first).
     int? port,
+
+    /// transport, path, host, mode and xhttp of the edited inbound: the
+    /// temporary inbound has the same transport (runner v111).
+    Map<String, Object?> stream = const {},
+
+    /// The saved inbound being edited and its [workspace]: when it holds
+    /// [port] itself, the server lends it for the check (runner v111).
+    String resource = '',
+    String workspace = '',
     CancellationToken? cancellation,
 
     /// 0 creating the temporary inbound, 1 traffic through it on the port
@@ -553,7 +562,14 @@ class ConnectionChecks extends ChangeNotifier {
             'panel': panelId,
             'target': target,
             'sni': sni,
-            if (port != null && port >= 1 && port <= 65535) 'port': port,
+            if (port != null && port >= 1 && port <= 65535) ...{
+              'port': port,
+              if (resource.isNotEmpty && workspace.isNotEmpty) ...{
+                'resource': resource,
+                'workspace': workspace,
+              },
+            },
+            if (stream.isNotEmpty) 'stream': stream,
           }),
         }),
         token,

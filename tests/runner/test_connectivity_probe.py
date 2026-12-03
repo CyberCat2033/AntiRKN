@@ -219,6 +219,9 @@ class TargetProbeTests(unittest.TestCase):
                        patch.object(probe, 'reality_ready')):
             self.patches.append(target); target.start()
     tearDown = vless_fixture.VlessTests.tearDown
+    submit = vless_fixture.VlessTests.submit
+    finish = vless_fixture.VlessTests.finish
+    job = vless_fixture.VlessTests.job
 
     def request(self, key='e' * 32, **changes):
         payload = dict(protocol='reality_target', panel='b' * 32, target='alpha.example:443', sni='alpha.example')
@@ -313,6 +316,104 @@ class TargetProbeTests(unittest.TestCase):
                 port = result['connectionProbe']['observation']['spec']['port']
                 self.assertTrue(probe.TARGET_PORTS[0] <= port < probe.TARGET_PORTS[1])
                 self.assertTrue(probe.end(self.store, key)['closed'])
+
+    def managed(self):
+        """One saved RAW inbound on 127.0.0.1; its port counts as taken."""
+        p = vless_fixture.payload(); p['resources'] = p['resources'][:1]
+        self.assertEqual(self.finish(self.submit(p))['status'], 'succeeded')
+        return p, p['resources'][0]
+
+    def lend(self, p, r, key='e' * 32, **changes):
+        fields = dict(port=r['port'], resource=r['id'], workspace=p['workspaceId'],
+                      stream=dict(transport='xhttp', path='/probe-path', host='', mode='auto'))
+        fields.update(changes)
+        with patch.object(probe, 'port_available', return_value=False):
+            return self.store.request(self.request(key, **fields))
+
+    def test_the_port_of_the_edited_inbound_is_lent_and_given_back(self):
+        p, r = self.managed()
+        before = copy.deepcopy(self.api.rows)
+        result = self.lend(p, r)
+        self.assertEqual(result['code'], 'ok', result)
+        # No second inbound: the saved one carries the check.
+        row, = self.api.rows
+        self.assertEqual((row['id'], row['port'], row['listen']), (before[0]['id'], r['port'], '127.0.0.1'))
+        stream = row['streamSettings']
+        self.assertEqual((stream['network'], stream['xhttpSettings']['path']), ('xhttp', '/probe-path'))
+        reality = stream['realitySettings']
+        self.assertEqual((reality['target'], reality['serverNames']), ('alpha.example:443', ['alpha.example']))
+        self.assertEqual(reality['privateKey'], before[0]['streamSettings']['realitySettings']['privateKey'])
+        old = before[0]['settings']['clients']
+        client, = [c for c in row['settings']['clients'] if c['email'] == 'ar_probe_' + 'e' * 32]
+        self.assertCountEqual([c for c in row['settings']['clients'] if c is not client], old)
+        self.assertEqual((client['email'], client.get('flow', '')), ('ar_probe_' + 'e' * 32, ''))
+        observation = result['connectionProbe']['observation']
+        self.assertEqual((observation['spec']['port'], observation['spec']['externalPort']), (r['port'], r['port']))
+        self.assertEqual((observation['spec']['transport'], observation['spec']['path']), ('xhttp', '/probe-path'))
+        self.assertEqual(observation['clients'], [dict(id='e' * 32, uuid=client['id'], enabled=True)])
+        self.assertEqual(observation['publicKey'], 'B' * 43)
+        probe.reality_ready.assert_called_once_with(r['port'], 'alpha.example', listen='127.0.0.1')
+        # A lost device gives the inbound back soon, not after the usual TTL.
+        self.assertLessEqual(probe.load(self.store, 'e' * 32)['expires'] - probe.time.time(), probe.SWAP_TTL)
+        # A second check cannot lend it again meanwhile.
+        self.assertEqual(self.lend(p, r, 'f' * 32)['code'], 'probe_busy')
+        self.assertEqual(probe.end(self.store, 'e' * 32), dict(closed=True, stable=True))
+        self.assertEqual([vless.normal(x) for x in self.api.rows], [vless.normal(x) for x in before])
+        self.assertNotIn('ar_probe_' + 'e' * 32, [c['email'] for c in self.api.clients()])
+        # The saved observation still proves ownership: the next apply plans.
+        self.assertIn('fingerprint', vless.plan(self.store, dict(id=p['panelId'], payload=json.dumps(p))))
+
+    def test_a_panel_listing_extra_fields_still_lends_and_restores(self):
+        # 3x-ui 3.11 lists inbounds with fields /get/:id lacks.
+        p, r = self.managed()
+        before = copy.deepcopy(self.api.rows)
+        self.api.extra_list_field = True
+        self.assertEqual(self.lend(p, r)['code'], 'ok')
+        self.assertEqual(probe.end(self.store, 'e' * 32), dict(closed=True, stable=True))
+        self.assertEqual([vless.normal(x) for x in self.api.rows], [vless.normal(x) for x in before])
+
+    def test_a_lent_inbound_is_given_back_after_a_failed_handshake(self):
+        p, r = self.managed()
+        before = copy.deepcopy(self.api.rows)
+        probe.reality_ready.side_effect = probe.ProbeError('probe_failed')
+        self.assertEqual(self.lend(p, r)['code'], 'probe_failed')
+        self.assertTrue(probe.end(self.store, 'e' * 32)['closed'])
+        self.assertEqual([vless.normal(x) for x in self.api.rows], [vless.normal(x) for x in before])
+
+    def test_only_the_named_unchanged_inbound_is_lent(self):
+        p, r = self.managed()
+        # Another workspace or resource: the port is someone else's, a high one is used.
+        for key, changes in (('e' * 32, dict(workspace='9' * 32)), ('f' * 32, dict(resource='9' * 32))):
+            with self.subTest(changes=changes):
+                result = self.lend(p, r, key, **changes)
+                self.assertEqual(result['code'], 'ok', result)
+                self.assertTrue(probe.TARGET_PORTS[0] <= result['connectionProbe']['observation']['spec']['port'] < probe.TARGET_PORTS[1])
+                self.assertTrue(probe.end(self.store, key)['closed'])
+        # A foreign edit since the last apply is not overwritten.
+        self.api.rows[0]['remark'] += ''
+        self.api.rows[0]['sniffing'] = {'enabled': False}
+        before = copy.deepcopy(self.api.rows[0])
+        self.assertEqual(self.lend(p, r, 'a' * 32)['code'], 'probe_changed')
+        self.assertEqual(self.api.rows[0], before)
+
+    def test_invalid_streams_and_resources_change_nothing(self):
+        for changes in (dict(stream=dict(path='/x')), dict(stream=dict(transport='ws')), dict(stream=dict(transport='raw', extra=1)),
+                        dict(stream=dict(transport='xhttp', path='/x', host='', mode='packet-up')), dict(stream='raw'),
+                        dict(port=443, resource='a' * 32), dict(port=443, workspace='a' * 32),
+                        dict(resource='a' * 32, workspace='a' * 32), dict(port=443, resource='x', workspace='a' * 32)):
+            with self.subTest(changes=changes):
+                self.assertEqual(self.store.request(self.request(**changes))['code'], 'probe_invalid')
+        self.assertEqual(self.api.rows, [])
+
+    def test_the_stream_of_the_form_shapes_the_temporary_inbound(self):
+        with patch.object(probe, 'port_available', return_value=True):
+            result = self.store.request(self.request(port=8443, stream=dict(transport='xhttp', path='/form', host='', mode='stream-one')))
+        self.assertEqual(result['code'], 'ok', result)
+        row, = self.api.rows
+        self.assertEqual((row['streamSettings']['network'], row['streamSettings']['xhttpSettings']['mode']), ('xhttp', 'stream-one'))
+        self.assertEqual(row['settings']['clients'][0].get('flow', ''), '')
+        self.assertEqual(result['connectionProbe']['observation']['spec']['path'], '/form')
+        self.assertTrue(probe.end(self.store, 'e' * 32)['closed'])
 
     def test_ports_in_use_are_skipped(self):
         rows = [dict(port=p) for p in range(*probe.TARGET_PORTS) if p % 2]

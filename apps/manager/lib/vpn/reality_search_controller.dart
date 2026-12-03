@@ -8,6 +8,47 @@ import 'package:flutter/foundation.dart';
 /// Target (owner's choice, 2026-11-28; the server resolves it itself) and SNI.
 typedef RealityTargetChoice = ({String target, String sni});
 
+/// Where a connection check of a REALITY target runs (owner, 2026-12-03):
+/// providers may pass the inbound's port (443) and high ports differently.
+enum RealityCheckPort {
+  /// The port of the edited inbound, as clients will connect.
+  inbound,
+
+  /// A temporary inbound on a free high port; nothing else changes.
+  high,
+}
+
+/// The edited inbound a connection check stands in for.
+final class RealityCheckInbound {
+  const RealityCheckInbound({
+    this.port,
+    this.stream = const {},
+    this.resource = '',
+    this.lends = false,
+  });
+
+  /// The form's listen port; null while it is not a port.
+  final int? port;
+
+  /// transport, path, host, mode and xhttp of the form: the check opens
+  /// the same transport as the inbound will have.
+  final Map<String, Object?> stream;
+
+  /// The saved inbound; '' for a new one.
+  final String resource;
+
+  /// The saved inbound holds [port] now, so a check there lends it: its
+  /// connections drop for the check.
+  final bool lends;
+
+  /// What the check asks the server for at [place]: a high port keeps the
+  /// transport and names no port or inbound.
+  RealityCheckInbound at(RealityCheckPort place) =>
+      place == RealityCheckPort.inbound && port != null
+      ? this
+      : RealityCheckInbound(stream: stream);
+}
+
 /// What a connection check of this session ended with, as shown in place.
 /// [blocked]: it failed within [realitySearchCooldown] of the search, so
 /// the provider's limit may be the reason; the pair is not rejected.
@@ -104,15 +145,18 @@ class RealitySearchController extends ChangeNotifier {
 
   /// Traffic from this device through a temporary inbound with the chosen
   /// Target and SNI (FR-SNI, level 4); null without a server connection.
-  /// [port] is the port of the inbound being edited (null = any); the
-  /// traffic stage reports the port the temporary inbound got.
+  /// [inbound] is the edited inbound as asked for (no port = a high one);
+  /// the traffic stage reports the port the check got.
   final Future<ConnectionCheck> Function(
     RealityTargetChoice choice,
     CancellationToken cancellation,
     void Function(int stage, [int? port]) onStage,
-    int? port,
+    RealityCheckInbound? inbound,
   )?
   checkConnection;
+
+  /// The place chosen for the last connection check, offered first next.
+  RealityCheckPort place = RealityCheckPort.inbound;
 
   /// Told after every batch of probes from this device, so other checks
   /// of this server know the provider may limit it for a while.
@@ -512,9 +556,14 @@ class RealitySearchController extends ChangeNotifier {
   }
 
   /// Runs only on request: it adds and removes an inbound on the server,
-  /// on [port] (the port of the inbound being edited) when it is free there.
-  /// Closing its details does not stop it; [cancelConnection] does.
-  Future<void> checkWithMihomo(RealityCandidate candidate, {int? port}) async {
+  /// on the port of [inbound] when it names one and the port is free there
+  /// (or lent by that inbound), otherwise on a high one. Closing its details
+  /// does not stop it; [cancelConnection] does.
+  Future<void> checkWithMihomo(
+    RealityCandidate candidate, {
+    RealityCheckInbound? inbound,
+  }) async {
+    final port = inbound?.port;
     final check = checkConnection, s = state, key = candidate.target.key;
     if (check == null ||
         s == null ||
@@ -541,7 +590,7 @@ class RealitySearchController extends ChangeNotifier {
           connecting[key] = stage;
           _notify();
         }
-      }, port);
+      }, inbound);
     } catch (_) {
       result = null;
     }

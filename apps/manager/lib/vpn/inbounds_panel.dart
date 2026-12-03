@@ -128,7 +128,7 @@ class InboundsPanelState extends State<InboundsPanel> {
         // A finalist check; it waits for the runner operation in flight.
         checkFromServer: (target, sni) async =>
             await runner?.scanReality(target, sni),
-        checkConnection: (choice, cancellation, onStage, port) async {
+        checkConnection: (choice, cancellation, onStage, inbound) async {
           final panel = runner?.panelAccess;
           if (panel == null) {
             return ConnectionCheck(
@@ -143,7 +143,10 @@ class InboundsPanelState extends State<InboundsPanel> {
             endpoint: endpointHost,
             target: choice.target,
             sni: choice.sni,
-            port: port,
+            port: inbound?.port,
+            stream: inbound?.stream ?? const {},
+            resource: inbound?.resource ?? '',
+            workspace: controller.workspace.resourceWorkspaceId(serverId),
             cancellation: cancellation,
             onStage: onStage,
           );
@@ -1103,12 +1106,12 @@ class InboundsPanelState extends State<InboundsPanel> {
         scanReality: runner?.scanReality,
         findTarget: search == null
             ? null
-            : (context, port) => showRealityTargetSearch(
+            : (context, inbound) => showRealityTargetSearch(
                 context,
                 controller: search,
                 serverAddress: serverIpv4,
                 motion: motion,
-                port: port,
+                inbound: inbound,
               ),
       ),
       animationStyle: AnimationStyle(
@@ -1152,8 +1155,12 @@ class InboundForm extends StatefulWidget {
   scanReality;
 
   /// Opens the REALITY target search; the form keeps its draft meanwhile.
-  /// [port] is the form's listen port, where candidates are checked.
-  final Future<RealityTargetChoice?> Function(BuildContext context, int? port)?
+  /// [inbound] is the form's port and transport, where candidates may be
+  /// checked.
+  final Future<RealityTargetChoice?> Function(
+    BuildContext context,
+    RealityCheckInbound inbound,
+  )?
   findTarget;
 
   @override
@@ -1290,11 +1297,37 @@ class _InboundFormState extends State<InboundForm> {
     if (widget.scanReality != null) await scan();
   }
 
-  Future<void> findTarget() async {
-    final choice = await widget.findTarget?.call(
-      context,
-      int.tryParse(fields['port']!.text.trim()),
+  /// The form as a connection check of a target stands in for it: its
+  /// port and transport, and the saved inbound that holds that port now.
+  RealityCheckInbound get checkInbound {
+    final port = int.tryParse(fields['port']!.text.trim());
+    final saved = widget.inbound?.spec;
+    final xhttp = spec['transport'] == 'xhttp';
+    final options = spec['xhttp'];
+    return RealityCheckInbound(
+      port: port != null && port >= 1 && port <= 65535 ? port : null,
+      stream: {
+        'transport': spec['transport'],
+        if (xhttp) ...{
+          'path': fields['path']!.text.trim(),
+          'host': fields['host']!.text.trim(),
+          'mode': spec['mode'],
+          if (options is Map && options.isNotEmpty)
+            'xhttp': Map<String, Object?>.from(options),
+        },
+      },
+      resource: saved?['id'] as String? ?? '',
+      lends:
+          saved != null &&
+          saved['enabled'] == true &&
+          saved['deleted'] != true &&
+          saved['security'] == 'reality' &&
+          saved['port'] == port,
     );
+  }
+
+  Future<void> findTarget() async {
+    final choice = await widget.findTarget?.call(context, checkInbound);
     if (choice != null && mounted) await _useAndCheck(choice);
   }
 
