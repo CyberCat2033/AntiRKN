@@ -2390,9 +2390,11 @@ def ssh_guard_switch(ctx, vm, mutation=None):
     if mutation == 'jail_left_enabled':
         upload(b'[sshd]\nenabled = true\n', GUARD_MUTATION_JAIL, mode='644')
         remote('fail2ban-client reload')
-    ctx.check(_attacker("fail('198.18.0.4', 22, 6)") == ['denied'] * 6, 'wrong_passwords_while_off')
+    # One check: with a jail left on, the ban lands either within the six
+    # attempts or after them, depending on fail2ban's timing.
+    attempts = _attacker("fail('198.18.0.4', 22, 6)")
     time.sleep(10)
-    ctx.check(_probe('198.18.0.4', 22) == 'open', 'not_banned_while_off')
+    ctx.check(attempts == ['denied'] * 6 and _probe('198.18.0.4', 22) == 'open', 'not_banned_while_off')
     remote('rm -f ' + GUARD_MUTATION_JAIL)
 
     remote('systemctl restart tunhub-runner.service')
