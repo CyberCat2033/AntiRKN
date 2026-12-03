@@ -1180,9 +1180,31 @@ class _InboundFormState extends State<InboundForm> {
       key: TextEditingController(text: '${spec[key]}'),
   };
   late final ListenPortAssist portAssist;
+
+  /// A new inbound listens on [NetworkController.publicIpv4], the first
+  /// public IPv4 assigned to the server, not on 0.0.0.0 (owner 2026-12-03,
+  /// as the AmneziaWG endpoint). The suggestion follows the inventory until
+  /// the person edits the field; without a public IPv4 it stays 0.0.0.0.
+  bool listenEdited = false;
+  late String suggestedListen = '${VlessInbound.defaults()['listen']}';
+
+  void suggestListen() {
+    final listen = fields['listen']!;
+    final text = listen.text.trim();
+    if (listenEdited || text != suggestedListen) return;
+    final host = widget.network.publicIpv4(widget.serverId);
+    if (host == null || host == text) return;
+    listen.text = suggestedListen = host;
+  }
+
   @override
   void initState() {
     super.initState();
+    if (widget.inbound == null) {
+      // Before the port assist: it picks the port for this address.
+      suggestListen();
+      widget.network.addListener(suggestListen);
+    }
     portAssist = ListenPortAssist(
       listen: fields['listen']!,
       port: fields['port']!,
@@ -1313,6 +1335,7 @@ class _InboundFormState extends State<InboundForm> {
 
   @override
   void dispose() {
+    widget.network.removeListener(suggestListen);
     portAssist.dispose();
     for (final field in fields.values) {
       field.dispose();
@@ -1380,6 +1403,7 @@ class _InboundFormState extends State<InboundForm> {
                 network: widget.network,
                 controller: fields['listen']!,
                 motion: widget.motion,
+                onChanged: (_) => listenEdited = true,
               ),
               field(
                 'port',

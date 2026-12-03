@@ -8,6 +8,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- A new VLESS inbound listens on the server's public IPv4 by default instead of `0.0.0.0`, like the AmneziaWG endpoint; without a public IPv4 it stays `0.0.0.0`.
 - A new VLESS inbound uses the XHTTP transport by default, with a generated path; RAW/TCP · Vision is still one tap away in the form.
 
 ### Fixed

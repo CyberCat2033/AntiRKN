@@ -227,6 +227,60 @@ void main() {
     expect(find.text(l.vpnPortTaken), findsNothing);
   });
 
+  testWidgets('a new inbound listens on the first public IPv4', (tester) async {
+    final network = NetworkController(reader: const SampleInventoryReader());
+    addTearDown(network.dispose);
+    Future<TextEditingController> open({VlessInbound? inbound}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: InboundForm(
+              key: UniqueKey(),
+              serverId: 'sample-vps',
+              network: network,
+              motion: MotionPreference.off,
+              inbound: inbound,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return tester
+          .widget<TextField>(find.byKey(const ValueKey('vpn-inbound-listen')))
+          .controller!;
+    }
+
+    // 0.0.0.0 only until the inventory names the server's public IPv4.
+    final listen = await open();
+    expect(listen.text, '0.0.0.0');
+    await tester.runAsync(network.load);
+    await tester.pumpAndSettle();
+    expect(listen.text, '93.184.215.14');
+    // The person's choice is kept when the inventory refreshes.
+    await tester.enterText(
+      find.byKey(const ValueKey('vpn-inbound-listen')),
+      '0.0.0.0',
+    );
+    network.accept(network.inventory!);
+    await tester.pumpAndSettle();
+    expect(listen.text, '0.0.0.0');
+    expect((await open()).text, '93.184.215.14');
+    // A saved inbound keeps its own address.
+    final saved = VlessInbound(
+      serverId: 'sample-vps',
+      spec: {
+        ...VlessInbound.defaults(),
+        'endpoint': 'vpn.example',
+        'target': 'example.com:443',
+        'sni': 'example.com',
+      },
+    );
+    expect((await open(inbound: saved)).text, '0.0.0.0');
+  });
+
   testWidgets('an existing inbound keeps its port', (tester) async {
     final network = NetworkController(reader: const SampleInventoryReader());
     addTearDown(network.dispose);
