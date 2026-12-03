@@ -55,8 +55,6 @@ dist/
 *.zip
 
 # Local agent instructions, audits and working records stay out of the repository.
-/AGENTS.md
-/CLAUDE.md
 /AGENT_TASK.md
 /TECHNICAL_PLAN.md
 /AUDIT_PROMPT.md
@@ -65,7 +63,14 @@ dist/
 /ui_audit_and_redesign.html
 *PROMPT*.md
 *AUDIT*.md
-/docs/
+/docs/*
+!/docs/PROJECT_MAP.md
+!/docs/adr/
+!/docs/google-drive-setup.md
+!/docs/ip-diagnostics.md
+!/docs/local-test-server.md
+!/docs/release-ci.md
+!/docs/tt-tomli-source.json
 
 # AI assistants, agents and scratchpad artifacts
 .gemini/
