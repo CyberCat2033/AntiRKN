@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from panel import PANEL, atomic_file, command, safe_file
 from sysutil import port_available
-from vless import VlessError, _wild, canonical, digest, normal, panel_for, subset
+from vless import VlessError, _wild, canonical, digest, holds_listener, normal, panel_for, subset
 
 
 def object_field(value):
@@ -93,7 +93,7 @@ def preflight(store, panel_id, p, rows=None, api=None):
     if desired['enable'] and (desired['port'], _wild(desired['listen']), desired['enable']) != (current.get('port'), _wild(current.get('listen')), current.get('enable')):
         if any(r['id'] != current['id'] and r.get('enable') and r['port'] == desired['port'] for r in rows):
             raise VlessError('vless_port_busy')
-        if not port_available(_wild(desired['listen']), desired['port']):
+        if not holds_listener(current, desired['listen'], desired['port']) and not port_available(_wild(desired['listen']), desired['port']):
             raise VlessError('vless_port_busy')
     # Native config validation includes TLS files/REALITY and all retained client settings.
     config = {k: desired[k] for k in ('listen', 'port', 'protocol')}

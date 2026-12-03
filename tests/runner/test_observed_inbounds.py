@@ -161,6 +161,23 @@ class ObservedTests(unittest.TestCase):
             preview = plan(self.store, dict(id='b'*32, payload=json.dumps(p)))
             self.assertIn('fingerprint', preview)
 
+    def test_preflight_allows_moving_listen_address_on_the_port_the_inbound_holds(self):
+        import socket
+        for held, moved in (('0.0.0.0', '127.0.0.1'), ('127.0.0.1', '0.0.0.0')):
+            with self.subTest(held=held, moved=moved), socket.socket(socket.AF_INET, socket.SOCK_STREAM) as xray:
+                xray.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                xray.bind((held, 0))
+                xray.listen(1)
+                self.api.row.update(listen=held, port=xray.getsockname()[1], enable=True)
+                p = dict(inboundId=42, panelId='b'*32, observedHash=digest(normal(self.api.row)), patch=dict(listen=moved))
+                self.assertIn('fingerprint', plan(self.store, dict(id='b'*32, payload=json.dumps(p))))
+                # A disabled row holds nothing: the listener is someone else's.
+                self.api.row['enable'] = False
+                p = dict(p, observedHash=digest(normal(self.api.row)), patch=dict(listen=moved, enable=True))
+                with self.assertRaises(VlessError) as ctx:
+                    plan(self.store, dict(id='b'*32, payload=json.dumps(p)))
+                self.assertEqual(str(ctx.exception), 'vless_port_busy')
+
     def test_preflight_allows_time_wait_port_but_rejects_active_listener(self):
         import socket
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:

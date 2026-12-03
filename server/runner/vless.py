@@ -436,6 +436,16 @@ def _wild(value):
     return '0.0.0.0' if value in (None, '') else value
 
 
+def holds_listener(row, listen, port):
+    """The enabled panel ``row`` already holds ``listen:port`` or a wildcard
+    covering it, so Xray frees it when it rebinds this inbound: moving an
+    inbound from 0.0.0.0:443 to a specific IP on 443 is no port conflict."""
+    if not row or not row.get('enable') or row.get('port') != port:
+        return False
+    held, wanted = _wild(row.get('listen')), _wild(listen)
+    return held == wanted or held in ('0.0.0.0', '::') or wanted in ('0.0.0.0', '::')
+
+
 def _covers(desired, actual, path, reasons):
     """Every value TunHub sends is in actual. actual may add keys only with a
     neutral value, except inside client records, which the panel annotates."""
@@ -764,11 +774,9 @@ def preflight(store, payload, api, rows=None):
                 if other_listen not in ('', '0.0.0.0', '::') and address not in ('0.0.0.0', '::') and other_listen != address:
                     continue
                 raise VlessError('vless_port_busy')
-        freed = any(row.get('enable') and row.get('port') == port and ((row.get('listen') or '') in ('', '0.0.0.0', '::') or
-                    address in ('0.0.0.0', '::') or row.get('listen') == address) for row in removing)
-        if (current is None or not current.get('enable') or (_wild(current.get('listen')), current.get('port')) != (_wild(address), port)) and not freed:
-            if not port_available(_wild(address), port):
-                raise VlessError('vless_port_busy')
+        freed = any(holds_listener(row, address, port) for row in removing + [current])
+        if not freed and not port_available(_wild(address), port):
+            raise VlessError('vless_port_busy')
     for r in active:
         if r['security'] == 'tls':
             matched = command(['/usr/bin/openssl','x509','-in',r['certificate'],'-noout','-checkhost',r['sni']])

@@ -12,6 +12,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Changing a VLESS inbound's listen address on the same port (for example `0.0.0.0:443` → the server IP `:443`) is no longer refused as “listen address or port unavailable”: the server now knows the port is held by that same inbound (runner v110).
 - The first-launch guide no longer gets lost when Start search opens the “How to search” dialog: it now outlines the dialog's Start, keeps the choices usable and explains them.
 
 ## [1.0.0] - 2026-12-03

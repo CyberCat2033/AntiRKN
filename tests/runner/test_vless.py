@@ -469,6 +469,27 @@ class VlessTests(VlessCase):
                         preview = plan(self.store, dict(id=p2['panelId'], payload=json.dumps(p2)))
                         self.assertIn('fingerprint', preview)
 
+    def test_plan_allows_moving_listen_address_on_the_port_the_inbound_holds(self):
+        import socket
+        # Reported on a real server: 0.0.0.0:443 -> <public IP>:443 failed with
+        # vless_port_busy, because Xray held the port for this very inbound.
+        for index, (held, moved) in enumerate((('0.0.0.0', '127.0.0.1'), ('127.0.0.1', '0.0.0.0')), 1):
+            with self.subTest(held=held, moved=moved):
+                with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+                    probe.bind(('0.0.0.0', 0))
+                    port = probe.getsockname()[1]
+                self.api.rows = []
+                p = payload()
+                p['resources'] = [dict(spec(index, 'raw'), listen=held, port=port, externalPort=port)]
+                self.assertEqual(self.finish(self.submit(p, index))['status'], 'succeeded')
+                with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as xray:
+                    xray.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                    xray.bind((held, port))
+                    xray.listen(1)
+                    p2 = copy.deepcopy(p)
+                    p2['resources'][0]['listen'] = moved
+                    self.assertIn('fingerprint', plan(self.store, dict(id=p2['panelId'], payload=json.dumps(p2))))
+
     def test_plan_allows_port_in_time_wait_but_rejects_active_listener(self):
         import socket
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
