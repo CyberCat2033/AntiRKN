@@ -2209,7 +2209,7 @@
   "onboardingInboundAddTitle": "Добавьте inbound",
   "onboardingInboundAddBody": "Нажмите «Добавить inbound»: значения по умолчанию уже подобраны.",
   "onboardingInboundSaveTitle": "Сохраните inbound",
-  "onboardingInboundSaveBody": "Остальные поля можно не менять. После сохранения приложение применит изменения на сервере.",
+  "onboardingInboundSaveBody": "Остальные поля, включая настройки транспорта XHTTP, можно не менять. После сохранения приложение применит изменения на сервере.",
   "onboardingApplyingTitle": "Применяем изменения на сервере…",
   "onboardingApplyingBody": "Обучение продолжится само.",
   "onboardingPublicationTitle": "Включите публикацию профилей",

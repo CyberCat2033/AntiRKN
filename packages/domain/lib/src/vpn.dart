@@ -286,7 +286,8 @@ final class VlessInbound {
     'port': 443,
     'endpoint': '',
     'externalPort': 443,
-    'transport': 'raw',
+    // XHTTP by default (owner 2026-12-03); RAW/TCP · Vision stays a choice.
+    'transport': 'xhttp',
     'security': 'reality',
     'sni': '',
     'target': '',

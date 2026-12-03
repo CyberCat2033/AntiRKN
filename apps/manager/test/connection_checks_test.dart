@@ -1188,7 +1188,7 @@ void main() {
       remote.planErrorCode = 'vless_port_busy';
       final edited = VlessInbound(
         serverId: 'one',
-        spec: {...original.spec, 'transport': 'xhttp'},
+        spec: {...original.spec, 'transport': 'raw'},
       );
       await c.saveInbound(edited);
       await c.prepareAndApply(serverIds: {'one'});
@@ -1236,7 +1236,7 @@ void main() {
         await c.saveInbound(
           VlessInbound(
             serverId: 'one',
-            spec: {...original.spec, 'transport': 'xhttp'},
+            spec: {...original.spec, 'transport': 'raw'},
           ),
         );
         await c.prepareAndApply(serverIds: {'one'});

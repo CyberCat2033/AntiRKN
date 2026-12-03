@@ -6,6 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- A new VLESS inbound uses the XHTTP transport by default, with a generated path; RAW/TCP · Vision is still one tap away in the form.
+
 ### Fixed
 
 - The first-launch guide no longer gets lost when Start search opens the “How to search” dialog: it now outlines the dialog's Start, keeps the choices usable and explains them.

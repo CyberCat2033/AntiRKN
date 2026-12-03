@@ -6479,7 +6479,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingInboundSaveBody =>
-      'The other fields can stay as they are. After saving, the app applies the change on the server.';
+      'The other fields, XHTTP transport settings included, can stay as they are. After saving, the app applies the change on the server.';
 
   @override
   String get onboardingApplyingTitle => 'Applying the change on the server…';

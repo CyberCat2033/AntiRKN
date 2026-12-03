@@ -6503,7 +6503,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get onboardingInboundSaveBody =>
-      'Остальные поля можно не менять. После сохранения приложение применит изменения на сервере.';
+      'Остальные поля, включая настройки транспорта XHTTP, можно не менять. После сохранения приложение применит изменения на сервере.';
 
   @override
   String get onboardingApplyingTitle => 'Применяем изменения на сервере…';

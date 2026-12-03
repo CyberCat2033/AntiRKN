@@ -1192,6 +1192,9 @@ class _InboundFormState extends State<InboundForm> {
     );
     if (spec['transport'] == 'xhttp') {
       spec['xhttp'] = xhttpFormDefaults(spec['xhttp'] as Map? ?? {});
+      // A new inbound is XHTTP by default: its path is not the generic `/`
+      // even when the target is typed and saved without a check (TLS).
+      if (widget.inbound == null) _fillXhttpPath();
     }
   }
 

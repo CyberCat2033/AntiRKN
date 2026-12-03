@@ -310,8 +310,10 @@ void main() {
           tester.widget<TextField>(sniField).controller!.text,
           'www.example.com',
         );
-        await tester.ensureVisible(find.byKey(const ValueKey('transport-raw')));
-        await tester.tap(find.byKey(const ValueKey('transport-raw')));
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('transport-xhttp')),
+        );
+        await tester.tap(find.byKey(const ValueKey('transport-xhttp')));
         await tester.pumpAndSettle();
         await tester.tap(find.text('XHTTP').last);
         await tester.pumpAndSettle();

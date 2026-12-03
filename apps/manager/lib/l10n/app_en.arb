@@ -2305,7 +2305,7 @@
   "onboardingInboundAddTitle": "Add an inbound",
   "onboardingInboundAddBody": "Tap “Add inbound”: its default values are already chosen.",
   "onboardingInboundSaveTitle": "Save the inbound",
-  "onboardingInboundSaveBody": "The other fields can stay as they are. After saving, the app applies the change on the server.",
+  "onboardingInboundSaveBody": "The other fields, XHTTP transport settings included, can stay as they are. After saving, the app applies the change on the server.",
   "onboardingApplyingTitle": "Applying the change on the server…",
   "onboardingApplyingBody": "The guide continues by itself.",
   "onboardingPublicationTitle": "Turn on profile publishing",

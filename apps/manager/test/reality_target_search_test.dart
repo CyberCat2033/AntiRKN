@@ -1349,7 +1349,7 @@ void main() {
     await tester.pumpAndSettle();
     final reality = tester.getTopLeft(find.text('REALITY').first).dy;
     final transport = tester
-        .getTopLeft(find.byKey(const ValueKey('transport-raw')))
+        .getTopLeft(find.byKey(const ValueKey('transport-xhttp')))
         .dy;
     expect(reality, lessThan(transport));
   });
@@ -1370,19 +1370,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const ValueKey('transport-raw')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('transport-raw')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('XHTTP').last);
-      await tester.pumpAndSettle();
       Finder input(String key) => find.descendant(
         of: find.byKey(ValueKey('vpn-inbound-$key')),
         matching: find.byType(EditableText),
         matchRoot: true,
       );
       await tester.enterText(input('target'), 'alpha.example:443');
-      if (path != '/') await tester.enterText(input('path'), path);
+      await tester.enterText(input('path'), path);
       await tester.pumpAndSettle();
       final scan = find.byKey(const ValueKey('vpn-reality-scan'));
       await tester.ensureVisible(scan);
@@ -1424,11 +1418,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const ValueKey('transport-raw')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('transport-raw')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('XHTTP').last);
+    final pathInput = find.descendant(
+      of: find.byKey(const ValueKey('vpn-inbound-path')),
+      matching: find.byType(EditableText),
+      matchRoot: true,
+    );
+    await tester.ensureVisible(pathInput);
+    await tester.enterText(pathInput, '/');
     await tester.pumpAndSettle();
     final findButton = find.byKey(const ValueKey('vpn-reality-find'));
     await tester.ensureVisible(findButton);
@@ -1447,46 +1443,69 @@ void main() {
     expect(path, matches(RegExp(r'^/[a-z0-9]+/[a-z0-9]{10}$')));
   });
 
-  testWidgets('switching to XHTTP generates the path, a custom one stays', (
-    tester,
-  ) async {
-    final network = NetworkController(reader: const SampleInventoryReader());
-    await tester.pumpWidget(
-      app(
-        Scaffold(
-          body: InboundForm(
-            serverId: 'server-1',
-            network: network,
-            motion: MotionPreference.off,
+  for (final existing in [false, true]) {
+    testWidgets(
+      existing
+          ? 'switching a RAW inbound to XHTTP generates the path, it stays'
+          : 'a new inbound is XHTTP with a generated path, it stays',
+      (tester) async {
+        final network = NetworkController(
+          reader: const SampleInventoryReader(),
+        );
+        await tester.pumpWidget(
+          app(
+            Scaffold(
+              body: InboundForm(
+                serverId: 'server-1',
+                network: network,
+                motion: MotionPreference.off,
+                inbound: existing
+                    ? VlessInbound(
+                        serverId: 'server-1',
+                        spec: {
+                          ...VlessInbound.defaults(),
+                          'id': '1' * 32,
+                          'transport': 'raw',
+                          'endpoint': '203.0.113.1',
+                          'sni': 'alpha.example',
+                          'target': 'alpha.example:443',
+                        },
+                      )
+                    : null,
+              ),
+            ),
           ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    String path() => tester
-        .widget<TextField>(
-          find.descendant(
-            of: find.byKey(const ValueKey('vpn-inbound-path')),
-            matching: find.byType(TextField),
-            matchRoot: true,
-          ),
-        )
-        .controller!
-        .text;
-    Future<void> transport(String from, String to) async {
-      await tester.ensureVisible(find.byKey(ValueKey('transport-$from')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(ValueKey('transport-$from')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(to).last);
-      await tester.pumpAndSettle();
-    }
+        );
+        await tester.pumpAndSettle();
+        String path() => tester
+            .widget<TextField>(
+              find.descendant(
+                of: find.byKey(const ValueKey('vpn-inbound-path')),
+                matching: find.byType(TextField),
+                matchRoot: true,
+              ),
+            )
+            .controller!
+            .text;
+        Future<void> transport(String from, String to) async {
+          await tester.ensureVisible(find.byKey(ValueKey('transport-$from')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(ValueKey('transport-$from')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(to).last);
+          await tester.pumpAndSettle();
+        }
 
-    await transport('raw', 'XHTTP');
-    final generated = path();
-    expect(generated, matches(RegExp(r'^/[a-z0-9]+/[a-z0-9]{10}$')));
-    await transport('xhttp', 'RAW/TCP · Vision');
-    await transport('raw', 'XHTTP');
-    expect(path(), generated);
-  });
+        if (existing) {
+          expect(find.byKey(const ValueKey('vpn-inbound-path')), findsNothing);
+          await transport('raw', 'XHTTP');
+        }
+        final generated = path();
+        expect(generated, matches(RegExp(r'^/[a-z0-9]+/[a-z0-9]{10}$')));
+        await transport('xhttp', 'RAW/TCP · Vision');
+        await transport('raw', 'XHTTP');
+        expect(path(), generated);
+      },
+    );
+  }
 }

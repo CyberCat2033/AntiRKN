@@ -136,15 +136,19 @@ void main() {
         find.byKey(const ValueKey('vpn-inbound-externalPort')),
         findsNothing,
       );
-      await tester.tap(find.byKey(const ValueKey('transport-raw')));
+      await tester.ensureVisible(find.byKey(const ValueKey('transport-xhttp')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('transport-xhttp')));
       await tester.pumpAndSettle();
       expect(find.byType(BottomSheet), findsOneWidget);
       await capture('transport');
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('transport-raw')), findsOneWidget);
+      expect(find.byKey(const ValueKey('transport-xhttp')), findsOneWidget);
       expect(tester.widget<TextField>(listen).controller!.text, '2001:db8::99');
-      await tester.tap(find.byKey(const ValueKey('transport-raw')));
+      await tester.ensureVisible(find.byKey(const ValueKey('transport-xhttp')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('transport-xhttp')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('XHTTP').last);
       await tester.pumpAndSettle();

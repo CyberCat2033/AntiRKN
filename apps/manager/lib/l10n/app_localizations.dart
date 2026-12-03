@@ -11129,7 +11129,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingInboundSaveBody.
   ///
   /// In en, this message translates to:
-  /// **'The other fields can stay as they are. After saving, the app applies the change on the server.'**
+  /// **'The other fields, XHTTP transport settings included, can stay as they are. After saving, the app applies the change on the server.'**
   String get onboardingInboundSaveBody;
 
   /// No description provided for @onboardingApplyingTitle.

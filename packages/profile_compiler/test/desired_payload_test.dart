@@ -30,6 +30,7 @@ VpnWorkspace get workspace => VpnWorkspace(
         ...VlessInbound.defaults(),
         'id': '1' * 32,
         'name': 'VLESS',
+        'transport': 'raw',
         'endpoint': '203.0.113.1',
         'sni': 'example.com',
         'target': 'example.com:443',
