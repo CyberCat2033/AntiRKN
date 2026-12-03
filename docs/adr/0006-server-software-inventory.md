@@ -38,4 +38,4 @@ SSH ограничивает stdout пробы 64 КиБ и stderr 16 КиБ, st
 
 ## Приёмка
 
-Фактически выполненные проверки, границы стендов и непроверенное перечисляются в [отчёте стадии](../reports/2026-09-13-server-inventory.md) и [progress](../progress.md). Контейнерные fixtures не заменяют полноценный VPS/systemd/kernel/network/reboot-стенд. Версии синтетических executable fixtures не являются проверкой установленных Xray/TrustTunnel/AWG.
+Контейнерные fixtures не заменяют полноценный VPS/systemd/kernel/network/reboot-стенд. Версии синтетических executable fixtures не являются проверкой установленных Xray/TrustTunnel/AWG.

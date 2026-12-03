@@ -68,7 +68,7 @@ HTTP не следует redirect, не отключает TLS и не печа�
 
 `tool/google_drive_setup.py` проверяет Desktop JSON и сохраняет конфигурацию в `~/.config/tunhub/google/desktop-client.json` (каталог 0700, файл 0600). Там же сохранён публичный Android Client ID. В Git параметры конкретного OAuth-клиента не входят. Desktop проверка использует loopback, случайный state и PKCE S256; callback не логируется, подмена state и отказ согласия не обменивают код. Одноразовый access token передаётся проверке через stdin, затем уничтожается вместе с процессами; refresh token не запрашивается.
 
-`tool/drive_smoke.dart` использует настоящий production-адаптер и случайно зашифрованный публичный fixture. Проверяет upload, decrypt/readback, appData metadata/list/changes, повтор с тем же ID и очистку только выделенного этим запуском ID. [Живая проверка](../evidence/drive-live.json) — PASS, 9 проверок. Основной workspace и личные файлы не использовались. По последующему поручению владельца итоговый APK установлен на OnePlus HD1911 с сохранением данных; SHA-256 установленного APK совпадает с локальной сборкой.
+`tool/drive_smoke.dart` использует настоящий production-адаптер и случайно зашифрованный публичный fixture. Проверяет upload, decrypt/readback, appData metadata/list/changes, повтор с тем же ID и очистку только выделенного этим запуском ID. Живая проверка — PASS, 9 проверок. Основной workspace и личные файлы не использовались. По последующему поручению владельца итоговый APK установлен на OnePlus HD1911 с сохранением данных; SHA-256 установленного APK совпадает с локальной сборкой.
 
 Источники OAuth: [native apps](https://developers.google.com/identity/protocols/oauth2/native-app), [about.get для идентификатора аккаунта](https://developers.google.com/workspace/drive/api/reference/rest/v3/about/get). Настройка Android Client ID регистрирует пакет/сертификат; JSON Desktop не встраивается в APK. Реальная ручная проверка Android-входа отмечается отдельно от регистрации клиента и сборки.
 
@@ -88,6 +88,6 @@ Dart-адаптер проверяет аккаунт через Drive `about.ge
 
 ## Приёмка и оставшееся
 
-[Отчёт](../reports/2026-09-15-drive-transport.md), [сводная проверка](../evidence/drive-transport-verification.json). Два изолированных workspace с разными локальными ключами и HTTP-стендом, потеря ответа/рестарт, подтверждение до ack, конфликт ID, гонка начальной загрузки, частичная страница, удаление, смена cursor/account, отмена, конкурентные резервирования/CAS, rollback, процесс без close и регрессия P1-02–P1-05.
+Два изолированных workspace с разными локальными ключами и HTTP-стендом, потеря ответа/рестарт, подтверждение до ack, конфликт ID, гонка начальной загрузки, частичная страница, удаление, смена cursor/account, отмена, конкурентные резервирования/CAS, rollback, процесс без close и регрессия P1-02–P1-05.
 
 Не проверены два реальных устройства через облако, Windows, полный GUI/accessibility, физический power-loss/disk-full, нагрузка и реальные quota/401/обрывы на Google. Локальные fixtures этих отказов не выдаются за приёмку провайдера. Android-вход вручную подтверждён владельцем. Дальнейшие части P1-06: Desktop GUI OAuth, WorkManager, индивидуальные устройства/revoke/ротация; их объём согласовать отдельно.

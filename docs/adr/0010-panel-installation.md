@@ -44,4 +44,4 @@ Runner v2 устанавливается рядом с известной v1. `s
 
 По уточнению владельца в FR-UPD-01 теперь явно включены автоматическая проверка releases 3x-ui/TrustTunnel/AWG и предложения с отключением в настройках, ручное применение, а для APT — только ручные индексы и обновление. Эта стадия реализует первоначальную установку и переход своего runner с известной v1; механизм обновления установленных протокольных компонентов и APT ещё не реализован.
 
-Результаты и непроверенное: [отчёт стадии](../reports/2026-09-14-panel-installation.md), [основная VM](../evidence/panel-ubuntu.json), [SSH API](../evidence/panel-ssh-api.json), [отказы](../evidence/panel-failures-ubuntu.json), [переход runner](../evidence/panel-runner-upgrade.json). Windows, другие версии Ubuntu/systemd/Python, полный Android runtime и реальные соединения Mihomo не заявляются проверенными.
+Проверены основная VM, SSH API, отказы и переход runner. Windows, другие версии Ubuntu/systemd/Python, полный Android runtime и реальные соединения Mihomo не заявляются проверенными.

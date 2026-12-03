@@ -16,6 +16,6 @@
 
 ## Проверки
 
-Widget tests доказывают поведение приложения и контроллера с тестовым хранилищем. Платформенное сохранение реальным плагином и системные уведомления отдельно проверяются на целевых ОС; widget tests не означают испытание плагина на Windows/Android. На Android HD1911 отдельно подтверждены системный EN, ручной RU и сохранение RU после force-stop; см. `../evidence/android-localization.json`. Генерация/полнота ARB проверяется `tool/check_workspace.py`.
+Widget tests доказывают поведение приложения и контроллера с тестовым хранилищем. Платформенное сохранение реальным плагином и системные уведомления отдельно проверяются на целевых ОС; widget tests не означают испытание плагина на Windows/Android. На Android HD1911 отдельно подтверждены системный EN, ручной RU и сохранение RU после force-stop. Генерация/полнота ARB проверяется `tool/check_workspace.py`.
 
 Источники: [Flutter internationalization](https://docs.flutter.dev/ui/internationalization), [shared_preferences 2.5.4](https://pub.dev/packages/shared_preferences/versions/2.5.4).

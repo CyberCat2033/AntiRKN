@@ -34,4 +34,4 @@
 - [amneziawg-tools wg.c](https://raw.githubusercontent.com/amnezia-vpn/amneziawg-tools/master/src/wg.c): формат amneziawg-tools v…
 - [Dockerfile amneziawg-go](https://raw.githubusercontent.com/amnezia-vpn/amneziawg-go/master/Dockerfile), [официальная установка Amnezia](https://raw.githubusercontent.com/amnezia-vpn/amnezia-client/dev/client/server_scripts/awg/Dockerfile): состав образа и расположение программ. Источники прочитаны 2026-09-13; движущаяся ветка не закрепляется как устанавливаемая зависимость.
 
-Результаты и ограничения: [отчёт стадии](../reports/2026-09-13-sudo-amneziawg.md), [20 сценариев настоящего sudo](../evidence/sudo-ubuntu.json). Проверка Docker exec использует реальные CLI/daemon и синтетические version-only бинарники с официальным форматом ответа; это не тест VPN или поколения AWG на VPS владельца.
+Настоящий sudo проверен в 20 сценариях. Проверка Docker exec использует реальные CLI/daemon и синтетические version-only бинарники с официальным форматом ответа; это не тест VPN или поколения AWG на VPS владельца.

@@ -36,6 +36,6 @@ Desktop сохраняет YAML через системный save dialog, Andro
 
 ## Проверки и границы
 
-[Основной отчёт](../reports/2026-09-14-clients-vless.md). Два изолированных Ubuntu QEMU сервера, по два клиента и пять инбаундов, реальные API и Mihomo TCP/UDP; отдельные проверки crash/cancel/reboot и Dart SSH root/password+sudo. В fixture через API разрешены только два порта локального echo-сервера в routing и freedom finalRules, которые Xray по умолчанию блокирует как private IP. Эта настройка не входит в production-адаптер.
+Два изолированных Ubuntu QEMU сервера, по два клиента и пять инбаундов, реальные API и Mihomo TCP/UDP; отдельные проверки crash/cancel/reboot и Dart SSH root/password+sudo. В fixture через API разрешены только два порта локального echo-сервера в routing и freedom finalRules, которые Xray по умолчанию блокирует как private IP. Эта настройка не входит в production-адаптер.
 
 TrustTunnel/AWG, импорт чужих установок, Google Drive/публикация, синхронизация, ACME и полноценная многоплатформенная приёмка остаются отдельными стадиями. Для удаления сервера из локального каталога сначала следует завершить отзыв его инбаундов: удаление SSH-записи само по себе не отзывает выданные ключи.
