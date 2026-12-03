@@ -561,41 +561,41 @@ void main() {
 
     for (final (later, expected) in [
       (<CoreTrafficCheck>[], ConnectionCheckStatus.working),
-      ([_handshakeFailure, _handshakeFailure], ConnectionCheckStatus.failed),
+      ([_handshakeFailure], ConnectionCheckStatus.failed),
     ]) {
       test(
         'a failure is repeated once after the pause: ${expected.name}',
         () async {
-          final (c, probe, key) = await applied([
-            _handshakeFailure,
-            _handshakeFailure,
-            ...later,
-          ]);
+          final (c, probe, key) = await applied([_handshakeFailure, ...later]);
           final first = c.connections.result(key);
           expect(first?.code, 'connection_failed');
           expect(first?.failedStep, ConnectionCheckStep.handshake);
           expect(c.connections.retrying(key), isTrue);
-          expect(probe.proxied, 2, reason: 'the engine repeats once itself');
+          expect(
+            probe.proxied,
+            1,
+            reason: 'one failure through the server is the answer',
+          );
           // The timer ran, but by the clock the pause is not over yet.
           await settle(c);
-          expect(probe.proxied, 2);
+          expect(probe.proxied, 1);
           now = now.add(const Duration(seconds: 21));
           c.notifyListeners();
           await settle(c);
-          expect(probe.proxied, 2 + (later.isEmpty ? 1 : 2));
+          expect(probe.proxied, 2);
           expect(c.connections.result(key)?.status, expected);
           expect(c.connections.retrying(key), isFalse);
           // One repeat, not a series.
           now = now.add(const Duration(minutes: 1));
           c.notifyListeners();
           await settle(c);
-          expect(probe.proxied, 2 + (later.isEmpty ? 1 : 2));
+          expect(probe.proxied, 2);
         },
       );
     }
 
     test('an address silent from this network is not asked again', () async {
-      final (c, probe, key) = await applied([_blockedAddress, _blockedAddress]);
+      final (c, probe, key) = await applied([_blockedAddress]);
       final result = c.connections.result(key)!;
       expect(result.code, 'endpoint_unreachable');
       expect(result.failedStep, ConnectionCheckStep.endpoint);
@@ -603,23 +603,23 @@ void main() {
       now = now.add(const Duration(seconds: 21));
       c.notifyListeners();
       await settle(c);
-      expect(probe.proxied, 2);
+      expect(probe.proxied, 1);
     });
 
     test('soon after SNI search checks on the port, a silent address is asked '
         'once more, then named a possible block', () async {
       final (c, probe, key) = await applied([
         _working,
-        for (var i = 0; i < 4; i++) _blockedAddress,
+        for (var i = 0; i < 2; i++) _blockedAddress,
       ], candidatePort: 443);
-      expect(probe.proxied, 3);
+      expect(probe.proxied, 2);
       expect(c.connections.result(key)?.code, 'endpoint_unreachable');
       expect(c.connections.retrying(key), isTrue);
       expect(c.connections.viewState(key).maybeBlocked, isFalse);
       now = now.add(const Duration(seconds: 21));
       c.notifyListeners();
       await settle(c);
-      expect(probe.proxied, 5);
+      expect(probe.proxied, 3);
       expect(c.connections.result(key)?.code, 'endpoint_unreachable');
       expect(c.connections.retrying(key), isFalse);
       expect(c.connections.viewState(key).maybeBlocked, isTrue);
@@ -628,12 +628,12 @@ void main() {
       now = now.add(ConnectionChecks.limitRetry);
       c.notifyListeners();
       await settle(c);
-      expect(probe.proxied, 6);
+      expect(probe.proxied, 4);
       expect(c.connections.viewState(key).maybeBlocked, isFalse);
       now = now.add(const Duration(minutes: 10));
       c.notifyListeners();
       await settle(c);
-      expect(probe.proxied, 6);
+      expect(probe.proxied, 4);
     });
 
     test(
@@ -641,13 +641,13 @@ void main() {
       () async {
         final (c, probe, key) = await applied([
           _working,
-          for (var i = 0; i < 4; i++) _handshakeFailure,
+          for (var i = 0; i < 2; i++) _handshakeFailure,
         ], candidatePort: 443);
         expect(c.connections.retrying(key), isTrue);
         now = now.add(const Duration(seconds: 21));
         c.notifyListeners();
         await settle(c);
-        expect(probe.proxied, 5);
+        expect(probe.proxied, 3);
         expect(c.connections.result(key)?.code, 'connection_failed');
         expect(c.connections.viewState(key).maybeBlocked, isTrue);
       },
@@ -656,13 +656,13 @@ void main() {
     test('SNI search checks on another port of the server count too', () async {
       final (c, probe, key) = await applied([
         _working,
-        for (var i = 0; i < 4; i++) _blockedAddress,
+        for (var i = 0; i < 2; i++) _blockedAddress,
       ], candidatePort: 23456);
       expect(c.connections.retrying(key), isTrue);
       now = now.add(const Duration(seconds: 21));
       c.notifyListeners();
       await settle(c);
-      expect(probe.proxied, 5);
+      expect(probe.proxied, 3);
       final state = c.connections.viewState(key);
       expect(state.maybeBlocked, isTrue);
       expect(state.afterSearch, isTrue);
@@ -670,12 +670,12 @@ void main() {
 
     for (final (later, expected) in [
       (<CoreTrafficCheck>[], ConnectionCheckStatus.working),
-      ([_limitedHandshake, _limitedHandshake], ConnectionCheckStatus.failed),
+      ([_limitedHandshake], ConnectionCheckStatus.failed),
     ]) {
       test('a reachable address with a handshake timeout is a possible limit, '
           'checked once more minutes later: ${expected.name}', () async {
         final (c, probe, key) = await applied([
-          for (var i = 0; i < 4; i++) _limitedHandshake,
+          for (var i = 0; i < 2; i++) _limitedHandshake,
           ...later,
         ]);
         // A server restarting the inbound looks the same: the short repeat
@@ -685,7 +685,7 @@ void main() {
         now = now.add(const Duration(seconds: 21));
         c.notifyListeners();
         await settle(c);
-        expect(probe.proxied, 4);
+        expect(probe.proxied, 2);
         var state = c.connections.viewState(key);
         expect(state.maybeBlocked, isTrue);
         expect(state.afterSearch, isFalse);
@@ -696,11 +696,11 @@ void main() {
         );
         // Not before the limit could pass.
         await settle(c);
-        expect(probe.proxied, 4);
+        expect(probe.proxied, 2);
         now = now.add(const Duration(minutes: 5));
         c.notifyListeners();
         await settle(c);
-        expect(probe.proxied, 4 + (later.isEmpty ? 1 : 2));
+        expect(probe.proxied, 3);
         state = c.connections.viewState(key);
         expect(state.result?.status, expected);
         expect(state.maybeBlocked, later.isNotEmpty);
@@ -709,18 +709,18 @@ void main() {
         now = now.add(const Duration(minutes: 10));
         c.notifyListeners();
         await settle(c);
-        expect(probe.proxied, 4 + (later.isEmpty ? 1 : 2));
+        expect(probe.proxied, 3);
       });
     }
 
     test('a failure the settings explain is no possible limit', () async {
       final (c, probe, key) = await applied([
-        for (var i = 0; i < 4; i++) _handshakeFailure,
+        for (var i = 0; i < 2; i++) _handshakeFailure,
       ]);
       now = now.add(const Duration(seconds: 21));
       c.notifyListeners();
       await settle(c);
-      expect(probe.proxied, 4);
+      expect(probe.proxied, 2);
       expect(c.connections.viewState(key).maybeBlocked, isFalse);
       expect(c.connections.limitRetryAt(key), isNull);
     });
@@ -730,7 +730,7 @@ void main() {
     ]) {
       test('SNI search checks $name change nothing', () async {
         final (c, probe, key) = await applied(
-          [_working, _blockedAddress, _blockedAddress],
+          [_working, _blockedAddress],
           candidatePort: port,
           sinceCandidates: since,
         );
@@ -740,14 +740,13 @@ void main() {
         now = now.add(const Duration(seconds: 21));
         c.notifyListeners();
         await settle(c);
-        expect(probe.proxied, 3);
+        expect(probe.proxied, 2);
       });
     }
 
     test('a working repeat is not a possible block', () async {
       final (c, _, key) = await applied([
         _working,
-        _blockedAddress,
         _blockedAddress,
       ], candidatePort: 443);
       now = now.add(const Duration(seconds: 21));
@@ -763,7 +762,7 @@ void main() {
       await tester.runAsync(() async {
         (c, _, key) = await applied([
           _working,
-          for (var i = 0; i < 4; i++) _blockedAddress,
+          for (var i = 0; i < 2; i++) _blockedAddress,
         ], candidatePort: 443);
         now = now.add(const Duration(seconds: 21));
         c.notifyListeners();
@@ -797,7 +796,7 @@ void main() {
       late ConnectionTarget key;
       await tester.runAsync(() async {
         (c, _, key) = await applied([
-          for (var i = 0; i < 4; i++) _limitedHandshake,
+          for (var i = 0; i < 2; i++) _limitedHandshake,
         ]);
         now = now.add(const Duration(seconds: 21));
         c.notifyListeners();
@@ -835,7 +834,7 @@ void main() {
       late VpnController c;
       late ConnectionTarget key;
       await tester.runAsync(() async {
-        (c, _, key) = await applied([_handshakeFailure, _handshakeFailure]);
+        (c, _, key) = await applied([_handshakeFailure]);
         c.connections.setForeground(false);
       });
       await tester.pumpWidget(

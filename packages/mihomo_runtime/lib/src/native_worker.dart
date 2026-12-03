@@ -13,6 +13,11 @@ final class NativeWorker {
   NativeWorker({this.path});
   final String? path;
   static const channel = MethodChannel('org.tunhub/mihomo');
+
+  /// Longest wait for one request: the outbound probe has 20 s
+  /// (probe.Budget), the worker process exits at 23 s, the Android service
+  /// at 24 s and its bridge gives up at 26 s.
+  static const workerTimeout = Duration(seconds: 26);
   Future<Map<String, dynamic>> invoke(
     Map<String, Object?> request,
     CancellationToken token, {
@@ -34,7 +39,7 @@ final class NativeWorker {
                 'id': id,
                 'path': input.path,
               })
-              .timeout(const Duration(seconds: 18)),
+              .timeout(workerTimeout),
         );
         if (result == null) throw const FormatException('worker_result');
         return result;
@@ -70,7 +75,7 @@ final class NativeWorker {
         if (code != 0) throw const FormatException('worker_failed');
         return Map<String, dynamic>.from(jsonDecode(utf8.decode(bytes)) as Map);
       }();
-      return await token.bind(work.timeout(const Duration(seconds: 18)));
+      return await token.bind(work.timeout(workerTimeout));
     } finally {
       if (process != null) {
         process.kill(ProcessSignal.sigkill);
@@ -96,7 +101,8 @@ final class NativeWorker {
 /// Removes `tunhub-mihomo-*` directories left in the system temporary
 /// directory by a validation the app did not finish (a crash or a kill);
 /// Linux clears them only at reboot, Windows never. A validation takes at
-/// most 18 s, so a directory older than [age] belongs to no running one.
+/// most [NativeWorker.workerTimeout], so a directory older than [age]
+/// belongs to no running one.
 Future<int> sweepStaleWorkerDirectories({
   Directory? temporary,
   Duration age = const Duration(minutes: 10),

@@ -14,7 +14,8 @@ func main() {
 	if len(os.Args) != 2 {
 		os.Exit(2)
 	}
-	time.AfterFunc(15*time.Second, func() { os.Exit(3) })
+	// After the longest request (probe.Budget) has answered.
+	time.AfterFunc(23*time.Second, func() { os.Exit(3) })
 	input, err := io.ReadAll(io.LimitReader(os.Stdin, validator.MaxInput*4+1))
 	if err != nil {
 		os.Exit(2)

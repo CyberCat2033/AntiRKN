@@ -57,7 +57,7 @@ class MihomoValidationBridge(private val context: Context, messenger: BinaryMess
             }
         })
         fun start() {
-            handler.postDelayed(timeout, 18_000)
+            handler.postDelayed(timeout, 26_000)
             try {
                 bound = context.bindService(Intent(context, MihomoValidationService::class.java), this, Context.BIND_AUTO_CREATE)
                 if (!bound) finish()

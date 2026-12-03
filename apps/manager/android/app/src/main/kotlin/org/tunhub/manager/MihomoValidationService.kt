@@ -18,7 +18,7 @@ class MihomoValidationService : Service() {
             started = true
             val reply = message.replyTo ?: run { terminate(); return }
             val path = message.data.getString("path") ?: run { terminate(); return }
-            handler.postDelayed({ terminate() }, 16_000)
+            handler.postDelayed({ terminate() }, 24_000)
             Thread {
                 val result = try {
                     val file = File(path).canonicalFile

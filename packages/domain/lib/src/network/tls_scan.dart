@@ -60,7 +60,7 @@ final class TlsScanLimits {
 
   static const maxBatch = 16, maxConcurrency = 16;
 
-  /// Worst case one worker run may take; the worker itself stops at 15 s.
+  /// Worst case one worker run may take; the worker itself stops at 23 s.
   static const budget = Duration(seconds: 12);
 
   bool get valid =>

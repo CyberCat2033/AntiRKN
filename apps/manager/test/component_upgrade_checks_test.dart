@@ -314,8 +314,8 @@ void main() {
       'not rolled back', () async {
     await setup();
     DeviceUpgradeChecks.retryWindow = const Duration(minutes: 1);
-    // Two failed checks (the engine itself probes a failure twice).
-    core.flaky = 4;
+    // Two failed checks (one probe each: the engine never repeats one).
+    core.flaky = 2;
     await runner.installComponentVersion(candidate);
     expect(runner.upgradeCheckPhase, 'committed');
     expect(remote.aborted, isFalse);
@@ -328,7 +328,7 @@ void main() {
     await setup();
     DeviceUpgradeChecks.retryWindow = const Duration(milliseconds: 50);
     core.failUdp = true;
-    core.flakyRestored = 2;
+    core.flakyRestored = 1;
     await runner.installComponentVersion(candidate);
     expect(remote.aborted, isTrue);
     expect(runner.upgradeCheckPhase, 'rolled_back');

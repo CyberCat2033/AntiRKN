@@ -30,7 +30,7 @@ const (
 	MaxTargets     = 16
 	MaxConcurrency = 16
 	MaxNames       = 8
-	// Budget is the worst case a valid batch may need; the worker exits at 15 s.
+	// Budget is the worst case a valid batch may need; the worker exits at 23 s.
 	Budget = 12 * time.Second
 )
 

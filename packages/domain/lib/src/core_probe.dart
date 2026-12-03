@@ -256,7 +256,7 @@ final class ConnectionProbeEngine {
         return result(ConnectionCheckStatus.networkProblem, 'control_failed');
       }
       await sameNetwork();
-      var traffic = await core.probe(
+      final traffic = await core.probe(
         proxy,
         token,
         udp: udp,
@@ -273,8 +273,10 @@ final class ConnectionProbeEngine {
       if (traffic.status == CoreTrafficStatus.cancelled) {
         return result(ConnectionCheckStatus.cancelled, 'cancelled', traffic);
       }
-      // Only an independently healthy network and reachable identical destinations
-      // allow a repeated proxy failure to be offered for reconfiguration.
+      // A failure counts only on an independently healthy network with the
+      // same destinations reachable directly. Neither touches the server: a
+      // second probe through it would be one more handshake a provider limit
+      // counts (owner's decision 2026-12-03), so one failure is the answer.
       if (!await healthy()) {
         return result(
           ConnectionCheckStatus.networkProblem,
@@ -296,18 +298,6 @@ final class ConnectionProbeEngine {
           'target_unavailable',
           traffic,
         );
-      }
-      // The repeat keeps the transfer: without it a cut transfer would pass.
-      traffic = await core.probe(
-        proxy,
-        token,
-        udp: udp,
-        directInterface: direct,
-        download: download,
-      );
-      await sameNetwork();
-      if (traffic.status == CoreTrafficStatus.success) {
-        return result(ConnectionCheckStatus.working, 'connected', traffic);
       }
       // Healthy network, reachable controls, but the server address itself
       // does not answer: the address is blocked on this network, not the settings.

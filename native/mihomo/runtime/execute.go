@@ -42,7 +42,7 @@ func Execute(input []byte, directory string) (result any) {
 	}
 	C.SetHomeDir(directory)
 	C.Version = validator.Version
-	ctx, cancel := context.WithTimeout(context.Background(), 13*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), probe.Budget)
 	defer cancel()
 	value := probe.Execute(ctx, request, probe.PublicTargets)
 	value.Version = validator.Version

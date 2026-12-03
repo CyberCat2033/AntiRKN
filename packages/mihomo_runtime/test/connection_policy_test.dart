@@ -215,31 +215,32 @@ void main() {
     expect((await check()).code, 'control_failed');
     expect(core.calls, isEmpty);
   });
-  test(
-    'UDP regression needs healthy destinations and a repeated failure',
-    () async {
-      setup([bad, good, bad]);
-      expect((await check()).status, ConnectionCheckStatus.failed);
-      expect(core.calls, [false, true, false]);
-      // Controls that just passed are not probed again in the same check.
-      expect(network.probes, 10);
-    },
-  );
+  test('a failure needs healthy destinations, '
+      'and the server is not asked a second time', () async {
+    setup([bad, good, good]);
+    expect((await check()).status, ConnectionCheckStatus.failed);
+    // The direct control only: one more handshake with the server is what
+    // a provider limit counts.
+    expect(core.calls, [false, true]);
+    expect(core.answers, [good]);
+    // Controls that just passed are not probed again in the same check.
+    expect(network.probes, 10);
+  });
   test(
     'controls older than a minute are probed again after a failure',
     () async {
-      setup([bad, good, bad]);
+      setup([bad, good]);
       core.after = () => now = now.add(ConnectionProbeEngine.healthyFor);
       expect((await check()).status, ConnectionCheckStatus.failed);
       expect(network.probes, 20);
     },
   );
-  test('the repeated proxy probe keeps the transfer check', () async {
-    setup([bad, good, bad]);
+  test('a failed transfer check is not repeated through the server', () async {
+    setup([bad, good]);
     final result = await engine.check({'type': 'vless'}, token, download: true);
     expect(result.status, ConnectionCheckStatus.failed);
-    expect(core.calls, [false, true, false]);
-    expect(core.downloads, [true, false, true]);
+    expect(core.calls, [false, true]);
+    expect(core.downloads, [true, false]);
   });
   test('passed controls vouch for their network for a minute', () async {
     setup([good, good, good, good]);
@@ -274,7 +275,7 @@ void main() {
     },
   );
   test('direct control success never counts as proxy success', () async {
-    setup([bad, good, bad]);
+    setup([bad, good]);
     expect((await check()).traffic?.udp, false);
   });
   test('failed direct destination control cannot blame server', () async {
@@ -282,10 +283,7 @@ void main() {
     expect((await check()).status, ConnectionCheckStatus.networkProblem);
     expect(core.calls, [false, true]);
   });
-  test('retry can recover a transient connection failure', () async {
-    setup([bad, good, good]);
-    expect((await check()).status, ConnectionCheckStatus.working);
-  });
+
   test('changing networks invalidates a success', () async {
     setup([good]);
     core.after = () => network.identity = 'mobile-2';
@@ -335,13 +333,13 @@ void main() {
     endpoint: endpoint,
   );
   test('silent server address on a healthy network is named', () async {
-    setup([failedAt('timeout'), good, failedAt('timeout')]);
+    setup([failedAt('timeout'), good]);
     final result = await check();
     expect(result.status, ConnectionCheckStatus.failed);
     expect(result.code, 'endpoint_unreachable');
   });
   test('an answering server address keeps the settings failure', () async {
-    setup([failedAt('refused'), good, failedAt('refused')]);
+    setup([failedAt('refused'), good]);
     final result = await check();
     expect(result.status, ConnectionCheckStatus.failed);
     expect(result.code, 'connection_failed');

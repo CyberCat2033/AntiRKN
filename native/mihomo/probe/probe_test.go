@@ -2,10 +2,17 @@ package probe
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
+	"github.com/metacubex/mihomo/adapter"
+	C "github.com/metacubex/mihomo/constant"
 	"golang.org/x/net/dns/dnsmessage"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -240,7 +247,8 @@ func silent(t *testing.T) (string, netip.AddrPort) {
 	return "https://" + tcp.Addr().String() + "/generate_204", udp.LocalAddr().(*net.UDPAddr).AddrPort()
 }
 
-// One silent target must not delay the step: targets race, first success wins.
+// In the direct control one silent target must not delay the step: targets
+// race, first success wins. The control never reaches the server.
 func TestSilentTargetDoesNotDelayTheCheck(t *testing.T) {
 	target, _ := targets(t, false)
 	https, dns := silent(t)
@@ -286,7 +294,8 @@ func TestStalledTransferEndsBeforeTheDeadline(t *testing.T) {
 	t.Cleanup(func() { close(release) })
 	target.RootCAs.AddCert(server.Certificate())
 	target.Download = server.URL + "/__down"
-	budget := 5 * time.Second
+	// The UDP step keeps dnsTimeout: the transfer gets the rest.
+	budget := dnsTimeout + 3*time.Second
 	ctx, cancel := context.WithTimeout(context.Background(), budget)
 	defer cancel()
 	started := time.Now()
@@ -296,5 +305,206 @@ func TestStalledTransferEndsBeforeTheDeadline(t *testing.T) {
 	}
 	if elapsed := time.Since(started); elapsed > budget-stepMargin/2 {
 		t.Fatalf("the check used the whole budget: %v", elapsed)
+	}
+}
+
+// counted is a direct adapter that counts what a real one would open to the
+// server: every TCP dial and every UDP session is a connection of its own.
+type counted struct {
+	C.Proxy
+	dials, packets atomic.Int32
+}
+
+func (c *counted) DialContext(ctx context.Context, metadata *C.Metadata) (C.Conn, error) {
+	c.dials.Add(1)
+	return c.Proxy.DialContext(ctx, metadata)
+}
+
+func (c *counted) ListenPacketContext(ctx context.Context, metadata *C.Metadata) (C.PacketConn, error) {
+	c.packets.Add(1)
+	return c.Proxy.ListenPacketContext(ctx, metadata)
+}
+
+func through(t *testing.T) *counted {
+	t.Helper()
+	proxy, err := adapter.ParseProxy(map[string]any{"type": "direct", "name": "server"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { proxy.Close() })
+	return &counted{Proxy: proxy}
+}
+
+// answering serves status on every request and counts the requests.
+func answering(t *testing.T, target *Targets, status int) (string, *atomic.Int32) {
+	t.Helper()
+	count := &atomic.Int32{}
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { count.Add(1); w.WriteHeader(status) }))
+	t.Cleanup(server.Close)
+	target.RootCAs.AddCert(server.Certificate())
+	return server.URL + "/generate_204", count
+}
+
+// Through the server a working check opens one connection for TCP and one
+// for UDP; the second destination of a step stays unused.
+func TestWorkingCheckOpensOneConnectionPerProtocol(t *testing.T) {
+	target, first := targets(t, false)
+	second, used := answering(t, &target, http.StatusNoContent)
+	target.HTTPS = append(target.HTTPS, second)
+	_, dns := silent(t)
+	target.DNS = append(target.DNS, dns)
+	proxy := through(t)
+	result := run(context.Background(), Request{Mode: "probe", UDP: true}, target, proxy, nil, Result{})
+	if result.Status != "success" || !result.TCP || !result.UDP || result.Failure != "" {
+		t.Fatalf("unexpected result: %#v", result)
+	}
+	if proxy.dials.Load() != 1 || proxy.packets.Load() != 1 || first.Load() != 1 || used.Load() != 0 {
+		t.Fatalf("connections: %d TCP, %d UDP; requests %d, %d", proxy.dials.Load(), proxy.packets.Load(), first.Load(), used.Load())
+	}
+}
+
+// With the transfer, the 100 KB download is the TCP check itself.
+func TestTransferIsTheTCPCheckThroughTheServer(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		size   int
+		cut    bool
+		status string
+		code   string
+	}{
+		{"whole", DownloadBytes, false, "success", "connected"},
+		{"cut after 20 KB", 20000, true, "failed", "transfer_cut"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			target, https := targets(t, false)
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Length", strconv.Itoa(DownloadBytes))
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write(make([]byte, tc.size))
+				if tc.cut {
+					if conn, _, err := http.NewResponseController(w).Hijack(); err == nil {
+						conn.Close()
+					}
+				}
+			}))
+			t.Cleanup(server.Close)
+			target.RootCAs.AddCert(server.Certificate())
+			target.Download = server.URL + "/__down"
+			proxy := through(t)
+			result := run(context.Background(), Request{Mode: "probe", Download: true}, target, proxy, nil, Result{})
+			if result.Status != tc.status || result.Code != tc.code || !result.TCP || result.Downloaded != int64(tc.size) {
+				t.Fatalf("unexpected result: %#v", result)
+			}
+			if tc.cut && result.Failure != "transfer" {
+				t.Fatalf("failure: %q", result.Failure)
+			}
+			if proxy.dials.Load() != 1 || https.Load() != 0 {
+				t.Fatalf("%d connections, %d HTTPS requests", proxy.dials.Load(), https.Load())
+			}
+		})
+	}
+}
+
+// A transfer destination that answers wrong says nothing about the server:
+// the TCP check moves to the HTTPS destinations, and the transfer is cut.
+func TestRefusedTransferFallsBackToHTTPS(t *testing.T) {
+	target, https := targets(t, false)
+	refused, _ := answering(t, &target, http.StatusTooManyRequests)
+	target.Download = refused
+	proxy := through(t)
+	result := run(context.Background(), Request{Mode: "probe", Download: true}, target, proxy, nil, Result{})
+	if result.Code != "transfer_cut" || !result.TCP || result.Failure != "transfer" || proxy.dials.Load() != 2 || https.Load() != 1 {
+		t.Fatalf("unexpected result: %#v, %d connections", result, proxy.dials.Load())
+	}
+}
+
+// The next destination runs only after the previous one answered wrong (an
+// HTTP status, its certificate); a silent one is not repeated on the server.
+func TestNextDestinationOnlyAfterAWrongAnswer(t *testing.T) {
+	stranger := strangerTLS(t)
+	for _, tc := range []struct {
+		name  string
+		first func(*Targets) string
+		dials int32
+		works bool
+	}{
+		{"wrong status", func(target *Targets) string { url, _ := answering(t, target, http.StatusForbidden); return url }, 2, true},
+		{"wrong certificate", func(*Targets) string { return stranger.URL + "/generate_204" }, 2, true},
+		{"silent", func(*Targets) string { url, _ := silent(t); return url }, 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			target, second := targets(t, false)
+			target.HTTPS = append([]string{tc.first(&target)}, target.HTTPS...)
+			proxy := through(t)
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			result := run(ctx, Request{Mode: "probe"}, target, proxy, nil, Result{})
+			if result.TCP != tc.works || proxy.dials.Load() != tc.dials || second.Load() != tc.dials-1 {
+				t.Fatalf("unexpected result: %#v, %d connections", result, proxy.dials.Load())
+			}
+			if !tc.works && (result.Failure != "timeout" || result.Status != "failed") {
+				t.Fatalf("silent destination: %#v", result)
+			}
+		})
+	}
+	// Both destinations answer wrong: the failure is the last one's, as before.
+	target, _ := targets(t, false)
+	target.HTTPS = []string{stranger.URL + "/generate_204"}
+	if result := run(context.Background(), Request{Mode: "probe"}, target, through(t), nil, Result{}); result.TCP || result.Failure != "certificate" {
+		t.Fatalf("certificate of the destination: %#v", result)
+	}
+}
+
+// strangerTLS answers with a certificate no test root vouches for (every
+// httptest server shares one certificate).
+func strangerTLS(t *testing.T) *httptest.Server {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	template := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)}}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	server.TLS = &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	return server
+}
+
+// DNS through the server: the second resolver only after a wrong reply.
+func TestNextResolverOnlyAfterAWrongReply(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		corrupt bool
+		works   bool
+		packets int32
+	}{
+		{"wrong reply", true, true, 2},
+		{"silent", false, false, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			target, _ := targets(t, false)
+			if tc.corrupt {
+				bad, _ := targets(t, true)
+				target.DNS = append(bad.DNS, target.DNS...)
+			} else {
+				_, dns := silent(t)
+				target.DNS = append([]netip.AddrPort{dns}, target.DNS...)
+			}
+			proxy := through(t)
+			ctx, cancel := context.WithTimeout(context.Background(), dnsTimeout+4*time.Second)
+			defer cancel()
+			result := run(ctx, Request{Mode: "probe", UDP: true}, target, proxy, nil, Result{})
+			if !result.TCP || result.UDP != tc.works || proxy.packets.Load() != tc.packets {
+				t.Fatalf("unexpected result: %#v, %d UDP sessions", result, proxy.packets.Load())
+			}
+			if !tc.works && result.Failure != "udp" {
+				t.Fatalf("failure: %q", result.Failure)
+			}
+		})
 	}
 }

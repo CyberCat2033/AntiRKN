@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"golang.org/x/net/dns/dnsmessage"
 	"io"
 	"net"
@@ -129,18 +130,49 @@ func Execute(ctx context.Context, request Request, targets Targets) (result Resu
 		}
 		defer proxy.Close()
 	}
+	return run(ctx, request, targets, proxy, fields, result)
+}
+
+// run checks one parsed adapter, or the targets directly when proxy is nil.
+//
+// Through the server every connection counts: a provider that limits new
+// connections to a hosting address must not be provoked by the check itself.
+// A working check opens one connection for TCP and one for UDP; a failed one
+// adds only the plain TCP check of the server address. Targets go one after
+// another, and the next one only when the previous target itself answered
+// wrong: a network, proxy or timeout failure would only repeat on the server.
+// The direct control (proxy nil) never reaches the server, so its targets race.
+func run(ctx context.Context, request Request, targets Targets, proxy C.Proxy, fields map[string]any, result Result) Result {
 	started := time.Now()
 	result.Status = "failed"
 	result.Code = "connection_failed"
 	udp := request.UDP && (proxy == nil || proxy.SupportUDP())
-	// Targets of one step race each other: the first success counts and stops
-	// the rest, so one slow target no longer eats the budget of the next step.
-	var failures []error
-	result.TCP, failures = first(ctx, len(targets.HTTPS), func(ctx context.Context, i int) error {
-		return https(ctx, proxy, targets.HTTPS[i], targets.RootCAs, step(ctx, httpsTimeout, 0))
-	})
-	if !result.TCP && len(failures) > 0 {
-		result.Failure = failureCode(failures[len(failures)-1])
+	parallel := proxy == nil
+	reserve := time.Duration(0)
+	if udp {
+		reserve = dnsTimeout
+	}
+	transferred := !request.Download
+	var failure error
+	tried := false
+	if request.Download && targets.Download != "" {
+		// The transfer is the TCP check: an accepted response is a working
+		// connection, and a cut after it a cut transfer, not a second dial.
+		// It takes what is left after the UDP step, so a slow network ends as
+		// transfer_cut instead of the whole check timing out.
+		tried = true
+		var n int64
+		result.TCP, n, failure = fetch(ctx, proxy, targets.Download, targets.RootCAs, step(ctx, httpsTimeout, reserve), step(ctx, Budget, reserve), func(status int, _ string) bool { return status == http.StatusOK }, DownloadBytes+1)
+		result.Downloaded = n
+		transferred = result.TCP && failure == nil && n == DownloadBytes
+	}
+	if !result.TCP && (!tried || isTarget(failure)) {
+		result.TCP, failure = attempts(ctx, len(targets.HTTPS), parallel, func(ctx context.Context, i int) error {
+			return https(ctx, proxy, targets.HTTPS[i], targets.RootCAs, step(ctx, httpsTimeout, reserve))
+		})
+	}
+	if !result.TCP && failure != nil {
+		result.Failure = failureCode(failure)
 	}
 	result.Milliseconds = time.Since(started).Milliseconds()
 	if !result.TCP && proxy != nil && ctx.Err() == nil {
@@ -148,27 +180,15 @@ func Execute(ctx context.Context, request Request, targets Targets) (result Resu
 		// protocol or settings failure; the UDP check cannot add to a failure.
 		result.Endpoint = endpoint(ctx, fields, step(ctx, endpointTimeout, 0))
 		if ctx.Err() == nil {
-			return
+			return result
 		}
 	}
-	transferred := !request.Download
-	if request.Download && result.TCP && targets.Download != "" {
-		// The transfer takes what is left after the UDP step, so a slow network
-		// ends as transfer_cut instead of the whole check timing out.
-		reserve := time.Duration(0)
-		if udp {
-			reserve = dnsTimeout
-		}
-		n, err := fetch(ctx, proxy, targets.Download, targets.RootCAs, step(ctx, downloadTimeout, reserve), func(status int, _ string) bool { return status == http.StatusOK }, DownloadBytes+1)
-		result.Downloaded = n
-		transferred = err == nil && n == DownloadBytes
-		if !transferred {
-			result.Failure = "transfer"
-		}
+	if result.TCP && !transferred {
+		result.Failure = "transfer"
 	}
 	if udp {
 		result.UDPTested = true
-		result.UDP, _ = first(ctx, len(targets.DNS), func(ctx context.Context, i int) error {
+		result.UDP, _ = attempts(ctx, len(targets.DNS), parallel, func(ctx context.Context, i int) error {
 			return dns(ctx, proxy, targets.DNS[i], step(ctx, dnsTimeout, 0))
 		})
 		if !result.UDP && result.TCP {
@@ -191,7 +211,7 @@ func Execute(ctx context.Context, request Request, targets Targets) (result Resu
 		result.Status = "not_tested"
 		result.Code = "timeout"
 	}
-	return
+	return result
 }
 
 func failureCode(err error) string {
@@ -265,14 +285,15 @@ func proxyFields(source string) (map[string]any, error) {
 	return fields, err
 }
 
-// Step limits. The worker gives Execute 13 s; the worst case of a check with
-// UDP and transfer is HTTPS + download + DNS, and the download is shortened so
-// that it ends stepMargin before the deadline with a meaningful result.
+// Budget is what the worker gives Execute. The worst case of a check with UDP
+// is HTTPS (or the transfer) + DNS; the transfer takes the rest of the budget
+// and ends stepMargin before the deadline with a meaningful result. A slow
+// new connection on a mobile network may need several seconds of its own.
 const (
-	httpsTimeout    = 4 * time.Second
+	Budget          = 20 * time.Second
+	httpsTimeout    = 8 * time.Second
 	endpointTimeout = 3 * time.Second
-	downloadTimeout = 8 * time.Second
-	dnsTimeout      = 2 * time.Second
+	dnsTimeout      = 5 * time.Second
 	stepMargin      = 750 * time.Millisecond
 )
 
@@ -289,12 +310,38 @@ func step(ctx context.Context, max, reserve time.Duration) time.Duration {
 	return max
 }
 
-// first runs attempt for every index at once and reports whether any
-// succeeded. The first success cancels the rest; the returned errors, in index
-// order, are only those of a step where every attempt failed.
-func first(parent context.Context, n int, attempt func(context.Context, int) error) (bool, []error) {
+// targetError is a failure of the destination itself: the way to it worked,
+// but it answered wrong (HTTP status, certificate, DNS reply). Only such a
+// failure lets the next destination of a step run through the server.
+type targetError struct{ err error }
+
+func (e targetError) Error() string { return e.err.Error() }
+func (e targetError) Unwrap() error { return e.err }
+
+func isTarget(err error) bool {
+	var target targetError
+	return errors.As(err, &target)
+}
+
+// attempts runs attempt for the targets of one step and reports whether one
+// succeeded, or the last failure. In parallel every target starts at once and
+// the first success cancels the rest. Otherwise the targets run one after
+// another, and the next one only after a target error (isTarget).
+func attempts(parent context.Context, n int, parallel bool, attempt func(context.Context, int) error) (bool, error) {
 	if n == 0 {
 		return false, nil
+	}
+	if !parallel {
+		var err error
+		for i := 0; i < n; i++ {
+			if err = attempt(parent, i); err == nil {
+				return true, nil
+			}
+			if !isTarget(err) || parent.Err() != nil {
+				break
+			}
+		}
+		return false, err
 	}
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
@@ -316,24 +363,30 @@ func first(parent context.Context, n int, attempt func(context.Context, int) err
 	if success {
 		return true, nil
 	}
-	return false, failures
+	return false, failures[n-1]
 }
 
 func https(parent context.Context, proxy C.Proxy, target string, roots *x509.CertPool, timeout time.Duration) error {
-	_, err := fetch(parent, proxy, target, roots, timeout, func(status int, path string) bool {
+	answered, _, err := fetch(parent, proxy, target, roots, timeout, timeout, func(status int, path string) bool {
 		return status == http.StatusNoContent || path == "/cdn-cgi/trace" && status == http.StatusOK
 	}, 1024)
+	if err == nil && !answered {
+		err = errors.New("response")
+	}
 	return err
 }
 
-// fetch makes one HTTPS GET through proxy (direct when nil), accepts the
-// response by status and path, and reads at most limit bytes of its body.
-func fetch(parent context.Context, proxy C.Proxy, target string, roots *x509.CertPool, timeout time.Duration, accept func(int, string) bool, limit int64) (int64, error) {
+// fetch makes one HTTPS GET through proxy (direct when nil) and reads at most
+// limit bytes of its body. The response must come within answer and the body
+// within timeout. answered reports a response accept took (by status and
+// path): the connection worked, whatever happens to the body. A response
+// accept refuses or a certificate the destination fails is a targetError.
+func fetch(parent context.Context, proxy C.Proxy, target string, roots *x509.CertPool, answer, timeout time.Duration, accept func(int, string) bool, limit int64) (answered bool, n int64, err error) {
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	u, err := url.Parse(target)
 	if err != nil || u.Scheme != "https" || u.User != nil {
-		return 0, errors.New("target")
+		return false, 0, errors.New("target")
 	}
 	port := u.Port()
 	if port == "" {
@@ -341,8 +394,11 @@ func fetch(parent context.Context, proxy C.Proxy, target string, roots *x509.Cer
 	}
 	metadata := &C.Metadata{NetWork: C.TCP}
 	if err := metadata.SetRemoteAddress(net.JoinHostPort(u.Hostname(), port)); err != nil {
-		return 0, err
+		return false, 0, err
 	}
+	// A response that does not come in time ends the request like the step.
+	late := time.AfterFunc(answer, cancel)
+	defer late.Stop()
 	var connection net.Conn
 	if proxy == nil {
 		connection, err = dialer.DialContext(ctx, "tcp4", metadata.RemoteAddress())
@@ -350,29 +406,54 @@ func fetch(parent context.Context, proxy C.Proxy, target string, roots *x509.Cer
 		connection, err = proxy.DialContext(ctx, metadata)
 	}
 	if err != nil {
-		return 0, err
+		return false, 0, err
 	}
 	defer connection.Close()
 	// The adapter owns streams for the entire request, so its context must not be
 	// the short-lived internal dial context of net/http (also Mihomo URLTest's model).
-	transport := &http.Transport{DisableKeepAlives: true, TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12},
+	transport := &http.Transport{DisableKeepAlives: true, TLSClientConfig: targetTLS(roots, u.Hostname()),
 		DialContext: func(context.Context, string, string) (net.Conn, error) { return connection, nil }}
 	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
-		return 0, err
+		return false, 0, err
 	}
 	req.Header.Set("User-Agent", "TunHub connectivity check")
 	response, err := client.Do(req)
 	if err != nil {
-		return 0, err
+		return false, 0, err
 	}
 	defer response.Body.Close()
-	if !accept(response.StatusCode, u.Path) {
-		return 0, errors.New("response")
+	if !late.Stop() {
+		// The answer limit fired as the response arrived: the request is gone.
+		return false, 0, context.DeadlineExceeded
 	}
-	return io.Copy(io.Discard, io.LimitReader(response.Body, limit))
+	if !accept(response.StatusCode, u.Path) {
+		return false, 0, targetError{errors.New("response")}
+	}
+	n, err = io.Copy(io.Discard, io.LimitReader(response.Body, limit))
+	return true, n, err
+}
+
+// targetTLS verifies the destination like crypto/tls does, but marks its own
+// certificate failure as one of the destination (targetError): a certificate
+// failure of the adapter's own TLS stays a failure of the connection.
+func targetTLS(roots *x509.CertPool, host string) *tls.Config {
+	return &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12, InsecureSkipVerify: true, VerifyConnection: func(state tls.ConnectionState) error {
+		if len(state.PeerCertificates) == 0 {
+			return targetError{errors.New("tls: failed to verify certificate: none")}
+		}
+		intermediates := x509.NewCertPool()
+		for _, certificate := range state.PeerCertificates[1:] {
+			intermediates.AddCert(certificate)
+		}
+		_, err := state.PeerCertificates[0].Verify(x509.VerifyOptions{Roots: roots, DNSName: host, Intermediates: intermediates})
+		if err != nil {
+			return targetError{fmt.Errorf("tls: failed to verify certificate: %w", err)}
+		}
+		return nil
+	}}
 }
 
 func dns(parent context.Context, proxy C.Proxy, target netip.AddrPort, timeout time.Duration) error {
@@ -415,11 +496,11 @@ func dns(parent context.Context, proxy C.Proxy, target netip.AddrPort, timeout t
 	}
 	var answer dnsmessage.Message
 	if answer.Unpack(response[:n]) != nil || answer.ID != uint16(query[0])<<8|uint16(query[1]) || !answer.Response || answer.RCode != dnsmessage.RCodeSuccess || len(answer.Questions) != 1 || len(answer.Answers) == 0 || source.String() != target.String() {
-		return errors.New("udp_response")
+		return targetError{errors.New("udp_response")}
 	}
 	question := answer.Questions[0]
 	if question.Name.String() != "example.com." || question.Type != dnsmessage.TypeA || question.Class != dnsmessage.ClassINET {
-		return errors.New("udp_question")
+		return targetError{errors.New("udp_question")}
 	}
 	return nil
 }
