@@ -1056,6 +1056,96 @@ def reality_target(ctx, vm, mutation=None):
                   'end_is_idempotent')
 
 
+def _managed_row(version, workspace, resource):
+    """Settings and stream of a managed inbound as /get/:id reads them."""
+    out = python(f'''import sys, json
+from pathlib import Path
+sys.path.insert(0, '/usr/local/lib/tunhub-runner/{version}')
+from runner import Store
+import vless
+store = Store(Path('/var/lib/tunhub-runner'))
+api = vless.panel_for(store, {PANEL_ID!r})
+row = vless.locate(api.call('/panel/api/inbounds/list'), {workspace!r}, {resource!r})
+detail = vless.normal(api.call('/panel/api/inbounds/get/%d' % row['id']))
+print(json.dumps(dict(id=detail['id'], port=detail['port'], settings=detail['settings'], stream=detail['streamSettings'])))
+store.close()
+''').stdout
+    return json.loads(out)
+
+
+def reality_target_lend(ctx, vm, mutation=None):
+    """Runner v111: a target check on the port the edited inbound holds lends
+    that inbound (owner, 2026-12-03). Real 3x-ui 3.11 and Xray: the managed
+    RAW inbound takes the target, SNI and the form's XHTTP plus one temporary
+    client, real Mihomo traffic with 100 KB passes on its own port, and the
+    lease end gives back its settings and stream, so its clients work again
+    and the state confirms it as before.
+    """
+    disk = _ensure_protocols_disk(ctx, vm)
+    meta = _load_meta()
+    vm.start(lib.new_overlay('reality-target-lend', disk))
+    version = ctx.bundle['version']
+    workspace = meta['workspace_id']
+    ws, _, _, _ = _fetch_live_workspace(ctx, meta)
+    remote("grep -q ' vless.test$' /etc/hosts || echo '10.0.2.2 vless.test' >> /etc/hosts")
+    raw = next(s for s in meta['vless_specs'] if s['id'] == VLESS_RAW_ID)
+    lease = secrets.token_hex(16)
+    tunnel = None
+    stream = dict(transport='xhttp', path='/lend-check/', host='', mode='auto', xhttp=lib.xhttp_defaults())
+    with lib.EchoFixtures(lib.BASE / 'protocols-tls'):
+        ctx.check(all(_check_traffic(ctx, ws, VLESS_RAW_ID, 'managed-before')), 'managed_raw_before')
+        before = _managed_row(version, workspace, VLESS_RAW_ID)
+        try:
+            response = ctx.rpc(dict(version=1, action='probe_begin', id=lease, payload=json.dumps(dict(
+                protocol='reality_target', panel=PANEL_ID, target='vless.test:29443', sni='vless.test',
+                port=raw['port'], stream=stream, resource=VLESS_RAW_ID, workspace=workspace))))
+            ctx.check(response.get('code') == 'ok', 'begin_ok')
+            access = response['connectionProbe']
+            observed = access['observation']
+            ctx.check(observed['spec']['port'] == raw['port'], 'check_runs_on_the_inbound_port')
+            ctx.check(_panel_rows(version, 'TunHub:probe:') == [], 'no_temporary_inbound')
+            lent = _managed_row(version, workspace, VLESS_RAW_ID)
+            reality = lent['stream'].get('realitySettings', {})
+            ctx.check(lent['id'] == before['id'] and lent['stream'].get('network') == 'xhttp'
+                      and lent['stream'].get('xhttpSettings', {}).get('path') == '/lend-check/'
+                      and reality.get('target') == 'vless.test:29443' and reality.get('serverNames') == ['vless.test'],
+                      'inbound_lent_with_form_transport_and_target')
+            ctx.check(len(lent['settings']['clients']) == len(before['settings']['clients']) + 1, 'one_temporary_client')
+            state = ctx.rpc(dict(version=1, action='vless_state', id=PANEL_ID))['vlessState']
+            during = next(o for o in state if o['id'] == VLESS_RAW_ID)
+            ctx.check(not during['confirmed'] and during.get('reason') == 'probe_client', 'state_names_the_check_meanwhile')
+            local = lib._free_port()
+            tunnel = subprocess.Popen(lib.ssh_command()[:-1] + ['-N', '-o', 'ExitOnForwardFailure=yes',
+                                      '-L', '127.0.0.1:%d:127.0.0.1:%d' % (local, raw['port']), lib.ssh_command()[-1]],
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            for _ in range(50):
+                try:
+                    with socket.create_connection(('127.0.0.1', local), timeout=.2):
+                        break
+                except OSError:
+                    time.sleep(.1)
+            spec = dict(observed['spec'], id=observed['id'], name='REALITY target lend', endpoint='127.0.0.1',
+                        externalPort=local)
+            observation = dict(observed, workspaceId=WORKSPACE, spec=spec)
+            probe_ws = _probe_workspace(spec, observation, access['user'])
+            work_dir = ctx.run_dir / ('mihomo-' + ctx.name) / 'lent'
+            tcp, udp = lib.check_proxy_traffic(probe_ws, access['user']['id'], spec['id'], lib.BASE / 'protocols-tls/ca.crt',
+                                               lib.fixture('mihomo'), work_dir, retries=POSITIVE_RETRIES, download=100 * 1024)
+            ctx.check(tcp, 'lent_inbound_tcp_and_100kb')
+            ctx.check(udp, 'lent_inbound_udp')
+        finally:
+            if tunnel is not None:
+                tunnel.terminate()
+                tunnel.wait(timeout=10)
+            end = ctx.rpc(dict(version=1, action='probe_end', id=lease))
+        ctx.check(end.get('code') == 'ok' and end['connectionProbe'] == dict(closed=True, stable=True), 'end_closed_stable')
+        ctx.check(_managed_row(version, workspace, VLESS_RAW_ID) == before, 'inbound_settings_and_stream_restored')
+        state = ctx.rpc(dict(version=1, action='vless_state', id=PANEL_ID))['vlessState']
+        ctx.check(next(o for o in state if o['id'] == VLESS_RAW_ID)['confirmed'], 'state_confirms_the_inbound_again')
+        ctx.check(all(_check_traffic(ctx, ws, VLESS_RAW_ID, 'managed-after', retries=3)), 'managed_raw_after')
+        ctx.check(all(_check_traffic(ctx, ws, VLESS_XHTTP_REALITY_ID, 'other-after')), 'other_inbound_untouched')
+
+
 # ---------------------------------------------------------------- vless_hot_clients
 
 def vless_hot_clients(ctx, vm, mutation=None):
@@ -2610,6 +2700,7 @@ SCENARIOS = {
                    mutations={'disable_tt_unit_before_reboot': 'post_reboot_tt_confirmed'}),
     'tt_metrics_upgrade': dict(run=tt_metrics_upgrade, timeout=600, mutations={}),
     'reality_target': dict(run=reality_target, timeout=600, mutations={}),
+    'reality_target_lend': dict(run=reality_target_lend, timeout=600, mutations={}),
     'vless_hot_clients': dict(run=vless_hot_clients, timeout=600, mutations={}),
     'tt_component_update': dict(run=tt_component_update, timeout=900, mutations={}),
     'tt_update_rollback': dict(run=tt_update_rollback, timeout=900,
@@ -2647,7 +2738,7 @@ SCENARIOS = {
     'xray_cold_start': dict(run=xray_cold_start, timeout=1500, mutations={}),
 }
 ORDER = ['runner_upgrade', 'runner_incidents', 'ssh_guard_fresh', 'ssh_guard_switch', 'ssh_guard_upgrade', 'ssh_guard_foreign',
-         'ssh_guard_removed', 'ssh_guard_ports', 'ssh_guard_interrupt', 'ssh_guard_queue', 'protocols', 'inbound_isolation', 'tt_metrics_upgrade', 'tt_certificate_takeover', 'reality_target',
+         'ssh_guard_removed', 'ssh_guard_ports', 'ssh_guard_interrupt', 'ssh_guard_queue', 'protocols', 'inbound_isolation', 'tt_metrics_upgrade', 'tt_certificate_takeover', 'reality_target', 'reality_target_lend',
          'vless_hot_clients', 'tt_component_update', 'tt_update_rollback', 'awg_update_rollback',
          'tt_update_window', 'awg_update_window',
          'upgrade_rollback', 'reboot']
