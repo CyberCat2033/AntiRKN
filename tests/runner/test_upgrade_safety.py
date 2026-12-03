@@ -553,7 +553,6 @@ class InstallerBusyTests(unittest.TestCase):
              patch.object(install, 'install_lock', MagicMock()), \
              patch.object(install, 'inspect_runner', return_value=before, create=True), \
              patch.object(install, 'PROGRAMS', (), create=True), \
-             patch.object(install, 'LEGACY_BASE', real_path(str(state) + '-legacy'), create=True), \
              patch.object(install, 'Path', side_effect=path), \
              patch.object(install.sqlite3, 'connect', return_value=Db()), \
              patch.object(install.subprocess, 'run') as run:

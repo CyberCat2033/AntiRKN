@@ -14,17 +14,18 @@ UNIT = Path('/etc/systemd/system/tunhub-runner.service')
 # Files of this release; RUNNER_VERSION and the verified predecessor
 # manifests (_ALL_PREDECESSORS) are prepended by tool/generate_runner.py from
 # the service unit and schemas/runner-predecessor*.json.
-PROGRAMS = ('runner.py', 'contract.py', 'panel.py', 'panel_api.py', 'panel_release.py', 'vless.py', 'vless_contract.py', 'components.py', 'component_releases.py', 'panel_discovery.py', 'apt.py', 'observed_inbounds.py', 'panel_update.py', 'panel_update_release.py', 'awg.py', 'awg_contract.py', 'awg_network.py', 'awg_external.py', 'tt.py', 'tt_common.py', 'tt_external.py', 'tt_certificates.py', 'tt_contract.py', 'tt_tomli_parser.py', 'tt_tomli_re.py', 'tt_tomli_types.py', 'tt_tomli_LICENSE', 'client_revocations.py', 'protocol_remove.py', 'ssh_harden.py', 'inbound_remove.py', 'managed_existing.py', 'managed_vless.py', 'managed_awg.py', 'managed_tt.py', 'connectivity_probe.py', 'xray_transaction.py', 'xray_upgrade_release.py', 'server_reboot.py', 'panel_clients.py', 'client_egress.py', 'egress_config.py', 'egress_network.py', 'egress_probe.py', 'egress_access.py', 'component_upgrade.py', 'upgrade_probe.py', 'sysutil.py', 'relay_inbound.py', 'upgrade_checks.py', 'traffic.py', 'runner_incidents.py', 'ssh_guard.py', 'tls_search.py', 'rebrand_migration.py')
+PROGRAMS = ('runner.py', 'contract.py', 'panel.py', 'panel_api.py', 'panel_release.py', 'vless.py', 'vless_contract.py', 'components.py', 'component_releases.py', 'panel_discovery.py', 'apt.py', 'observed_inbounds.py', 'panel_update.py', 'panel_update_release.py', 'awg.py', 'awg_contract.py', 'awg_network.py', 'awg_external.py', 'tt.py', 'tt_common.py', 'tt_external.py', 'tt_certificates.py', 'tt_contract.py', 'tt_tomli_parser.py', 'tt_tomli_re.py', 'tt_tomli_types.py', 'tt_tomli_LICENSE', 'client_revocations.py', 'protocol_remove.py', 'ssh_harden.py', 'inbound_remove.py', 'managed_existing.py', 'managed_vless.py', 'managed_awg.py', 'managed_tt.py', 'connectivity_probe.py', 'xray_transaction.py', 'xray_upgrade_release.py', 'server_reboot.py', 'panel_clients.py', 'client_egress.py', 'egress_config.py', 'egress_network.py', 'egress_probe.py', 'egress_access.py', 'component_upgrade.py', 'upgrade_probe.py', 'sysutil.py', 'relay_inbound.py', 'upgrade_checks.py', 'traffic.py', 'runner_incidents.py', 'ssh_guard.py', 'tls_search.py')
 SERVICE = 'tunhub-runner.service'
-# rebrand-legacy: predecessors up to v107 were installed under the old name.
-LEGACY_SERVICE = 'antirkn-runner.service'  # rebrand-legacy
-LEGACY_BASE = Path('/usr/local/lib/antirkn-runner')  # rebrand-legacy
-LEGACY_UNIT = UNIT.with_name(LEGACY_SERVICE)
+
+
+def is_unit(name):
+    """A manifest entry for the service unit. Releases before the product
+    rename keyed it by their own unit name."""
+    return name.endswith('-runner.service')
 
 
 def service_hash(manifest):
-    hashes = manifest['hashes']
-    return hashes[SERVICE] if SERVICE in hashes else hashes[LEGACY_SERVICE]
+    return next(value for name, value in manifest['hashes'].items() if is_unit(name))
 
 
 def verified_predecessors():
@@ -39,18 +40,14 @@ def verified_predecessors():
 def inspect_runner():
     hashes, unsafe = {}, False
     predecessors_by_version = verified_predecessors()
-    names_by_version = {version: sorted({name for manifest in variants for name in manifest['hashes']} - {SERVICE, LEGACY_SERVICE})
+    names_by_version = {version: sorted({name for manifest in variants for name in manifest['hashes'] if not is_unit(name)})
                         for version, variants in predecessors_by_version}
-    # A server not yet moved to the new name keeps its predecessors there.
-    old_base = LEGACY_BASE if LEGACY_BASE.is_dir() else BASE
-    base_of = {version: old_base for version in names_by_version}
     names_by_version[RUNNER_VERSION] = PROGRAMS
-    base_of[RUNNER_VERSION] = BASE
-    directories = {BASE, old_base} | {base_of[version] / version for version in names_by_version}
-    paths = [BASE, UNIT, LEGACY_UNIT] + ([old_base] if old_base != BASE else [])
+    directories = {BASE} | {BASE / version for version in names_by_version}
+    paths = [BASE, UNIT]
     for version, names in names_by_version.items():
-        paths += [base_of[version] / version, base_of[version] / version / 'manifest.json']
-        paths += [base_of[version] / version / name for name in names]
+        paths += [BASE / version, BASE / version / 'manifest.json']
+        paths += [BASE / version / name for name in names]
     for path in paths:
         try:
             meta = path.lstat()
@@ -71,16 +68,16 @@ def inspect_runner():
     release, state, upgradable = None, 'missing', False
     try:
         predecessors = []
-        unit_hash = hashes[str(UNIT)] or hashes[str(LEGACY_UNIT)]
+        unit_hash = hashes[str(UNIT)]
         for version, variants in predecessors_by_version:
-            if hashes[str(old_base / version)]:
-                manifest = json.loads((old_base / version / 'manifest.json').read_text())
+            if hashes[str(BASE / version)]:
+                manifest = json.loads((BASE / version / 'manifest.json').read_text())
                 # One of the known variants of this version, byte for byte.
                 matching = [e for e in variants if manifest.get('release') == e.get('release') and manifest.get('hashes') == e.get('hashes')]
                 if not matching: raise ValueError()
                 expected = matching[0]
-                for name in set(expected['hashes']) - {SERVICE, LEGACY_SERVICE}:
-                    if hashes[str(old_base / version / name)] != expected['hashes'][name]: raise ValueError()
+                for name in expected['hashes']:
+                    if not is_unit(name) and hashes[str(BASE / version / name)] != expected['hashes'][name]: raise ValueError()
                 predecessors.append(manifest)
         current = BASE / RUNNER_VERSION
         if hashes[str(current)]:
@@ -117,8 +114,7 @@ def inspect_runner():
         version_text = subprocess.check_output(['/usr/bin/systemctl','--version'],timeout=10,text=True)
         systemd = int(version_text.splitlines()[0].split()[1]) >= 235
     supported = distro.get('ID','').strip('"') == 'ubuntu' and platform.machine() == 'x86_64' and sys.version_info >= (3,8) and systemd
-    active = systemd and any(subprocess.run(['/usr/bin/systemctl','is-active','--quiet',name],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=10).returncode == 0
-                             for name in (SERVICE, LEGACY_SERVICE))
+    active = systemd and subprocess.run(['/usr/bin/systemctl','is-active','--quiet',SERVICE],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=10).returncode == 0
     return dict(supported=supported,state=state,release=release,fingerprint=hashlib.sha256(json.dumps(hashes,sort_keys=True).encode()).hexdigest(),active=active,upgradable=upgradable)
 
 

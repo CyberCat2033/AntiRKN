@@ -22,7 +22,7 @@
 
 [Setup]
 ; Stable AppId: never change it, otherwise upgrades install side by side.
-AppId={{F122C408-92CD-4DEA-895B-655A4CDABC33}
+AppId={{0FC969B4-C8FE-46B2-874F-1BDB9EBC56FA}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}

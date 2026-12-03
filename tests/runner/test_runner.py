@@ -15,8 +15,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'server/runner'))
 from contract import validate_request, SCHEMA
 from runner import Store, strict_json
 
-# Releases up to v107 named their unit before the product rename. rebrand-legacy
-LEGACY_SERVICE = 'antirkn-runner.service'  # rebrand-legacy
+
+def has_unit(hashes):
+    # Releases before the product rename keyed the unit by their own name.
+    return any(name.endswith('-runner.service') for name in hashes)
 
 
 def submit(number=1, count=3):
@@ -93,7 +95,7 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(len(m['release']), 64)
             expected = hashlib.sha256(json.dumps(m['hashes'], sort_keys=True).encode()).hexdigest()
             self.assertEqual(m['release'], expected)
-            self.assertIn(LEGACY_SERVICE, m['hashes'])
+            self.assertTrue(has_unit(m['hashes']))
             self.assertIn('runner.py', m['hashes'])
 
     def test_v30_predecessor_manifests_valid(self):
@@ -107,7 +109,7 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(len(m['release']), 64)
             expected = hashlib.sha256(json.dumps(m['hashes'], sort_keys=True).encode()).hexdigest()
             self.assertEqual(m['release'], expected)
-            self.assertIn(LEGACY_SERVICE, m['hashes'])
+            self.assertTrue(has_unit(m['hashes']))
             self.assertIn('runner.py', m['hashes'])
 
     def test_v31_predecessor_manifests_valid(self):
@@ -121,7 +123,7 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(len(m['release']), 64)
             expected = hashlib.sha256(json.dumps(m['hashes'], sort_keys=True).encode()).hexdigest()
             self.assertEqual(m['release'], expected)
-            self.assertIn(LEGACY_SERVICE, m['hashes'])
+            self.assertTrue(has_unit(m['hashes']))
             self.assertIn('runner.py', m['hashes'])
 
     def test_v32_predecessor_manifests_valid(self):
@@ -135,7 +137,7 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(len(m['release']), 64)
             expected = hashlib.sha256(json.dumps(m['hashes'], sort_keys=True).encode()).hexdigest()
             self.assertEqual(m['release'], expected)
-            self.assertIn(LEGACY_SERVICE, m['hashes'])
+            self.assertTrue(has_unit(m['hashes']))
             self.assertIn('runner.py', m['hashes'])
 
     def test_v33_predecessor_manifests_valid(self):
@@ -149,7 +151,7 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(len(m['release']), 64)
             expected = hashlib.sha256(json.dumps(m['hashes'], sort_keys=True).encode()).hexdigest()
             self.assertEqual(m['release'], expected)
-            self.assertIn(LEGACY_SERVICE, m['hashes'])
+            self.assertTrue(has_unit(m['hashes']))
             self.assertIn('runner.py', m['hashes'])
 
     def test_v34_predecessor_manifests_valid(self):
@@ -163,7 +165,7 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(len(m['release']), 64)
             expected = hashlib.sha256(json.dumps(m['hashes'], sort_keys=True).encode()).hexdigest()
             self.assertEqual(m['release'], expected)
-            self.assertIn(LEGACY_SERVICE, m['hashes'])
+            self.assertTrue(has_unit(m['hashes']))
             self.assertIn('runner.py', m['hashes'])
 
     def test_v35_predecessor_manifests_valid(self):
@@ -177,7 +179,7 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(len(m['release']), 64)
             expected = hashlib.sha256(json.dumps(m['hashes'], sort_keys=True).encode()).hexdigest()
             self.assertEqual(m['release'], expected)
-            self.assertIn(LEGACY_SERVICE, m['hashes'])
+            self.assertTrue(has_unit(m['hashes']))
             self.assertIn('runner.py', m['hashes'])
 
     def test_v36_predecessor_manifests_valid(self):
@@ -191,7 +193,7 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(len(m['release']), 64)
             expected = hashlib.sha256(json.dumps(m['hashes'], sort_keys=True).encode()).hexdigest()
             self.assertEqual(m['release'], expected)
-            self.assertIn(LEGACY_SERVICE, m['hashes'])
+            self.assertTrue(has_unit(m['hashes']))
             self.assertIn('runner.py', m['hashes'])
 
     def test_v38_predecessor_manifests_valid(self):
@@ -205,7 +207,7 @@ class RunnerTests(unittest.TestCase):
                 manifest['release'],
                 hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest(),
             )
-            self.assertIn(LEGACY_SERVICE, hashes)
+            self.assertTrue(has_unit(hashes))
             self.assertIn('runner.py', hashes)
 
     def test_v39_predecessor_manifest_valid(self):
@@ -216,7 +218,7 @@ class RunnerTests(unittest.TestCase):
             manifest['release'],
             hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest(),
         )
-        self.assertIn(LEGACY_SERVICE, hashes)
+        self.assertTrue(has_unit(hashes))
         self.assertIn('runner.py', hashes)
 
     def test_v41_predecessor_manifest_valid(self):
@@ -228,7 +230,7 @@ class RunnerTests(unittest.TestCase):
             hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest(),
         )
         self.assertEqual(manifest['release'], 'e8001462579aeb8ee855095c967d950d2aab2a377d32bf1c6e232af294502dae')
-        self.assertIn(LEGACY_SERVICE, hashes)
+        self.assertTrue(has_unit(hashes))
         self.assertIn('vless.py', hashes)
 
     def test_v42_predecessor_manifest_matches_released_bundle(self):
@@ -240,7 +242,7 @@ class RunnerTests(unittest.TestCase):
             hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest(),
         )
         self.assertEqual(manifest['release'], 'dc994f02b954447ceda7c7f3952acae816fc0a7b6eeb36ca93a8310f282658e7')
-        self.assertIn(LEGACY_SERVICE, hashes)
+        self.assertTrue(has_unit(hashes))
         self.assertIn('vless.py', hashes)
 
     def test_protocol_remove_plan_action(self):

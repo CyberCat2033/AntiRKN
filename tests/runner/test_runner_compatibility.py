@@ -22,19 +22,16 @@ class RunnerCompatibilityTests(unittest.TestCase):
         exec(source, scope)
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            # Versions before the rename stay under the old name until the
-            # first TunHub runner moves them (rebrand-legacy).
-            legacy = scope['LEGACY_SERVICE'] in manifest['hashes']
-            base = root / ('legacy-runner' if legacy else 'runner')
+            base = root / 'runner'
             installed = base / version
             installed.mkdir(parents=True)
-            unit = root / (scope['LEGACY_SERVICE'] if legacy else 'tunhub-runner.service')
+            unit = root / 'tunhub-runner.service'
             fixtures = {}
             for name, expected in manifest['hashes'].items():
                 content = ('released-fixture:' + name).encode()
                 if name != tamper:
                     fixtures[content] = expected
-                path = unit if name in ('tunhub-runner.service', scope['LEGACY_SERVICE']) else installed / name
+                path = unit if scope['is_unit'](name) else installed / name
                 path.write_bytes(content)
             # This exercises trust in registered manifests, independently of
             # future source edits. The release-lock gate verifies current bytes.
@@ -43,10 +40,8 @@ class RunnerCompatibilityTests(unittest.TestCase):
                 SimpleNamespace(hexdigest=lambda: fixtures[data]) if data in fixtures
                 else actual_sha256(data)))
             (installed / 'manifest.json').write_text(json.dumps(manifest))
-            scope['BASE'] = root / 'runner'
-            scope['UNIT'] = root / 'tunhub-runner.service'
-            scope['LEGACY_BASE'] = root / 'legacy-runner'
-            scope['LEGACY_UNIT'] = root / scope['LEGACY_SERVICE']
+            scope['BASE'] = base
+            scope['UNIT'] = unit
             original_lstat = Path.lstat
 
             def root_owned(path):

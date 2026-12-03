@@ -253,7 +253,7 @@ class PackageTest(unittest.TestCase):
     def test_installer_marker_and_script(self):
         self.assertEqual((ROOT / 'packaging/windows/install-kind').read_text(), 'windows-installer\n')
         script = (ROOT / 'packaging/windows/tunhub.iss').read_text(encoding='utf-8')
-        for line in ('PrivilegesRequired=lowest', 'AppId={{F122C408-92CD-4DEA-895B-655A4CDABC33}',
+        for line in ('PrivilegesRequired=lowest', 'AppId={{0FC969B4-C8FE-46B2-874F-1BDB9EBC56FA}',
                      'CloseApplications=yes', 'AppMutex=', 'OutputBaseFilename=TunHub-v{#AppVersion}-windows-x64-setup'):
             self.assertIn(line, script)
         self.assertNotIn('[UninstallDelete]\n', script)

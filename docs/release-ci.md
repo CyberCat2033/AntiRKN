@@ -14,7 +14,7 @@
 - Сторонние actions закреплены полным SHA коммита (версия указана в комментарии). Flutter 3.41.2, Go 1.26.11, JDK 17 (Temurin), Android build-tools 36.0.0, NDK из выбранного Flutter (`tool/ci/flutter_ndk_version.sh`). Inno Setup 6.7.4, appimagetool 1.9.1 и AppImage runtime скачиваются по фиксированным URL с проверкой SHA-256 (`tool/ci/fetch_tool.py`). Gradle закреплён `distributionSha256Sum` в wrapper.
 - `permissions: contents: read` везде. `contents: write` есть только у `publish`. `pull_request_target` не используется.
 - Кэши Go, Gradle и Flutter работают только в `checks.yml`. Release-сборка кэши не читает и не пишет, поэтому ни PR, ни ветка не влияют на релизные артефакты.
-- Из секретов в сборку попадает только `TUNHUB_GOOGLE_DESKTOP_CLIENT_SECRET` — secret Desktop OAuth-клиента, вшиваемый в Linux/Windows-сборки (с 0.1.3, см. ниже). Остальное — публичные идентификаторы Google из repository variables. Всё это передаётся через `--dart-define-from-file`, файл генерирует `tool/ci/google_defines.py`. Секреты подписи Android и обновлений есть только в environment `release` у jobs `sign-android` и `publish`; они подписывают готовые артефакты и в сборку не вшиваются. PR из форка получает placeholder Project ID и не получает secret: такая сборка проверяет компиляцию, вход в Google в ней идёт через выбор Desktop JSON.
+- Из секретов в сборку попадает только `TUNHUB_GOOGLE_DESKTOP_CLIENT_SECRET` — secret Desktop OAuth-клиента, вшиваемый в Linux/Windows-сборки (см. ниже). Остальное — публичные идентификаторы Google из repository variables. Всё это передаётся через `--dart-define-from-file`, файл генерирует `tool/ci/google_defines.py`. Секреты подписи Android и обновлений есть только в environment `release` у jobs `sign-android` и `publish`; они подписывают готовые артефакты и в сборку не вшиваются. PR из форка получает placeholder Project ID и не получает secret: такая сборка проверяет компиляцию, вход в Google в ней идёт через выбор Desktop JSON.
 - Mihomo собирается обычным путём: Gradle `buildMihomo` для Android, CMake `native_mihomo.cmake` для desktop, оба вызывают `tool/build_mihomo.py` с `GOTOOLCHAIN=local`.
 
 ## Релизный конвейер
@@ -76,7 +76,7 @@ AppImage собирается из AppDir: bundle, `packaging/linux/AppRun`, `.d
 
 ```
 python3 -m unittest tests/tools/test_ci_release.py
-SKIP_APPIMAGE=1 bash tool/ci/package_linux.sh apps/manager/build/linux/x64/release/bundle 0.1.0 /tmp/tunhub-dist /tmp/tunhub-work
+SKIP_APPIMAGE=1 bash tool/ci/package_linux.sh apps/manager/build/linux/x64/release/bundle 1.0.0 /tmp/tunhub-dist /tmp/tunhub-work
 ```
 
 Без `SKIP_APPIMAGE` скрипт скачает закреплённые appimagetool и runtime и соберёт AppImage. Workflow удобно проверять через `actionlint`. Локальные Android release-сборки без `apps/manager/android/key.properties` и без переменных `TUNHUB_ANDROID_*` подписываются debug-ключом. Если указан ключ, используется он, а неполный набор параметров приводит к ошибке Gradle.
@@ -151,4 +151,4 @@ Settings → Secrets and variables → Actions → **Variables** (уровень
 ## 6. Перед первым релизом
 
 1. Выполнены пункты 1–5. Публичные ключи обновлений закоммичены. В обоих changelog есть `## [Unreleased]`.
-2. Пробный тег, например `v0.1.1`, по разделу «Как выпустить релиз». Проверьте, что APK ставится поверх (после одной переустановки), что вход в Google работает с release-подписью и что Windows-установщик и AppImage запускаются.
+2. Тег `v1.0.0` по разделу «Как выпустить релиз». Проверьте, что вход в Google работает с release-подписью и что Windows-установщик и AppImage запускаются. Затем выпуск `v1.0.1` проверяет автообновление на каждой платформе.

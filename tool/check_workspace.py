@@ -89,10 +89,9 @@ for package, dependencies in allowed.items():
                 errors.append(f'{path.relative_to(ROOT)}: domain layer cannot import {target}')
 
 # The product was renamed; the old name is allowed only in the hashes of runner
-# releases already installed on servers and on hand-written transition lines
-# that carry the marker (removed together with this exception).
+# releases installed before the rename.
 old_name = re.compile(rb'anti[-_ ]?rkn', re.IGNORECASE)
-old_name_allowed = re.compile(r'schemas/runner-predecessor(-v\d+)?\.json|tool/rebrand\.py')
+old_name_allowed = re.compile(r'schemas/runner-predecessor(-v\d+)?\.json')
 try:
     tracked = subprocess.run(['git', 'ls-files', '-z'], cwd=ROOT, check=True,
                              capture_output=True, timeout=60).stdout.decode().split('\0')
@@ -105,7 +104,7 @@ for name in tracked:
     if old_name.search(name.encode()):
         errors.append(f'{name}: old product name in the path')
     for number, line in enumerate(path.read_bytes().splitlines(), 1):
-        if old_name.search(line) and b'rebrand-legacy' not in line:
+        if old_name.search(line):
             errors.append(f'{name}:{number}: old product name')
 
 for error in errors:

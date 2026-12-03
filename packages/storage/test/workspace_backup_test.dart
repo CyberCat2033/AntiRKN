@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:tunhub_storage/tunhub_storage.dart';
 import 'package:tunhub_storage/src/backup_envelope.dart';
-import 'package:tunhub_storage/src/password_key.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -389,28 +388,6 @@ void main() {
       );
     },
   );
-
-  // rebrand-legacy: a backup from before the rename (magic AntiRKNB) restores.
-  // AntiRKNB backups from before the product rename. rebrand-legacy
-  test('a backup with the pre-rename magic is restored', () async {
-    final salt = List.generate(16, (i) => i);
-    final header = [65, 110, 116, 105, 82, 75, 78, 66, 1, ...salt];
-    final key = await derivePasswordKey(password, salt);
-    final box = await AesGcm.with256bits().encrypt(
-      utf8.encode(source),
-      secretKey: key,
-      aad: header,
-    );
-    final legacy = Uint8List.fromList([...header, ...box.concatenation()]);
-    expect(await BackupEnvelope.open(legacy, password), source);
-    final db = open('legacy');
-    final plan = await db.prepareRestore(legacy, password);
-    expect(plan.summary.servers, 1);
-    await db.restoreBackup(plan);
-    await db.close();
-    final identity = await open('legacy').readWorkspaceIdentity();
-    expect(identity.workspaceId, sourceIdentity.workspaceId);
-  });
 
   test(
     'repeated edits do not grow the portable archive with history',

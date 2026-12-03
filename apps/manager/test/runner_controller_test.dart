@@ -76,7 +76,7 @@ void main() {
           'port': 2053,
           'managed': true,
           'basePath': '/',
-          'username': 'antirkn', // rebrand-legacy
+          'username': 'legacy',
           'password': 'A' * 43,
           'panelVersion': '3.11.0',
           'xrayVersion': '26.11.9',

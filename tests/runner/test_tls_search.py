@@ -120,7 +120,9 @@ class Search(unittest.TestCase):
         self.assertEqual(done['discoveries'][0]['certificate']['verify'], 'chain_only')
         self.assertEqual([p['sni'] for p in done['pairs']], ['test.example', 'www.test.example'])
         self.assertEqual(done['pairs'][0]['certificate']['verify'], 'valid')
-        self.assertEqual(done['pairs'][0]['group'], 'X25519')
+        # An OpenSSL that cannot restrict the groups (Python 3.8 on Ubuntu
+        # 20.04) reports the group as unknown.
+        self.assertEqual(done['pairs'][0]['group'], tls_search._context('')[1])
         self.assertEqual(len(done['repeats']), 2)
 
     def test_a_cancelled_search_ends_cancelled_and_a_new_one_stops_the_old(self):

@@ -80,12 +80,6 @@ final class SshRunnerTransport implements RunnerTransport {
     "candidates = sorted(glob.glob('/usr/local/lib/tunhub-runner/v*/runner.py'), key=_v)\n"
     "if candidates:\n"
     "    os.execv('/usr/bin/python3', ['/usr/bin/python3', '-I', candidates[-1], 'rpc'])\n"
-    // A server not yet moved to the new name answers under its old one; its
-    // runner announces stdin with the old marker. rebrand-legacy
-    "candidates = sorted(glob.glob('/usr/local/lib/antirkn-runner/v*/runner.py'), key=_v)\n" // rebrand-legacy
-    "if candidates:\n"
-    "    print('__TUNHUB_RUNNER_INPUT__', file=sys.stderr, flush=True)\n"
-    "    os.execv('/usr/bin/python3', ['/usr/bin/python3', '-I', candidates[-1], 'rpc'])\n"
     "sys.exit(1)",
   );
 
@@ -137,9 +131,8 @@ final class SshRunnerTransport implements RunnerTransport {
       await _privileged(
         python(
           "import sqlite3, subprocess, sys, json, os, glob\n"
-          // The old name until the server moves to the new one. rebrand-legacy
-          "s = '/var/lib/tunhub-runner' if os.path.isdir('/var/lib/tunhub-runner') else '/var/lib/antirkn-runner'\n" // rebrand-legacy
-          "u = 'tunhub-runner.service' if s.endswith('tunhub-runner') else 'antirkn-runner.service'\n" // rebrand-legacy
+          "s = '/var/lib/tunhub-runner'\n"
+          "u = 'tunhub-runner.service'\n"
           "try:\n"
           "    db = sqlite3.connect(s + '/jobs.sqlite')\n"
           "    db.execute(\"UPDATE jobs SET status='cancelled', cancel=1 WHERE status IN ('planned','running')\")\n"

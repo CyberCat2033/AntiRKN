@@ -1,6 +1,6 @@
 {
-  "version": 108,
-  "release": "29fde6d5da866d1366b5bcd6460a09b76e17342e2a63a0854942a024ac47a87b",
+  "version": 109,
+  "release": "cae97f404942830f912bd758b411f606e74d5ee4b5f6c51deb18d1928f575b5b",
   "hashes": {
     "apt.py": "7e321c6b2fbc1fcebaa298ede835a8fc807fbd295dba5ee260d5d57a6138317d",
     "awg.py": "15bc8ac0b5c703fd9c61580cf386523f3bd03cd4b91884211822dda62c90ecc0",
@@ -32,7 +32,6 @@
     "panel_update.py": "62607dbb28d0020cc72b0eef1fa9cd65aac47becee3c7e5ccb373f72923aab5b",
     "panel_update_release.py": "f0c1721b1f46d69af1d424605c0d60c732f3f0fa517821fc90cf520ff418541b",
     "protocol_remove.py": "a9c8bc15cff71ff17ae8c46aa4d245f5d1a7fa28dafd6af9fbb68e3aae6894ba",
-    "rebrand_migration.py": "b627cede74b9d47afe089651c441a317aea152f503bb96123be86fcea174b071",
     "relay_inbound.py": "108580b052371ed350f45d18a60168c0b2934dc081a27b042e719ecf2276a0d7",
     "runner.py": "1326d7a79fa71a9e2b8036717529cffdc2a873e708d33f9002e30b75b626d2a0",
     "runner_incidents.py": "2052f2d6c7033ce51fcfa60100fa1510926a6c9f297dde9f6fda0483f15f2591",
@@ -51,7 +50,7 @@
     "tt_tomli_parser.py": "8d9b29aad227de145893851342ec43de4a1b88fd8e6ab70ddec2b79db61651e2",
     "tt_tomli_re.py": "1232a091728a07c08a6ed384c4d5ffd9cc1e1d31690b3f771a6527c0ba7e8907",
     "tt_tomli_types.py": "f864c6d9552a929c7032ace654ee05ef26ca75d21b027b801d77e65907138b74",
-    "tunhub-runner.service": "e85ca3c6268a85e0b7478ebe375fe90a55bcd49717cf42e23e6514a34ed751a9",
+    "tunhub-runner.service": "ba40352c64fcf234ca6485427c5a2d7123163ed353b105af59e6038d33e0c14a",
     "upgrade_checks.py": "ca9ff59ea9b91cd8323cdea9baa4a1747f8c6b1e3ac16ab5212e343322eb8616",
     "upgrade_probe.py": "db5e19b17a0e5ab2227635df920ffefce74ed81e516535a9fd877595088ad4dc",
     "vless.py": "571605a7fdb0fd6e2bd434c78d73266bd3fd1614a094406cd3f14bd88dd7a725",

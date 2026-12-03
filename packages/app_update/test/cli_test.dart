@@ -203,15 +203,24 @@ void main() {
     );
   });
 
-  test('the repository changelogs carry the current entries', () {
+  test('the repository changelogs carry every released version', () {
     final repo = Directory.current.parent.parent.path;
-    final changelog = appUpdateChangelogForRelease(
-      version: '0.1.0',
-      files: {
-        'en': File('$repo/CHANGELOG.md').readAsStringSync(),
-        'ru': File('$repo/CHANGELOG.ru.md').readAsStringSync(),
-      },
-    );
-    expect(changelog['en']!.single.version, '0.1.0');
+    final files = {
+      'en': File('$repo/CHANGELOG.md').readAsStringSync(),
+      'ru': File('$repo/CHANGELOG.ru.md').readAsStringSync(),
+    };
+    List<String> released(String language) =>
+        parseKeepAChangelog(files[language]!).map((e) => e.version).toList();
+    // Before the first release there is only [Unreleased]; both languages
+    // must still list the same releases.
+    expect(released('ru'), released('en'));
+    for (final version in released('en')) {
+      final changelog = appUpdateChangelogForRelease(
+        version: version,
+        files: files,
+      );
+      expect(changelog['en']!.first.version, version);
+      expect(changelog['ru']!.first.version, version);
+    }
   });
 }

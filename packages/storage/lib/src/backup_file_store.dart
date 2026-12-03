@@ -8,10 +8,7 @@ import 'package:flutter/services.dart';
 final class SystemBackupFileStore implements BackupFileStore {
   static const _channel = MethodChannel('org.tunhub/template_picker');
   static const _types = [
-    XTypeGroup(
-      label: 'TunHub',
-      extensions: ['tunhub', 'antirkn'], // rebrand-legacy
-    ),
+    XTypeGroup(label: 'TunHub', extensions: ['tunhub']),
   ];
 
   @override
