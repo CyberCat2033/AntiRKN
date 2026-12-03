@@ -174,8 +174,10 @@ class AppUpdateController extends ChangeNotifier {
 }
 
 class AppUpdateScope extends InheritedNotifier<AppUpdateController> {
+  /// [controller] is null until it is created; the scope stays in the tree
+  /// either way, so its subtree keeps its state when the controller arrives.
   const AppUpdateScope({
-    required AppUpdateController controller,
+    required AppUpdateController? controller,
     required super.child,
     super.key,
   }) : super(notifier: controller);

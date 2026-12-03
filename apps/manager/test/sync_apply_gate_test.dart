@@ -6,6 +6,7 @@ import 'package:tunhub/sync/google_account_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tunhub/l10n/app_localizations.dart';
+import 'app_update_test.dart' show Harness;
 import 'auto_sync_test.dart' show Session, Settings;
 import 'desktop_lifecycle_sync_test.dart'
     show AndroidAccountService, TestLanguageStore;
@@ -106,6 +107,54 @@ void main() {
     await tester.runAsync(sync.stop);
     sync.dispose();
   });
+
+  testWidgets(
+    'a received snapshot applies after the app update controller arrives',
+    (tester) async {
+      // The update controller is created after the first frame. The shell
+      // must keep its apply gate: before, it was remounted and the old
+      // shell's dispose closed the gate for good, with no reason shown.
+      final account = AccountService();
+      await account.signIn();
+      final session = _ReceivingSession();
+      final sync = AutoSyncController(
+        accountService: account,
+        settings: Settings(),
+        changes: const Stream<void>.empty(),
+        openSession: () async => session,
+        apply: (_) async => false,
+      );
+      final updates = Harness();
+      var reopened = 0;
+      await tester.pumpWidget(
+        TunHubApp(
+          source: '',
+          languages: LanguageController(TestLanguageStore()),
+          googleAccount: AndroidAccountService(),
+          autoSync: sync,
+          settings: updates.settings,
+          appUpdates: (_) async => updates.controller,
+          onRestored: () async => reopened++,
+        ),
+      );
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+      await tester.pump();
+      session.offer = true;
+      await tester.pump(const Duration(seconds: 30));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump(const Duration(milliseconds: 10));
+      await tester.pump();
+      await tester.pump();
+      expect(session.offered, 1);
+      expect(session.received, 1);
+      expect(reopened, 1);
+      expect(sync.phase, AutoSyncPhase.synced);
+      await tester.runAsync(sync.stop);
+      sync.dispose();
+    },
+  );
 
   testWidgets('a divergence is announced once, without a modal dialog', (
     tester,

@@ -826,9 +826,10 @@ class _TunHubAppState extends State<TunHubApp> {
     ),
   );
 
-  Widget _withAppUpdates(Widget child) => _appUpdates == null
-      ? child
-      : AppUpdateScope(controller: _appUpdates!, child: child);
+  // Always in the tree: wrapping the shell only once the controller arrives
+  // would remount it and drop its state.
+  Widget _withAppUpdates(Widget child) =>
+      AppUpdateScope(controller: _appUpdates, child: child);
 }
 
 class ManagerShell extends StatefulWidget {
@@ -1348,7 +1349,10 @@ class _ManagerShellState extends State<ManagerShell>
     _clientSelection.dispose();
     WidgetsBinding.instance.removeObserver(this);
     widget.autoSync?.removeListener(_divergenceChanged);
-    widget.autoSync?.apply = (_) async => false;
+    // A shell mounted after this one has already set its own gate.
+    if (widget.autoSync case final sync? when sync.apply == _applyReceived) {
+      sync.apply = (_) async => false;
+    }
     _catalog?.removeListener(_catalogChanged);
     _catalog?.removeListener(_shellChanged);
     _catalog?.egressFollower?.dispose();
