@@ -528,6 +528,78 @@ void main() {
       expect(c.candidates.first.fromMihomo!.code, realityCooldownCode);
     });
 
+    /// A failed check from [network] that reached the traffic step.
+    ConnectionCheck failed(String failure, {String network = 'wifi-1'}) =>
+        ConnectionCheck(
+          status: ConnectionCheckStatus.failed,
+          code: 'connection_failed',
+          at: now,
+          networkIdentity: network,
+          traffic: CoreTrafficCheck(
+            status: CoreTrafficStatus.failed,
+            code: 'connection_failed',
+            failure: failure,
+            endpoint: 'reachable',
+          ),
+        );
+
+    for (final (name, second, expected) in [
+      (
+        'a failure soon after another check from here is a likely limit',
+        failed('eof'),
+        RealityConnectOutcome.blocked,
+      ),
+      (
+        'one from another network is not',
+        failed('eof', network: 'lte-2'),
+        RealityConnectOutcome.fails,
+      ),
+      (
+        'a REALITY authentication failure is not',
+        failed('reality_auth'),
+        RealityConnectOutcome.fails,
+      ),
+    ]) {
+      test(name, () async {
+        final results = [
+          check(ConnectionCheckStatus.working, 'connected'),
+          second,
+        ];
+        final c = controller(
+          World(),
+          Settings(),
+          connect: (_, _, onStage, _) async {
+            onStage(1, 34567);
+            onStage(2);
+            return results.removeAt(0);
+          },
+        );
+        await c.start(RealitySearchPlan.neighbors('8.8.8.37'));
+        // The search's own cooldown is over.
+        controllerNow = now.add(realitySearchCooldown);
+        final key = c.best!.target.key;
+        await c.checkWithMihomo(c.best!);
+        expect(c.outcomes[key], RealityConnectOutcome.works);
+        controllerNow = controllerNow.add(const Duration(minutes: 2));
+        await c.checkWithMihomo(c.candidates.first);
+        expect(c.outcomes[key], expected);
+      });
+    }
+
+    test('a first check that fails like a limit is not a rejection', () async {
+      final c = controller(
+        World(),
+        Settings(),
+        connect: (_, _, _, _) async => failed('timeout'),
+      );
+      await c.start(RealitySearchPlan.neighbors('8.8.8.37'));
+      controllerNow = now.add(realitySearchCooldown);
+      final key = c.best!.target.key;
+      await c.checkWithMihomo(c.best!);
+      expect(c.outcomes[key], RealityConnectOutcome.blocked);
+      expect(c.best, isNotNull);
+    });
+
     test('an unconfirmed cleanup is shown, not saved as a result', () async {
       final c = controller(
         World(),

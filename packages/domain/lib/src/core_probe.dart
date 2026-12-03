@@ -121,6 +121,24 @@ final class ConnectionCheck {
     }
     return null;
   }
+
+  /// A failure a provider's temporary limit explains better than the
+  /// settings (owner's reports, 2026-12-03: it passed by itself minutes
+  /// later): the server address answers from this network but the VPN
+  /// handshake times out, or TCP passed and UDP, which opens a connection
+  /// of its own, did not. Wrong keys, SNI or target end otherwise (REALITY
+  /// hands such a client to the target: an authentication or TLS error).
+  bool get looksLimited {
+    if (status != ConnectionCheckStatus.failed) return false;
+    final t = traffic;
+    if (t == null) return false;
+    return switch (failedStep) {
+      ConnectionCheckStep.handshake =>
+        t.endpoint == 'reachable' && t.failure == 'timeout',
+      ConnectionCheckStep.udp => true,
+      _ => false,
+    };
+  }
 }
 
 /// Shared policy for automatic checks, manual checks and upgrade comparisons.

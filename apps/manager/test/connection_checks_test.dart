@@ -92,6 +92,14 @@ const _working = CoreTrafficCheck(
   udp: true,
   udpTested: true,
 );
+
+/// The address answers, the VPN handshake does not finish in time.
+const _limitedHandshake = CoreTrafficCheck(
+  status: CoreTrafficStatus.failed,
+  code: 'connection_failed',
+  failure: 'timeout',
+  endpoint: 'reachable',
+);
 const _blockedAddress = CoreTrafficCheck(
   status: CoreTrafficStatus.failed,
   code: 'connection_failed',
@@ -298,6 +306,31 @@ class _CountingListenable implements Listenable {
 }
 
 void main() {
+  test('what looks like a provider limit', () {
+    bool limited(CoreTrafficCheck traffic) => ConnectionCheck(
+      status: ConnectionCheckStatus.failed,
+      code: traffic.code,
+      at: DateTime.utc(2026, 12, 3),
+      traffic: traffic,
+    ).looksLimited;
+    expect(limited(_limitedHandshake), isTrue);
+    expect(
+      limited(
+        const CoreTrafficCheck(
+          status: CoreTrafficStatus.failed,
+          code: 'connection_failed',
+          tcp: true,
+          failure: 'udp',
+          endpoint: '',
+        ),
+      ),
+      isTrue,
+      reason: 'TCP passed, UDP did not',
+    );
+    expect(limited(_handshakeFailure), isFalse, reason: 'wrong keys or SNI');
+    expect(limited(_blockedAddress), isFalse, reason: 'the address is silent');
+  });
+
   test('a closed session lets its runner go', () async {
     final c = create(
       f.MemoryVpn(),
@@ -459,10 +492,12 @@ void main() {
     setUp(() {
       now = DateTime.utc(2026, 12, 2, 12);
       ConnectionChecks.postChangeRetry = const Duration(milliseconds: 30);
+      ConnectionChecks.limitRetry = const Duration(milliseconds: 30);
     });
-    tearDown(
-      () => ConnectionChecks.postChangeRetry = const Duration(seconds: 20),
-    );
+    tearDown(() {
+      ConnectionChecks.postChangeRetry = const Duration(seconds: 20);
+      ConnectionChecks.limitRetry = const Duration(minutes: 5);
+    });
 
     /// [candidatePort]: an SNI search check sent its traffic to this port
     /// of the server [sinceCandidates] before the change (it takes the
@@ -588,11 +623,17 @@ void main() {
       expect(c.connections.result(key)?.code, 'endpoint_unreachable');
       expect(c.connections.retrying(key), isFalse);
       expect(c.connections.viewState(key).maybeBlocked, isTrue);
-      // Still one repeat, not a series.
-      now = now.add(const Duration(minutes: 1));
+      // One more check once such a limit usually passed (the script is
+      // over: it works), then no series.
+      now = now.add(ConnectionChecks.limitRetry);
       c.notifyListeners();
       await settle(c);
-      expect(probe.proxied, 5);
+      expect(probe.proxied, 6);
+      expect(c.connections.viewState(key).maybeBlocked, isFalse);
+      now = now.add(const Duration(minutes: 10));
+      c.notifyListeners();
+      await settle(c);
+      expect(probe.proxied, 6);
     });
 
     test(
@@ -612,8 +653,79 @@ void main() {
       },
     );
 
+    test('SNI search checks on another port of the server count too', () async {
+      final (c, probe, key) = await applied([
+        _working,
+        for (var i = 0; i < 4; i++) _blockedAddress,
+      ], candidatePort: 23456);
+      expect(c.connections.retrying(key), isTrue);
+      now = now.add(const Duration(seconds: 21));
+      c.notifyListeners();
+      await settle(c);
+      expect(probe.proxied, 5);
+      final state = c.connections.viewState(key);
+      expect(state.maybeBlocked, isTrue);
+      expect(state.afterSearch, isTrue);
+    });
+
+    for (final (later, expected) in [
+      (<CoreTrafficCheck>[], ConnectionCheckStatus.working),
+      ([_limitedHandshake, _limitedHandshake], ConnectionCheckStatus.failed),
+    ]) {
+      test('a reachable address with a handshake timeout is a possible limit, '
+          'checked once more minutes later: ${expected.name}', () async {
+        final (c, probe, key) = await applied([
+          for (var i = 0; i < 4; i++) _limitedHandshake,
+          ...later,
+        ]);
+        // A server restarting the inbound looks the same: the short repeat
+        // comes first.
+        expect(c.connections.retrying(key), isTrue);
+        expect(c.connections.viewState(key).maybeBlocked, isFalse);
+        now = now.add(const Duration(seconds: 21));
+        c.notifyListeners();
+        await settle(c);
+        expect(probe.proxied, 4);
+        var state = c.connections.viewState(key);
+        expect(state.maybeBlocked, isTrue);
+        expect(state.afterSearch, isFalse);
+        expect(c.connections.retrying(key), isFalse);
+        expect(
+          c.connections.limitRetryAt(key),
+          now.add(ConnectionChecks.limitRetry),
+        );
+        // Not before the limit could pass.
+        await settle(c);
+        expect(probe.proxied, 4);
+        now = now.add(const Duration(minutes: 5));
+        c.notifyListeners();
+        await settle(c);
+        expect(probe.proxied, 4 + (later.isEmpty ? 1 : 2));
+        state = c.connections.viewState(key);
+        expect(state.result?.status, expected);
+        expect(state.maybeBlocked, later.isNotEmpty);
+        expect(c.connections.limitRetryAt(key), isNull);
+        // One repeat, not a series.
+        now = now.add(const Duration(minutes: 10));
+        c.notifyListeners();
+        await settle(c);
+        expect(probe.proxied, 4 + (later.isEmpty ? 1 : 2));
+      });
+    }
+
+    test('a failure the settings explain is no possible limit', () async {
+      final (c, probe, key) = await applied([
+        for (var i = 0; i < 4; i++) _handshakeFailure,
+      ]);
+      now = now.add(const Duration(seconds: 21));
+      c.notifyListeners();
+      await settle(c);
+      expect(probe.proxied, 4);
+      expect(c.connections.viewState(key).maybeBlocked, isFalse);
+      expect(c.connections.limitRetryAt(key), isNull);
+    });
+
     for (final (name, port, since) in [
-      ('on another port', 23456, Duration.zero),
       ('after the window', 443, const Duration(minutes: 16)),
     ]) {
       test('SNI search checks $name change nothing', () async {
@@ -676,6 +788,45 @@ void main() {
       expect(find.text(l.connectionMaybeBlocked), findsOneWidget);
       expect(find.text(l.connectionEndpointUnreachable), findsNothing);
       expect(find.text(l.connectionRetrySoon), findsNothing);
+    });
+
+    testWidgets('the tile names a likely limit and when it is checked again', (
+      tester,
+    ) async {
+      late VpnController c;
+      late ConnectionTarget key;
+      await tester.runAsync(() async {
+        (c, _, key) = await applied([
+          for (var i = 0; i < 4; i++) _limitedHandshake,
+        ]);
+        now = now.add(const Duration(seconds: 21));
+        c.notifyListeners();
+        await settle(c);
+        c.connections.setForeground(false);
+      });
+      final at = c.connections.limitRetryAt(key)!;
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ru'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(
+            body: ConnectionCheckView(
+              controller: c,
+              target: key,
+              onEdit: () {},
+            ),
+          ),
+        ),
+      );
+      final l = await AppLocalizations.delegate.load(const Locale('ru'));
+      final time = MaterialLocalizations.of(
+        tester.element(find.byType(ConnectionCheckView)),
+      ).formatTimeOfDay(TimeOfDay.fromDateTime(at.toLocal()));
+      expect(find.text(l.connectionMaybeLimited), findsOneWidget);
+      expect(find.text(l.connectionLimitRetryAt(time)), findsOneWidget);
+      expect(find.text(l.connectionRetrySoon), findsNothing);
+      expect(find.text(l.connectionReconfigure), findsNothing);
     });
 
     testWidgets('the tile shows the step and the coming repeat', (

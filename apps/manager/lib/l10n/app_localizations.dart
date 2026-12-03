@@ -6818,6 +6818,18 @@ abstract class AppLocalizations {
   /// **'The server may still be starting the connection: it is checked once more in about 20 s.'**
   String get connectionRetrySoon;
 
+  /// No description provided for @connectionMaybeLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Probably the provider\'s temporary limit, not a setup error: the server address answers from this network, but the VPN connection is not set up. Such a limit has passed by itself within minutes. SSH and the rest of the internet keep working.'**
+  String get connectionMaybeLimited;
+
+  /// No description provided for @connectionLimitRetryAt.
+  ///
+  /// In en, this message translates to:
+  /// **'It is checked once more at about {time}.'**
+  String connectionLimitRetryAt(String time);
+
   /// No description provided for @connectionMaybeBlocked.
   ///
   /// In en, this message translates to:
@@ -9509,7 +9521,7 @@ abstract class AppLocalizations {
   /// No description provided for @realityConnectBlockedHelp.
   ///
   /// In en, this message translates to:
-  /// **'The check failed soon after the search, so the SNI is not rejected. Check again after {time} or from another network.'**
+  /// **'The check failed soon after the search or other checks from here, or failed the way a provider\'s temporary limit does, so the SNI is not rejected. Check again after {time} or from another network.'**
   String realityConnectBlockedHelp(String time);
 
   /// No description provided for @realityConnectBlocked.

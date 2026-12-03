@@ -23,12 +23,22 @@ class InboundReadinessResult {
 }
 
 class _Entry {
-  _Entry(this.signature, this.check, {this.maybeBlocked = false});
+  _Entry(
+    this.signature,
+    this.check, {
+    this.maybeBlocked = false,
+    this.afterSearch = false,
+  });
   final String signature;
   final ConnectionCheck check;
 
-  /// A failure soon after SNI search checks on the same server port.
+  /// A failure a provider's temporary limit may explain: soon after SNI
+  /// search checks on the server, or one that looks like it
+  /// ([ConnectionCheck.looksLimited]).
   final bool maybeBlocked;
+
+  /// [maybeBlocked] because an SNI search from here used the server just now.
+  final bool afterSearch;
 }
 
 /// Device-local intentions run only after the exact resource has been read back.
@@ -64,7 +74,22 @@ class ConnectionChecks extends ChangeNotifier {
   Timer? _postChangeTimer;
 
   /// A post-change repeat of [key] is waiting.
-  bool retrying(ConnectionTarget key) => _retryAt.containsKey(key);
+  bool retrying(ConnectionTarget key) =>
+      _retryAt.containsKey(key) && !_limitRetried.contains(key);
+
+  /// A failure that looked like a provider's limit is checked once more
+  /// after [limitRetry], not after [postChangeRetry]: such a limit was seen
+  /// to pass after minutes (owner, 2026-12-03), and checking sooner only
+  /// adds handshakes the provider counts.
+  @visibleForTesting
+  static Duration limitRetry = const Duration(minutes: 5);
+
+  /// Targets whose one repeat after a likely limit is scheduled or ran.
+  final _limitRetried = <ConnectionTarget>{};
+
+  /// When the repeat after a likely limit of [key] runs; null if none.
+  DateTime? limitRetryAt(ConnectionTarget key) =>
+      _limitRetried.contains(key) ? _retryAt[key] : null;
 
   /// The check tried the server and the traffic did not go through.
   static bool _failed(ConnectionCheck check) =>
@@ -79,14 +104,14 @@ class ConnectionChecks extends ChangeNotifier {
       _failed(check) && check.code != 'endpoint_unreachable';
 
   /// How long after the traffic of an SNI search check the provider may
-  /// still limit that server port for this network: a burst of REALITY
-  /// handshakes with changing SNI and 100 KB transfers is reported to get
-  /// an address blocked for about ten minutes.
+  /// still limit the server for this network: a burst of REALITY handshakes
+  /// with changing SNI and 100 KB transfers is reported to get an address
+  /// blocked for about ten minutes, on any of its ports (owner, 2026-12-03).
   @visibleForTesting
   static Duration candidateWindow = realitySearchCooldown;
 
-  /// When an SNI search check last sent traffic to a server port.
-  final _candidateTraffic = <({String server, int port}), DateTime>{};
+  /// When an SNI search check last sent traffic to a server, on any port.
+  final _candidateTraffic = <String, DateTime>{};
 
   /// When an SNI search last probed a server's neighbours from here.
   final _searchTraffic = <String, DateTime>{};
@@ -101,18 +126,16 @@ class ConnectionChecks extends ChangeNotifier {
       ..[serverId] = now;
   }
 
-  /// SNI search checks sent traffic to the port [key] is reached on, or a
-  /// search probed the server's neighbours, within [candidateWindow]: a
-  /// failure now may be a temporary block.
+  /// SNI search checks sent traffic to the server of [key], or a search
+  /// probed its neighbours, within [candidateWindow]: a failure now may be
+  /// a temporary block.
   bool _afterCandidates(ConnectionTarget key) {
     if (isAwgTarget(key.target) || isTtTarget(key.target)) return false;
-    final port = spec(key)?['externalPort'];
     final now = clock();
     bool recent(DateTime? at) =>
         at != null && !now.isBefore(at) && now.difference(at) < candidateWindow;
     return recent(_searchTraffic[key.target]) ||
-        port is int &&
-            recent(_candidateTraffic[(server: key.target, port: port)]);
+        recent(_candidateTraffic[key.target]);
   }
 
   final _external =
@@ -616,11 +639,11 @@ class ConnectionChecks extends ChangeNotifier {
         token.isCancelled ? 'cancelled' : 'diagnostic_access',
       );
     }
-    if (trafficPort case final port?) {
+    if (trafficPort != null) {
       final now = clock();
       _candidateTraffic
         ..removeWhere((_, at) => now.difference(at) >= candidateWindow)
-        ..[(server: serverId, port: port)] = now;
+        ..[serverId] = now;
     }
     onStage?.call(2);
     final ended = await _endLease(connection, lease, serverId);
@@ -694,6 +717,7 @@ class ConnectionChecks extends ChangeNotifier {
     bool available,
     String? reasonCode,
     bool maybeBlocked,
+    bool afterSearch,
   })
   viewState(ConnectionTarget key) {
     final readiness = evaluateReadiness(key);
@@ -708,6 +732,7 @@ class ConnectionChecks extends ChangeNotifier {
           ? readiness.diagnosticReason
           : null,
       maybeBlocked: result != null && _results[key]!.maybeBlocked,
+      afterSearch: result != null && _results[key]!.afterSearch,
     );
   }
 
@@ -811,6 +836,7 @@ class ConnectionChecks extends ChangeNotifier {
     _busyBackoff.remove(key);
     _retryAt.remove(key);
     _retried.remove(key);
+    _limitRetried.remove(key);
     final value = spec(key);
     if (value?['enabled'] == true && value?['deleted'] != true) {
       _pending.add(key);
@@ -830,7 +856,8 @@ class ConnectionChecks extends ChangeNotifier {
     _busyBackoff.removeWhere((key, _) => belongs(key));
     _retryAt.removeWhere((key, _) => belongs(key));
     _retried.removeWhere(belongs);
-    _candidateTraffic.removeWhere((key, _) => serverIds.contains(key.server));
+    _limitRetried.removeWhere(belongs);
+    _candidateTraffic.removeWhere((key, _) => serverIds.contains(key));
     _searchTraffic.removeWhere((key, _) => serverIds.contains(key));
     skipped.removeWhere(belongs);
     await _save();
@@ -885,6 +912,21 @@ class ConnectionChecks extends ChangeNotifier {
     current = null;
     _token?.cancel();
     _token = null;
+  }
+
+  /// Wakes the scheduler at the earliest repeat that is due.
+  void _armRetry() {
+    final at = clock();
+    final due = _retryAt.values.fold<DateTime?>(
+      null,
+      (a, b) => a == null || b.isBefore(a) ? b : a,
+    );
+    _postChangeTimer?.cancel();
+    if (due == null) return;
+    _postChangeTimer = Timer(
+      due.isAfter(at) ? due.difference(at) : Duration.zero,
+      _changed,
+    );
   }
 
   void _changed() {
@@ -1044,10 +1086,17 @@ class ConnectionChecks extends ChangeNotifier {
         final repeat =
             afterChange &&
             (_retriesAfterChange(result) || afterCandidates && _failed(result));
+        // A server restarting its inbound looks the same as a limit, so the
+        // post-change repeat comes first.
+        final blocked =
+            !repeat &&
+            _failed(result) &&
+            (afterCandidates || result.looksLimited);
         _results[key] = _Entry(
           signature,
           result,
-          maybeBlocked: afterCandidates && !repeat && _failed(result),
+          maybeBlocked: blocked,
+          afterSearch: blocked && afterCandidates,
         );
         if (result.code == 'busy') {
           _busyBackoff[key] = DateTime.now();
@@ -1061,11 +1110,18 @@ class ConnectionChecks extends ChangeNotifier {
             // Stays pending; shown as failed with a repeat on the way.
             _retried.add(key);
             _retryAt[key] = clock().add(postChangeRetry);
-            _postChangeTimer?.cancel();
-            _postChangeTimer = Timer(postChangeRetry, _changed);
+            _armRetry();
+          } else if (blocked && !_limitRetried.contains(key)) {
+            // One repeat once such a limit usually passed; not a series.
+            _pending.add(key);
+            _retried.add(key);
+            _limitRetried.add(key);
+            _retryAt[key] = clock().add(limitRetry);
+            _armRetry();
           } else if (result.status != ConnectionCheckStatus.cancelled) {
             _pending.remove(key);
             _retried.remove(key);
+            _limitRetried.remove(key);
           }
         }
         await _save();

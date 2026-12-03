@@ -50,8 +50,10 @@ final class RealityCheckInbound {
 }
 
 /// What a connection check of this session ended with, as shown in place.
-/// [blocked]: it failed within [realitySearchCooldown] of the search, so
-/// the provider's limit may be the reason; the pair is not rejected.
+/// [blocked]: the provider's limit may be the reason, so the pair is not
+/// rejected: it failed within [realitySearchCooldown] of the search or of
+/// other checks from this network, or the way it failed looks like a limit
+/// ([ConnectionCheck.looksLimited]).
 enum RealityConnectOutcome {
   works,
   fails,
@@ -557,6 +559,26 @@ class RealitySearchController extends ChangeNotifier {
 
   /// Runs only on request: it adds and removes an inbound on the server,
   /// on the port of [inbound] when it names one and the port is free there
+  /// Failures that a provider's limit does not explain: the server answered
+  /// as REALITY or TLS does to wrong keys, SNI or target.
+  static const _definiteFailures = {'reality_auth', 'certificate'};
+
+  /// Another check sent traffic from this network within
+  /// [realitySearchCooldown]: a series of REALITY handshakes with changing
+  /// SNI is what a provider was seen to limit for minutes, on any port of
+  /// the server (owner, 2026-12-03), so a failure now proves nothing.
+  bool _afterChecks(RealitySearchState s, ConnectionCheck result) {
+    if (_definiteFailures.contains(result.traffic?.failure)) return false;
+    final now = clock();
+    return s.mihomoChecks.values.any(
+      (c) =>
+          c.duration != null &&
+          c.networkIdentity == result.networkIdentity &&
+          !now.isBefore(c.at) &&
+          now.difference(c.at) < realitySearchCooldown,
+    );
+  }
+
   /// (or lent by that inbound), otherwise on a high one. Closing its details
   /// does not stop it; [cancelConnection] does.
   Future<void> checkWithMihomo(
@@ -610,7 +632,9 @@ class RealitySearchController extends ChangeNotifier {
         RealityConnectOutcome.works,
       _
           when result.status == ConnectionCheckStatus.failed &&
-              cooldownUntil != null =>
+              (cooldownUntil != null ||
+                  result.looksLimited ||
+                  _afterChecks(s, result)) =>
         RealityConnectOutcome.blocked,
       _ when result.status == ConnectionCheckStatus.failed =>
         RealityConnectOutcome.fails,

@@ -111,9 +111,11 @@ class ConnectionCheckView extends StatelessWidget {
                 if (running) Text(l.connectionChecking),
                 if (!running && result != null)
                   Text(
-                    state.maybeBlocked
+                    !state.maybeBlocked
+                        ? connectionCheckMessage(l, result)
+                        : state.afterSearch
                         ? l.connectionMaybeBlocked
-                        : connectionCheckMessage(l, result),
+                        : l.connectionMaybeLimited,
                   ),
                 if (detail != null)
                   Text(
@@ -125,6 +127,16 @@ class ConnectionCheckView extends StatelessWidget {
                   ),
                 if (!running && result != null && c.retrying(target))
                   Text(l.connectionRetrySoon, style: small),
+                if (!running && result != null)
+                  if (c.limitRetryAt(target) case final at?)
+                    Text(
+                      l.connectionLimitRetryAt(
+                        MaterialLocalizations.of(
+                          context,
+                        ).formatTimeOfDay(TimeOfDay.fromDateTime(at.toLocal())),
+                      ),
+                      style: small,
+                    ),
                 if (!running && result == null && reasonText != null)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 4),

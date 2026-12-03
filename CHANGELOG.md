@@ -8,6 +8,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- A connection check that fails the way a provider's temporary limit does (the server address answers, but the VPN handshake times out, or TCP passes and UDP does not) is named a likely limit instead of a setup error and is checked once more about five minutes later, not again and again. Checks of SNI search candidates count for any port of the server, and a candidate that fails soon after other checks from the same network is not rejected.
 - The connection check of a REALITY search candidate asks where to check: on the inbound's port (as clients will connect) or on a high port. When the edited inbound itself holds that port, it takes the target, SNI and transport for the check and then gets its settings back; its connections drop for about half a minute. The temporary inbound now has the card's transport (XHTTP or RAW) instead of always RAW (runner v111).
 - A new VLESS inbound listens on the server's public IPv4 by default instead of `0.0.0.0`, like the AmneziaWG endpoint; without a public IPv4 it stays `0.0.0.0`.
 - A new VLESS inbound uses the XHTTP transport by default, with a generated path; RAW/TCP · Vision is still one tap away in the form.
