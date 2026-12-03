@@ -1195,7 +1195,10 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
       final small = theme.textTheme.bodySmall?.copyWith(
         color: theme.colorScheme.outline,
       );
-      final step = saved?.status == RealityMihomoStatus.working
+      // A working pair shows only the UDP warning, if any.
+      final step =
+          saved?.status == RealityMihomoStatus.working &&
+              saved?.step != ConnectionCheckStep.udp
           ? null
           : saved?.step;
       final port = saved?.port, formPort = saved?.formPort;
@@ -1209,6 +1212,7 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
               padding: const EdgeInsets.only(top: 4),
               child: Text(
                 [
+                  if (step == ConnectionCheckStep.udp) l.connectionUdpOnly,
                   connectionStepText(l, step),
                   if (saved!.failure.isNotEmpty) l.technicalCode(saved.failure),
                 ].join('\n'),

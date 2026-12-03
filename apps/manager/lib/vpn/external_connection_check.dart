@@ -159,7 +159,9 @@ class _ExternalConnectionCheckState extends State<ExternalConnectionCheck> {
               ),
               label: Text(running ? l.connectionStop : l.connectionCheck),
             ),
+            // No setting brings UDP back.
             if (result?.status == ConnectionCheckStatus.failed &&
+                !result!.onlyUdpFailed &&
                 widget.onEdit != null)
               TextButton(
                 onPressed: widget.controller.busy ? null : widget.onEdit,

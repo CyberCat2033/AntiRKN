@@ -100,6 +100,15 @@ const _limitedHandshake = CoreTrafficCheck(
   failure: 'timeout',
   endpoint: 'reachable',
 );
+
+/// TCP and the transfer passed, UDP DNS through the server did not answer.
+const _udpSilent = CoreTrafficCheck(
+  status: CoreTrafficStatus.failed,
+  code: 'connection_failed',
+  tcp: true,
+  udpTested: true,
+  failure: 'udp',
+);
 const _blockedAddress = CoreTrafficCheck(
   status: CoreTrafficStatus.failed,
   code: 'connection_failed',
@@ -324,8 +333,8 @@ void main() {
           endpoint: '',
         ),
       ),
-      isTrue,
-      reason: 'TCP passed, UDP did not',
+      isFalse,
+      reason: 'TCP passed, UDP did not: a warning about the server network',
     );
     expect(limited(_handshakeFailure), isFalse, reason: 'wrong keys or SNI');
     expect(limited(_blockedAddress), isFalse, reason: 'the address is silent');
@@ -754,6 +763,68 @@ void main() {
       await settle(c);
       expect(c.connections.result(key)?.status, ConnectionCheckStatus.working);
       expect(c.connections.viewState(key).maybeBlocked, isFalse);
+    });
+
+    for (final candidatePort in [null, 443]) {
+      test('UDP alone silent is neither repeated nor a possible limit, '
+          'candidates: $candidatePort', () async {
+        final (c, probe, key) = await applied([
+          if (candidatePort != null) _working,
+          _udpSilent,
+        ], candidatePort: candidatePort);
+        final proxied = probe.proxied;
+        final state = c.connections.viewState(key);
+        expect(state.result?.failedStep, ConnectionCheckStep.udp);
+        expect(state.result?.onlyUdpFailed, isTrue);
+        expect(state.maybeBlocked, isFalse);
+        expect(c.connections.retrying(key), isFalse);
+        expect(c.connections.limitRetryAt(key), isNull);
+        for (final pause in [
+          const Duration(seconds: 21),
+          ConnectionChecks.limitRetry,
+          const Duration(minutes: 16),
+        ]) {
+          now = now.add(pause);
+          c.notifyListeners();
+          await settle(c);
+        }
+        expect(probe.proxied, proxied, reason: 'no repeat by this code');
+      });
+    }
+
+    testWidgets('the tile warns about UDP and offers no reconfiguring', (
+      tester,
+    ) async {
+      late VpnController c;
+      late ConnectionTarget key;
+      await tester.runAsync(() async {
+        (c, _, key) = await applied([_udpSilent]);
+        c.connections.setForeground(false);
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ru'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(
+            body: ConnectionCheckView(
+              controller: c,
+              target: key,
+              onEdit: () {},
+            ),
+          ),
+        ),
+      );
+      final l = await AppLocalizations.delegate.load(const Locale('ru'));
+      expect(find.text(l.connectionUdpOnly), findsOneWidget);
+      expect(
+        find.text('${l.connectionStepUdp}\n${l.technicalCode('udp')}'),
+        findsOneWidget,
+      );
+      expect(find.text(l.connectionFailed), findsNothing);
+      expect(find.text(l.connectionMaybeLimited), findsNothing);
+      expect(find.text(l.connectionRetrySoon), findsNothing);
+      expect(find.text(l.connectionReconfigure), findsNothing);
     });
 
     testWidgets('the tile names a possible block', (tester) async {

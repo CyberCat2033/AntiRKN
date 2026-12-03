@@ -122,22 +122,28 @@ final class ConnectionCheck {
     return null;
   }
 
+  /// TCP went through the server and only the UDP DNS check through it did
+  /// not answer: a warning, not a failure of the settings or a provider's
+  /// limit (owner's decision 2026-12-03). The server's network may not let
+  /// UDP to public DNS out, or a new connection on a mobile network was
+  /// slow; no setting of the connection changes that.
+  bool get onlyUdpFailed =>
+      status == ConnectionCheckStatus.failed &&
+      failedStep == ConnectionCheckStep.udp;
+
   /// A failure a provider's temporary limit explains better than the
   /// settings (owner's reports, 2026-12-03: it passed by itself minutes
   /// later): the server address answers from this network but the VPN
-  /// handshake times out, or TCP passed and UDP, which opens a connection
-  /// of its own, did not. Wrong keys, SNI or target end otherwise (REALITY
+  /// handshake times out. Wrong keys, SNI or target end otherwise (REALITY
   /// hands such a client to the target: an authentication or TLS error).
+  /// UDP alone failing is no such sign ([onlyUdpFailed]).
   bool get looksLimited {
     if (status != ConnectionCheckStatus.failed) return false;
     final t = traffic;
     if (t == null) return false;
-    return switch (failedStep) {
-      ConnectionCheckStep.handshake =>
-        t.endpoint == 'reachable' && t.failure == 'timeout',
-      ConnectionCheckStep.udp => true,
-      _ => false,
-    };
+    return failedStep == ConnectionCheckStep.handshake &&
+        t.endpoint == 'reachable' &&
+        t.failure == 'timeout';
   }
 }
 

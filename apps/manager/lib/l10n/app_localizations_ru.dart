@@ -3863,6 +3863,10 @@ class AppLocalizationsRu extends AppLocalizations {
       'Не удалось подключиться. Проверьте настройки.';
 
   @override
+  String get connectionUdpOnly =>
+      'TCP работает, UDP-DNS через сервер не ответил.';
+
+  @override
   String get connectionEndpointUnreachable =>
       'Адрес сервера сейчас не отвечает из этой сети. Если остальные сайты открываются, провайдер может ограничивать доступ к этому адресу, иногда на время. Повторите позже или из другой сети; если не проходит, перенесите протокол на другой адрес сервера.';
 
@@ -3884,7 +3888,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get connectionStepUdp =>
-      'Остановилось на UDP: TCP работает, UDP не проходит.';
+      'Вероятные причины: сеть сервера не выпускает UDP на порт 53 к публичным DNS или новое подключение в мобильной сети установилось слишком медленно. Настройки подключения это не исправят.';
 
   @override
   String get connectionRetrySoon =>

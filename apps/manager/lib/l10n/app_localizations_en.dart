@@ -3854,6 +3854,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get connectionFailed => 'Connection failed. Review the settings.';
 
   @override
+  String get connectionUdpOnly =>
+      'TCP works; UDP DNS through the server did not answer.';
+
+  @override
   String get connectionEndpointUnreachable =>
       'The server address does not answer from this network right now. If other sites open, the provider may be limiting access to this address, sometimes only for a while. Try again later or from another network; if it lasts, move the protocol to another server address.';
 
@@ -3875,7 +3879,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get connectionStepUdp =>
-      'Stopped at UDP: TCP works, UDP does not go through.';
+      'Likely causes: the server\'s network does not let UDP to port 53 of public DNS out, or a new connection on a mobile network was too slow. The connection settings do not fix this.';
 
   @override
   String get connectionRetrySoon =>

@@ -628,7 +628,11 @@ class RealitySearchController extends ChangeNotifier {
           when token.isCancelled ||
               result.status == ConnectionCheckStatus.cancelled =>
         RealityConnectOutcome.cancelled,
-      _ when result.status == ConnectionCheckStatus.working =>
+      // TCP and the transfer went through: the pair works; UDP that the
+      // server's network does not let out is no reason to reject it.
+      _
+          when result.status == ConnectionCheckStatus.working ||
+              result.onlyUdpFailed =>
         RealityConnectOutcome.works,
       _
           when result.status == ConnectionCheckStatus.failed &&

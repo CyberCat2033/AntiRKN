@@ -91,9 +91,12 @@ class ConnectionChecks extends ChangeNotifier {
   DateTime? limitRetryAt(ConnectionTarget key) =>
       _limitRetried.contains(key) ? _retryAt[key] : null;
 
-  /// The check tried the server and the traffic did not go through.
+  /// The check tried the server and the traffic did not go through. TCP
+  /// that went through with only UDP silent is a warning, not such a
+  /// failure: neither an inbound still starting nor a provider's limit
+  /// explains it, so it is neither repeated nor named a limit.
   static bool _failed(ConnectionCheck check) =>
-      check.status == ConnectionCheckStatus.failed ||
+      check.status == ConnectionCheckStatus.failed && !check.onlyUdpFailed ||
       check.status == ConnectionCheckStatus.notTested &&
           check.code == 'timeout';
 

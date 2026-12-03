@@ -586,6 +586,46 @@ void main() {
       });
     }
 
+    test('UDP alone silent right after a search is a working pair with a '
+        'warning, not a limit', () async {
+      final settings = Settings();
+      final c = controller(
+        World(),
+        settings,
+        connect: (_, _, onStage, _) async {
+          onStage(1, 34567);
+          onStage(2);
+          return ConnectionCheck(
+            status: ConnectionCheckStatus.failed,
+            code: 'connection_failed',
+            at: now,
+            networkIdentity: 'wifi-1',
+            traffic: const CoreTrafficCheck(
+              status: CoreTrafficStatus.failed,
+              code: 'connection_failed',
+              tcp: true,
+              udpTested: true,
+              failure: 'udp',
+            ),
+          );
+        },
+      );
+      await c.start(RealitySearchPlan.neighbors('8.8.8.37'));
+      expect(c.cooldownUntil, isNotNull);
+      final key = c.best!.target.key;
+      await c.checkWithMihomo(c.best!);
+      expect(c.outcomes[key], RealityConnectOutcome.works);
+      await Future<void>.delayed(Duration.zero);
+      final again = controller(World(), settings);
+      await again.ready;
+      final saved = again.candidates
+          .firstWhere((x) => x.target.key == key)
+          .fromMihomo!;
+      expect(saved.status, RealityMihomoStatus.working);
+      expect(saved.step, ConnectionCheckStep.udp);
+      expect(saved.failure, 'udp');
+    });
+
     test('a first check that fails like a limit is not a rejection', () async {
       final c = controller(
         World(),

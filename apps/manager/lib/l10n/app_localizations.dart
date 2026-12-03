@@ -6776,6 +6776,12 @@ abstract class AppLocalizations {
   /// **'Connection failed. Review the settings.'**
   String get connectionFailed;
 
+  /// No description provided for @connectionUdpOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'TCP works; UDP DNS through the server did not answer.'**
+  String get connectionUdpOnly;
+
   /// No description provided for @connectionEndpointUnreachable.
   ///
   /// In en, this message translates to:
@@ -6809,7 +6815,7 @@ abstract class AppLocalizations {
   /// No description provided for @connectionStepUdp.
   ///
   /// In en, this message translates to:
-  /// **'Stopped at UDP: TCP works, UDP does not go through.'**
+  /// **'Likely causes: the server\'s network does not let UDP to port 53 of public DNS out, or a new connection on a mobile network was too slow. The connection settings do not fix this.'**
   String get connectionStepUdp;
 
   /// No description provided for @connectionRetrySoon.

@@ -13,6 +13,8 @@ String connectionCheckMessage(AppLocalizations l, ConnectionCheck check) {
   if (check.status == ConnectionCheckStatus.failed) {
     return check.code == 'endpoint_unreachable'
         ? l.connectionEndpointUnreachable
+        : check.onlyUdpFailed
+        ? l.connectionUdpOnly
         : l.connectionFailed;
   }
   if (check.status == ConnectionCheckStatus.cancelled) {
@@ -184,10 +186,11 @@ class ConnectionCheckView extends StatelessWidget {
                       target: target,
                     ),
                     // A likely temporary block is no reason to change
-                    // the settings.
+                    // the settings, and no setting brings UDP back.
                     if (!running &&
                         !state.maybeBlocked &&
-                        result?.status == ConnectionCheckStatus.failed)
+                        result?.status == ConnectionCheckStatus.failed &&
+                        !result!.onlyUdpFailed)
                       TextButton.icon(
                         onPressed: controller.busy ? null : onEdit,
                         icon: const Icon(Icons.tune),
