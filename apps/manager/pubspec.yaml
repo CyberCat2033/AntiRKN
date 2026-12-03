@@ -1,7 +1,7 @@
 name: tunhub
 description: TunHub infrastructure manager.
 publish_to: none
-version: 0.1.6+106
+version: 1.0.0+10000
 resolution: workspace
 environment:
   sdk: '>=3.11.0 <4.0.0'
