@@ -82,6 +82,13 @@ class ConnectionChecks extends ChangeNotifier {
 
   /// Pending targets whose first check after the change already ran.
   final _retried = <ConnectionTarget>{};
+
+  /// Pending targets whose apply job said their inbound answers (runner
+  /// v112+, [RunnerJob.inboundsReady]): a server still starting it does not
+  /// explain a failure, so it is not repeated after [postChangeRetry]. Kept
+  /// in memory only: after a restart such a failure is repeated as with an
+  /// older runner.
+  final _answering = <ConnectionTarget>{};
   Timer? _postChangeTimer;
 
   /// A post-change repeat of [key] is waiting.
@@ -164,11 +171,12 @@ class ConnectionChecks extends ChangeNotifier {
 
   /// Why the failure [result] of [key] may be a provider's temporary limit;
   /// null when nothing says so. A check that worked opens no window, and a
-  /// single check before it is no series.
+  /// single check before it is no series. Nor is a failure the settings
+  /// explain ([ConnectionCheck.settingsRejected]) named a limit.
   LimitCause? _limitCause(ConnectionTarget key, ConnectionCheck result) {
     if (!_failed(result)) return null;
     if (result.looksLimited) return LimitCause.handshake;
-    if (isAwgTarget(key.target)) return null;
+    if (isAwgTarget(key.target) || result.settingsRejected) return null;
     final server = vpnServerId(key.target), now = clock();
     final search = _searchTraffic[server];
     if (search != null &&
@@ -402,6 +410,7 @@ class ConnectionChecks extends ChangeNotifier {
       _busyBackoff.remove(evicted);
       _retryAt.remove(evicted);
       _retried.remove(evicted);
+      _answering.remove(evicted);
       _limitRetried.remove(evicted);
       _retryNetwork.remove(evicted);
     }
@@ -952,35 +961,29 @@ class ConnectionChecks extends ChangeNotifier {
       _queueLeft
         ..clear()
         ..addAll(items);
-      var cursor = 0;
-      const concurrency = 4;
-      Future<void> worker() async {
-        var skippedBatch = false;
-        while (_queue && foreground && !_disposed) {
-          if (cursor >= items.length) break;
-          final key = items[cursor++];
-          _queueLeft.remove(key);
-          if (!_ready(key)) {
-            skipped.add(key);
-            skippedBatch = true;
-          } else {
-            if (skippedBatch) {
-              notifyListeners();
-              skippedBatch = false;
-            }
-            await check(key, fromQueue: true);
+      // One check at a time: no parallel connections to a server (owner,
+      // 2026-12-03). Checks of other servers could not overlap either: a
+      // check refuses to start while another runs ([VpnController.busy]),
+      // and its traffic takes the app-wide slot (enterConnectionTraffic).
+      var skippedBatch = false;
+      for (final key in items) {
+        if (!_queue || !foreground || _disposed) break;
+        _queueLeft.remove(key);
+        if (!_ready(key)) {
+          skipped.add(key);
+          skippedBatch = true;
+        } else {
+          if (skippedBatch) {
+            notifyListeners();
+            skippedBatch = false;
           }
-          completed++;
+          await check(key, fromQueue: true);
         }
-        if (skippedBatch && !_disposed) {
-          notifyListeners();
-        }
+        completed++;
       }
-
-      final workerCount = items.length < concurrency
-          ? items.length
-          : concurrency;
-      await Future.wait(List.generate(workerCount, (_) => worker()));
+      if (skippedBatch && !_disposed) {
+        notifyListeners();
+      }
       skipped.addAll(queue.skip(completed));
     } finally {
       deadline.cancel();
@@ -995,6 +998,7 @@ class ConnectionChecks extends ChangeNotifier {
     _busyBackoff.remove(key);
     _retryAt.remove(key);
     _retried.remove(key);
+    _answering.remove(key);
     _limitRetried.remove(key);
     _retryNetwork.remove(key);
     final value = spec(key);
@@ -1004,6 +1008,21 @@ class ConnectionChecks extends ChangeNotifier {
       _pending.remove(key);
     }
     await _save();
+  }
+
+  /// An apply job of [target] succeeded; [ready] is what it said about its
+  /// inbounds ([RunnerJob.inboundsReady]). The first check after a change
+  /// of a target there is repeated once only when the server may still be
+  /// starting the inbound: it said so, or did not say (runner before v112).
+  void applied(String target, {required bool? ready}) {
+    for (final key in _pending) {
+      if (key.target != target) continue;
+      if (ready == true) {
+        _answering.add(key);
+      } else {
+        _answering.remove(key);
+      }
+    }
   }
 
   Future<void> forgetServers(Set<String> serverIds) async {
@@ -1016,6 +1035,7 @@ class ConnectionChecks extends ChangeNotifier {
     _busyBackoff.removeWhere((key, _) => belongs(key));
     _retryAt.removeWhere((key, _) => belongs(key));
     _retried.removeWhere(belongs);
+    _answering.removeWhere(belongs);
     _limitRetried.removeWhere(belongs);
     _retryNetwork.removeWhere((key, _) => belongs(key));
     log.forget(serverIds);
@@ -1252,9 +1272,12 @@ class ConnectionChecks extends ChangeNotifier {
         // a change is repeated even when the address did not answer; what
         // fails after that may be the provider's temporary block. A server
         // restarting its inbound looks the same as a limit, so the
-        // post-change repeat comes first.
+        // post-change repeat comes first, unless the server said the inbound
+        // already answers.
         final repeat =
-            afterChange && (_retriesAfterChange(result) || cause != null);
+            afterChange &&
+            !_answering.contains(key) &&
+            (_retriesAfterChange(result) || cause != null);
         final limit = repeat ? null : cause;
         final blocked = limit != null;
         _results[key] = _Entry(signature, result, limit: limit);
@@ -1266,6 +1289,9 @@ class ConnectionChecks extends ChangeNotifier {
           _busyRetry = Timer(const Duration(seconds: 16), _changed);
         } else {
           _busyBackoff.remove(key);
+          if (result.status != ConnectionCheckStatus.cancelled) {
+            _answering.remove(key);
+          }
           if (repeat) {
             // Stays pending; shown as failed with a repeat on the way.
             _retried.add(key);

@@ -276,6 +276,14 @@ void main() {
     }
   });
 
+  test('the inbound readiness an apply job reports has its own step', () {
+    for (final locale in AppLocalizations.supportedLocales) {
+      final l = lookupAppLocalizations(locale);
+      expect(runnerEventLabel(l, 'inbound_ready'), l.runnerInboundReady);
+      expect(runnerEventLabel(l, 'inbound_not_ready'), l.runnerInboundNotReady);
+    }
+  });
+
   test('jobs without a time follow the timed ones', () {
     final job = _job('f', 'tt_apply', 'running', 3, [
       _event(1, DateTime.now(), 'running', 3),

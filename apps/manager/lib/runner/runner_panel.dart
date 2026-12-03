@@ -490,6 +490,8 @@ String runnerEventLabel(AppLocalizations l, String code) =>
       'sample' => l.runnerSample,
       'recovered' => l.runnerRecovered,
       'cancel_requested' => l.runnerCancelRequested,
+      'inbound_ready' => l.runnerInboundReady,
+      'inbound_not_ready' => l.runnerInboundNotReady,
       _ => runnerStateLabel(l, code),
     };
 

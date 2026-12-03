@@ -424,6 +424,8 @@
   "runnerAttention": "Needs attention",
   "runnerSample": "Server check passed",
   "runnerRecovered": "Resumed from a saved checkpoint",
+  "runnerInboundReady": "Inbounds answer connections",
+  "runnerInboundNotReady": "Not every inbound is confirmed to accept clients yet: after a restart REALITY first probes its target, which takes a few seconds",
   "runnerUpgradePreparing": "Preparing upgrade...",
   "runnerUpgradeDownloading": "Downloading package...",
   "runnerUpgradeBackingUp": "Creating backup...",

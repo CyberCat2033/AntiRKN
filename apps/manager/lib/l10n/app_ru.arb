@@ -424,6 +424,8 @@
   "runnerAttention": "Требуется проверка",
   "runnerSample": "Проверка сервера пройдена",
   "runnerRecovered": "Продолжено с сохранённой контрольной точки",
+  "runnerInboundReady": "Инбаунды принимают подключения",
+  "runnerInboundNotReady": "Не все инбаунды подтвердили, что принимают клиентов: после перезапуска REALITY сначала проверяет свой target, на это уходит несколько секунд",
   "runnerUpgradePreparing": "Подготовка обновления...",
   "runnerUpgradeDownloading": "Скачивание пакета...",
   "runnerUpgradeBackingUp": "Создание резервной копии...",

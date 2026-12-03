@@ -53,6 +53,10 @@ class Remote implements RunnerTransport {
 
   /// A runner refusal of `vless_state` (`probe_busy`, ...), null for `ok`.
   String? stateCode;
+
+  /// Event codes a submitted job reports, in order (none: as an older
+  /// runner that reports no inbound readiness).
+  List<String> jobEvents = const [];
   final jobs = <String, Map<String, dynamic>>{};
   @override
   String get bundledRelease => 'f' * 64;
@@ -143,9 +147,18 @@ class Remote implements RunnerTransport {
           'interval': 1,
           'status': running ? 'running' : 'succeeded',
           'checkpoint': running ? 1 : r['count'],
-          'sequence': 1,
+          'sequence': jobEvents.isEmpty ? 1 : jobEvents.length,
           'cancelRequested': false,
-          'events': <Object?>[],
+          'events': <Object?>[
+            for (final (i, code) in jobEvents.indexed)
+              {
+                'sequence': i + 1,
+                'timestamp': 1,
+                'code': code,
+                'progress': r['count'],
+                'total': r['count'],
+              },
+          ],
         },
       );
       if (loseReply) {

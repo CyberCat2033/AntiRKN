@@ -2572,6 +2572,8 @@ class VpnController extends ChangeNotifier {
               'appliedPayload': request.json['payload'],
               'paused': false,
             };
+            // Before the readback below makes the checks of [id] ready.
+            connections.applied(id, ready: job.inboundsReady);
             if (!isAwgTarget(id) && !isTtTarget(id)) {
               onInboundsApplied?.call(vpnServerId(id));
             }
@@ -3351,6 +3353,9 @@ class VpnController extends ChangeNotifier {
             _stateRequest(id, connection.panelId),
             token,
           );
+          if (job.status == 'succeeded') {
+            connections.applied(id, ready: job.inboundsReady);
+          }
           await _record(id, {
             ...current,
             'job': job.toJson(),

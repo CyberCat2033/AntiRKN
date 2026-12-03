@@ -888,6 +888,8 @@
     "vless_preparing",
     "vless_applying",
     "vless_checking",
+    "inbound_ready",
+    "inbound_not_ready",
     "vless_conflict",
     "vless_port_busy",
     "vless_invalid",

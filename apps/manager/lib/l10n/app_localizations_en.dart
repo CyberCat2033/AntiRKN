@@ -1102,6 +1102,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get runnerRecovered => 'Resumed from a saved checkpoint';
 
   @override
+  String get runnerInboundReady => 'Inbounds answer connections';
+
+  @override
+  String get runnerInboundNotReady =>
+      'Not every inbound is confirmed to accept clients yet: after a restart REALITY first probes its target, which takes a few seconds';
+
+  @override
   String get runnerUpgradePreparing => 'Preparing upgrade...';
 
   @override

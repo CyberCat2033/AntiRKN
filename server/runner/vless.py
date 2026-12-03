@@ -152,9 +152,9 @@ def access_for_panel(store, panel_id):
 
 
 VERSION_KEYS = ('panelVersion', 'xrayVersion')
-# How long a job waits after an Xray restart for its REALITY inbounds to
-# pass a handshake (VM: 5-13 s, RU 2026-11-28: 1.9 s).
-REALITY_WAIT = 30
+# How long a job waits after an Xray restart for its inbounds to complete a
+# TLS handshake (VM 2026-12-03: 0.5 s for REALITY and TLS alike).
+INBOUND_WAIT = 30
 
 
 def accept_versions(panel_id, access, observed, persist):
@@ -989,6 +989,7 @@ class VlessApply:
         check_revocations(self.store, p)
         api = panel_for(self.store, p['panelId'])
         job_id = self.req['id']
+        readiness = None
         if checkpoint == 0:
             rows = api.call('/panel/api/inbounds/list')
             preview = preflight(self.store, p, api, rows=rows)
@@ -1062,10 +1063,19 @@ class VlessApply:
                 restart(api)
             for r in state(self.store, p['panelId'], pending_job=job_id, api=api):
                 if r['workspaceId'] == p['workspaceId'] and not r['confirmed']: raise VlessError('vless_conflict')
-            if restarted:
-                await_reality(job_rows(api.call('/panel/api/inbounds/list'), p))
+            # The device checks right after the job and repeats a failure
+            # only when told the inbounds may still be starting (v112+).
+            # Without a restart the running Xray already serves them. After
+            # one a TLS handshake confirms a TLS row, not a REALITY one: it
+            # holds authenticated handshakes until its probe of the target
+            # ended (VM: 5 s more), and only a client with its keys sees that.
+            rows = job_rows(api.call('/panel/api/inbounds/list'), p) if restarted else []
+            late = await_inbounds(rows) if restarted else 0
+            readiness = 'inbound_not_ready' if late or any(map(is_reality, rows)) else 'inbound_ready'
             code = 'vless_checking'
         with db:
+            if readiness:
+                self.store.event(job_id, readiness, checkpoint + 1, self.req['count'])
             self.store.checkpoint(job_id, checkpoint + 1, code, self.req['count'])
 
     def resumable(self, r, wanted, current):
@@ -1114,40 +1124,56 @@ class VlessApply:
         restore_backup(self.store.directory / ('vless-backup-' + self.req['id'] + '.json'), restore)
 
 
-def reality_endpoints(rows):
-    """(host, port, sni) a local client reaches each enabled REALITY row on."""
+def is_reality(row):
+    """An enabled REALITY row."""
+    value = normal(row) if isinstance(row, dict) else {}
+    stream = value.get('streamSettings')
+    return bool(value.get('enable')) and isinstance(stream, dict) and stream.get('security') == 'reality'
+
+
+def tls_endpoints(rows):
+    """(host, port, sni) a local client reaches each enabled REALITY or TLS
+    row on, with the SNI the row answers to. Rows without TLS (a foreign
+    inbound) have nothing to wait for."""
     from upgrade_probe import probe_address
     found = []
     for row in rows:
         value = normal(row) if isinstance(row, dict) else {}
         stream = value.get('streamSettings')
-        if not value.get('enable') or not isinstance(stream, dict) or stream.get('security') != 'reality':
+        if not value.get('enable') or not isinstance(stream, dict):
             continue
-        names = (stream.get('realitySettings') or {}).get('serverNames') or []
+        if stream.get('security') == 'reality':
+            names = (stream.get('realitySettings') or {}).get('serverNames') or []
+        elif stream.get('security') == 'tls':
+            names = [(stream.get('tlsSettings') or {}).get('serverName')]
+        else:
+            continue
         host, port = probe_address(value.get('listen')), value.get('port')
         if host and type(port) is int and names and isinstance(names[0], str) and names[0]:
             found.append((host, port, names[0]))
     return found
 
 
-def await_reality(rows, budget=REALITY_WAIT, label='vless'):
-    """After an Xray restart, wait (bounded) until every enabled REALITY row
-    completes a TLS handshake. The device checks right after the job, and a
-    check inside REALITY's start window fails. Not ready only logs counts:
-    the job's own result is already confirmed by reading the panel.
+def await_inbounds(rows, budget=INBOUND_WAIT, label='vless'):
+    """After an Xray restart, wait (bounded) until every enabled REALITY or
+    TLS row completes a TLS handshake to its own SNI: Xray listens and TLS
+    works. For a REALITY row that is not yet its clients' handshake (see
+    upgrade_probe.tls_ready). Not ready only logs counts: the job's own
+    result is already confirmed by reading the panel.
     Returns how many rows were not ready."""
     from upgrade_probe import tls_ready
-    endpoints = reality_endpoints(rows)
+    endpoints = tls_endpoints(rows)
     if not endpoints:
         return 0
     started = time.monotonic()
     deadline = started + budget
     late = sum(1 for host, port, sni in endpoints if tls_ready(host, port, sni, deadline) is None)
     if late:
-        sys.stderr.write('[runner] %s reality not ready after %.1f s: %d of %d inbounds\n'
+        sys.stderr.write('[runner] %s inbounds not ready after %.1f s: %d of %d\n'
                          % (label, time.monotonic() - started, late, len(endpoints)))
     else:
-        sys.stderr.write('[runner] %s reality ready after %.1f s\n' % (label, time.monotonic() - started))
+        sys.stderr.write('[runner] %s inbounds answer TLS after %.1f s: %d\n'
+                         % (label, time.monotonic() - started, len(endpoints)))
     return late
 
 

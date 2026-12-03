@@ -2024,6 +2024,18 @@ abstract class AppLocalizations {
   /// **'Resumed from a saved checkpoint'**
   String get runnerRecovered;
 
+  /// No description provided for @runnerInboundReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Inbounds answer connections'**
+  String get runnerInboundReady;
+
+  /// No description provided for @runnerInboundNotReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Not every inbound is confirmed to accept clients yet: after a restart REALITY first probes its target, which takes a few seconds'**
+  String get runnerInboundNotReady;
+
   /// No description provided for @runnerUpgradePreparing.
   ///
   /// In en, this message translates to:

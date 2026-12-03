@@ -580,15 +580,12 @@ class RealitySearchController extends ChangeNotifier {
     });
   }
 
-  /// Failures that a provider's limit does not explain: the server answered
-  /// as REALITY or TLS does to wrong keys, SNI or target.
-  static const _definiteFailures = {'reality_auth', 'certificate'};
-
   /// The window of a likely limit is open for this server from the network
   /// of [result] (a series of checks on any port of the server, or a failure
-  /// like a limit), so a failure now proves nothing about the pair.
+  /// like a limit), so a failure now proves nothing about the pair, unless
+  /// the server rejected the pair's settings.
   bool _inLimitWindow(ConnectionCheck result) =>
-      !_definiteFailures.contains(result.traffic?.failure) &&
+      !result.settingsRejected &&
       log?.windowUntil(serverId, result.networkIdentity) != null;
 
   /// Runs only on request: it adds and removes an inbound on the server,

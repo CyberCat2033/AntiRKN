@@ -131,6 +131,12 @@ final class ConnectionCheck {
       status == ConnectionCheckStatus.failed &&
       failedStep == ConnectionCheckStep.udp;
 
+  /// The server answered as REALITY or TLS does to wrong keys, SNI or
+  /// target: the settings explain this failure, a provider's limit does
+  /// not, however many checks went to the server before it.
+  bool get settingsRejected => _settingsFailures.contains(traffic?.failure);
+  static const _settingsFailures = {'reality_auth', 'certificate'};
+
   /// A failure a provider's temporary limit explains better than the
   /// settings (owner's reports, 2026-12-03: it passed by itself minutes
   /// later): the server address answers from this network but the VPN

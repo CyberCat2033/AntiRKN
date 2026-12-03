@@ -503,6 +503,17 @@ final class RunnerJob {
   final bool resumable;
   final List<RunnerEvent> events;
   bool get terminal => runnerStatusTerminal(status);
+
+  /// What an apply job said about its inbounds at the end (runner v112+):
+  /// true when each one completed a TLS handshake after its restart, false
+  /// when one did not within the wait; null when the runner does not say.
+  bool? get inboundsReady {
+    final codes = events.map((e) => e.code);
+    if (codes.contains('inbound_not_ready')) return false;
+    if (codes.contains('inbound_ready')) return true;
+    return null;
+  }
+
   Map<String, Object?> toJson() => {
     'id': id,
     'kind': kind,

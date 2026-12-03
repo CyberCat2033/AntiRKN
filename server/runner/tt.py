@@ -262,6 +262,7 @@ class TtApply:
             check_revocations(self.store, p)
             native = [r for r in p['resources'] if 'adoption' not in r]
             if native: prerequisites()
+            readiness = None
             if checkpoint == 0:
                 if preflight(self.store,p)['fingerprint'] != req['fingerprint']: raise TtError('tt_conflict')
                 check_revocations(self.store, p, persist=True)
@@ -333,8 +334,13 @@ class TtApply:
                 return
             else:
                 if any(not r['confirmed'] or r['revision'] != digest(p) for r in state(self.store,p['workspaceId'],pending_job=req['id'])): raise TtError('tt_conflict')
+                # Every enabled endpoint completed a TLS handshake with its
+                # certificate after its restart (verify_service), so the
+                # device's check right after the job need not be repeated.
+                readiness='inbound_ready'
                 code='tt_checking'
             with db:
+                if readiness: self.store.event(req['id'], readiness, checkpoint + 1, req['count'])
                 self.store.checkpoint(req['id'], checkpoint + 1, code, req['count'])
 
     def recover(self, checkpoint):

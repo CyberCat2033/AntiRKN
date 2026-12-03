@@ -494,6 +494,18 @@ class NativeTtApplyTests(unittest.TestCase):
         self.host.calls.clear()
         return p, [f.read_bytes() for f in tt.paths(p['resources'][0]['id'])[:3]]
 
+    def test_the_job_reports_its_endpoints_answer(self):
+        # Runner v112: the device repeats its check after the job only when
+        # told an endpoint may still be starting; verify_service has already
+        # completed a TLS handshake with each restarted endpoint.
+        p = payload()
+        status, req = self.submit(p, 1)
+        self.assertEqual(status, 'succeeded')
+        events = self.store.request(dict(version=1, action='status', id=req['id'], cursor=0))['jobs'][0]['events']
+        codes = [e['code'] for e in events]
+        self.assertEqual(codes[-3:], ['inbound_ready', 'tt_checking', 'succeeded'])
+        self.assertEqual(codes.count('inbound_ready'), 1)
+
     def test_unauthenticated_requests_get_web_server_codes_not_407(self):
         _, files = self.installed()
         config = common.toml_loads(files[0].decode())

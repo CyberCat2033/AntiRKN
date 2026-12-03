@@ -1105,6 +1105,13 @@ class AppLocalizationsRu extends AppLocalizations {
   String get runnerRecovered => 'Продолжено с сохранённой контрольной точки';
 
   @override
+  String get runnerInboundReady => 'Инбаунды принимают подключения';
+
+  @override
+  String get runnerInboundNotReady =>
+      'Не все инбаунды подтвердили, что принимают клиентов: после перезапуска REALITY сначала проверяет свой target, на это уходит несколько секунд';
+
+  @override
   String get runnerUpgradePreparing => 'Подготовка обновления...';
 
   @override

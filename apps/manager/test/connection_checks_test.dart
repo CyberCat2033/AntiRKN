@@ -79,6 +79,31 @@ class ScriptedProbe extends Probe {
   }
 }
 
+/// Takes a moment through the server and tells when it starts there.
+class _SlowProbe extends Probe {
+  void Function()? onProxied;
+  @override
+  Future<CoreTrafficCheck> probe(
+    Map<String, Object?>? proxy,
+    CancellationToken cancellation, {
+    required bool udp,
+    String directInterface = '',
+    bool download = false,
+  }) async {
+    if (proxy != null) {
+      onProxied?.call();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    return super.probe(
+      proxy,
+      cancellation,
+      udp: udp,
+      directInterface: directInterface,
+      download: download,
+    );
+  }
+}
+
 const _handshakeFailure = CoreTrafficCheck(
   status: CoreTrafficStatus.failed,
   code: 'connection_failed',
@@ -91,6 +116,14 @@ const _working = CoreTrafficCheck(
   tcp: true,
   udp: true,
   udpTested: true,
+);
+
+/// The handshake broke off for no reason the settings explain.
+const _eofHandshake = CoreTrafficCheck(
+  status: CoreTrafficStatus.failed,
+  code: 'connection_failed',
+  failure: 'eof',
+  endpoint: 'reachable',
 );
 
 /// The address answers, the VPN handshake does not finish in time.
@@ -567,12 +600,14 @@ void main() {
       Duration sinceCandidates = Duration.zero,
       SettingsStore? settings,
       IpProbeTransport? net,
+      List<String> jobEvents = const [],
     }) async {
       final probe = ScriptedProbe(script);
       store = f.MemoryVpn();
       transport = candidatePort == null
           ? f.Remote(store)
           : TargetRemote(store, port: candidatePort);
+      transport.jobEvents = jobEvents;
       final c = controllerOf(probe, settings: settings, net: net);
       await c.load();
       if (candidatePort != null) {
@@ -707,7 +742,7 @@ void main() {
         final (c, probe, key) = await applied(
           [
             for (var i = 0; i < 2; i++) _working,
-            for (var i = 0; i < 2; i++) _handshakeFailure,
+            for (var i = 0; i < 2; i++) _eofHandshake,
           ],
           candidatePort: 443,
           candidates: 2,
@@ -869,6 +904,69 @@ void main() {
       },
     );
 
+    test('a failure the settings explain is no possible limit in an open '
+        'window either', () async {
+      final (c, probe, key) = await applied(
+        [
+          for (var i = 0; i < 2; i++) _working,
+          for (var i = 0; i < 2; i++) _handshakeFailure,
+        ],
+        candidatePort: 443,
+        candidates: 2,
+      );
+      now = now.add(const Duration(seconds: 21));
+      c.notifyListeners();
+      await settle(c);
+      expect(probe.proxied, 4);
+      expect(c.connections.limitWindowUntil(key), isNotNull);
+      final state = c.connections.viewState(key);
+      expect(state.result?.settingsRejected, isTrue);
+      expect(state.limit, isNull);
+      expect(state.maybeBlocked, isFalse);
+      expect(c.connections.limitRetryAt(key), isNull);
+    });
+
+    for (final (events, name) in [
+      (['inbound_ready', 'vless_checking', 'succeeded'], 'answers'),
+      (<String>[], 'says nothing (runner before v112)'),
+      (['inbound_not_ready', 'vless_checking', 'succeeded'], 'may start'),
+    ]) {
+      final repeated = events.isEmpty || events.first == 'inbound_not_ready';
+      test('a failure after the server ${name.split(' (').first} is '
+          '${repeated ? '' : 'not '}repeated: $name', () async {
+        final (c, probe, key) = await applied([
+          _handshakeFailure,
+        ], jobEvents: events);
+        final job = RunnerJob.fromJson(
+          Map<String, dynamic>.from(c.workspace.servers['one']!['job'] as Map),
+        );
+        expect(job.inboundsReady, events.isEmpty ? isNull : !repeated);
+        expect(c.connections.result(key)?.status, ConnectionCheckStatus.failed);
+        expect(c.connections.retrying(key), repeated);
+        now = now.add(const Duration(seconds: 21));
+        c.notifyListeners();
+        await settle(c);
+        expect(probe.proxied, repeated ? 2 : 1);
+      });
+    }
+
+    test('in an open window, a failure after the server said the inbound '
+        'answers is a likely limit at once', () async {
+      final (c, probe, key) = await applied(
+        [for (var i = 0; i < 2; i++) _working, _blockedAddress],
+        candidatePort: 443,
+        candidates: 2,
+        jobEvents: ['inbound_ready', 'vless_checking', 'succeeded'],
+      );
+      expect(probe.proxied, 3);
+      expect(c.connections.retrying(key), isFalse);
+      expect(c.connections.viewState(key).limit, LimitCause.checks);
+      expect(
+        c.connections.limitRetryAt(key),
+        now.add(ConnectionChecks.limitRetry),
+      );
+    });
+
     test('a failure the settings explain is no possible limit', () async {
       final (c, probe, key) = await applied([
         for (var i = 0; i < 2; i++) _handshakeFailure,
@@ -1023,6 +1121,44 @@ void main() {
       expect(tester.widget<TextButton>(button).onPressed, isNotNull);
     });
 
+    testWidgets('in an open window the tile offers reconfiguring after a '
+        'failure the settings explain', (tester) async {
+      late VpnController c;
+      late ConnectionTarget key;
+      await tester.runAsync(() async {
+        (c, _, key) = await applied(
+          [
+            for (var i = 0; i < 2; i++) _working,
+            for (var i = 0; i < 2; i++) _handshakeFailure,
+          ],
+          candidatePort: 443,
+          candidates: 2,
+        );
+        now = now.add(const Duration(seconds: 21));
+        c.notifyListeners();
+        await settle(c);
+        c.connections.setForeground(false);
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ru'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(
+            body: ConnectionCheckView(
+              controller: c,
+              target: key,
+              onEdit: () {},
+            ),
+          ),
+        ),
+      );
+      final l = await AppLocalizations.delegate.load(const Locale('ru'));
+      expect(c.connections.limitWindowUntil(key), isNotNull);
+      expect(find.text(l.connectionMaybeLimitedAfterChecks), findsNothing);
+      expect(find.text(l.connectionReconfigure), findsOneWidget);
+    });
+
     testWidgets('the tile names a likely limit and when it is checked again', (
       tester,
     ) async {
@@ -1125,6 +1261,39 @@ void main() {
       expect(c.workspace.inbounds, isEmpty);
     });
   }
+  test('checking all checks every target, one at a time', () async {
+    final store = f.MemoryVpn(), probe = _SlowProbe();
+    final remote = DiagnosticRemote(store, const {
+      'closed': true,
+      'stable': true,
+    });
+    final c = create(store, remote, probe, 'one');
+    addTearDown(c.dispose);
+    await c.load();
+    final keys = [
+      for (final id in ['1' * 32, '2' * 32])
+        for (final server in ['one', 'two'])
+          c.connections.registerExternal(server, {
+            ...a.spec('vless'),
+            'id': id,
+          }, 'identity-$server'),
+    ];
+    // No parallel connections to a server (owner, 2026-12-03); until then
+    // the parallel workers' checks were refused while one ran, and only the
+    // first target got a result.
+    final running = <List<ConnectionTarget>>[];
+    probe.onProxied = () =>
+        running.add(keys.where(c.connections.isTargetRunning).toList());
+    await c.connections.checkAll(keys);
+    expect(running, [
+      for (final key in keys) [key],
+    ]);
+    for (final key in keys) {
+      expect(c.connections.result(key)?.code, 'connected');
+    }
+    expect(c.connections.skipped, isEmpty);
+  });
+
   test(
     'a lease whose end met a lost connection is ended after reconnecting',
     () async {

@@ -1182,6 +1182,89 @@ def reality_target_lend(ctx, vm, mutation=None):
         ctx.check(all(_check_traffic(ctx, ws, VLESS_XHTTP_REALITY_ID, 'other-after')), 'other_inbound_untouched')
 
 
+# ---------------------------------------------------------------- inbound_readiness
+
+def _runner_line(since, pattern):
+    """The last runner journal line since `since` (guest epoch) with `pattern`."""
+    return remote("journalctl -u tunhub-runner --since @%s -o cat | grep -F %s | tail -1 || true"
+                  % (since, json.dumps(pattern)), check=False).stdout.decode().strip()
+
+
+def inbound_readiness(ctx, vm, mutation=None):
+    """Runner v112: an apply job tells the device whether its inbounds are
+    confirmed to accept clients (`inbound_ready` / `inbound_not_ready`); the
+    device repeats its check after the job only when they are not.
+
+    VLESS: one job per inbound left enabled alone (RAW/REALITY, XHTTP/REALITY,
+    XHTTP/TLS), then all three; each restarts Xray. The TLS wait after the
+    restart is measured from the runner's journal next to the whole job, and
+    each enabled inbound gets one TCP request as the device makes it right
+    after the job, timed. A TLS handshake confirms the TLS inbound only:
+    REALITY holds its clients' handshakes until its probe of the target
+    ended (2026-12-03: TLS after 0.5 s, the client 5 s later), so a job with
+    REALITY says not confirmed. TrustTunnel: a job that moves the endpoint
+    reports it ready, and one check right after passes.
+    """
+    disk = _ensure_protocols_disk(ctx, vm)
+    meta = _load_meta()
+    vm.start(lib.new_overlay('inbound-readiness', disk))
+    specs = meta['vless_specs']
+    labels = {VLESS_RAW_ID: 'raw_reality', VLESS_XHTTP_REALITY_ID: 'xhttp_reality', VLESS_XHTTP_TLS_ID: 'xhttp_tls'}
+    ws, _, _, _ = _fetch_live_workspace(ctx, meta)
+    ca_crt, mihomo = lib.BASE / 'protocols-tls/ca.crt', lib.fixture('mihomo')
+    # Compiled before the jobs: client settings do not change with them, and
+    # the request follows each job at once.
+    configs = {}
+    for rid, label in labels.items():
+        work_dir = ctx.run_dir / 'readiness' / label
+        configs[rid] = lib.compile_mihomo_config(ws, USERS[0]['id'], rid, ca_crt, work_dir) + (work_dir,)
+    measured = {}
+    with lib.EchoFixtures(lib.BASE / 'protocols-tls'):
+        for label, enabled_ids in [(labels[rid], [rid]) for rid in labels] + [('all', list(labels))]:
+            wanted = [dict(s, enabled=s['id'] in enabled_ids) for s in specs]
+            payload = dict(version=1, workspaceId=WORKSPACE, panelId=PANEL_ID, resources=wanted, users=VLESS_USERS)
+            plan = ctx.rpc(dict(version=1, action='vless_plan', id=PANEL_ID, payload=json.dumps(payload)))
+            ctx.check(plan.get('code') == 'ok', label + '_plan_ok')
+            since = remote('date +%s').stdout.decode().strip()
+            started = time.monotonic()
+            job = ctx.rpc.run_job(dict(version=1, action='submit', id=secrets.token_hex(16), kind='vless_apply',
+                                       count=len(wanted) + 2, interval=1, payload=json.dumps(payload),
+                                       fingerprint=plan['vlessPlan']['fingerprint']), interval=0.2)
+            took = round(time.monotonic() - started, 1)
+            attempts = {labels[rid]: _cold_attempt(mihomo, ca_crt, configs[rid][1], configs[rid][0], configs[rid][2], 8)
+                        for rid in enabled_ids}
+            ctx.check(job['status'] == 'succeeded', label + '_applied')
+            confirmed = enabled_ids == [VLESS_XHTTP_TLS_ID]
+            codes = lib.codes(job)
+            ctx.check(('inbound_ready' if confirmed else 'inbound_not_ready') in codes
+                      and ('inbound_not_ready' if confirmed else 'inbound_ready') not in codes,
+                      label + ('_reported_ready' if confirmed else '_reported_unconfirmed'))
+            line = _runner_line(since, 'vless inbounds')
+            found = re.search(r'inbounds answer TLS after ([0-9.]+) s: ([0-9]+)', line)
+            ctx.check(found is not None and int(found.group(2)) == len(enabled_ids), label + '_waited_for_enabled_only')
+            measured[label] = dict(wait=float(found.group(1)) if found else None, job=took,
+                                   first_check={k: dict(ok=a[0], took=a[1], error=a[2]) for k, a in attempts.items()})
+            print('  %s: %s' % (label, json.dumps(measured[label])), flush=True)
+            for name, attempt in attempts.items():
+                ctx.check(attempt[0], '%s_first_check_%s' % (label, name))
+        guest = remote("ip -4 -o route get 10.0.2.2 | sed -n 's/.* src \\([0-9.]*\\).*/\\1/p'").stdout.decode().strip()
+        payload = _tt_payload(USERS)
+        payload['resources'][0]['listen'] = guest
+        plan = ctx.rpc(dict(version=1, action='tt_plan', id=WORKSPACE, payload=json.dumps(payload)))
+        ctx.check(plan.get('code') == 'ok', 'tt_plan_ok')
+        job = ctx.rpc.run_job(dict(version=1, action='submit', id=secrets.token_hex(16), kind='tt_apply',
+                                   count=3, interval=1, payload=json.dumps(payload),
+                                   fingerprint=plan['tt']['fingerprint']), interval=0.2)
+        ctx.check(job['status'] == 'succeeded', 'tt_applied')
+        ctx.check('inbound_ready' in lib.codes(job), 'tt_reported_ready')
+        _, vless_obs, tt_obs, awg_obs = _fetch_live_workspace(ctx, meta)
+        ws = _compiler_workspace(meta['vless_specs'], vless_obs, dict(meta['tt_spec'], listen=guest), tt_obs,
+                                 meta['awg_spec'], awg_obs)
+        tcp, _ = _check_traffic(ctx, ws, TT_RES_ID, 'tt-readiness', retries=0)
+        ctx.check(tcp, 'tt_first_check')
+    (ctx.run_dir / 'inbound-readiness.json').write_text(json.dumps(measured, indent=2) + '\n')
+
+
 # ---------------------------------------------------------------- vless_hot_clients
 
 def vless_hot_clients(ctx, vm, mutation=None):
@@ -2739,6 +2822,7 @@ SCENARIOS = {
     'reality_target': dict(run=reality_target, timeout=600, mutations={}),
     'reality_target_lend': dict(run=reality_target_lend, timeout=600, mutations={}),
     'vless_hot_clients': dict(run=vless_hot_clients, timeout=600, mutations={}),
+    'inbound_readiness': dict(run=inbound_readiness, timeout=900, mutations={}),
     'tt_component_update': dict(run=tt_component_update, timeout=900, mutations={}),
     'tt_update_rollback': dict(run=tt_update_rollback, timeout=900,
                                mutations={'break_previous_version': 'reboot_resumes_and_rolls_back'}),
@@ -2776,6 +2860,6 @@ SCENARIOS = {
 }
 ORDER = ['runner_upgrade', 'runner_incidents', 'ssh_guard_fresh', 'ssh_guard_switch', 'ssh_guard_upgrade', 'ssh_guard_foreign',
          'ssh_guard_removed', 'ssh_guard_ports', 'ssh_guard_interrupt', 'ssh_guard_queue', 'protocols', 'inbound_isolation', 'tt_metrics_upgrade', 'tt_certificate_takeover', 'tt_listen_move', 'reality_target', 'reality_target_lend',
-         'vless_hot_clients', 'tt_component_update', 'tt_update_rollback', 'awg_update_rollback',
+         'vless_hot_clients', 'inbound_readiness', 'tt_component_update', 'tt_update_rollback', 'awg_update_rollback',
          'tt_update_window', 'awg_update_window',
          'upgrade_rollback', 'reboot']

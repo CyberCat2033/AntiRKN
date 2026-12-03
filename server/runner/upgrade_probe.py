@@ -254,10 +254,11 @@ def tls_ready(host, port, sni, deadline):
     """Seconds until a TLS handshake for `sni` completes on host:port; None
     when the deadline (monotonic) passes first.
 
-    After a start REALITY holds every handshake until its own probe of the
-    target ended, then hands one without REALITY auth to the target: a
-    completed handshake means the inbound passes traffic. No certificate is
-    checked; nothing of the reply is kept."""
+    REALITY hands a handshake without its auth to the target at once, so
+    this shows that Xray listens; after a start it holds authenticated
+    handshakes until its own probe of the target ended (VM 2026-12-03: done
+    here after 0.5 s, a device-like client still waited 5 s more). No
+    certificate is checked; nothing of the reply is kept."""
     started = time.monotonic()
     while True:
         budget = _remaining(deadline, 8)
