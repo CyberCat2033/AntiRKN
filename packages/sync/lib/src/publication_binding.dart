@@ -196,8 +196,9 @@ extension PublicationBinding on PublicationCoordinator {
     String registryId,
     PublicationDraft draft,
     Map<String, dynamic> intent,
-    Future<void> Function() guard,
-  ) async {
+    Future<void> Function() guard, {
+    (PublicationFile, Map<String, dynamic>)? fresh,
+  }) async {
     validatePublicationBinding(intent);
     final settingsSource = await repository.readPublicationDocument('settings');
     if (settingsSource == null ||
@@ -215,10 +216,11 @@ extension PublicationBinding on PublicationCoordinator {
       throw const PublicationFailure(PublicationIssue.conflict);
     }
     for (var attempt = 0; attempt < 8; attempt++) {
-      final (registryFile, registry) = await _fetchRegistry(
-        registryId,
-        draft.workspaceId,
-      );
+      // [fresh]: the registry this publication just confirmed with Drive;
+      // a retry after a failed write reads it again.
+      final (registryFile, registry) = attempt == 0 && fresh != null
+          ? fresh
+          : await _fetchRegistry(registryId, draft.workspaceId);
       final users = registry['users'] as Map<String, dynamic>;
       final entry = users[draft.userId] as Map?;
       if (entry?['binding'] == intent['id']) return;

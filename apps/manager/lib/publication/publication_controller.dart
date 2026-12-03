@@ -114,6 +114,10 @@ class PublicationController extends ChangeNotifier {
   bool _disposed = false, _suspended = false, _foreground = true;
   Future<PublicationBatchResult>? _running;
   SyncCancellation? _cancel;
+
+  /// The registry read of the last run: the next one checks it by its ETag
+  /// instead of downloading it again (one client's publication or overwrite).
+  final _registryCache = PublicationRegistryCache();
   Timer? _timer;
   bool _pendingAll = false, _pendingForce = false, _pendingForceUpload = false;
   final Set<String> _pendingUserIds = {};
@@ -742,6 +746,7 @@ class PublicationController extends ChangeNotifier {
       final coordinator = PublicationCoordinator(
         repository: repository,
         remote: remote(),
+        registryCache: _registryCache,
         eligible: (draft) async =>
             !_disposed && !_suspended && _draftEligible(draft),
       );
@@ -1222,6 +1227,7 @@ class PublicationController extends ChangeNotifier {
         final coordinator = PublicationCoordinator(
           repository: repository,
           remote: remote(),
+          registryCache: _registryCache,
           eligible: (d) async => _bindingEligible(d),
         );
         await coordinator.acceptBinding(preview);

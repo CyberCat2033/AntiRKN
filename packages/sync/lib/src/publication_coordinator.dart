@@ -7,6 +7,48 @@ import 'package:cryptography/cryptography.dart';
 
 part 'publication_binding.dart';
 
+/// The last registry read of a publication folder, kept by the caller across
+/// coordinators (publication runs). It is never trusted as is: the next run
+/// compares its ETag with one metadata read, and a changed ETag still gets a
+/// full hash-checked snapshot. It only saves downloading an unchanged
+/// registry again.
+final class PublicationRegistryCache {
+  ({
+    String accountKey,
+    String folderId,
+    String workspaceId,
+    PublicationFile file,
+    Map<String, dynamic> value,
+  })?
+  _entry;
+
+  (PublicationFile, Map<String, dynamic>)? _read(
+    String accountKey,
+    String folderId,
+    String workspaceId,
+  ) => switch (_entry) {
+    final e?
+        when e.accountKey == accountKey &&
+            e.folderId == folderId &&
+            e.workspaceId == workspaceId =>
+      (e.file, e.value),
+    _ => null,
+  };
+
+  void _store(
+    (String, String, String) scope,
+    (PublicationFile, Map<String, dynamic>) registry,
+  ) => _entry = (
+    accountKey: scope.$1,
+    folderId: scope.$2,
+    workspaceId: scope.$3,
+    file: registry.$1,
+    value: registry.$2,
+  );
+
+  void clear() => _entry = null;
+}
+
 /// Coordinates one agreed Drive folder. Conditional writes serialize registry
 /// allocation and profile updates; local clocks never grant ownership.
 final class PublicationCoordinator {
@@ -15,6 +57,7 @@ final class PublicationCoordinator {
     required this.remote,
     this.eligible,
     this.workspaceId,
+    this.registryCache,
     DateTime Function()? now,
     int Function(int)? jitter,
   }) : now = now ?? DateTime.now,
@@ -23,12 +66,24 @@ final class PublicationCoordinator {
   final PublicationRemoteStore remote;
   final Future<bool> Function(PublicationDraft)? eligible;
   final String? workspaceId;
+
+  /// Optional registry read of an earlier run ([PublicationRegistryCache]).
+  final PublicationRegistryCache? registryCache;
   final DateTime Function() now;
   final int Function(int) jitter;
   String? _cachedRegistryId;
   Future<String>? _registryFuture;
   (PublicationFile, Map<String, dynamic>)? _cachedRegistry;
   (int, Future<(PublicationFile, Map<String, dynamic>)>)? _registrySnapshot;
+
+  /// Account, folder and publication workspace of the resolved registry:
+  /// the key of [registryCache].
+  (String, String, String)? _registryScope;
+
+  /// Counts registry states confirmed by Drive (an ETag check, a snapshot or
+  /// a write response); [_checkedGeneration] is the generation of the last.
+  int _registryChecks = 0;
+  int _checkedGeneration = -1;
 
   /// Bumped by every registry write of this coordinator. A read started
   /// before a write is neither shared with later readers nor cached.
@@ -62,6 +117,7 @@ final class PublicationCoordinator {
           if (cached != null && cached.$1.id == registryId) {
             current = await remote.getFile(registryId);
             if (current.etag == cached.$1.etag) {
+              if (generation == _registryGeneration) _confirmed(cached);
               return cached;
             }
           }
@@ -70,7 +126,7 @@ final class PublicationCoordinator {
             snapshot.$1,
             _decodeRegistry(snapshot.$2, workspaceId),
           );
-          if (generation == _registryGeneration) _cachedRegistry = result;
+          if (generation == _registryGeneration) _confirmed(result);
           return result;
         }().whenComplete(() {
           if (identical(_registrySnapshot?.$2, future)) {
@@ -111,6 +167,33 @@ final class PublicationCoordinator {
     _cachedRegistry = null;
   }
 
+  /// [registry] is the state Drive holds now: cached for this coordinator
+  /// and, once the registry is resolved, for later runs ([registryCache]).
+  void _confirmed((PublicationFile, Map<String, dynamic>) registry) {
+    _cachedRegistry = registry;
+    _registryChecks++;
+    _checkedGeneration = _registryGeneration;
+    if (_registryScope case final scope?
+        when registry.$1.id == _cachedRegistryId) {
+      registryCache?._store(scope, registry);
+    }
+  }
+
+  /// The registry as Drive confirmed it after [checks] was taken, when no
+  /// write of this coordinator happened since: a read made moments ago in
+  /// the same publication is not repeated before its first write.
+  (PublicationFile, Map<String, dynamic>)? _freshRegistry(
+    String registryId,
+    int checks,
+  ) => switch (_cachedRegistry) {
+    final cached?
+        when cached.$1.id == registryId &&
+            _registryChecks != checks &&
+            _checkedGeneration == _registryGeneration =>
+      cached,
+    _ => null,
+  };
+
   /// Writes [next] over [expected] with If-Match. The write response is the
   /// server state: its ETag and the hash of the bytes sent become the cached
   /// snapshot, so the next read only compares ETags. Anything else is read
@@ -134,11 +217,11 @@ final class PublicationCoordinator {
         written.binary &&
         !written.trashed &&
         written.properties['tunhubHash'] == await _hash(data)) {
-      _cachedRegistry = (written, next);
+      _confirmed((written, next));
       return;
     }
     final snapshot = await _snapshot(expected.id);
-    _cachedRegistry = (snapshot.$1, _decodeRegistry(snapshot.$2, workspaceId));
+    _confirmed((snapshot.$1, _decodeRegistry(snapshot.$2, workspaceId)));
   }
 
   /// Publishes [userId]'s current draft. [retryNow] runs before the stored
@@ -239,9 +322,16 @@ final class PublicationCoordinator {
         'issue': null,
       });
       await guard();
+      final checks = _registryChecks;
       final registryId = await _registry(settings, draft, guard);
       if (_currentIntent(intentSource, settings) case final intent?) {
-        await _startBinding(registryId, draft, intent, guard);
+        await _startBinding(
+          registryId,
+          draft,
+          intent,
+          guard,
+          fresh: _freshRegistry(registryId, checks),
+        );
       }
       final beforeSource = await repository.readPublicationDocument(
         'result/$userId',
@@ -456,9 +546,15 @@ final class PublicationCoordinator {
       if (settings.access == PublicationAccess.link) {
         if (permissionId == null || url == null || unverifiedCreate) {
           await guard();
-          permissionId = await remote.enableLink(fileId);
-          file = await remote.getFile(fileId);
-          url = file.downloadUrl;
+          final link = await remote.enableLink(fileId);
+          permissionId = link.id;
+          // A new permission changes the file's metadata and its ETag, so
+          // the file is read again. An existing one leaves the file as this
+          // run read or wrote it.
+          if (link.created || file?.downloadUrl == null) {
+            file = await remote.getFile(fileId);
+          }
+          url = file!.downloadUrl;
           if (url == null) {
             throw const PublicationFailure(PublicationIssue.linkUnavailable);
           }
@@ -618,8 +714,19 @@ final class PublicationCoordinator {
   ) async {
     if (_cachedRegistryId != null) return _cachedRegistryId!;
     final key = 'tunhubRegistry.${draft.workspaceId}';
+    final scope = (remote.accountKey, settings.folderId, draft.workspaceId);
+    _registryScope = scope;
+    // A registry read by an earlier run is checked by its ETag alongside the
+    // folder read, which still decides whether that registry is current.
+    final kept = registryCache?._read(scope.$1, scope.$2, scope.$3);
+    Future<PublicationFile>? keptRead;
     for (var attempt = 0; attempt < 6; attempt++) {
-      final folder = await remote.getFile(settings.folderId);
+      final folderRead = remote.getFile(settings.folderId);
+      if (attempt == 0 && kept != null) {
+        keptRead = remote.getFile(kept.$1.id)
+          ..then<void>((_) {}, onError: (Object _) {});
+      }
+      final folder = await folderRead;
       if (!folder.folder ||
           folder.trashed ||
           !folder.editable ||
@@ -643,10 +750,21 @@ final class PublicationCoordinator {
       }
       final id = parts[1];
       if (parts[0] == 'ready') {
-        final snapshot = await _snapshot(id);
-        final decoded = _decodeRegistry(snapshot.$2, draft.workspaceId);
+        final current = attempt == 0 && kept?.$1.id == id
+            ? await keptRead
+            : null;
+        final (PublicationFile, Map<String, dynamic>) registry;
+        if (current != null && current.etag == kept!.$1.etag) {
+          registry = kept;
+        } else {
+          final snapshot = await _snapshot(id, file: current);
+          registry = (
+            snapshot.$1,
+            _decodeRegistry(snapshot.$2, draft.workspaceId),
+          );
+        }
         _cachedRegistryId = id;
-        _cachedRegistry = (snapshot.$1, decoded);
+        _confirmed(registry);
         return id;
       }
       try {

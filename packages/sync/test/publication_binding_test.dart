@@ -117,6 +117,71 @@ void main() {
       'getFile:registry',
     ]);
   });
+  test('a new run does not read the registry again right after resolving it '
+      'for a bound client', () async {
+    final repo = f.Repository(await f.draft('one')), remote = f.Remote();
+    await f.publish(repo, remote);
+    remote.blobs['legacy'] = f.Blob(f.bytes('external'), {});
+    await accept(repo, remote, 'legacy');
+    expect((await f.publish(repo, remote))['status'], 'published');
+    remote.calls.clear();
+    expect((await f.publish(repo, remote))['status'], 'published');
+    expect(remote.calls, [
+      'getFile:folder',
+      'getFile:registry',
+      'download:registry',
+      'getFile:registry',
+      'getFile:profile',
+      'getFile:registry',
+    ]);
+  });
+  test('an overwrite on a device without a result reuses the kept registry '
+      'and the existing link', () async {
+    final repo = f.Repository(await f.draft('one')), remote = f.Remote();
+    await f.publish(repo, remote);
+    remote.blobs['legacy'] = f.Blob(f.bytes('external'), {});
+    await accept(repo, remote, 'legacy');
+    final cache = PublicationRegistryCache();
+    PublicationCoordinator run() => PublicationCoordinator(
+      repository: repo,
+      remote: remote,
+      registryCache: cache,
+      jitter: (_) => 0,
+    );
+    expect(
+      (await run().publish(f.user, retryNow: true))?['status'],
+      'published',
+    );
+    // Another device's pull: no local result for the published file.
+    repo.documents.remove('result/${f.user}');
+    remote
+      ..calls.clear()
+      ..latency = const Duration(milliseconds: 2);
+    expect(
+      (await run().publish(
+        f.user,
+        retryNow: true,
+        forceUpload: true,
+      ))?['status'],
+      'published',
+    );
+    expect(remote.calls, [
+      'getFile:folder',
+      'getFile:registry',
+      'getFile:profile',
+      'getFile:registry',
+      'updateFile:profile',
+      'getFile:registry',
+      'enableLink',
+      'verifyPublicLink',
+      'getFile:registry',
+    ]);
+    // The folder and the kept registry are read in one round trip.
+    expect(remote.maxInFlight, 2);
+    final result = jsonDecode(repo.documents['result/${f.user}']!) as Map;
+    expect(result['etag'], '"${remote.blobs['legacy']!.version}"');
+    expect(result['url'], contains('legacy'));
+  });
   test(
     'changed access policy cannot apply an earlier public-link consent',
     () async {

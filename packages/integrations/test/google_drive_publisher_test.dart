@@ -353,7 +353,10 @@ void main() {
           },
         ],
       });
-      expect(await drive.enableLink('fixture'), 'anyoneWithLink');
+      expect(await drive.enableLink('fixture'), (
+        id: 'anyoneWithLink',
+        created: false,
+      ));
       expect(http.requests.every((r) => r.method == 'GET'), isTrue);
       await expectLater(
         drive.checkPrivate('fixture'),
@@ -369,6 +372,18 @@ void main() {
         drive.removeLink('fixture', 'owner'),
         throwsA(issue(PublicationIssue.conflict)),
       );
+      http.reply = (_) async => http.requests.last.method == 'GET'
+          ? response(200, {
+              'permissions': [
+                {'id': 'owner', 'type': 'user', 'role': 'owner'},
+              ],
+            })
+          : response(200, {'id': 'anyoneWithLink'});
+      expect(await drive.enableLink('fixture'), (
+        id: 'anyoneWithLink',
+        created: true,
+      ));
+      expect(http.requests.last.method, 'POST');
     },
   );
   test('401 invalidates token and changed account remains typed', () async {

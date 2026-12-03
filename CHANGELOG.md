@@ -14,6 +14,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - A new VLESS inbound listens on the server's public IPv4 by default instead of `0.0.0.0`, like the AmneziaWG endpoint; without a public IPv4 it stays `0.0.0.0`.
 - A new TrustTunnel endpoint also listens on the server's public IPv4 by default instead of `0.0.0.0`, and its port is picked for that address; without a public IPv4 it stays `0.0.0.0`.
 - A new VLESS inbound uses the XHTTP transport by default, with a generated path; RAW/TCP · Vision is still one tap away in the form.
+- Publishing one client's profile (including Force overwrite) makes fewer Drive requests: the publication registry read by the previous run is checked by its version alongside the folder instead of being downloaded again, a bound client's registry is not read twice in a row, and an existing public link is not read back after it is confirmed.
 
 ### Fixed
 

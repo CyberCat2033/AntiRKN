@@ -534,7 +534,7 @@ final class GoogleDrivePublisher
   }
 
   @override
-  Future<String> enableLink(String fileId) async {
+  Future<({String id, bool created})> enableLink(String fileId) async {
     final existing = (await _permissions(
       fileId,
     )).where((p) => p['type'] == 'anyone').firstOrNull;
@@ -543,7 +543,7 @@ final class GoogleDrivePublisher
           existing['allowFileDiscovery'] == true) {
         throw const PublicationFailure(PublicationIssue.conflict);
       }
-      return _id(existing['id'] as String);
+      return (id: _id(existing['id'] as String), created: false);
     }
     final value = _json(
       await _send(
@@ -564,7 +564,7 @@ final class GoogleDrivePublisher
     if (value['id'] is! String) {
       throw const PublicationFailure(PublicationIssue.invalid);
     }
-    return _id(value['id'] as String);
+    return (id: _id(value['id'] as String), created: true);
   }
 
   @override

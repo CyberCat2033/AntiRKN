@@ -256,7 +256,8 @@ class Remote implements PublicationRemoteStore {
   }
 
   @override
-  Future<String> enableLink(String fileId) async => 'perm-$fileId';
+  Future<({String id, bool created})> enableLink(String fileId) async =>
+      (id: 'perm-$fileId', created: true);
 
   @override
   Future<void> verifyPublicLink(String url, Uint8List expected) async {}

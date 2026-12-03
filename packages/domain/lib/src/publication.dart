@@ -102,7 +102,10 @@ abstract interface class PublicationRemoteStore {
     Uint8List bytes,
   );
   Future<Uint8List> download(String fileId);
-  Future<String> enableLink(String fileId);
+
+  /// The "anyone with the link" reader permission of [fileId]: its id, and
+  /// whether this call created it (which changes the file's metadata).
+  Future<({String id, bool created})> enableLink(String fileId);
   Future<void> checkPrivate(String fileId);
   Future<void> removeLink(String fileId, String permissionId);
   Future<void> verifyPublicLink(String url, Uint8List expected);

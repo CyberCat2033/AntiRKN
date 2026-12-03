@@ -354,11 +354,13 @@ class Remote implements PublicationRemoteStore {
   }
 
   @override
-  Future<String> enableLink(String id) async {
+  Future<({String id, bool created})> enableLink(String id) async {
     calls.add('enableLink');
     enableLinkCalls++;
-    shared.add(id);
-    return 'anyoneWithLink';
+    final created = shared.add(id);
+    // Like Drive, a new permission changes the file's metadata.
+    if (created) blobs[id]?.version++;
+    return (id: 'anyoneWithLink', created: created);
   }
 
   @override
@@ -1170,6 +1172,82 @@ void main() {
         'published',
       );
       expect(remote.calls, ['getFile:profile']);
+    });
+    test('a later run checks the kept registry by its ETag alongside the '
+        'folder read', () async {
+      final repo = Repository(await draft('head-1')), remote = Remote();
+      final cache = PublicationRegistryCache();
+      PublicationCoordinator run() => PublicationCoordinator(
+        repository: repo,
+        remote: remote,
+        registryCache: cache,
+        jitter: (_) => 0,
+      );
+      expect(
+        (await run().publish(user, retryNow: true))?['status'],
+        'published',
+      );
+      remote
+        ..calls.clear()
+        ..latency = const Duration(milliseconds: 2);
+      expect(
+        (await run().publish(user, retryNow: true))?['status'],
+        'published',
+      );
+      expect(remote.calls, [
+        'getFile:folder',
+        'getFile:registry',
+        'getFile:profile',
+      ]);
+      expect(remote.maxInFlight, 2);
+      // A registry changed elsewhere is downloaded and hash-checked again.
+      remote.blobs.values
+          .singleWhere((b) => b.properties['tunhubUser'] == 'registry')
+          .version++;
+      remote.calls.clear();
+      expect(
+        (await run().publish(user, retryNow: true))?['status'],
+        'published',
+      );
+      expect(remote.calls, [
+        'getFile:folder',
+        'getFile:registry',
+        'download:registry',
+        'getFile:registry',
+        'getFile:profile',
+      ]);
+    });
+    test('a kept registry of another folder is not used', () async {
+      final repo = Repository(await draft('head-1')), remote = Remote();
+      final cache = PublicationRegistryCache();
+      expect(
+        (await PublicationCoordinator(
+          repository: repo,
+          remote: remote,
+          registryCache: cache,
+        ).publish(user, retryNow: true))?['status'],
+        'published',
+      );
+      final other = Repository(await draft('head-1'));
+      other.documents['settings'] = canonicalJson(
+        const PublicationSettings(
+          accountKey: 'account',
+          folderId: 'folder-2',
+          folderName: 'Other',
+          access: PublicationAccess.link,
+        ).toJson(),
+      );
+      remote.blobs['folder-2'] = Blob(bytes(''), {}, folder: true);
+      remote.calls.clear();
+      expect(
+        (await PublicationCoordinator(
+          repository: other,
+          remote: remote,
+          registryCache: cache,
+        ).publish(user, retryNow: true))?['status'],
+        'published',
+      );
+      expect(remote.calls.take(2), ['getFile:folder', 'generateFileId']);
     });
     test('changed existing profile adds only the conditional write', () async {
       final (repo, remote, coord) = await warm();
