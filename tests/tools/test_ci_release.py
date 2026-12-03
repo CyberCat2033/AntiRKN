@@ -384,11 +384,12 @@ class AndroidTest(unittest.TestCase):
         version, build = release_version.parse('v20999.99.99')
         self.assertLess(android_release.expected_code('x86_64', build), 2_100_000_000)
 
-    def manifest(self, directory, build, codes, cert='b' * 64):
-        payload = {'build': build, 'artifacts': [{'kind': 'android-apk', 'arch': arch, 'versionCode': code, 'certSha256': cert}
+    def manifest(self, directory, build, codes, cert='b' * 64, envelope='tunhub-app-update',
+                 app=android_release.PACKAGE):
+        payload = {'appId': app, 'build': build, 'artifacts': [{'kind': 'android-apk', 'arch': arch, 'versionCode': code, 'certSha256': cert}
                                                  for arch, code in codes.items()]}
         path = directory / 'previous.json'
-        path.write_text(json.dumps({'format': 'tunhub-app-update', 'signatures': [],
+        path.write_text(json.dumps({'format': envelope, 'signatures': [],
                                     'payload': base64.urlsafe_b64encode(json.dumps(payload).encode()).decode()}))
         return path
 
@@ -401,6 +402,12 @@ class AndroidTest(unittest.TestCase):
                 'a.apk': {'arch': 'arm64-v8a', 'versionCode': 102002}}}))
             android_release.previous(meta, None)
             android_release.previous(meta, self.manifest(directory, 10100, {'universal': 101000, 'x86_64': 101003}))
+            # 0.1.x was another Android app: its codes and certificate bind nothing.
+            android_release.previous(meta, self.manifest(directory, 106, {'universal': 999999}, 'c' * 64,
+                                                         'old-app-update', 'org.example.old'))
+            for envelope, app in (('other', android_release.PACKAGE), ('tunhub-app-update', None)):
+                with self.subTest(envelope=envelope, app=app), self.assertRaises(android_release.ReleaseError):
+                    android_release.previous(meta, self.manifest(directory, 10100, {'universal': 101000}, envelope=envelope, app=app))
             cases = ((10200, {'arm64-v8a': 101002}, 'b' * 64),     # build not greater
                      (10100, {'x86_64': 102001}, 'b' * 64),        # universal below the old maximum
                      (10100, {'arm64-v8a': 101002}, 'c' * 64))     # certificate changed

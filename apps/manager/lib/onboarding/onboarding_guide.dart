@@ -305,6 +305,7 @@ class OnboardingGuide {
       l.onboardingRealityStartTitle,
       l.onboardingRealityStartBody,
     ),
+    'realityHow' => (l.onboardingRealityHowTitle, l.onboardingRealityHowBody),
     'realitySearching' => (
       l.onboardingRealitySearchingTitle,
       l.onboardingRealitySearchingBody,

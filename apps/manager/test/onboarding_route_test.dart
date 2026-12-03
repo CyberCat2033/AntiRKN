@@ -722,6 +722,16 @@ void main() {
     });
 
     test('the search: start, wait, use the best site', () {
+      // The How to search dialog hides the page under it.
+      final how = _step(
+        {GuideTargets.realityHow, GuideTargets.realityHowStart},
+        servers: 1,
+        server: ready,
+      );
+      expect(how.id, 'realityHow');
+      expect(how.target, GuideTargets.realityHowStart);
+      expect(how.reachable, {GuideTargets.realityHow});
+      expect(how.veiled, isTrue);
       expect(
         _step(
           {GuideTargets.realitySearch, GuideTargets.realityStart},

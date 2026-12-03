@@ -51,6 +51,10 @@ abstract final class GuideTargets {
   static const realityStart = 'reality-search-start';
   static const realityStop = 'reality-search-stop';
 
+  /// The "How to search" dialog Start opens: its choices and its Start.
+  static const realityHow = 'reality-search-how';
+  static const realityHowStart = 'reality-search-how-start';
+
   /// "Use" on the best suitable site found.
   static const realityUse = 'reality-use-first';
   // Publication.
@@ -422,7 +426,16 @@ GuideStep resolveGuideStep(GuideWorld w, GuideProgress p) {
     }
     if (connect(phase) case final step?) return step;
     final s = w.server!;
-    // The REALITY target search, above the inbound form.
+    // The REALITY target search, above the inbound form; its "How to
+    // search" dialog above both.
+    if (shows(GuideTargets.realityHowStart)) {
+      return const GuideStep(
+        'realityHow',
+        phase,
+        target: GuideTargets.realityHowStart,
+        reachable: {GuideTargets.realityHow},
+      );
+    }
     if (shows(GuideTargets.realityStop)) {
       return const GuideStep('realitySearching', phase, kind: GuideKind.wait);
     }

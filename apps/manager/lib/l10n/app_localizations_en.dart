@@ -6206,7 +6206,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingRealityStartBody =>
-      'Press “Start search” and choose where and how fast to search. “On the server” has the server check itself: your network takes no part, and you can close the app. The app checks sites near the server.';
+      'Press “Start search”: the app checks sites near the server and finds a suitable one.';
+
+  @override
+  String get onboardingRealityHowTitle => 'Choose how to search';
+
+  @override
+  String get onboardingRealityHowBody =>
+      '“On the server” has the server check itself: your network takes no part, and you can close the app. “Gently” takes longer but looks less like a scan. You can remember the choice. Then press “Start search”.';
 
   @override
   String get onboardingRealitySearchingTitle => 'Looking for a site…';

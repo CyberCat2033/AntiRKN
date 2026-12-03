@@ -6,6 +6,7 @@ import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:tunhub/l10n/app_localizations.dart';
 import 'package:tunhub/l10n/app_localizations_en.dart';
 import 'package:tunhub/network/network_controller.dart';
+import 'package:tunhub/onboarding/onboarding_route.dart';
 import 'package:tunhub/network/sample_inventory_reader.dart';
 import 'package:tunhub/vpn/inbounds_panel.dart';
 import 'package:tunhub/vpn/reality_search_controller.dart';
@@ -123,11 +124,23 @@ Future<void> settle(WidgetTester tester, RealitySearchController c) async {
   }
 }
 
-Widget app(Widget home, {Locale locale = const Locale('en')}) => MaterialApp(
+Widget app(
+  Widget home, {
+  Locale locale = const Locale('en'),
+  AppSpotlightController? spotlight,
+}) => MaterialApp(
   theme: AppTheme.create(Brightness.light),
   locale: locale,
   localizationsDelegates: AppLocalizations.localizationsDelegates,
   supportedLocales: AppLocalizations.supportedLocales,
+  // The guide's host above the navigator, as in the app.
+  builder: spotlight == null
+      ? null
+      : (context, child) => AppSpotlight(
+          controller: spotlight,
+          motion: MotionPreference.off,
+          child: child!,
+        ),
   home: home,
 );
 
@@ -528,6 +541,7 @@ void main() {
       String server = '8.8.8.37',
       Locale locale = const Locale('en'),
       int? port,
+      AppSpotlightController? spotlight,
     }) async {
       chosen = null;
       await tester.pumpWidget(
@@ -547,11 +561,36 @@ void main() {
             ),
           ),
           locale: locale,
+          spotlight: spotlight,
         ),
       );
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
     }
+
+    testWidgets('the guide sees the How to search dialog over the page', (
+      tester,
+    ) async {
+      final spotlight = AppSpotlightController();
+      addTearDown(spotlight.dispose);
+      final c = controller(World(), Settings());
+      await open(tester, c, spotlight: spotlight);
+      final start = find.byKey(const ValueKey('reality-search-start'));
+      await tester.ensureVisible(start);
+      await tester.pumpAndSettle();
+      expect(spotlight.shows(GuideTargets.realityStart), isTrue);
+      await tester.tap(start);
+      await tester.pumpAndSettle();
+      // The page under the dialog is not on the current route.
+      expect(spotlight.shows(GuideTargets.realityStart), isFalse);
+      expect(spotlight.shows(GuideTargets.realityHow), isTrue);
+      expect(spotlight.shows(GuideTargets.realityHowStart), isTrue);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(spotlight.shows(GuideTargets.realityHowStart), isFalse);
+      expect(spotlight.shows(GuideTargets.realityStart), isTrue);
+      expect(c.running, isFalse);
+    });
 
     for (final width in [390.0, 700.0, 1000.0, 1400.0]) {
       for (final scale in [1.0, 2.0]) {

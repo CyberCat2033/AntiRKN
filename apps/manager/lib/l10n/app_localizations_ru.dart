@@ -6229,7 +6229,14 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get onboardingRealityStartBody =>
-      'Нажмите «Начать подбор» и выберите, где искать и с какой скоростью. «На сервере» проверяет сам сервер: ваша сеть не участвует, а приложение можно закрыть. Приложение проверит сайты рядом с сервером.';
+      'Нажмите «Начать подбор»: приложение проверит сайты рядом с сервером и найдёт подходящий.';
+
+  @override
+  String get onboardingRealityHowTitle => 'Выберите, как искать';
+
+  @override
+  String get onboardingRealityHowBody =>
+      '«На сервере» проверяет сам сервер: ваша сеть не участвует, а приложение можно закрыть. «Бережно» дольше, зато меньше похоже на сканирование. Выбор можно запомнить. Затем нажмите «Начать подбор».';
 
   @override
   String get onboardingRealitySearchingTitle => 'Подбираем сайт…';

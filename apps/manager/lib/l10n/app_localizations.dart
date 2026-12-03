@@ -10649,8 +10649,20 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingRealityStartBody.
   ///
   /// In en, this message translates to:
-  /// **'Press “Start search” and choose where and how fast to search. “On the server” has the server check itself: your network takes no part, and you can close the app. The app checks sites near the server.'**
+  /// **'Press “Start search”: the app checks sites near the server and finds a suitable one.'**
   String get onboardingRealityStartBody;
+
+  /// No description provided for @onboardingRealityHowTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose how to search'**
+  String get onboardingRealityHowTitle;
+
+  /// No description provided for @onboardingRealityHowBody.
+  ///
+  /// In en, this message translates to:
+  /// **'“On the server” has the server check itself: your network takes no part, and you can close the app. “Gently” takes longer but looks less like a scan. You can remember the choice. Then press “Start search”.'**
+  String get onboardingRealityHowBody;
 
   /// No description provided for @onboardingRealitySearchingTitle.
   ///

@@ -182,11 +182,26 @@ def sign(source, out, expected, tools, environ=os.environ):
 
 
 def decode_payload(manifest):
+    """The previous payload; None when it is of another Android app.
+
+    An APK never updates an app with another package, so such a release
+    (TunHub 0.1.x used another package) does not constrain versionCodes
+    or the certificate.
+    """
     envelope = json.loads(manifest.read_text(encoding='utf-8'))
+    try:
+        raw = envelope['payload']
+        payload = json.loads(base64.urlsafe_b64decode(raw + '=' * (-len(raw) % 4)).decode('utf-8'))
+        app = payload['appId']
+    except (KeyError, TypeError, ValueError, binascii.Error):
+        raise ReleaseError('previous manifest has an unknown format')
+    if not isinstance(app, str) or not app:
+        raise ReleaseError('previous manifest has an unknown format')
+    if app != PACKAGE:
+        return None
     if envelope.get('format') != 'tunhub-app-update':
         raise ReleaseError('previous manifest has an unknown format')
-    raw = envelope.get('payload', '')
-    return json.loads(base64.urlsafe_b64decode(raw + '=' * (-len(raw) % 4)).decode('utf-8'))
+    return payload
 
 
 def previous(meta_path, manifest):
@@ -196,6 +211,9 @@ def previous(meta_path, manifest):
         print('android_release: no previous manifest, first release')
         return meta
     payload = decode_payload(manifest)
+    if payload is None:
+        print('android_release: the previous release is another Android app, no versionCode constraint')
+        return meta
     if int(payload.get('build', 0)) >= meta['build']:
         raise ReleaseError('build %d is not greater than the previous build %s' % (meta['build'], payload.get('build')))
     # Any new APK must outrank every APK of the previous release, so a device
