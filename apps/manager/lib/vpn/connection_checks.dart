@@ -5,6 +5,7 @@ import 'package:tunhub_profile_compiler/tunhub_profile_compiler.dart';
 import 'package:flutter/foundation.dart';
 import '../runner/idempotent_retry.dart';
 import 'reality_search_controller.dart';
+import 'server_check_log.dart';
 import 'vpn_controller.dart';
 
 typedef ConnectionTarget = ({String target, String resource});
@@ -22,23 +23,29 @@ class InboundReadinessResult {
   const InboundReadinessResult(this.state, [this.diagnosticReason]);
 }
 
+/// Why a failure may be a provider's temporary limit rather than the
+/// settings.
+enum LimitCause {
+  /// The server address answers, the VPN handshake times out
+  /// ([ConnectionCheck.looksLimited]).
+  handshake,
+
+  /// An SNI search from here probed the server's neighbours just now.
+  search,
+
+  /// The window of a likely limit is open for the server from this network
+  /// ([ServerCheckLog]): a series of checks, or a failure like a limit.
+  checks,
+}
+
 class _Entry {
-  _Entry(
-    this.signature,
-    this.check, {
-    this.maybeBlocked = false,
-    this.afterSearch = false,
-  });
+  _Entry(this.signature, this.check, {this.limit});
   final String signature;
   final ConnectionCheck check;
 
-  /// A failure a provider's temporary limit may explain: soon after SNI
-  /// search checks on the server, or one that looks like it
-  /// ([ConnectionCheck.looksLimited]).
-  final bool maybeBlocked;
-
-  /// [maybeBlocked] because an SNI search from here used the server just now.
-  final bool afterSearch;
+  /// What makes this failure look like a provider's temporary limit; null
+  /// when nothing does.
+  final LimitCause? limit;
 }
 
 /// Device-local intentions run only after the exact resource has been read back.
@@ -48,7 +55,8 @@ class ConnectionChecks extends ChangeNotifier {
     this.engine,
     this.store, {
     DateTime Function()? clock,
-  }) : clock = clock ?? DateTime.now {
+  }) : clock = clock ?? DateTime.now,
+       log = ServerCheckLog(store, clock: clock ?? DateTime.now) {
     owner.addListener(_changed);
     unawaited(_restore());
   }
@@ -56,6 +64,9 @@ class ConnectionChecks extends ChangeNotifier {
   final ConnectionProbeEngine? engine;
   final SettingsStore? store;
   final DateTime Function() clock;
+
+  /// Checks from this device that sent traffic to each server, by network.
+  final ServerCheckLog log;
   final _pending = <ConnectionTarget>{};
 
   /// The first check after a change that failed is repeated once after
@@ -87,6 +98,19 @@ class ConnectionChecks extends ChangeNotifier {
   /// Targets whose one repeat after a likely limit is scheduled or ran.
   final _limitRetried = <ConnectionTarget>{};
 
+  /// The network a waiting repeat after a likely limit was scheduled on: on
+  /// another network it need not wait.
+  final _retryNetwork = <ConnectionTarget, String>{};
+
+  /// How often the device network is read while a repeat after a likely
+  /// limit waits.
+  @visibleForTesting
+  static Duration networkPoll = const Duration(seconds: 30);
+  DateTime? _networkReadAt;
+
+  /// The device network as last seen by a check or a read; null until then.
+  String? _network;
+
   /// When the repeat after a likely limit of [key] runs; null if none.
   DateTime? limitRetryAt(ConnectionTarget key) =>
       _limitRetried.contains(key) ? _retryAt[key] : null;
@@ -102,19 +126,14 @@ class ConnectionChecks extends ChangeNotifier {
 
   /// A failure that a server still starting the inbound can explain. An
   /// address that does not answer from this network is not asked again soon
-  /// (unless SNI search checks just used its port, see [_afterCandidates]).
+  /// (unless the window of a likely limit is open, see [_limitCause]).
   static bool _retriesAfterChange(ConnectionCheck check) =>
       _failed(check) && check.code != 'endpoint_unreachable';
 
-  /// How long after the traffic of an SNI search check the provider may
-  /// still limit the server for this network: a burst of REALITY handshakes
-  /// with changing SNI and 100 KB transfers is reported to get an address
-  /// blocked for about ten minutes, on any of its ports (owner, 2026-12-03).
+  /// How long after an SNI search from this device probed a server's
+  /// neighbours the provider may still limit the server for this network.
   @visibleForTesting
-  static Duration candidateWindow = realitySearchCooldown;
-
-  /// When an SNI search check last sent traffic to a server, on any port.
-  final _candidateTraffic = <String, DateTime>{};
+  static Duration searchWindow = realitySearchCooldown;
 
   /// When an SNI search last probed a server's neighbours from here.
   final _searchTraffic = <String, DateTime>{};
@@ -125,20 +144,106 @@ class ConnectionChecks extends ChangeNotifier {
   void noteSearch(String serverId) {
     final now = clock();
     _searchTraffic
-      ..removeWhere((_, at) => now.difference(at) >= candidateWindow)
+      ..removeWhere((_, at) => now.difference(at) >= searchWindow)
       ..[serverId] = now;
   }
 
-  /// SNI search checks sent traffic to the server of [key], or a search
-  /// probed its neighbours, within [candidateWindow]: a failure now may be
-  /// a temporary block.
-  bool _afterCandidates(ConnectionTarget key) {
-    if (isAwgTarget(key.target) || isTtTarget(key.target)) return false;
-    final now = clock();
-    bool recent(DateTime? at) =>
-        at != null && !now.isBefore(at) && now.difference(at) < candidateWindow;
-    return recent(_searchTraffic[key.target]) ||
-        recent(_candidateTraffic[key.target]);
+  /// The traffic of a finished check of [target] went to the server: it
+  /// counts for a series of checks from this network. AWG is UDP of its
+  /// own; a limit of TLS to the address does not explain it.
+  void _noteTraffic(String target, ConnectionCheck result) {
+    if (isAwgTarget(target) || result.traffic == null) return;
+    _network = result.networkIdentity;
+    log.note(
+      vpnServerId(target),
+      result.networkIdentity,
+      limited: result.looksLimited,
+    );
+    _armWindow();
+  }
+
+  /// Why the failure [result] of [key] may be a provider's temporary limit;
+  /// null when nothing says so. A check that worked opens no window, and a
+  /// single check before it is no series.
+  LimitCause? _limitCause(ConnectionTarget key, ConnectionCheck result) {
+    if (!_failed(result)) return null;
+    if (result.looksLimited) return LimitCause.handshake;
+    if (isAwgTarget(key.target)) return null;
+    final server = vpnServerId(key.target), now = clock();
+    final search = _searchTraffic[server];
+    if (search != null &&
+        !now.isBefore(search) &&
+        now.difference(search) < searchWindow) {
+      return LimitCause.search;
+    }
+    return log.windowUntil(server, result.networkIdentity) != null
+        ? LimitCause.checks
+        : null;
+  }
+
+  /// Until when checks of [key] from the device network had better wait:
+  /// the window of a likely limit is open for its server. A manual check is
+  /// still allowed.
+  DateTime? limitWindowUntil(ConnectionTarget key) {
+    final network = _network;
+    if (network == null || isAwgTarget(key.target)) return null;
+    return log.windowUntil(vpnServerId(key.target), network);
+  }
+
+  /// Refreshes what shows an open window once it closes.
+  Timer? _windowTimer;
+  void _armWindow() {
+    _windowTimer?.cancel();
+    final until = log.nextWindowEnd();
+    if (until == null) return;
+    _windowTimer = Timer(until.difference(clock()), () {
+      if (!_disposed) notifyListeners();
+      _armWindow();
+    });
+  }
+
+  /// Reads the device network; null when it cannot be read.
+  Future<String?> _readNetwork() async {
+    final probe = engine;
+    if (probe == null) return null;
+    try {
+      final network = await probe.network.network().timeout(
+        const Duration(seconds: 3),
+      );
+      return _network = network.identity;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// A likely limit is the network's: once the device is on another one, a
+  /// waiting repeat after it runs at once. The network is read at most
+  /// every [networkPoll] while such a repeat waits.
+  Future<void> _followNetwork() async {
+    final at = clock();
+    final waiting = [
+      for (final key in _limitRetried)
+        if (_retryAt[key] case final due? when at.isBefore(due)) key,
+    ];
+    if (waiting.isEmpty) return;
+    final last = _networkReadAt;
+    if (last != null &&
+        !at.isBefore(last) &&
+        at.difference(last) < networkPoll) {
+      return;
+    }
+    _networkReadAt = at;
+    final network = await _readNetwork();
+    if (network == null) return;
+    var moved = false;
+    for (final key in waiting) {
+      final from = _retryNetwork[key];
+      if (from != null && from != network && _retryAt.containsKey(key)) {
+        _retryAt[key] = clock();
+        moved = true;
+      }
+    }
+    if (moved) unawaited(_save());
   }
 
   final _external =
@@ -161,6 +266,10 @@ class ConnectionChecks extends ChangeNotifier {
   Future<void> _writes = Future.value();
   static const _key = 'mihomo.pendingConnectionChecks';
 
+  /// Repeats of pending checks with their time, kind and network: after a
+  /// restart a repeat runs by its saved time, not at once.
+  static const _retriesKey = 'mihomo.connectionCheckRetries';
+
   Future<void> _restore() async {
     try {
       final text = await store?.readSetting(_key);
@@ -178,17 +287,67 @@ class ConnectionChecks extends ChangeNotifier {
         }
       }
     } catch (_) {}
+    try {
+      final text = await store?.readSetting(_retriesKey);
+      if (text != null) {
+        for (final row in (jsonDecode(text) as List).take(256)) {
+          if (row is! List || row.length != 5) continue;
+          final [target, resource, at, kind, network] = row;
+          final due = DateTime.tryParse('$at');
+          if (target is! String ||
+              resource is! String ||
+              network is! String ||
+              due == null) {
+            continue;
+          }
+          final key = (target: target, resource: resource);
+          // A check of the target that ran meanwhile decides for itself.
+          if (!_pending.contains(key) || _retryAt.containsKey(key)) continue;
+          _retryAt[key] = due;
+          _retried.add(key);
+          if (kind == 'limit') {
+            _limitRetried.add(key);
+            _retryNetwork[key] = network;
+          }
+        }
+      }
+    } catch (_) {}
+    await log.ready;
+    _restored = true;
     _changed();
+    // A window still open is shown once the device network is known.
+    if (log.nextWindowEnd() != null && !_disposed) {
+      await _readNetwork();
+      if (_disposed) return;
+      _armWindow();
+      notifyListeners();
+    }
   }
+
+  /// Saved pending checks, their repeats and the log were read: before
+  /// that a pending check could run at once instead of at its time.
+  bool _restored = false;
 
   Future<void> _save() {
     if (store == null) return Future.value();
     final value = jsonEncode([
       for (final key in _pending) [key.target, key.resource],
     ]);
+    final retries = jsonEncode([
+      for (final MapEntry(:key, value: at) in _retryAt.entries)
+        if (_pending.contains(key))
+          [
+            key.target,
+            key.resource,
+            at.toUtc().toIso8601String(),
+            _limitRetried.contains(key) ? 'limit' : 'change',
+            _retryNetwork[key] ?? '',
+          ],
+    ]);
     _writes = _writes
         .then((_) async {
           await store?.writeSetting(_key, value);
+          await store?.writeSetting(_retriesKey, retries);
         })
         .catchError((Object _) {});
     return _writes;
@@ -243,6 +402,8 @@ class ConnectionChecks extends ChangeNotifier {
       _busyBackoff.remove(evicted);
       _retryAt.remove(evicted);
       _retried.remove(evicted);
+      _limitRetried.remove(evicted);
+      _retryNetwork.remove(evicted);
     }
     _external[key] = (spec: Map.of(spec), identity: identity);
     _signatures.remove(key);
@@ -642,12 +803,7 @@ class ConnectionChecks extends ChangeNotifier {
         token.isCancelled ? 'cancelled' : 'diagnostic_access',
       );
     }
-    if (trafficPort != null) {
-      final now = clock();
-      _candidateTraffic
-        ..removeWhere((_, at) => now.difference(at) >= candidateWindow)
-        ..[serverId] = now;
-    }
+    if (trafficPort != null) _noteTraffic(serverId, result);
     onStage?.call(2);
     final ended = await _endLease(connection, lease, serverId);
     if (ended != null) result = outcome(ConnectionCheckStatus.notTested, ended);
@@ -720,7 +876,7 @@ class ConnectionChecks extends ChangeNotifier {
     bool available,
     String? reasonCode,
     bool maybeBlocked,
-    bool afterSearch,
+    LimitCause? limit,
   })
   viewState(ConnectionTarget key) {
     final readiness = evaluateReadiness(key);
@@ -734,8 +890,8 @@ class ConnectionChecks extends ChangeNotifier {
       reasonCode: !running && result == null && !available
           ? readiness.diagnosticReason
           : null,
-      maybeBlocked: result != null && _results[key]!.maybeBlocked,
-      afterSearch: result != null && _results[key]!.afterSearch,
+      maybeBlocked: result != null && _results[key]!.limit != null,
+      limit: result == null ? null : _results[key]!.limit,
     );
   }
 
@@ -840,6 +996,7 @@ class ConnectionChecks extends ChangeNotifier {
     _retryAt.remove(key);
     _retried.remove(key);
     _limitRetried.remove(key);
+    _retryNetwork.remove(key);
     final value = spec(key);
     if (value?['enabled'] == true && value?['deleted'] != true) {
       _pending.add(key);
@@ -860,7 +1017,8 @@ class ConnectionChecks extends ChangeNotifier {
     _retryAt.removeWhere((key, _) => belongs(key));
     _retried.removeWhere(belongs);
     _limitRetried.removeWhere(belongs);
-    _candidateTraffic.removeWhere((key, _) => serverIds.contains(key));
+    _retryNetwork.removeWhere((key, _) => belongs(key));
+    log.forget(serverIds);
     _searchTraffic.removeWhere((key, _) => serverIds.contains(key));
     skipped.removeWhere(belongs);
     await _save();
@@ -897,6 +1055,8 @@ class ConnectionChecks extends ChangeNotifier {
     if (!value) {
       cancel(retryOnResume: true);
     } else {
+      // The device may have moved to another network meanwhile.
+      _networkReadAt = null;
       _changed();
     }
   }
@@ -917,23 +1077,28 @@ class ConnectionChecks extends ChangeNotifier {
     _token = null;
   }
 
-  /// Wakes the scheduler at the earliest repeat that is due.
+  /// Wakes the scheduler at the earliest repeat that is not due yet, and
+  /// every [networkPoll] while a repeat after a likely limit waits.
   void _armRetry() {
     final at = clock();
-    final due = _retryAt.values.fold<DateTime?>(
-      null,
-      (a, b) => a == null || b.isBefore(a) ? b : a,
-    );
+    var due = _retryAt.entries
+        .where((e) => _pending.contains(e.key) && at.isBefore(e.value))
+        .map((e) => e.value)
+        .fold<DateTime?>(null, (a, b) => a == null || b.isBefore(a) ? b : a);
+    final poll = at.add(networkPoll);
+    if (due != null &&
+        poll.isBefore(due) &&
+        _limitRetried.any((k) => _retryAt[k]?.isAfter(at) ?? false)) {
+      due = poll;
+    }
     _postChangeTimer?.cancel();
     if (due == null) return;
-    _postChangeTimer = Timer(
-      due.isAfter(at) ? due.difference(at) : Duration.zero,
-      _changed,
-    );
+    _postChangeTimer = Timer(due.difference(at), _changed);
   }
 
   void _changed() {
     if (_disposed ||
+        !_restored ||
         _scheduled ||
         _queue ||
         busy ||
@@ -946,6 +1111,10 @@ class ConnectionChecks extends ChangeNotifier {
     _scheduled = true;
     scheduleMicrotask(() async {
       _scheduled = false;
+      if (_disposed || busy || !foreground || owner.busy) {
+        return;
+      }
+      await _followNetwork();
       if (_disposed || busy || !foreground || owner.busy) {
         return;
       }
@@ -967,13 +1136,7 @@ class ConnectionChecks extends ChangeNotifier {
         return;
       }
       // A repeat not due yet by the clock is asked for again when it is.
-      final due = _retryAt.entries
-          .where((e) => _pending.contains(e.key) && at.isBefore(e.value))
-          .map((e) => e.value)
-          .fold<DateTime?>(null, (a, b) => a == null || b.isBefore(a) ? b : a);
-      if (due != null && _postChangeTimer?.isActive != true) {
-        _postChangeTimer = Timer(due.difference(at), _changed);
-      }
+      if (_postChangeTimer?.isActive != true) _armRetry();
     });
   }
 
@@ -998,8 +1161,8 @@ class ConnectionChecks extends ChangeNotifier {
     final signature = _signature(key);
     // The first check of a change; a repeat already ran is the last one.
     final afterChange = _pending.contains(key) && !_retried.contains(key);
-    final afterCandidates = _afterCandidates(key);
     _retryAt.remove(key);
+    _retryNetwork.remove(key);
     notifyListeners();
     ConnectionCheck outcome(ConnectionCheckStatus status, String code) =>
         ConnectionCheck(status: status, code: code, at: DateTime.now().toUtc());
@@ -1082,25 +1245,19 @@ class ConnectionChecks extends ChangeNotifier {
         }
       }
       if (trafficEntered) await owner.leaveConnectionTraffic?.call();
+      if (!_disposed) _noteTraffic(key.target, result);
       if (!_disposed && signature == _signature(key)) {
-        // Soon after SNI search checks on this port the first failure after
+        final cause = _limitCause(key, result);
+        // While the window of a likely limit is open the first failure after
         // a change is repeated even when the address did not answer; what
-        // fails after that may be the provider's temporary block.
-        final repeat =
-            afterChange &&
-            (_retriesAfterChange(result) || afterCandidates && _failed(result));
-        // A server restarting its inbound looks the same as a limit, so the
+        // fails after that may be the provider's temporary block. A server
+        // restarting its inbound looks the same as a limit, so the
         // post-change repeat comes first.
-        final blocked =
-            !repeat &&
-            _failed(result) &&
-            (afterCandidates || result.looksLimited);
-        _results[key] = _Entry(
-          signature,
-          result,
-          maybeBlocked: blocked,
-          afterSearch: blocked && afterCandidates,
-        );
+        final repeat =
+            afterChange && (_retriesAfterChange(result) || cause != null);
+        final limit = repeat ? null : cause;
+        final blocked = limit != null;
+        _results[key] = _Entry(signature, result, limit: limit);
         if (result.code == 'busy') {
           _busyBackoff[key] = DateTime.now();
           // Nothing else may change afterwards; retry once the backoff ends
@@ -1120,6 +1277,7 @@ class ConnectionChecks extends ChangeNotifier {
             _retried.add(key);
             _limitRetried.add(key);
             _retryAt[key] = clock().add(limitRetry);
+            _retryNetwork[key] = result.networkIdentity;
             _armRetry();
           } else if (result.status != ConnectionCheckStatus.cancelled) {
             _pending.remove(key);
@@ -1152,6 +1310,7 @@ class ConnectionChecks extends ChangeNotifier {
     _disposed = true;
     _busyRetry?.cancel();
     _postChangeTimer?.cancel();
+    _windowTimer?.cancel();
     cancel(retryOnResume: true);
     owner.removeListener(_changed);
     super.dispose();

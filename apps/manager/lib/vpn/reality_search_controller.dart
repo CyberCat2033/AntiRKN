@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:tunhub_domain/tunhub_domain.dart';
 import 'package:flutter/foundation.dart';
 
+import 'server_check_log.dart';
+
 /// The target a search proposes for the REALITY form: the verified name as
 /// Target (owner's choice, 2026-11-28; the server resolves it itself) and SNI.
 typedef RealityTargetChoice = ({String target, String sni});
@@ -51,9 +53,10 @@ final class RealityCheckInbound {
 
 /// What a connection check of this session ended with, as shown in place.
 /// [blocked]: the provider's limit may be the reason, so the pair is not
-/// rejected: it failed within [realitySearchCooldown] of the search or of
-/// other checks from this network, or the way it failed looks like a limit
-/// ([ConnectionCheck.looksLimited]).
+/// rejected: it failed within [realitySearchCooldown] of the search, while
+/// the window of a likely limit is open for the server from this network
+/// ([ServerCheckLog]: a series of checks or a failure like a limit), or the
+/// way it failed looks like a limit ([ConnectionCheck.looksLimited]).
 enum RealityConnectOutcome {
   works,
   fails,
@@ -129,6 +132,7 @@ class RealitySearchController extends ChangeNotifier {
     this.checkFromServer,
     this.checkConnection,
     this.onProbes,
+    this.log,
     DateTime Function()? clock,
   }) : clock = clock ?? DateTime.now {
     ready = _load();
@@ -159,6 +163,25 @@ class RealitySearchController extends ChangeNotifier {
 
   /// The place chosen for the last connection check, offered first next.
   RealityCheckPort place = RealityCheckPort.inbound;
+
+  /// Checks that sent traffic to servers from this device, by network:
+  /// [checkConnection] notes its own there. Null: no window, no pause.
+  final ServerCheckLog? log;
+
+  /// The least pause after a check of this server before a connection
+  /// check of the next pair: a series of handshakes from one network is
+  /// what a provider was seen to limit (owner, 2026-12-03). With it three
+  /// checks take two and a half minutes or more instead of one.
+  @visibleForTesting
+  static Duration checkPause = const Duration(seconds: 60);
+
+  /// When the next connection check may start; null when it may now.
+  DateTime? get nextCheckAt {
+    final last = log?.lastCheck(serverId);
+    if (last == null) return null;
+    final at = last.add(checkPause);
+    return clock().isBefore(at) ? at : null;
+  }
 
   /// Told after every batch of probes from this device, so other checks
   /// of this server know the provider may limit it for a while.
@@ -557,30 +580,21 @@ class RealitySearchController extends ChangeNotifier {
     });
   }
 
-  /// Runs only on request: it adds and removes an inbound on the server,
-  /// on the port of [inbound] when it names one and the port is free there
   /// Failures that a provider's limit does not explain: the server answered
   /// as REALITY or TLS does to wrong keys, SNI or target.
   static const _definiteFailures = {'reality_auth', 'certificate'};
 
-  /// Another check sent traffic from this network within
-  /// [realitySearchCooldown]: a series of REALITY handshakes with changing
-  /// SNI is what a provider was seen to limit for minutes, on any port of
-  /// the server (owner, 2026-12-03), so a failure now proves nothing.
-  bool _afterChecks(RealitySearchState s, ConnectionCheck result) {
-    if (_definiteFailures.contains(result.traffic?.failure)) return false;
-    final now = clock();
-    return s.mihomoChecks.values.any(
-      (c) =>
-          c.duration != null &&
-          c.networkIdentity == result.networkIdentity &&
-          !now.isBefore(c.at) &&
-          now.difference(c.at) < realitySearchCooldown,
-    );
-  }
+  /// The window of a likely limit is open for this server from the network
+  /// of [result] (a series of checks on any port of the server, or a failure
+  /// like a limit), so a failure now proves nothing about the pair.
+  bool _inLimitWindow(ConnectionCheck result) =>
+      !_definiteFailures.contains(result.traffic?.failure) &&
+      log?.windowUntil(serverId, result.networkIdentity) != null;
 
+  /// Runs only on request: it adds and removes an inbound on the server,
+  /// on the port of [inbound] when it names one and the port is free there
   /// (or lent by that inbound), otherwise on a high one. Closing its details
-  /// does not stop it; [cancelConnection] does.
+  /// does not stop it; [cancelConnection] does. Not before [nextCheckAt].
   Future<void> checkWithMihomo(
     RealityCandidate candidate, {
     RealityCheckInbound? inbound,
@@ -591,7 +605,8 @@ class RealitySearchController extends ChangeNotifier {
         s == null ||
         running ||
         connecting.isNotEmpty ||
-        checking.contains(key)) {
+        checking.contains(key) ||
+        nextCheckAt != null) {
       return;
     }
     final token = _connectTokens[key] = CancellationToken();
@@ -638,7 +653,7 @@ class RealitySearchController extends ChangeNotifier {
           when result.status == ConnectionCheckStatus.failed &&
               (cooldownUntil != null ||
                   result.looksLimited ||
-                  _afterChecks(s, result)) =>
+                  _inLimitWindow(result)) =>
         RealityConnectOutcome.blocked,
       _ when result.status == ConnectionCheckStatus.failed =>
         RealityConnectOutcome.fails,

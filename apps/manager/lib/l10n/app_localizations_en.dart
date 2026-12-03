@@ -3895,6 +3895,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get connectionMaybeLimitedAfterChecks =>
+      'Probably the provider\'s temporary limit, not a setup error: this server was checked from this network several times within minutes, and after such a series the provider may limit VPN to it for a while. SSH and the rest of the internet keep working. Check again later or from another network.';
+
+  @override
+  String connectionLimitWindowWait(String time) {
+    return 'A manual check is better after $time: every check from this network may make the limit last longer.';
+  }
+
+  @override
   String get connectionMaybeBlocked =>
       'Probably the provider\'s temporary limit, not a setup error: an SNI search for this server ran from here just now, and after it the provider may limit VPN to the server from this network for about 15 minutes. SSH and the rest of the internet keep working. Check again later or from another network.';
 
@@ -5539,7 +5548,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String realityConnectBlockedHelp(String time) {
-    return 'The check failed soon after the search or other checks from here, or failed the way a provider\'s temporary limit does, so the SNI is not rejected. Check again after $time or from another network.';
+    return 'The check failed soon after the search or a series of checks from here, or failed the way a provider\'s temporary limit does, so the SNI is not rejected. Check again after $time or from another network.';
   }
 
   @override
@@ -5872,6 +5881,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get realitySearchConnectHelp =>
       'A temporary inbound with this target and SNI appears on the server for a few seconds; the device downloads 100 KB through it, then the inbound is removed.';
+
+  @override
+  String realitySearchConnectWait(int seconds) {
+    return 'Next check in $seconds s: pauses between checks make a provider\'s temporary limit less likely.';
+  }
 
   @override
   String get realitySearchConnecting => 'Checking the connection';

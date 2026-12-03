@@ -11,6 +11,7 @@ import 'package:tunhub/network/sample_inventory_reader.dart';
 import 'package:tunhub/vpn/inbounds_panel.dart';
 import 'package:tunhub/vpn/reality_search_controller.dart';
 import 'package:tunhub/vpn/reality_target_page.dart';
+import 'package:tunhub/vpn/server_check_log.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -95,11 +96,13 @@ RealitySearchController controller(
     RealityCheckInbound?,
   )?
   connect,
+  ServerCheckLog? log,
 }) => RealitySearchController(
   serverId: 'server-1',
   store: settings,
   checkFromServer: fromServer,
   checkConnection: connect,
+  log: log,
   clock: () => controllerNow,
   search: RealityTargetSearch(
     transport: world,
@@ -543,48 +546,106 @@ void main() {
           ),
         );
 
-    for (final (name, second, expected) in [
+    /// A log on the controller's clock; [connect] below notes its checks
+    /// there, as ConnectionChecks does for the app.
+    ServerCheckLog log() => ServerCheckLog(null, clock: () => controllerNow);
+
+    for (final (name, earlier, last, expected) in [
       (
-        'a failure soon after another check from here is a likely limit',
+        'a failure after one other check from here is a rejection',
+        1,
+        failed('eof'),
+        RealityConnectOutcome.fails,
+      ),
+      (
+        'a failure as the third check within minutes is a likely limit',
+        2,
         failed('eof'),
         RealityConnectOutcome.blocked,
       ),
       (
-        'one from another network is not',
+        'such a series from another network does not count',
+        2,
         failed('eof', network: 'lte-2'),
         RealityConnectOutcome.fails,
       ),
       (
-        'a REALITY authentication failure is not',
+        'a REALITY authentication failure is a rejection in it too',
+        2,
         failed('reality_auth'),
         RealityConnectOutcome.fails,
       ),
     ]) {
       test(name, () async {
+        final checks = log();
         final results = [
-          check(ConnectionCheckStatus.working, 'connected'),
-          second,
+          for (var i = 0; i < earlier; i++)
+            check(ConnectionCheckStatus.working, 'connected'),
+          last,
         ];
         final c = controller(
           World(),
           Settings(),
+          log: checks,
           connect: (_, _, onStage, _) async {
             onStage(1, 34567);
             onStage(2);
-            return results.removeAt(0);
+            final result = results.removeAt(0);
+            checks.note(
+              'server-1',
+              result.networkIdentity,
+              limited: result.looksLimited,
+            );
+            return result;
           },
         );
         await c.start(RealitySearchPlan.neighbors('8.8.8.37'));
         // The search's own cooldown is over.
         controllerNow = now.add(realitySearchCooldown);
         final key = c.best!.target.key;
-        await c.checkWithMihomo(c.best!);
-        expect(c.outcomes[key], RealityConnectOutcome.works);
-        controllerNow = controllerNow.add(const Duration(minutes: 2));
+        for (var i = 0; i < earlier; i++) {
+          await c.checkWithMihomo(c.candidates.first);
+          expect(c.outcomes[key], RealityConnectOutcome.works);
+          // One working check opens no window.
+          expect(checks.windowUntil('server-1', 'wifi-1'), isNull);
+          controllerNow = controllerNow.add(RealitySearchController.checkPause);
+        }
         await c.checkWithMihomo(c.candidates.first);
         expect(c.outcomes[key], expected);
       });
     }
+
+    test('the next check waits for the pause after the last one', () async {
+      final checks = log();
+      var asked = 0;
+      final c = controller(
+        World(),
+        Settings(),
+        log: checks,
+        connect: (_, _, onStage, _) async {
+          asked++;
+          onStage(1, 34567);
+          onStage(2);
+          checks.note('server-1', 'wifi-1');
+          return check(ConnectionCheckStatus.working, 'connected');
+        },
+      );
+      await c.start(RealitySearchPlan.neighbors('8.8.8.37'));
+      expect(c.nextCheckAt, isNull);
+      await c.checkWithMihomo(c.best!);
+      expect(asked, 1);
+      expect(
+        c.nextCheckAt,
+        controllerNow.add(RealitySearchController.checkPause),
+      );
+      controllerNow = controllerNow.add(const Duration(seconds: 59));
+      await c.checkWithMihomo(c.best!);
+      expect(asked, 1, reason: 'not before the pause is over');
+      controllerNow = controllerNow.add(const Duration(seconds: 1));
+      expect(c.nextCheckAt, isNull);
+      await c.checkWithMihomo(c.best!);
+      expect(asked, 2);
+    });
 
     test('UDP alone silent right after a search is a working pair with a '
         'warning, not a limit', () async {
@@ -1059,6 +1120,66 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Connection works'), findsOneWidget);
     });
+
+    for (final width in [390.0, 1000.0]) {
+      testWidgets('the next check waits out its pause with a countdown, '
+          'width $width', (tester) async {
+        tester.view.physicalSize = Size(width, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final checks = ServerCheckLog(null, clock: () => controllerNow);
+        final c = controller(
+          World(),
+          Settings(),
+          log: checks,
+          connect: (_, _, _, _) async {
+            checks.note('server-1', 'wifi-1');
+            return ConnectionCheck(
+              status: ConnectionCheckStatus.working,
+              code: 'connected',
+              at: now,
+            );
+          },
+        );
+        await tester.runAsync(
+          () => c.start(RealitySearchPlan.neighbors('8.8.8.37')),
+        );
+        controllerNow = now.add(realitySearchCooldown);
+        await open(tester, c);
+        const key = '8.8.8.10|443|alpha.example';
+        if (width < 600) {
+          // A narrow page shows the pair's details in a sheet.
+          await tester.tap(find.text('alpha.example').first);
+          await tester.pumpAndSettle();
+        }
+        final connect = find.byKey(const ValueKey('reality-connect-$key'));
+        await tester.scrollUntilVisible(
+          connect,
+          100,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.tap(connect);
+        await tester.pump();
+        await tester.pump();
+        final l = AppLocalizationsEn();
+        final again = find.widgetWithText(
+          OutlinedButton,
+          l.realityConnectAgain,
+        );
+        expect(tester.widget<OutlinedButton>(again).onPressed, isNull);
+        expect(find.text(l.realitySearchConnectWait(60)), findsOneWidget);
+        controllerNow = controllerNow.add(const Duration(seconds: 20));
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.text(l.realitySearchConnectWait(40)), findsOneWidget);
+        controllerNow = controllerNow.add(const Duration(seconds: 40));
+        await tester.pump(const Duration(seconds: 1));
+        expect(
+          find.byKey(const ValueKey('reality-connect-wait-$key')),
+          findsNothing,
+        );
+        expect(tester.widget<OutlinedButton>(again).onPressed, isNotNull);
+      });
+    }
 
     for (final (probed, place, text) in [
       (

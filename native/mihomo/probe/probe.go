@@ -191,7 +191,9 @@ func run(ctx context.Context, request Request, targets Targets, proxy C.Proxy, f
 		result.UDP, _ = attempts(ctx, len(targets.DNS), parallel, func(ctx context.Context, i int) error {
 			return dns(ctx, proxy, targets.DNS[i], step(ctx, dnsTimeout, 0))
 		})
-		if !result.UDP && result.TCP {
+		// A cut transfer is the failure; silent UDP after it does not
+		// replace the step it stopped at.
+		if !result.UDP && result.TCP && result.Failure == "" {
 			result.Failure = "udp"
 		}
 	}

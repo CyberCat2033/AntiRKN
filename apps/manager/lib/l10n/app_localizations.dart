@@ -6836,6 +6836,18 @@ abstract class AppLocalizations {
   /// **'It is checked once more at about {time}.'**
   String connectionLimitRetryAt(String time);
 
+  /// No description provided for @connectionMaybeLimitedAfterChecks.
+  ///
+  /// In en, this message translates to:
+  /// **'Probably the provider\'s temporary limit, not a setup error: this server was checked from this network several times within minutes, and after such a series the provider may limit VPN to it for a while. SSH and the rest of the internet keep working. Check again later or from another network.'**
+  String get connectionMaybeLimitedAfterChecks;
+
+  /// No description provided for @connectionLimitWindowWait.
+  ///
+  /// In en, this message translates to:
+  /// **'A manual check is better after {time}: every check from this network may make the limit last longer.'**
+  String connectionLimitWindowWait(String time);
+
   /// No description provided for @connectionMaybeBlocked.
   ///
   /// In en, this message translates to:
@@ -9527,7 +9539,7 @@ abstract class AppLocalizations {
   /// No description provided for @realityConnectBlockedHelp.
   ///
   /// In en, this message translates to:
-  /// **'The check failed soon after the search or other checks from here, or failed the way a provider\'s temporary limit does, so the SNI is not rejected. Check again after {time} or from another network.'**
+  /// **'The check failed soon after the search or a series of checks from here, or failed the way a provider\'s temporary limit does, so the SNI is not rejected. Check again after {time} or from another network.'**
   String realityConnectBlockedHelp(String time);
 
   /// No description provided for @realityConnectBlocked.
@@ -10093,6 +10105,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'A temporary inbound with this target and SNI appears on the server for a few seconds; the device downloads 100 KB through it, then the inbound is removed.'**
   String get realitySearchConnectHelp;
+
+  /// No description provided for @realitySearchConnectWait.
+  ///
+  /// In en, this message translates to:
+  /// **'Next check in {seconds} s: pauses between checks make a provider\'s temporary limit less likely.'**
+  String realitySearchConnectWait(int seconds);
 
   /// No description provided for @realitySearchConnecting.
   ///

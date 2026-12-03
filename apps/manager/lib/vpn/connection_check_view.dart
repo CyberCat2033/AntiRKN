@@ -91,6 +91,9 @@ class ConnectionCheckView extends StatelessWidget {
           final small = Theme.of(context).textTheme.bodySmall?.copyWith(
             color: Theme.of(context).colorScheme.outline,
           );
+          String clock(DateTime at) => MaterialLocalizations.of(
+            context,
+          ).formatTimeOfDay(TimeOfDay.fromDateTime(at.toLocal()));
           final reasonText = switch (reasonCode) {
             'vpn_disabled' => l.vpnDisabled,
             'vpn_pending' => l.vpnApplying,
@@ -112,13 +115,12 @@ class ConnectionCheckView extends StatelessWidget {
               children: [
                 if (running) Text(l.connectionChecking),
                 if (!running && result != null)
-                  Text(
-                    !state.maybeBlocked
-                        ? connectionCheckMessage(l, result)
-                        : state.afterSearch
-                        ? l.connectionMaybeBlocked
-                        : l.connectionMaybeLimited,
-                  ),
+                  Text(switch (state.limit) {
+                    null => connectionCheckMessage(l, result),
+                    LimitCause.handshake => l.connectionMaybeLimited,
+                    LimitCause.search => l.connectionMaybeBlocked,
+                    LimitCause.checks => l.connectionMaybeLimitedAfterChecks,
+                  }),
                 if (detail != null)
                   Text(
                     detail,
@@ -131,11 +133,15 @@ class ConnectionCheckView extends StatelessWidget {
                   Text(l.connectionRetrySoon, style: small),
                 if (!running && result != null)
                   if (c.limitRetryAt(target) case final at?)
+                    Text(l.connectionLimitRetryAt(clock(at)), style: small),
+                // A manual check stays allowed while the window is open; a
+                // working connection needs no advice.
+                if (!running && result?.status != ConnectionCheckStatus.working)
+                  if (c.limitWindowUntil(target) case final until?)
                     Text(
-                      l.connectionLimitRetryAt(
-                        MaterialLocalizations.of(
-                          context,
-                        ).formatTimeOfDay(TimeOfDay.fromDateTime(at.toLocal())),
+                      l.connectionLimitWindowWait(clock(until)),
+                      key: ValueKey(
+                        'connection-wait-${target.target}-${target.resource}',
                       ),
                       style: small,
                     ),

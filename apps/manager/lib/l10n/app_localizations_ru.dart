@@ -3904,6 +3904,15 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String get connectionMaybeLimitedAfterChecks =>
+      'Похоже, временное ограничение провайдера, а не ошибка настройки: этот сервер несколько раз за считаные минуты проверяли из этой сети, и после такой серии провайдер может на время ограничить VPN к нему. SSH и остальной интернет при этом работают. Проверьте позже или из другой сети.';
+
+  @override
+  String connectionLimitWindowWait(String time) {
+    return 'Проверять вручную лучше после $time: каждая проверка из этой сети может продлить ограничение.';
+  }
+
+  @override
   String get connectionMaybeBlocked =>
       'Похоже, временное ограничение провайдера, а не ошибка настройки: недавно отсюда шёл подбор SNI для этого сервера, и после него провайдер может минут на 15 ограничить VPN к серверу из этой сети. SSH и остальной интернет при этом работают. Проверьте позже или из другой сети.';
 
@@ -5559,7 +5568,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String realityConnectBlockedHelp(String time) {
-    return 'Проверка не прошла вскоре после подбора или других проверок отсюда либо не прошла так, как бывает при временном ограничении провайдера, поэтому SNI не отбракован. Проверьте снова после $time или из другой сети.';
+    return 'Проверка не прошла вскоре после подбора или серии проверок отсюда либо не прошла так, как бывает при временном ограничении провайдера, поэтому SNI не отбракован. Проверьте снова после $time или из другой сети.';
   }
 
   @override
@@ -5892,6 +5901,11 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get realitySearchConnectHelp =>
       'На несколько секунд на сервере появится временный inbound с этим target и SNI; через него устройство скачает 100 КБ, затем inbound удаляется.';
+
+  @override
+  String realitySearchConnectWait(int seconds) {
+    return 'Следующая проверка — через $seconds с: паузы между проверками снижают риск временного ограничения провайдера.';
+  }
 
   @override
   String get realitySearchConnecting => 'Проверяем подключение';

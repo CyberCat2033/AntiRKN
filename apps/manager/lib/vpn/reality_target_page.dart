@@ -1080,13 +1080,33 @@ class _RealityTargetPageState extends State<RealityTargetPage> {
   Widget _connection(AppLocalizations l, RealityCandidate candidate) {
     final theme = Theme.of(context), key = candidate.target.key;
     final stage = c.connecting[key];
-    Widget start(String label) => OutlinedButton.icon(
-      key: ValueKey('reality-connect-$key'),
-      onPressed: c.running || c.connecting.isNotEmpty
-          ? null
-          : () => _check(candidate),
-      icon: const Icon(Icons.network_check),
-      label: Text(label),
+    // The pause after the last check of the server counts down in place,
+    // on the page and in the details sheet alike.
+    Widget start(String label) => _Countdown(
+      until: c.nextCheckAt,
+      clock: c.clock,
+      builder: (context, left) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          OutlinedButton.icon(
+            key: ValueKey('reality-connect-$key'),
+            onPressed: c.running || c.connecting.isNotEmpty || left > 0
+                ? null
+                : () => _check(candidate),
+            icon: const Icon(Icons.network_check),
+            label: Text(label),
+          ),
+          if (left > 0 && c.connecting.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                l.realitySearchConnectWait(left),
+                key: ValueKey('reality-connect-wait-$key'),
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+        ],
+      ),
     );
     final outcome =
         c.outcomes[key] ??
@@ -1400,4 +1420,65 @@ class _RevealState extends State<_Reveal> {
 
   @override
   Widget build(BuildContext context) => widget.child;
+}
+
+/// Builds [builder] with the whole seconds left until [until] (0 once it
+/// passed, or without it), again every second while any are left.
+class _Countdown extends StatefulWidget {
+  const _Countdown({
+    required this.until,
+    required this.clock,
+    required this.builder,
+  });
+  final DateTime? until;
+  final DateTime Function() clock;
+  final Widget Function(BuildContext context, int left) builder;
+  @override
+  State<_Countdown> createState() => _CountdownState();
+}
+
+class _CountdownState extends State<_Countdown> {
+  Timer? _timer;
+
+  int get _left {
+    final until = widget.until;
+    if (until == null) return 0;
+    final ms = until.difference(widget.clock()).inMilliseconds;
+    return ms <= 0 ? 0 : (ms / 1000).ceil();
+  }
+
+  void _arm() {
+    _timer?.cancel();
+    _timer = null;
+    if (_left == 0) return;
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() {});
+      if (_left == 0) {
+        _timer?.cancel();
+        _timer = null;
+      }
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _arm();
+  }
+
+  @override
+  void didUpdateWidget(_Countdown old) {
+    super.didUpdateWidget(old);
+    if (old.until != widget.until) _arm();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _left);
 }

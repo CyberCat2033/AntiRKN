@@ -157,6 +157,8 @@ class InboundsPanelState extends State<InboundsPanel> {
           server: RunnerRealitySearchServer(() => runner),
         ),
         onProbes: () => controller.connections.noteSearch(serverId),
+        // The check above notes its traffic there itself.
+        log: controller.connections.log,
         search: RealityTargetSearch(
           transport: scanner,
           network: network.network,

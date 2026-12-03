@@ -405,6 +405,31 @@ func TestTransferIsTheTCPCheckThroughTheServer(t *testing.T) {
 	}
 }
 
+// A cut transfer stays the failure when UDP through the server is silent
+// too: the details name the step the check stopped at, not the UDP one.
+func TestCutTransferIsNotReplacedBySilentUDP(t *testing.T) {
+	target, _ := targets(t, false)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", strconv.Itoa(DownloadBytes))
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(make([]byte, 20000))
+		if conn, _, err := http.NewResponseController(w).Hijack(); err == nil {
+			conn.Close()
+		}
+	}))
+	t.Cleanup(server.Close)
+	target.RootCAs.AddCert(server.Certificate())
+	target.Download = server.URL + "/__down"
+	_, dns := silent(t)
+	target.DNS = []netip.AddrPort{dns}
+	ctx, cancel := context.WithTimeout(context.Background(), dnsTimeout+4*time.Second)
+	defer cancel()
+	result := run(ctx, Request{Mode: "probe", UDP: true, Download: true}, target, through(t), nil, Result{})
+	if result.Code != "transfer_cut" || result.Failure != "transfer" || !result.TCP || !result.UDPTested || result.UDP {
+		t.Fatalf("unexpected result: %#v", result)
+	}
+}
+
 // A transfer destination that answers wrong says nothing about the server:
 // the TCP check moves to the HTTPS destinations, and the transfer is cut.
 func TestRefusedTransferFallsBackToHTTPS(t *testing.T) {
