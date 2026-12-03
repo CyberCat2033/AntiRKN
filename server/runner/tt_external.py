@@ -12,7 +12,7 @@ import shlex
 import pwd
 import time
 
-from sysutil import replace_preserving
+from sysutil import listeners_overlap, replace_preserving
 from panel import atomic_file
 from tt_common import (ROOT, TtError, active, address, available, canonical, digest,
     domain, file_lock, identifier, ip, lock, read, run, safe_path, split_address, toml_bytes,
@@ -221,9 +221,12 @@ def patched(p,r,vpn,hosts):
         managed=certificates.path_for(cid)/'current'
         host.update(cert_chain_path=str(managed/'fullchain.pem'),private_key_path=str(managed/'privkey.pem'))
     if len({x['hostname'].lower() for x in h['main_hosts']})!=len(h['main_hosts']): raise TtError()
-    same = r['active'] and v['listen_address']==vpn['listen_address']
-    if not same and not available(c['listen'],c['port'],c['quic']): raise TtError('tt_port_busy')
-    if same and c['quic'] and 'quic' not in vpn.get('listen_protocols',{}) and not available(c['listen'],c['port'],udp_only=True): raise TtError('tt_port_busy')
+    # The running service frees its own listener on the restart, so
+    # 0.0.0.0:443 -> <public IP>:443 is no conflict.
+    held,held_port=split_address(vpn['listen_address'])
+    holds = r['active'] and held_port==c['port'] and listeners_overlap(held,c['listen'])
+    if not holds and not available(c['listen'],c['port'],c['quic']): raise TtError('tt_port_busy')
+    if holds and c['quic'] and 'quic' not in vpn.get('listen_protocols',{}) and not available(c['listen'],c['port'],udp_only=True): raise TtError('tt_port_busy')
     if c['outbound']=='socks5': check_socks(c['socksAddress'])
     from client_egress import effective_forward
     effective_forward(v)

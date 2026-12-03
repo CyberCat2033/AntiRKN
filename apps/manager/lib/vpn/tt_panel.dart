@@ -8,6 +8,7 @@ import '../busy_reason.dart';
 import '../l10n/app_localizations.dart';
 import '../network/network_controller.dart';
 import '../network/server_address_field.dart';
+import '../network/server_address_suggestion.dart';
 import '../runner/runner_controller.dart';
 import 'tt_certificates.dart';
 import 'tt_dialog.dart';
@@ -416,9 +417,13 @@ class TtSettingsEditor extends StatelessWidget {
     this.issueWaiting = false,
     this.certificateStatus = const [],
     this.portAssist,
+    this.onListenEdited,
     super.key,
   });
   final Map<String, TextEditingController> fields;
+
+  /// The person typed or picked the listen address.
+  final VoidCallback? onListenEdited;
 
   /// Fills and checks the listen port of a managed endpoint.
   final ListenPortAssist? portAssist;
@@ -477,7 +482,10 @@ class TtSettingsEditor extends StatelessWidget {
               controller: fields['listen']!,
               motion: motion,
               enabled: enabled,
-              onChanged: (_) => onChanged(),
+              onChanged: (_) {
+                onListenEdited?.call();
+                onChanged();
+              },
             ),
             field('port', l.ttPort, number: true),
             if (inheritedEgress)
@@ -636,9 +644,22 @@ class _ManagedTtState extends State<ManagedTtDialog> {
 
   late final ListenPortAssist portAssist;
 
+  /// A new endpoint listens on [NetworkController.publicIpv4], the first
+  /// public IPv4 assigned to the server, not on 0.0.0.0 (owner 2026-12-03,
+  /// as a VLESS inbound).
+  ServerAddressSuggestion? listenSuggestion;
+
   @override
   void initState() {
     super.initState();
+    if (!widget.existing) {
+      // Before the port assist: it picks the port for this address.
+      listenSuggestion = ServerAddressSuggestion(
+        network: widget.network,
+        field: fields['listen']!,
+        suggest: () => widget.network.publicIpv4(widget.serverId),
+      );
+    }
     portAssist = ListenPortAssist(
       listen: fields['listen']!,
       port: fields['port']!,
@@ -714,6 +735,7 @@ class _ManagedTtState extends State<ManagedTtDialog> {
 
   @override
   void dispose() {
+    listenSuggestion?.dispose();
     portAssist.dispose();
     widget.runner.removeListener(certificateChanged);
     for (final f in fields.values) {
@@ -745,6 +767,7 @@ class _ManagedTtState extends State<ManagedTtDialog> {
                 : null,
             issueWaiting: !widget.runner.canStart,
             onChanged: () => setState(() => invalid = false),
+            onListenEdited: () => listenSuggestion?.edited(),
             portAssist: portAssist,
             certificateStatus: [
               if (pendingCertificateId != null) ...[

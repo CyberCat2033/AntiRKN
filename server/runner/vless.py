@@ -24,7 +24,7 @@ from urllib.parse import urlsplit
 from panel import KEY, PANEL, PanelError, PanelInstaller, access_for, atomic_file, command, restore_backup, safe_file
 import panel_api
 from panel_api import PanelApi
-from sysutil import port_available
+from sysutil import listeners_overlap, port_available
 from vless_contract import validate_schema
 
 
@@ -442,8 +442,7 @@ def holds_listener(row, listen, port):
     inbound from 0.0.0.0:443 to a specific IP on 443 is no port conflict."""
     if not row or not row.get('enable') or row.get('port') != port:
         return False
-    held, wanted = _wild(row.get('listen')), _wild(listen)
-    return held == wanted or held in ('0.0.0.0', '::') or wanted in ('0.0.0.0', '::')
+    return listeners_overlap(_wild(row.get('listen')), _wild(listen))
 
 
 def _covers(desired, actual, path, reasons):

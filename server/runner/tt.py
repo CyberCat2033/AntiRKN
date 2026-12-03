@@ -9,7 +9,7 @@ from pathlib import Path
 import secrets
 import socket
 
-from sysutil import create_key, key_valid
+from sysutil import create_key, key_valid, listeners_overlap
 from components import installed, usable
 from panel import atomic_file, restore_backup
 from tt_common import (ROOT, TtError, active, address, at_least_one, available, canonical, digest, foreign, forward_protocol,
@@ -210,12 +210,15 @@ def preflight(store, p):
         certs[cr['id']] = cr['pairHash']
         if r['enabled']:
             for host, port in ports:
-                if port == r['port'] and (host == r['listen'] or host in ('0.0.0.0','::') or r['listen'] in ('0.0.0.0','::')):
+                if port == r['port'] and listeners_overlap(host, r['listen']):
                     raise TtError('tt_port_busy')
             ports.append((r['listen'], r['port']))
-            same = old and active(unit_for(r['id'])) and (old['spec']['listen'],old['spec']['port']) == (r['listen'],r['port'])
-            if not same and not available(r['listen'], r['port'], r['quic']): raise TtError('tt_port_busy')
-            if same and r['quic'] and not old['spec']['quic'] and not available(r['listen'], r['port'], udp_only=True): raise TtError('tt_port_busy')
+            # The running endpoint frees its own listener when the apply step
+            # rebinds it, so 0.0.0.0:443 -> <public IP>:443 is no conflict.
+            holds = old and active(unit_for(r['id'])) and old['spec']['port'] == r['port'] and \
+                listeners_overlap(old['spec']['listen'], r['listen'])
+            if not holds and not available(r['listen'], r['port'], r['quic']): raise TtError('tt_port_busy')
+            if holds and r['quic'] and not old['spec']['quic'] and not available(r['listen'], r['port'], udp_only=True): raise TtError('tt_port_busy')
             if r['outbound'] == 'socks5': check_socks(r['socksAddress'])
     return dict(fingerprint=digest(dict(payload=p,saved=saved,release=release,certificates=certs,adopted=adopted)),
         resources=len(p['resources']), users=len(p['users']), restart=True,

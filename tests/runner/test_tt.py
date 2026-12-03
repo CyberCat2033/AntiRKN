@@ -124,6 +124,26 @@ class TrustTunnelTests(unittest.TestCase):
         self.assertEqual(h['main_hosts'][0]['extra'],'keep')
         self.assertEqual(h['ping_hosts'],hosts['ping_hosts'])
 
+    def test_existing_editor_moves_listen_address_on_the_port_the_service_holds(self):
+        hosts={'main_hosts':[dict(hostname='vpn.example.com',cert_chain_path='/cert',private_key_path='/key')]}
+        for held,moved in (('0.0.0.0','127.0.0.1'),('127.0.0.1','0.0.0.0')):
+            with self.subTest(held=held,moved=moved),socket.socket(socket.AF_INET,socket.SOCK_STREAM) as service:
+                service.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+                service.bind((held,0))
+                service.listen(1)
+                port=service.getsockname()[1]
+                vpn=dict(listen_address=common.address(held,port),listen_protocols={'http2':{}})
+                changes=dict(listen=moved,port=port,quic=False,ipv6=False,allowPrivate=False,outbound='direct',
+                    socksAddress='127.0.0.1:1080',hostIndex=0,domain='vpn.example.com',certificateId='')
+                resource={'active':True,'base':'/opt/trusttunnel','id':'b'*32}
+                with patch.object(cert,'inspect_pair',return_value={'fingerprint':'f'*64}):
+                    a,_,_=external.patched({'changes':changes},resource,vpn,hosts)
+                    self.assertEqual(common.toml_loads(a.decode())['listen_address'],common.address(moved,port))
+                    # A stopped service holds nothing: the listener is someone else's.
+                    with self.assertRaises(tt.TtError) as ctx:
+                        external.patched({'changes':changes},dict(resource,active=False),vpn,hosts)
+                    self.assertEqual(str(ctx.exception),'tt_port_busy')
+
     def test_disable_expired_endpoint_keeps_credentials_revocable(self):
         p=payload();p['resources'][0]['enabled']=False
         with tempfile.TemporaryDirectory() as d:
@@ -403,6 +423,7 @@ class NativeTtHost:
         self.active = False
         self.calls = []
         self.fail = {}
+        self.on_stop = None
 
     def run(self, argv, data=None, timeout=30, check=True):
         self.calls.append(argv)
@@ -412,6 +433,8 @@ class NativeTtHost:
                 raise error
         if argv[1:2] == ['stop']:
             self.active = False
+            if self.on_stop:
+                self.on_stop()
         elif argv[1:2] == ['restart']:
             self.active = True
         return types.SimpleNamespace(returncode=0, stdout=b'')
@@ -505,6 +528,43 @@ class NativeTtApplyTests(unittest.TestCase):
         self.assertEqual(self.store.db.execute('SELECT status FROM jobs WHERE id=?', (req['id'],)).fetchone()[0], 'failed')
         self.assertEqual((self.host.ran('stop'), self.host.active), ([], True))
         self.assertEqual([f.read_bytes() for f in tt.paths(p['resources'][0]['id'])[:3]], files)
+
+    def test_moving_listen_address_on_the_port_the_endpoint_holds(self):
+        # As VLESS before runner v110: 0.0.0.0:443 -> <public IP>:443 was
+        # refused as tt_port_busy, because the endpoint held the wildcard.
+        for index, (held, moved) in enumerate((('0.0.0.0', '127.0.0.1'), ('127.0.0.1', '0.0.0.0'))):
+            with self.subTest(held=held, moved=moved):
+                with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+                    probe.bind(('0.0.0.0', 0))
+                    port = probe.getsockname()[1]
+                p = payload()
+                p['users'] = p['users'][:1]
+                p['resources'][0].update(listen=held, port=port, externalPort=port)
+                self.assertEqual(self.submit(p, 10 + 2 * index)[0], 'succeeded')
+                service = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                self.addCleanup(service.close)
+                service.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                service.bind((held, port))
+                service.listen(1)
+                self.host.on_stop = service.close
+                self.host.calls.clear()
+                p['resources'][0]['listen'] = moved
+                with patch.object(tt, 'available', common.available):
+                    self.assertEqual(self.submit(p, 11 + 2 * index)[0], 'succeeded')
+                # Stopped once to free the port, then started on the new address.
+                self.assertEqual((len(self.host.ran('stop')), len(self.host.ran('restart'))), (1, 1))
+                self.host.on_stop = None
+                # Someone else's listener on the port is still a busy port.
+                with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as other:
+                    other.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                    other.bind((held, port))
+                    other.listen(1)
+                    self.host.active = False
+                    with patch.object(tt, 'available', common.available), self.assertRaises(tt.TtError) as ctx:
+                        tt.plan(self.store, dict(id=p['workspaceId'], payload=json.dumps(dict(p, resources=[
+                            dict(p['resources'][0], listen=held)]))))
+                    self.assertEqual(str(ctx.exception), 'tt_port_busy')
+                    self.host.active = True
 
     def test_failed_restart_restores_files_and_old_service(self):
         p, files = self.installed()

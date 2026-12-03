@@ -174,6 +174,12 @@ def replace_preserving(path, data):
         os.close(directory)
 
 
+def listeners_overlap(held, wanted):
+    """A listener on ``held`` and a bind of ``wanted`` on the same port
+    collide: the same address, or a wildcard on either side."""
+    return held == wanted or held in ('0.0.0.0', '::') or wanted in ('0.0.0.0', '::')
+
+
 def port_available(host, port, tcp=True, udp=False):
     """Whether ``host:port`` can be bound now. The IPv6 wildcard also covers
     IPv4, because services may bind both families."""

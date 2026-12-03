@@ -6,6 +6,7 @@ import '../busy_reason.dart';
 import '../l10n/app_localizations.dart';
 import '../network/network_controller.dart';
 import '../network/server_address_field.dart';
+import '../network/server_address_suggestion.dart';
 import 'vpn_controller.dart';
 import 'missing_on_server_notice.dart';
 import 'adopt_resource.dart';
@@ -250,30 +251,23 @@ class _AwgFormState extends State<AwgForm> {
   late bool automaticPort = spec['port'] == spec['externalPort'];
 
   /// A new interface starts with [NetworkController.connectHost]: the first
-  /// public IPv4, or the SSH address until the inventory brings one. The
-  /// suggestion follows the inventory until the owner edits the field.
-  bool endpointEdited = false;
-  String suggested = '';
+  /// public IPv4, or the SSH address until the inventory brings one.
+  ServerAddressSuggestion? endpointSuggestion;
   @override
   void initState() {
     super.initState();
     if (widget.existing) return;
-    suggestEndpoint();
-    widget.network.addListener(suggestEndpoint);
-  }
-
-  void suggestEndpoint() {
-    final endpoint = fields['endpoint']!;
-    final text = endpoint.text.trim();
-    if (endpointEdited || (text.isNotEmpty && text != suggested)) return;
-    final host = widget.network.connectHost(widget.serverId, widget.serverHost);
-    if (host == null || host == text) return;
-    endpoint.text = suggested = host;
+    endpointSuggestion = ServerAddressSuggestion(
+      network: widget.network,
+      field: fields['endpoint']!,
+      suggest: () =>
+          widget.network.connectHost(widget.serverId, widget.serverHost),
+    );
   }
 
   @override
   void dispose() {
-    widget.network.removeListener(suggestEndpoint);
+    endpointSuggestion?.dispose();
     for (final f in fields.values) {
       f.dispose();
     }
@@ -318,7 +312,7 @@ class _AwgFormState extends State<AwgForm> {
                 controller: fields['endpoint']!,
                 motion: widget.motion,
                 role: AddressRole.endpoint,
-                onChanged: (_) => setState(() => endpointEdited = true),
+                onChanged: (_) => setState(() => endpointSuggestion?.edited()),
               ),
               field('port', l.awgPort, number: true),
             ],

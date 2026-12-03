@@ -11,11 +11,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 - A connection check that fails the way a provider's temporary limit does (the server address answers, but the VPN handshake times out, or TCP passes and UDP does not) is named a likely limit instead of a setup error and is checked once more about five minutes later, not again and again. Checks of SNI search candidates count for any port of the server, and a candidate that fails soon after other checks from the same network is not rejected.
 - The connection check of a REALITY search candidate asks where to check: on the inbound's port (as clients will connect) or on a high port. When the edited inbound itself holds that port, it takes the target, SNI and transport for the check and then gets its settings back; its connections drop for about half a minute. The temporary inbound now has the card's transport (XHTTP or RAW) instead of always RAW (runner v111).
 - A new VLESS inbound listens on the server's public IPv4 by default instead of `0.0.0.0`, like the AmneziaWG endpoint; without a public IPv4 it stays `0.0.0.0`.
+- A new TrustTunnel endpoint also listens on the server's public IPv4 by default instead of `0.0.0.0`, and its port is picked for that address; without a public IPv4 it stays `0.0.0.0`.
 - A new VLESS inbound uses the XHTTP transport by default, with a generated path; RAW/TCP · Vision is still one tap away in the form.
 
 ### Fixed
 
 - Changing a VLESS inbound's listen address on the same port (for example `0.0.0.0:443` → the server IP `:443`) is no longer refused as “listen address or port unavailable”: the server now knows the port is held by that same inbound (runner v110).
+- The same for TrustTunnel: moving a managed or existing endpoint's listen address on the port it holds is no longer refused as a busy port (runner v112).
 - The first-launch guide no longer gets lost when Start search opens the “How to search” dialog: it now outlines the dialog's Start, keeps the choices usable and explains them.
 
 ## [1.0.0] - 2026-12-03

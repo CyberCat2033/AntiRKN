@@ -984,6 +984,42 @@ def tt_certificate_takeover(ctx, vm, mutation=None):
     ctx.check(tt.get('code') == 'ok', 'tt_state_after_takeover')
 
 
+def tt_listen_move(ctx, vm, mutation=None):
+    """Runner v112: a TrustTunnel endpoint moves from 0.0.0.0 to the
+    server's own IPv4 on the port it holds, and back (owner 2026-12-03: a new
+    endpoint listens on the public IPv4). Up to v111 the plan refused it as
+    tt_port_busy, its own listener holding the wildcard. Real TrustTunnel and
+    Mihomo: the endpoint listens on the new address only, stays confirmed and
+    passes traffic, both ways.
+    """
+    disk = _ensure_protocols_disk(ctx, vm)
+    meta = _load_meta()
+    vm.start(lib.new_overlay('tt-listen-move', disk))
+    port = _tt_spec()['port']
+    guest = remote("ip -4 -o route get 10.0.2.2 | sed -n 's/.* src \\([0-9.]*\\).*/\\1/p'").stdout.decode().strip()
+    ctx.check(guest not in ('', '0.0.0.0'), 'guest_ipv4_found')
+
+    def listeners():
+        out = remote("ss -Hltn 'sport = :%d' | awk '{print $4}'" % port).stdout.decode()
+        return sorted(set(out.split()))
+
+    ctx.check(listeners() == ['0.0.0.0:%d' % port], 'endpoint_on_wildcard')
+    with lib.EchoFixtures(lib.BASE / 'protocols-tls'):
+        for listen, label in ((guest, 'to_ipv4'), ('0.0.0.0', 'back_to_wildcard')):
+            payload = _tt_payload(USERS)
+            payload['resources'][0]['listen'] = listen
+            _tt_apply(ctx, payload, label)
+            ctx.check(listeners() == ['%s:%d' % (listen, port)], label + '_listens_there_only')
+            _, vless_obs, tt_obs, awg_obs = _fetch_live_workspace(ctx, meta)
+            ctx.check(len(tt_obs) == 1 and tt_obs[0]['confirmed'] and tt_obs[0]['spec']['listen'] == listen,
+                      label + '_confirmed')
+            # The app's saved endpoint now names this address too.
+            ws = _compiler_workspace(meta['vless_specs'], vless_obs, dict(meta['tt_spec'], listen=listen), tt_obs,
+                                     meta['awg_spec'], awg_obs)
+            tcp, udp = _check_traffic(ctx, ws, TT_RES_ID, 'tt-' + label)
+            ctx.check(tcp and udp, label + '_traffic')
+
+
 def reality_target(ctx, vm, mutation=None):
     """FR-SNI S5: a temporary REALITY inbound for one target and SNI.
 
@@ -2699,6 +2735,7 @@ SCENARIOS = {
     'reboot': dict(run=reboot, timeout=600,
                    mutations={'disable_tt_unit_before_reboot': 'post_reboot_tt_confirmed'}),
     'tt_metrics_upgrade': dict(run=tt_metrics_upgrade, timeout=600, mutations={}),
+    'tt_listen_move': dict(run=tt_listen_move, timeout=600, mutations={}),
     'reality_target': dict(run=reality_target, timeout=600, mutations={}),
     'reality_target_lend': dict(run=reality_target_lend, timeout=600, mutations={}),
     'vless_hot_clients': dict(run=vless_hot_clients, timeout=600, mutations={}),
@@ -2738,7 +2775,7 @@ SCENARIOS = {
     'xray_cold_start': dict(run=xray_cold_start, timeout=1500, mutations={}),
 }
 ORDER = ['runner_upgrade', 'runner_incidents', 'ssh_guard_fresh', 'ssh_guard_switch', 'ssh_guard_upgrade', 'ssh_guard_foreign',
-         'ssh_guard_removed', 'ssh_guard_ports', 'ssh_guard_interrupt', 'ssh_guard_queue', 'protocols', 'inbound_isolation', 'tt_metrics_upgrade', 'tt_certificate_takeover', 'reality_target', 'reality_target_lend',
+         'ssh_guard_removed', 'ssh_guard_ports', 'ssh_guard_interrupt', 'ssh_guard_queue', 'protocols', 'inbound_isolation', 'tt_metrics_upgrade', 'tt_certificate_takeover', 'tt_listen_move', 'reality_target', 'reality_target_lend',
          'vless_hot_clients', 'tt_component_update', 'tt_update_rollback', 'awg_update_rollback',
          'tt_update_window', 'awg_update_window',
          'upgrade_rollback', 'reboot']

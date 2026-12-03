@@ -285,6 +285,83 @@ void main() {
     runner.dispose();
   });
 
+  testWidgets('a new endpoint listens on the first public IPv4', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(700, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final store = MemoryRunnerJournal();
+    final runner = RunnerController(
+      serverId: 'sample-vps',
+      transport: () => CertificateTransport(store),
+      identity: () => 'sample-vps|key',
+      password: () => null,
+      accessFailure: (_) {},
+      store: store,
+    );
+    final network = NetworkController(reader: const SampleInventoryReader());
+    addTearDown(network.dispose);
+    TextEditingController field(String key) =>
+        tester.widget<TextField>(find.byKey(ValueKey('tt-$key'))).controller!;
+    Future<void> open({bool existing = false}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          theme: AppTheme.create(Brightness.light),
+          home: Scaffold(
+            body: ManagedTtDialog(
+              key: UniqueKey(),
+              serverId: 'sample-vps',
+              spec: {
+                ...fixture.spec(),
+                'certificateId': '',
+                'listen': '0.0.0.0',
+              },
+              existing: existing,
+              // 443 is taken on another address only: busy for 0.0.0.0.
+              heldPorts: const [(address: '10.0.0.5', port: 443)],
+              runner: runner,
+              picker: FakeKeyPicker(),
+              network: network,
+              motion: MotionPreference.off,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    // 0.0.0.0 only until the inventory names the server's public IPv4; the
+    // port is picked again for that address.
+    await open();
+    expect((field('listen').text, field('port').text), ('0.0.0.0', '8443'));
+    await tester.runAsync(network.load);
+    await tester.pumpAndSettle();
+    expect(
+      (field('listen').text, field('port').text),
+      ('93.184.215.14', '443'),
+    );
+    // The person's choice is kept when the inventory refreshes.
+    await tester.enterText(find.byKey(const ValueKey('tt-listen')), '0.0.0.0');
+    network.accept(network.inventory!);
+    await tester.pumpAndSettle();
+    expect(field('listen').text, '0.0.0.0');
+    await open();
+    expect(
+      (field('listen').text, field('port').text),
+      ('93.184.215.14', '443'),
+    );
+    // A saved endpoint keeps its own address and port.
+    await open(existing: true);
+    expect((field('listen').text, field('port').text), ('0.0.0.0', '443'));
+    await tester.pumpWidget(const SizedBox());
+    runner.dispose();
+  });
+
   testWidgets(
     'Issue stays visible while another server job runs and says why it waits',
     (tester) async {
