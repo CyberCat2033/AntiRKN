@@ -1566,21 +1566,27 @@ class _ManagerShellState extends State<ManagerShell>
     ],
   );
 
-  Widget _catalogHeader(String title) => Builder(
-    builder: (context) => Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _catalogTitle(title),
-        Padding(
-          padding: AppLayout.screenPadding(context).copyWith(top: 0, bottom: 0),
-          child: const Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [AppStartupFailureNotice(), AppUpdateBanner()],
-          ),
-        ),
-      ],
+  /// Notices under the title of a top-level page, at the top of the
+  /// hierarchy only: a server or client opened from the list does not
+  /// repeat them, and Settings has the update on its own page.
+  Widget _notices({bool startupFailure = false}) => Builder(
+    builder: (context) => Padding(
+      padding: AppLayout.screenPadding(context).copyWith(top: 0, bottom: 0),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (startupFailure) const AppStartupFailureNotice(),
+          const AppUpdateBanner(),
+        ],
+      ),
     ),
+  );
+
+  Widget _catalogHeader(String title) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [_catalogTitle(title), _notices(startupFailure: true)],
   );
 
   Widget _catalogTitle(String title) => Builder(
@@ -1724,7 +1730,7 @@ class _ManagerShellState extends State<ManagerShell>
                                         ssh: _sshController,
                                       )
                                     : Center(child: Text(l.noServers)),
-                                notice: const AppStartupFailureNotice(),
+                                notice: _notices(startupFailure: true),
                               ),
                             // The clients page carries its own header: its
                             // add and menu actions belong to its state.
@@ -1732,6 +1738,7 @@ class _ManagerShellState extends State<ManagerShell>
                                 ? UsersPage(
                                     controller: _vpn!,
                                     title: labels[1],
+                                    notice: _notices(),
                                     traffic: _traffic,
                                     selection: _clientSelection,
                                     publications: _publications,
@@ -1747,6 +1754,7 @@ class _ManagerShellState extends State<ManagerShell>
                                 : _withHeader(
                                     labels[1],
                                     Center(child: Text(l.vpnNoUsers)),
+                                    notice: _notices(),
                                   ),
                             SettingsHub(
                               key: _settingsKey,

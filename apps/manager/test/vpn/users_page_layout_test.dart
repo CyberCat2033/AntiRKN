@@ -63,6 +63,11 @@ void main() {
                 serverName: (s) => s,
                 exporter: _Export(),
                 motion: MotionPreference.off,
+                notice: const SizedBox(
+                  key: ValueKey('notice'),
+                  height: 40,
+                  width: double.infinity,
+                ),
               ),
             ),
           ),
@@ -72,6 +77,21 @@ void main() {
 
         // One title, no intro and no second heading.
         expect(find.text('Clients'), findsOneWidget);
+
+        // An app-wide notice (an offered update) sits under the title,
+        // above the list, and does not scroll with it.
+        final notice = find.byKey(const ValueKey('notice'));
+        final noticeTop = tester.getTopLeft(notice).dy;
+        expect(
+          noticeTop,
+          greaterThanOrEqualTo(tester.getBottomLeft(find.text('Clients')).dy),
+        );
+        expect(
+          tester.getBottomLeft(notice).dy,
+          lessThanOrEqualTo(
+            tester.getTopLeft(find.byType(CustomScrollView)).dy,
+          ),
+        );
 
         // The add action: in the header where it fits, else floating.
         final inHeader = width >= AppLayout.compact && scale == 1;
@@ -117,6 +137,7 @@ void main() {
           scrollable: list,
         );
         expect(find.text('Carol'), findsOneWidget);
+        expect(tester.getTopLeft(notice).dy, noticeTop);
 
         // Publishing is a header button; the full check is in the menu.
         expect(find.byKey(const ValueKey('vpn-sync-and-publish')), findsOne);

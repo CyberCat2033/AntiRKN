@@ -71,6 +71,7 @@ class UsersPage extends StatefulWidget {
     this.publications,
     this.traffic,
     this.title,
+    this.notice,
     this.selection,
     this.onOpenServer,
     this.clock = DateTime.now,
@@ -93,6 +94,10 @@ class UsersPage extends StatefulWidget {
 
   /// The page title; "Clients" when not given.
   final String? title;
+
+  /// App-wide notices under the title (an offered update); they stay in
+  /// place while the list scrolls.
+  final Widget? notice;
   final CatalogSelection? selection;
 
   /// From this many clients a search field narrows the list by name.
@@ -871,6 +876,7 @@ class _UsersPageState extends State<UsersPage> {
             ids,
             addInHeader: !fabLayout && !selection.active,
           ),
+          ?widget.notice,
           Expanded(
             child: Stack(
               children: [
