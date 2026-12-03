@@ -107,6 +107,9 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           BUILD: ${{ steps.version.outputs.build }}
         run: |
+          # Without pipefail `flutter build | tee` reports tee's status, so a
+          # failed build was never retried and failed later at cp.
+          set -o pipefail
           out="$RUNNER_TEMP/flutter-apk"
           mkdir -p "$out"
           common=(--release --no-pub --build-name "$VERSION" --build-number "$BUILD" "--dart-define-from-file=$RUNNER_TEMP/google-defines.json" "--dart-define=TUNHUB_COMMIT=$GITHUB_SHA")
